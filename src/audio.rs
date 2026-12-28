@@ -87,6 +87,8 @@ pub enum Sfx {
     ChainJangle,
     ChainSnap,
     Impale,
+    WireCut,
+    WireLand,
     UndeadAlert,
     UndeadPanic,
     UndeadDeath,
@@ -455,6 +457,8 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::ChainJangle => bro_audio::WORLD_CHAIN_JANGLE,
         Sfx::ChainSnap => bro_audio::WORLD_CHAIN_SNAP,
         Sfx::Impale => bro_audio::WORLD_IMPALE,
+        Sfx::WireCut => bro_audio::WORLD_WIRE_CUT,
+        Sfx::WireLand => bro_audio::WORLD_WIRE_LAND,
         Sfx::UndeadAlert => bro_audio::WORLD_UNDEAD_ALERT,
         Sfx::UndeadPanic => bro_audio::WORLD_UNDEAD_PANIC,
         Sfx::UndeadDeath => bro_audio::WORLD_UNDEAD_DEATH,
@@ -713,7 +717,8 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::VillagerPromoted
         | Sfx::GullFlap
         | Sfx::SlabShake
-        | Sfx::SlabHit => 0.3,
+        | Sfx::SlabHit
+        | Sfx::WireCut => 0.3,
         Sfx::HellDogDeath | Sfx::Cheer => 0.35,
         Sfx::DogAlert
         | Sfx::BomberLeap
@@ -744,7 +749,8 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::WormDeath
         | Sfx::CarLand
         | Sfx::DrillThrow
-        | Sfx::VillagerDeath => 0.7,
+        | Sfx::VillagerDeath
+        | Sfx::WireLand => 0.7,
         Sfx::BikeHoot => 0.9,
         Sfx::FlameWormScream | Sfx::WormVomitRoar => 0.8,
         Sfx::PortalThrow | Sfx::SawDetach => 1.0,

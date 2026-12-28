@@ -16,6 +16,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::blimp::spawn_blimp;
 use crate::bombardment;
 use crate::boss_strikes::Bulk;
+use crate::decor::is_wire;
 use crate::doodads::{
     DoodadSprites, EnemyBullet, EnemyClock, Mook, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
 };
@@ -33,7 +34,7 @@ use crate::player::{
 };
 use crate::saw_blade::mount_blade;
 use crate::soul_turret::sink_soul_turret;
-use crate::spikes::plant_spikes;
+use crate::spikes::{SHORT, SWORDS, WIRE, plant_spikes};
 use crate::tanks::{MookTank, TankKind, spawn_tank};
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::trucks::{MookTruck, Z_TRUCK, spawn_truck};
@@ -398,7 +399,11 @@ pub fn spawn_world_hazards_and_bosses(
             // `Trap` (`dtype == 21`): `var == 0` -> `Spikes`, `var == 5` -> `Spikes Hell`,
             // `var == 1` -> `MineFieldSign` + `LandMine`.
             21 if matches!(d.variation, 0 | 5) => {
-                plant_spikes(commands, sprites, grid, (d.x, d.y), d.variation == 5);
+                let blades = if d.variation == 5 { &SWORDS } else { &SHORT };
+                plant_spikes(commands, sprites, grid, (d.x, d.y), blades);
+            }
+            _ if is_wire(d, grid.is_city) => {
+                plant_spikes(commands, sprites, grid, (d.x, d.y), &WIRE);
             }
             // `var == 2` -> `SawBlade`, `var == 3` -> `SawBladeReversed`.
             21 if matches!(d.variation, 2 | 3) => {

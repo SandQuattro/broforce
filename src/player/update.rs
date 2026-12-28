@@ -5,6 +5,7 @@ use crate::acid::Acid;
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx, weapon_sfx};
+use crate::doodads::MookKind;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
@@ -25,6 +26,19 @@ use super::parachute::{self, Parachute};
 use super::specials::execute_special_release;
 use super::weapons::*;
 use super::*;
+
+/// `Spikes.PlayCutSound` with the blood of the hero.
+fn bleed_on_wire(fb: &mut PlayerFeedback, feet: Vec2, count: u8, vel: Vec2) {
+    let blood = VfxEvent::Blood {
+        kind: MookKind::Regular,
+        pos: feet + Vec2::new(0.0, 10.0),
+        count,
+        force: 50.0,
+        vel: Vec2::new(vel.x * 0.8, vel.y),
+    };
+    emit_vfx(&mut fb.vfx, blood);
+    emit_sfx(&mut fb.sfx, Sfx::WireCut);
+}
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_player(
@@ -280,6 +294,12 @@ pub fn update_player(
     } else {
         def.speed
     }) * speed_scale;
+    let wire = grid.wire_at(pos).filter(|_| {
+        let is_safe = life.as_deref().is_some_and(|life| life.invuln > 0.0)
+            || fb.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
+        !is_safe && player.wall_dir == 0
+    });
+    let run_speed = run_speed * if wire.is_some() { 0.5 } else { 1.0 };
     let jump_force = def.jump_force * jump_scale;
     let max_fall_speed = def.max_fall_speed;
     let jump_time = def.jump_time;
@@ -1032,6 +1052,11 @@ pub fn update_player(
             player.jump_hold = jump_time;
             jumped = true;
             emit_sfx(&mut fb.sfx, Sfx::Jump);
+            if wire.is_some() {
+                player.vel.y = jump_force * 0.8;
+                player.jump_hold = 0.0;
+                bleed_on_wire(&mut fb, new_pos, 3, player.vel);
+            }
         } else if (input.jump_just_pressed || (player.jump_buffer > 0.0 && input.jump_held))
             && fb
                 .buffs
@@ -1175,6 +1200,17 @@ pub fn update_player(
             snake::apply_baseball_bat_movement(&mut player, b, run_speed);
         } else if brochete_melee_active && let Some(b) = fb.buffs.as_deref() {
             brochete::apply_melee_movement(&mut player, b, run_speed);
+        }
+
+        let speed = player.vel.x;
+        if let Some(block) = wire
+            && catch_on_wire(&mut player.vel, &mut blast_x, run_speed, move_x)
+        {
+            grid.wire.insert(block, true);
+            bleed_on_wire(&mut fb, new_pos, 1, Vec2::new(speed, 70.0));
+            if let Some(b) = fb.buffs.as_deref_mut() {
+                b.blast_x = blast_x;
+            }
         }
 
         // --- Swept AABB move & collide against terrain grid + one-way platforms. ---
@@ -1390,7 +1426,10 @@ pub fn update_player(
     } else {
         match player.action {
             Action::Idle | Action::DuckIdle => player.frame_rate = IDLE_FRAME_RATE,
-            Action::Run | Action::Sprint => player.frame_rate = RUN_FRAME_RATE,
+            Action::Run | Action::Sprint => {
+                let slow = if wire.is_some() { 2.0 } else { 1.0 };
+                player.frame_rate = RUN_FRAME_RATE * slow;
+            }
             Action::DuckRun => {
                 player.frame_rate = if def.use_new_ducking_frames {
                     RUN_FRAME_RATE

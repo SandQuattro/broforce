@@ -14,7 +14,7 @@ use crate::eggs;
 use crate::gore;
 use crate::parallax::TILE;
 use crate::player::{Bullet, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
-use crate::terrain::TerrainGrid;
+use crate::terrain::{HEAVY, TerrainGrid, WideCrate};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 /// Jet-propelled flying propane tank (`PropaneBlock.Launch`, `flyingTime = 1.25 s`).
@@ -311,7 +311,29 @@ fn blow_up_barrel(commands: &mut Commands, barrel: Entity, variant: usize, pos: 
     commands.spawn((blast, Transform::from_translation(pos.extend(0.0))));
 }
 
-/// Pushable, rolling, ladder-falling, impact-exploding barrels, and crates
+/// Whether the block in the cell can roll to the side of `dir`.
+fn can_roll(
+    grid: &TerrainGrid,
+    occupied: &[(usize, usize)],
+    (col, row): (usize, usize),
+    dir: i32,
+) -> bool {
+    let boulder = grid.crate_at(col, row).map(|i| grid.crates[i]);
+    let is_round = match grid.cells[row][col] {
+        16 | 17 => !grid.lit_barrels.contains_key(&(col, row)),
+        // `BoulderBlock.Push`.
+        18 => boulder.is_none(),
+        HEAVY => boulder.is_some_and(WideCrate::is_small),
+        _ => false,
+    };
+    let to = col as i32 + dir;
+    is_round
+        && (0..grid.width as i32).contains(&to)
+        && !grid.is_solid(to, row as i32)
+        && !occupied.contains(&(to as usize, row))
+}
+
+/// Pushable, rolling, ladder-falling, impact-exploding barrels, crates, and boulders
 /// (`BarrelBlock.cs:145-153`, `FallingBlock.cs:270-315, 985-1200`).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_rolling_barrels(
@@ -335,7 +357,12 @@ pub fn update_rolling_barrels(
         ),
     >,
     mut barrels: Query<
-        (Entity, &mut crate::terrain::RollingBarrel, &mut Transform),
+        (
+            Entity,
+            &mut crate::terrain::RollingBarrel,
+            &mut Transform,
+            Option<&mut WideCrate>,
+        ),
         (Without<Player>, Without<Mook>, Without<Bullet>),
     >,
     mut mooks: Query<
@@ -367,7 +394,7 @@ pub fn update_rolling_barrels(
     // Track cells occupied by active rolling/falling barrels so two barrels
     // never roll into the same tile.
     let mut occupied: Vec<(usize, usize)> = Vec::new();
-    for (_, b, tf) in &barrels {
+    for (_, b, tf, _) in &barrels {
         match b.phase {
             crate::terrain::BarrelPhase::Rolling => {
                 occupied.push((b.start_col, b.row));
@@ -388,6 +415,7 @@ pub fn update_rolling_barrels(
 
     // 1. Pushing (`TestVanDammeAnim.cs:8282`, `FallingBlock.Push`):
     let mut pushed_this_frame = false;
+    let mut rolls = std::mem::take(&mut env.grid.shoved);
     if let Some(inp) = input.as_deref()
         && inp.move_x.abs() > 0.1
         && let Ok((player, ptf, intro, life)) = player_q.single()
@@ -404,19 +432,7 @@ pub fn update_rolling_barrels(
         if tx >= 0 && ty >= 0 && (tx as usize) < env.grid.width && (ty as usize) < env.grid.height {
             let cell = (tx as usize, ty as usize);
             let (col, row) = env.grid.tank_under(tx, ty).unwrap_or(cell);
-            let raw = env.grid.cells[row][col];
-            let dest_col_i = col as i32 + push_dir;
-            let pushable = match raw {
-                16 | 17 => !env.grid.lit_barrels.contains_key(&(col, row)),
-                18 => env.grid.crate_at(col, row).is_none(),
-                _ => false,
-            };
-            if pushable
-                && dest_col_i >= 0
-                && (dest_col_i as usize) < env.grid.width
-                && !env.grid.is_solid(dest_col_i, row as i32)
-                && !occupied.contains(&(dest_col_i as usize, row))
-            {
+            if can_roll(&env.grid, &occupied, (col, row), push_dir) {
                 pushed_this_frame = true;
                 if env.push_state.cell != Some((col, row)) {
                     env.push_state.cell = Some((col, row));
@@ -424,47 +440,58 @@ pub fn update_rolling_barrels(
                 }
                 env.push_state.force += push_dir as f32 * dt;
                 if env.push_state.force.abs() >= 0.10 {
-                    let crate::terrain::Rolled { variant, turns } = env.grid.roll_cell(col, row);
-                    if let Some(hp) = env.terrain_hp.as_deref_mut()
-                        && row < hp.height
-                        && col < hp.width
-                    {
-                        hp.hp[row][col] = 0;
-                    }
-                    if let Some(d) = env.dirty.as_deref_mut() {
-                        d.0 = true;
-                    }
-                    let start_pos = Vec2::new(col as f32 * TILE, row as f32 * TILE);
-                    let dir_f = push_dir as f32;
-                    let pivot = Vec2::new(start_pos.x + 8.0 * dir_f, start_pos.y - 8.0);
-                    *z_seq = z_seq.wrapping_add(1);
-                    crate::terrain::spawn_rolling_barrel(
-                        &mut commands,
-                        env.terrain_art.as_deref(),
-                        crate::terrain::RollingBarrel {
-                            raw,
-                            variant,
-                            turns,
-                            phase: crate::terrain::BarrelPhase::Rolling,
-                            z_angle: 0.0,
-                            z_angle_vel: -420.0 * dir_f,
-                            z_angle_target: -90.0 * dir_f,
-                            pivot,
-                            start_pos,
-                            start_col: col,
-                            row,
-                            roll_dir: push_dir,
-                            rolled_onto_units: false,
-                            vel_y: 0.0,
-                            fuse: None,
-                        },
-                        start_pos,
-                        *z_seq,
-                    );
+                    rolls.push(((col, row), push_dir));
                     env.push_state.force = 0.0;
                     env.push_state.cell = None;
                 }
             }
+        }
+    }
+    for ((col, row), push_dir) in rolls {
+        if !can_roll(&env.grid, &occupied, (col, row), push_dir) {
+            continue;
+        }
+        let raw = env.grid.cells[row][col];
+        let boulder = env.grid.crate_at(col, row).map(|i| env.grid.crates[i]);
+        let crate::terrain::Rolled { variant, turns } = env.grid.roll_cell(col, row);
+        if let Some(hp) = env.terrain_hp.as_deref_mut()
+            && row < hp.height
+            && col < hp.width
+        {
+            hp.hp[row][col] = 0;
+        }
+        if let Some(d) = env.dirty.as_deref_mut() {
+            d.0 = true;
+        }
+        let start_pos = Vec2::new(col as f32 * TILE, row as f32 * TILE);
+        let dir_f = push_dir as f32;
+        let pivot = Vec2::new(start_pos.x + 8.0 * dir_f, start_pos.y - 8.0);
+        *z_seq = z_seq.wrapping_add(1);
+        let block = crate::terrain::spawn_rolling_barrel(
+            &mut commands,
+            env.terrain_art.as_deref(),
+            crate::terrain::RollingBarrel {
+                raw,
+                variant: boulder.map_or(variant, |boulder| boulder.look),
+                turns: boulder.map_or(turns, |boulder| boulder.turns),
+                phase: crate::terrain::BarrelPhase::Rolling,
+                z_angle: 0.0,
+                z_angle_vel: -420.0 * dir_f,
+                z_angle_target: -90.0 * dir_f,
+                pivot,
+                start_pos,
+                start_col: col,
+                row,
+                roll_dir: push_dir,
+                rolled_onto_units: false,
+                vel_y: 0.0,
+                fuse: None,
+            },
+            start_pos,
+            *z_seq,
+        );
+        if let Some(boulder) = boulder {
+            commands.entity(block).insert(boulder);
         }
     }
     if !pushed_this_frame {
@@ -479,7 +506,7 @@ pub fn update_rolling_barrels(
 
     // 2. Step rolling / falling barrels and check mid-air bullet hits:
     let mut consumed_bullets: Vec<Entity> = Vec::new();
-    for (ent, mut b, mut tf) in &mut barrels {
+    for (ent, mut b, mut tf, boulder) in &mut barrels {
         let cur_pos = tf.translation.truncate();
         if let Some(fuse) = &mut b.fuse {
             let before = *fuse;
@@ -512,7 +539,7 @@ pub fn update_rolling_barrels(
                 }
                 commands.entity(ent).try_despawn();
                 continue;
-            } else {
+            } else if b.raw != HEAVY {
                 blow_up_barrel(&mut commands, ent, b.variant, cur_pos);
                 continue;
             }
@@ -597,6 +624,10 @@ pub fn update_rolling_barrels(
                     let new_col = (b.start_col as i32 + b.roll_dir) as usize;
                     let row = b.row;
                     b.turns -= b.roll_dir;
+                    let boulder = boulder.map(|mut boulder| {
+                        (boulder.col, boulder.turns) = (new_col, b.turns);
+                        *boulder
+                    });
                     // `PropaneBlock.FinishRoll` lights the tank.
                     b.fuse = b.fuse.or(crate::terrain::propane_fuse(b.raw));
                     // The far end of a lying tank holds it as well.
@@ -605,14 +636,18 @@ pub fn update_rolling_barrels(
                         .iter()
                         .any(|&col| crate::terrain::is_barrel_supported(&env.grid, col, row))
                     {
-                        env.grid.cells[row][new_col] = b.raw;
-                        env.grid.rolled.insert(
-                            (new_col, row),
-                            crate::terrain::Rolled {
-                                variant: b.variant,
-                                turns: b.turns,
-                            },
-                        );
+                        if let Some(boulder) = boulder {
+                            env.grid.stand_crate(boulder);
+                        } else {
+                            env.grid.cells[row][new_col] = b.raw;
+                            env.grid.rolled.insert(
+                                (new_col, row),
+                                crate::terrain::Rolled {
+                                    variant: b.variant,
+                                    turns: b.turns,
+                                },
+                            );
+                        }
                         if let Some(fuse) = b.fuse {
                             env.grid.lit_barrels.insert((new_col, row), fuse);
                         }
@@ -636,7 +671,7 @@ pub fn update_rolling_barrels(
                         tf.translation.x = new_col as f32 * TILE;
                         tf.translation.y = row as f32 * TILE;
                         tf.rotation = crate::terrain::quarter_turns(b.turns);
-                        if b.raw == 18 {
+                        if matches!(b.raw, 18 | HEAVY) {
                             commands
                                 .entity(ent)
                                 .remove::<crate::terrain::RollingBarrel>()

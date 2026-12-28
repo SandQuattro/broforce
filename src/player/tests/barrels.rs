@@ -255,13 +255,7 @@ fn a_crate_shot_while_it_rolls_does_not_explode() {
 #[test]
 fn a_wide_crate_cannot_be_pushed() {
     let mut app = shelf(0, 30, 0, |grid| {
-        let (doodad, look, col, row) = (0, 1, COL, ROW);
-        assert!(grid.stand_crate(WideCrate {
-            doodad,
-            look,
-            col,
-            row
-        }));
+        assert!(grid.stand_crate(WideCrate::new(0, 1, (COL, ROW))));
     });
     for _ in 0..60 {
         step_app(&mut app, hold(false, false, false, true));

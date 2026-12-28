@@ -235,7 +235,9 @@ pub(crate) fn damage_single_cell(
         return false;
     }
     if let Some(hp) = fb.terrain_hp.as_deref_mut() {
-        match damage_terrain_cell(grid, hp, tx, ty, damage) {
+        let hit = damage_terrain_cell(grid, hp, tx, ty, damage);
+        grid.shove((tx, ty), hit_pos.x);
+        match hit {
             CellDamageResult::Destroyed(raw) => {
                 if let Some(d) = fb.dirty.as_deref_mut() {
                     d.0 = true;
@@ -308,6 +310,7 @@ pub fn damage_ground(
         if struck.insert(grid.whole_block((tx, ty))) {
             let hit_pos = Vec2::new(tx as f32, ty as f32) * TILE;
             hit_any |= damage_single_cell(grid, fb, tx, ty, hit_pos, damage);
+            grid.shove((tx, ty), center.x);
         }
     }
     hit_any

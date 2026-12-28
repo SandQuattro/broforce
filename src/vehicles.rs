@@ -45,7 +45,7 @@ const RAYS: [f32; 4] = [-24.0, -8.0, 8.0, 24.0];
 /// `delayDestroyTime`: it does not break the ground at first.
 const LIGHT_TIME: f32 = 4.0;
 /// `ShakeBeforeFalling`.
-const SHAKE_TIME: f32 = 0.3;
+pub const SHAKE_TIME: f32 = 0.3;
 /// `Tank.Land`: from which speed on a fall does which damage.
 const FALLS: [(f32, i32); 3] = [(500.0, 90), (340.0, 40), (210.0, 15)];
 const SOFT_FALL_DAMAGE: i32 = 5;
@@ -361,6 +361,19 @@ impl Lookout {
 /// The platforms on top of something that moves, in the order of its own.
 #[derive(Component, Debug, Clone, Default)]
 pub struct Roofs(pub Vec<OneWayPlatform>);
+
+impl Roofs {
+    /// The ledges of a thing at `at`: the left and the right end, and the top.
+    pub fn over(at: Vec2, ledges: &[[f32; 3]]) -> Self {
+        let lay = |&[left, right, top]: &[f32; 3]| OneWayPlatform {
+            min_x: at.x + left,
+            max_x: at.x + right,
+            top: at.y + top,
+            is_floor: false,
+        };
+        Self(ledges.iter().map(lay).collect())
+    }
+}
 
 /// A roof as it was in the last frame.
 pub struct LaidRoof {

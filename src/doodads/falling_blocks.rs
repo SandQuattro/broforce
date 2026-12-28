@@ -10,18 +10,21 @@ use super::pure_evil::{PureEvil, SatanAi};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::parallax::TILE;
-use crate::player::{Player, SPRITE_OFFSET_Y};
+use crate::player::{Player, PlayerFeedback, SPRITE_OFFSET_Y};
 use crate::roofs::{self, BOARDS, is_roof};
-use crate::terrain::TerrainGrid;
+use crate::terrain::{FallingBlock, TerrainGrid, WideCrate, damage_terrain_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 /// `FallingBlock.yFallingSpeed`, `maxFallSpeed`, and `bounceThreshold`.
 const BLOCK_GRAVITY: f32 = 1000.0;
 const BLOCK_MAX_FALL: f32 = 1200.0;
 const BLOCK_BOUNCE: f32 = 200.0;
+/// `bounceThreshold` of a `BoulderBlock`.
+const BOULDER_BOUNCE: f32 = 100.0;
 
 /// Falling crates, slabs and roofs: they crush soldiers and the hero, break cages,
-/// and hurt Satan. The slabs stay on the ground, and the others go to pieces.
+/// and hurt Satan. The slabs, the big crates, and the boulders stay on the ground,
+/// and the others go to pieces.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_falling_blocks(
     mut commands: Commands,
@@ -33,7 +36,7 @@ pub fn update_falling_blocks(
         Entity,
         &mut crate::terrain::FallingBlock,
         &mut Transform,
-        Option<&crate::terrain::WideCrate>,
+        Option<&mut WideCrate>,
     )>,
     heroes: Query<&Transform, (With<Player>, Without<crate::terrain::FallingBlock>)>,
     mut mooks: Query<
@@ -74,7 +77,7 @@ pub fn update_falling_blocks(
         tf.translation.y += block.vel_y * dt;
         let tx = row_of(tf.translation.x);
         // A wide crate reaches one column further to the right.
-        let extra_cols = i32::from(wide.is_some());
+        let extra_cols = wide.as_deref().map_or(0, |wide| wide.width() as i32 - 1);
         let extra_half = extra_cols as f32 * TILE * 0.5;
         // The row it has come to a stop in.
         let landed = (row_of(tf.translation.y - TILE * 0.5)..from_row)
@@ -87,9 +90,9 @@ pub fn update_falling_blocks(
         }
         let pos = tf.translation.truncate() + Vec2::new(extra_half, 0.0);
         let mut struck = false;
-        let (drop, reach) = match wide {
-            Some(_) => (10.0, Vec2::new(14.0, 6.0)),
-            None => (12.0, Vec2::splat(6.0)),
+        let (drop, reach) = match extra_cols {
+            0 => (12.0, Vec2::splat(6.0)),
+            _ => (10.0, Vec2::new(14.0, 6.0)),
         };
         let is_under = |feet: Vec2, kind: MookKind| {
             unit_in_reach(pos - Vec2::new(0.0, drop), reach, feet, kind.unit_size())
@@ -155,18 +158,33 @@ pub fn update_falling_blocks(
         }
 
         let is_lost = pos.y < -64.0;
-        if let Some(&(mut wide)) = wide {
-            // `breakOnHitUnit` and `collapseOnLand` of the flat ones.
-            if is_lost || landed.is_some() || (struck && !wide.is_big()) {
-                wide.row = landed.unwrap_or(0).max(0) as usize;
-                if !(landed.is_some() && wide.is_big() && grid.stand_crate(wide)) {
-                    grid.shatter_crate(wide);
+        if let Some(mut wide) = wide {
+            let is_flat = wide.is_flat();
+            if landed.is_some() && !is_flat && block.vel_y < -BOULDER_BOUNCE {
+                emit_sfx(&mut fb.sfx, Sfx::SlabHit);
+                bounce(&mut block, &mut fb);
+                continue;
+            }
+            if is_lost || landed.is_some() || (struck && is_flat) {
+                (wide.col, wide.row) = (tx as usize, landed.unwrap_or(0).max(0) as usize);
+                if landed.is_some() && !is_flat && grid.stand_crate(*wide) {
+                    if let (Some(hp), Some(damage)) =
+                        (fb.terrain_hp.as_deref_mut(), wide.land_damage())
+                    {
+                        damage_terrain_cell(&mut grid, hp, wide.col, wide.row - 1, damage);
+                    }
+                    // `BoulderBlock.CheckGroundBelowWhileResting`.
+                    grid.disturb(tx, wide.row as i32);
+                } else {
+                    grid.shatter_crate(*wide);
                     grid.wreck_fallen(block.home, block.raw);
                 }
                 if let Some(d) = fb.dirty.as_deref_mut() {
                     d.0 = true;
                 }
-                emit_sfx(&mut fb.sfx, Sfx::TileBreakStone);
+                if is_flat {
+                    emit_sfx(&mut fb.sfx, Sfx::TileBreakStone);
+                }
                 commands.entity(ent).try_despawn();
             }
             continue;
@@ -176,11 +194,7 @@ pub fn update_falling_blocks(
         {
             emit_sfx(&mut fb.sfx, Sfx::SlabHit);
             if block.vel_y < -BLOCK_BOUNCE {
-                // `FallingBlock.Bounce`.
-                block.vel_y *= -0.25;
-                if let Some(shake) = fb.shake.as_deref_mut() {
-                    shake.add(0.2);
-                }
+                bounce(&mut block, &mut fb);
                 continue;
             }
             // `FallingBlock.Land`.
@@ -189,7 +203,7 @@ pub fn update_falling_blocks(
                 *cell = 12;
             }
             if let Some(hp) = fb.terrain_hp.as_deref_mut() {
-                crate::terrain::damage_terrain_cell(&mut grid, hp, col, row - 1, 1);
+                damage_terrain_cell(&mut grid, hp, col, row - 1, 1);
             }
             if let Some(d) = fb.dirty.as_deref_mut() {
                 d.0 = true;
@@ -238,5 +252,13 @@ pub fn update_falling_blocks(
             }
             commands.entity(ent).try_despawn();
         }
+    }
+}
+
+/// `FallingBlock.Bounce`.
+fn bounce(block: &mut FallingBlock, fb: &mut PlayerFeedback) {
+    block.vel_y *= -0.25;
+    if let Some(shake) = fb.shake.as_deref_mut() {
+        shake.add(0.2);
     }
 }

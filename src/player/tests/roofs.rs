@@ -634,12 +634,7 @@ fn a_wide_crate_falls_with_a_slab_that_fell_with_another() {
     let mut app = site(&[], |grid| {
         grid.cells[4][8..=9].fill(SLAB);
         for col in [10, 12] {
-            assert!(grid.stand_crate(WideCrate {
-                doodad: 0,
-                look: 1,
-                col,
-                row: 4
-            }));
+            assert!(grid.stand_crate(WideCrate::new(0, 1, (col, 4))));
         }
     });
     hit(&mut app, 8, 4, 2);

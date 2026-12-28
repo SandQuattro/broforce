@@ -1,8 +1,11 @@
 //! Spikes on the ground (`Spikes` and `Impaler`): who falls on them stays there.
+//! The barbed wire of the City is one kind of them.
 
 use bevy::prelude::*;
 
+use crate::assets::decor_prefabs::{BLOODY_WIRE, Bits, CITY_FENCES, DecorPiece};
 use crate::audio::{Sfx, emit_sfx};
+use crate::decor::drop_piece;
 use crate::doodads::{DoodadSprites, Mook, MookCorpse, MookExtra, Z_DOODAD, batter_mook, feet_of};
 use crate::hanging::Strung;
 use crate::parallax::TILE;
@@ -20,7 +23,7 @@ const DEADLY_FALL: f32 = 150.0;
 /// The rays start in the middle of a unit and 3 px to the sides.
 const REACH_X: f32 = TILE * 0.5 + 3.0;
 
-struct Blades {
+pub struct Blades {
     size: Vec2,
     /// Heights of the feet above the block (`spikeTrapHarmlessHeight` and
     /// `spikeTrapHeight`) between which a hero is caught.
@@ -30,23 +33,53 @@ struct Blades {
     offset: f32,
     /// `SetLowerLeftBasedOnCollumn.collumnsTiling`.
     looks: i32,
+    /// `impaleHeroes` is false.
+    spares_hero: bool,
+    /// Behind the units and before them.
+    sheets: fn(&DoodadSprites) -> [Handle<Image>; 2],
 }
 
 /// `Spikes` of every theme.
-const SHORT: Blades = Blades {
+pub const SHORT: Blades = Blades {
     size: Vec2::new(16.0, 16.0),
     from: 1.0,
     to: 6.0,
     offset: 0.0,
     looks: 1,
+    spares_hero: false,
+    sheets: |sprites| [&sprites.spikes, &sprites.spikes_front].map(Clone::clone),
 };
 /// `Spikes Hell`: swords.
-const SWORDS: Blades = Blades {
+pub const SWORDS: Blades = Blades {
     size: Vec2::new(16.0, 32.0),
     from: 10.0,
     to: 15.0,
     offset: 9.0,
     looks: 3,
+    spares_hero: false,
+    sheets: |sprites| [&sprites.hell_spikes, &sprites.hell_spikes_front].map(Clone::clone),
+};
+/// `Doodad BarbedWire Fence Foreground`: it slows the units (`slowRunningMovement`).
+pub const WIRE: Blades = Blades {
+    looks: 4,
+    spares_hero: true,
+    sheets: |sprites| {
+        let fence = &CITY_FENCES[1];
+        [fence.layers[0].sheet, fence.sheet].map(|sheet| sprites.decor(sheet))
+    },
+    ..SHORT
+};
+/// The wire when its block is gone (`DoodadDestroyable`).
+const LOOSE_WIRE: DecorPiece = DecorPiece {
+    sheet: CITY_FENCES[1].sheet,
+    cell: CITY_FENCES[1].cell,
+    from: [0.0, 0.0],
+    turns: 0,
+    mirrored: false,
+    size: TILE,
+    delay: 0.3,
+    stuns: false,
+    bits: Bits::Wire,
 };
 
 /// The blades behind the units.
@@ -66,6 +99,9 @@ pub struct Impaled(Entity);
 impl Spikes {
     /// Where the feet of a unit stay if it falls on the spikes now.
     fn catch(&self, feet: Vec2, vel: Vec2, is_hero: bool) -> Option<Vec2> {
+        if is_hero && self.blades.spares_hero {
+            return None;
+        }
         let x = self.block.0 as f32 * TILE;
         let ground = self.block.1 as f32 * TILE + TILE * 0.5;
         let from = self.blades.from * if is_hero { 1.0 } else { 0.5 };
@@ -83,29 +119,25 @@ impl Spikes {
     }
 }
 
-/// Spikes on the ground below cell `(col, row)`: the short ones or the swords of Hell.
+/// Spikes on the ground below cell `(col, row)`.
 pub fn plant_spikes(
     commands: &mut Commands,
     sprites: &DoodadSprites,
     grid: &TerrainGrid,
     (col, row): (i32, i32),
-    in_hell: bool,
+    blades: &'static Blades,
 ) {
     // `attachDownwardDistance` is 48 px.
     let Some(ground) = (row - 3..row).rev().find(|&row| grid.is_solid(col, row)) else {
         return;
     };
-    let (blades, sheets) = if in_hell {
-        (&SWORDS, [&sprites.hell_spikes, &sprites.hell_spikes_front])
-    } else {
-        (&SHORT, [&sprites.spikes, &sprites.spikes_front])
-    };
     let x = col as f32 * TILE;
     let y = ground as f32 * TILE + (TILE + blades.size.y) * 0.5;
     let corner = Vec2::new((col % blades.looks) as f32 * blades.size.x, 0.0);
-    let [behind, before] = [(sheets[0], Z_BEHIND), (sheets[1], Z_BEFORE)].map(|(sheet, z)| {
+    let [sheet, front] = (blades.sheets)(sprites);
+    let [behind, before] = [(sheet, Z_BEHIND), (front, Z_BEFORE)].map(|(image, z)| {
         let sprite = Sprite {
-            image: sheet.clone(),
+            image,
             rect: Some(Rect::from_corners(corner, corner + blades.size)),
             custom_size: Some(blades.size),
             ..default()
@@ -129,7 +161,7 @@ pub fn plant_spikes(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn impale(
     mut commands: Commands,
-    grid: Res<TerrainGrid>,
+    mut grid: ResMut<TerrainGrid>,
     mut fb: PlayerFeedback,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     sprites: Option<Res<DoodadSprites>>,
@@ -255,11 +287,26 @@ pub fn impale(
             }
         }
         let (col, row) = spikes.block;
+        let is_wire = spikes.blades.spares_hero;
+        if is_wire
+            && grid.wire.get(&spikes.block) == Some(&true)
+            && let Some(sprites) = sprites.as_deref()
+            && let Ok(mut sprite) = blades.get_mut(spikes.front)
+        {
+            // `Spikes.ForceBloody`.
+            sprite.image = sprites.decor(BLOODY_WIRE);
+        }
         if !grid.is_solid(col, row) {
             commands.entity(entity).try_despawn();
             commands.entity(spikes.front).try_despawn();
             let pos = Vec2::new(col as f32, row as f32 + 1.0) * TILE;
-            emit_vfx(&mut fb.vfx, VfxEvent::WoodDebris { pos });
+            if is_wire {
+                grid.wire.remove(&spikes.block);
+                let look = blades.get(spikes.front).cloned().unwrap_or_default();
+                drop_piece(&mut commands, &LOOSE_WIRE, look, pos.extend(Z_BEFORE));
+            } else {
+                emit_vfx(&mut fb.vfx, VfxEvent::WoodDebris { pos });
+            }
         }
     }
 }

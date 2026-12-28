@@ -633,3 +633,19 @@ pub(crate) fn raycast_solid_terrain(
     }
     None
 }
+
+/// `TestVanDammeAnim.CheckForTraps` in barbed wire: it breaks a fall, and stops a
+/// hero as soon as he runs at his full speed. True if it cuts him.
+pub(super) fn catch_on_wire(vel: &mut Vec2, blast_x: &mut f32, run_speed: f32, dir: f32) -> bool {
+    if vel.y < -120.0 {
+        vel.y *= 0.2;
+        return true;
+    }
+    let speed = vel.x + *blast_x;
+    let is_caught = vel.y.abs() < 50.0 && speed * dir > 0.0 && speed.abs() > run_speed - 2.0;
+    if is_caught {
+        *blast_x -= vel.x * 0.4;
+        vel.x = 0.0;
+    }
+    is_caught
+}

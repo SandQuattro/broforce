@@ -2842,7 +2842,7 @@ pub fn spawn_vfx(
                 for (i, bit) in bits.cells().iter().enumerate() {
                     let count = match (bits, i) {
                         (Bits::Leaf, 0) => 3,
-                        (Bits::Leaf, _) => 4,
+                        (Bits::Leaf | Bits::Rubble | Bits::HellRubble, _) => 4,
                         _ => 7,
                     };
                     for _ in 0..count {

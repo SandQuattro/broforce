@@ -81,6 +81,9 @@ ROOFS = {
 # `DoodadType` of the doodads that lose leaves: `TreeBushes`, `Tree`.
 LEAFY = (13, 14)
 
+# The layer of the colliders on which one only stands.
+PLATFORM = 15
+
 # What is no part of a doodad: its falling pieces, the lights of the night, the bubbles.
 ALONE = ("damageMooks", "flickerRate", "animatedRestFrame")
 
@@ -99,6 +102,8 @@ PLAIN = {
     "toughness": "None",
     "scaffold": "None",
     "body": "None",
+    "car": "None",
+    "ledges": "&[]",
     "pieces": "&[]",
 }
 
@@ -198,6 +203,44 @@ def below(go, x: float, y: float, z: float):
             yield from below(found, *place)
 
 
+def ledges(go, x: float = 0.0, y: float = 0.0, w: float = 1.0, h: float = 1.0):
+    """Where one can stand on `go` and the active objects below it: the ends and the top."""
+    transform, tree = part(go, "Transform")
+    for box in components(go):
+        found = box.read_typetree() if box.type.name == "BoxCollider" else {}
+        if go.read_typetree()["m_Layer"] == PLATFORM and found.get("m_Enabled"):
+            center, size = found["m_Center"], found["m_Size"]
+            left, half = x + w * center["x"], w * size["x"] / 2
+            top = y + h * (center["y"] + size["y"] / 2)
+            yield f"[{left - half:.1f}, {left + half:.1f}, {top:.1f}]"
+    for child in tree["m_Children"]:
+        sub = R.resolve(transform, child)
+        place, found = sub.read_typetree(), owner(sub)
+        # The windscreens are steep.
+        is_level = abs(place["m_LocalRotation"]["z"]) < 0.1
+        if is_level and found.read_typetree()["m_IsActive"]:
+            at, scale = place["m_LocalPosition"], place["m_LocalScale"]
+            at = (x + w * at["x"], y + h * at["y"])
+            yield from ledges(found, *at, w * scale["x"], h * scale["y"])
+
+
+def car(root, doodad, tree) -> str:
+    """A `DoodadDestroyable` that falls and explodes."""
+    fields = ("collidersPristine", "collidersDamaged", "collidersDestroyed")
+    groups = [R.resolve(doodad, tree[field]) for field in fields]
+    every = list(ledges(root))
+    # Those of the van are the same after every blow.
+    looks = [list(ledges(group)) if group else every for group in groups]
+    if None in groups and any(set(look) != set(every) for look in looks):
+        raise RuntimeError(f"{name(root)}: its colliders change")
+    looks = [f"&[{', '.join(dict.fromkeys(look))}]" for look in looks]
+    return (
+        f"CarDef {{ health: {tree['health']}, "
+        f"half: [{tree['width'] / 2:.1f}, {tree['height'] / 2:.1f}], "
+        f"ledges: [{', '.join(looks)}] }}"
+    )
+
+
 def strip(root) -> str | None:
     """How a doodad chooses its picture from those in a row."""
     if tree := script(root, "uVCollumns")[1]:
@@ -221,7 +264,7 @@ def decor(
     _, sprite = script(root, "pixelDimensions")
     _, moves = script(root, "frameSpacingWidth")
     _, hides = script(root, "rows")
-    toughness = flips = scaffold = None
+    toughness = flips = scaffold = wheels = None
     holds = [False] * 3
     pieces: list[str] = []
     if doodad:
@@ -238,6 +281,8 @@ def decor(
                 f"delay: {tree['damageDelay']:.2f}, damaged: {maybe(looks[0])}, "
                 f"skeleton: {maybe(looks[1])}, is_leafy: {flag(tree['doodadType'] in LEAFY)} }}"
             )
+        if tree.get("willExplode") and tree["crushUnitsAndTerrain"]:
+            wheels = car(root, doodad, tree)
         if "collumnSize" in tree:
             scaffold = (
                 f"Scaffold {{ cols: {tree['collumnSize']}, rows: {tree['rowSize']}, "
@@ -287,6 +332,8 @@ def decor(
         "toughness": maybe(toughness),
         "scaffold": maybe(scaffold),
         "body": maybe(dead),
+        "car": maybe(wheels),
+        "ledges": f"&[{', '.join(ledges(root) if is_whole and not (dead or wheels) else ())}]",
         "pieces": f"&[{', '.join(pieces)}]",
     }
     told = [f"{field}: {value}" for field, value in values.items() if value != PLAIN.get(field)]
@@ -485,6 +532,70 @@ def sewage(holder) -> list[str]:
     ]
 
 
+def bit(drawn: list, cut: Image.Image, half: float, life: float, gravity: float, spin: float) -> str:
+    """Puts a picture into `decor/bits.rgba`."""
+    drawn.append(cut)
+    return (
+        f"Bit {{ rect: [{8 * (len(drawn) - 1)}.0, 0.0, {cut.width}.0, {cut.height}.0], half: {half:.1f}, "
+        f"life: {life:.1f}, gravity: {gravity:.1f}, spin: {spin:.1f} }}"
+    )
+
+
+def shards(drawn: list) -> list[str]:
+    """`CreateGlassShards`."""
+    holder, emitters = find_script("particlesGlassShards")
+    emitter = R.resolve(holder, emitters["particlesGlassShards"]).read_typetree()
+    white = Image.new("RGBA", (8, 8), "white")
+    sizes = range(int(emitter["minSize"]), int(emitter["maxSize"]) + 1)
+    # They live for 3 to 5 seconds.
+    return [bit(drawn, white.crop((0, 0, n, n)), n / 2, 1.6, 600.0, 0.0) for n in sizes]
+
+
+def wire(drawn: list) -> list[str]:
+    """`CreateBarbedWireParticles`."""
+    holder, emitters = find_script("shinyMetalParticles1")
+    rows = []
+    # The dots live for 3 to 4.5 seconds, and the metal for 2 to 3.
+    kinds = (("particlesDirtSmallerWhite", 0.8, 1.5), ("shinyMetalParticles1", 1.0, 1.0))
+    for field, grey, life in (*kinds, ("shinyMetalParticles2", 1.0, 1.0)):
+        found = R.resolve(holder, emitters[field])
+        renderer, tree = part(owner(found), "ParticleRenderer")
+        image = picture(renderer, tree["m_Materials"][0]).read().image.convert("RGBA")
+        size = int(found.read_typetree()["maxSize"])
+        cut = tinted(image.crop((0, 0, size, size)), dict.fromkeys("rgb", grey) | {"a": 1.0})
+        rows.append(bit(drawn, cut, size / 2, life, 600.0, 0.0))
+    return rows
+
+
+def bloody_wire(city) -> list[str]:
+    root = root_of(city, city.read_typetree()["fenceDoodads"][1])
+    spikes, tree = script(root, "spikeTrapHeight")
+    return [
+        "",
+        "/// The barbed wire that has cut the hero.",
+        f"pub const BLOODY_WIRE: &str = {text(sheet(spikes, tree['bloodyMaterial']))};",
+    ]
+
+
+def rubble(drawn: list, theme, bits: str) -> dict[str, list[str]]:
+    """`CreateDirtWhiteParticles` in the two colours of the boulders."""
+    _, block = script(root_of(theme, theme.read_typetree()["boulders"][0]), "particleColor1")
+    holder, emitters = find_script("particlesDirtSmallWhite")
+    rows = []
+    # The dots live for 1 to 2 seconds, and the dirt for 3 to 4.5.
+    kinds = (("particlesDirtDots", 1, 2, 0.6), ("particlesDirtSmallWhite", 4, 4, 1.5))
+    for field, tiles, size, life in kinds:
+        emitter = owner(R.resolve(holder, emitters[field]))
+        renderer, tree = part(emitter, "ParticleRenderer")
+        image = picture(renderer, tree["m_Materials"][0]).read().image.convert("RGBA")
+        side = image.width // tiles
+        for i, color in enumerate(("particleColor1", "particleColor2")):
+            cut = image.crop((i * side, 0, (i + 1) * side, side)) if tiles > 1 else image
+            cut = tinted(cut.crop((0, 0, size, size)), block[color])
+            rows.append(bit(drawn, cut, size / 2, life, 600.0, 0.0))
+    return {bits: rows}
+
+
 def main() -> None:
     theme = next(
         o
@@ -497,6 +608,7 @@ def main() -> None:
     city = find_themeholder(THEMEHOLDERS["city"])
     consts += listed(city, CITY_LISTS, shrapnels)
     consts += sewage(city)
+    consts += bloody_wire(city)
     consts += listed(find_script("cityBackgroundProps")[0], SHARED_LISTS, shrapnels)
 
     consts += poles(shrapnels)
@@ -509,9 +621,13 @@ def main() -> None:
         block, tree = script(root_of(theme, lists[field]), "collapseHealthPoint")
         kinds = ("shrapnelPrefab", "shrapnelBitPrefab", "shrapnelBitPrefab3")
         shrapnels[bits] = [root_of(block, tree[kind]) for kind in kinds]
+    for bits, i in (("BlueMetal", 16), ("RedMetal", 17)):
+        container = root_of(city, city.read_typetree()["indoorDoodads"][i])
+        block, tree = script(container, "shrapnelPrefab3")
+        shrapnels[bits] = [root_of(block, tree[f"shrapnelPrefab{n}"]) for n in (1, 2, 3)]
     cells = {go.path_id: go for found in shrapnels.values() for go in found}
-    strip = Image.new("RGBA", (8 * len(cells), 4))
-    for i, go in enumerate(cells.values()):
+    drawn = []
+    for go in cells.values():
         _, sprite = script(go, "pixelDimensions")
         corner, size = sprite["lowerLeftPixel"], sprite["pixelDimensions"]
         left, w, h = int(corner["x"]), int(size["x"]), int(size["y"])
@@ -520,17 +636,18 @@ def main() -> None:
         cut = image.crop((left, low - h, left + w, low))
         is_leaf = go in shrapnels["Leaf"]
         cut = tinted(cut, lists["leafColor"] if is_leaf else sprite["color"])
+        _, tree = script(go, "lifeM")
+        fall, spin = 500 * tree["gravityM"], tree["rotationSpeedMultiplier"]
+        cells[go.path_id] = bit(drawn, cut, tree["size"] / 2, tree["lifeM"], fall, spin)
+    found = {bits: [cells[go.path_id] for go in found] for bits, found in shrapnels.items()}
+    found |= rubble(drawn, theme, "Rubble")
+    found |= rubble(drawn, find_themeholder(THEMEHOLDERS["hell"]), "HellRubble")
+    found["Shards"] = shards(drawn)
+    found["Wire"] = wire(drawn)
+    strip = Image.new("RGBA", (8 * len(drawn), 4))
+    for i, cut in enumerate(drawn):
         strip.paste(cut, (8 * i, 0))
-        _, shrapnel = script(go, "lifeM")
-        cells[go.path_id] = (
-            f"Bit {{ rect: [{8 * i}.0, 0.0, {w}.0, {h}.0], half: {shrapnel['size'] / 2:.1f}, "
-            f"life: {shrapnel['lifeM']:.1f}, gravity: {500 * shrapnel['gravityM']:.1f}, "
-            f"spin: {shrapnel['rotationSpeedMultiplier']:.1f} }}"
-        )
-    arms = [
-        f"Self::{bits} => &[{', '.join(cells[go.path_id] for go in found)}],"
-        for bits, found in shrapnels.items()
-    ]
+    arms = [f"Self::{bits} => &[{', '.join(rows)}]," for bits, rows in found.items()]
 
     trees = []
     for ptr in lists["trees"]:
@@ -577,6 +694,9 @@ def main() -> None:
         "pub toughness: Option<Toughness>,",
         "pub scaffold: Option<Scaffold>,",
         "pub body: Option<Body>,",
+        "pub car: Option<CarDef>,",
+        "/// Where one can stand on it: the left and the right end, and the top.",
+        "pub ledges: &'static [[f32; 3]],",
         "/// What falls down when it loses its support.",
         "pub pieces: &'static [DecorPiece],",
         "}",
@@ -655,6 +775,16 @@ def main() -> None:
         "pub gull: Perch,",
         "}",
         "",
+        "/// `DoodadDestroyable`: a car. Its looks are side by side in the sheet: whole, damaged,",
+        "/// and the wreck.",
+        "pub struct CarDef {",
+        "pub health: i32,",
+        "/// Half of its size for the shots.",
+        "pub half: [f32; 2],",
+        "/// The ledges of every look.",
+        "pub ledges: [&'static [[f32; 3]]; 3],",
+        "}",
+        "",
         "/// Where a seagull sits.",
         "pub struct Perch {",
         "pub at: [f32; 2],",
@@ -695,7 +825,7 @@ def main() -> None:
         "/// What flies away from a broken piece.",
         "#[derive(Clone, Copy, Debug, PartialEq, Eq)]",
         "pub enum Bits {",
-        *(f"{bits}," for bits in shrapnels),
+        *(f"{bits}," for bits in found),
         "}",
         "",
         "/// `Shrapnel`: a cell of `decor/bits.rgba`.",

@@ -20,6 +20,7 @@ mod boss_cutscene;
 mod boss_strikes;
 mod bosses;
 mod brotality;
+mod cars;
 mod corpse_cages;
 mod countdown;
 mod cross;
@@ -120,6 +121,7 @@ use bosses::{
     update_sandworm, update_walls_of_guns,
 };
 use brotality::{Brotality, run_brotality};
+use cars::run_cars;
 use corpse_cages::{strike_cages, update_cages};
 use countdown::{Countdown, CountdownArt, run_countdown, run_info_bar};
 use cross::{fly_gulls, update_crosses};
@@ -414,6 +416,7 @@ fn main() {
                                 drop_pieces,
                                 slide_impaled,
                                 lay_ledges,
+                                run_cars,
                             )
                                 .chain(),
                             break_torches,
