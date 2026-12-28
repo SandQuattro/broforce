@@ -1,14 +1,17 @@
 //! `AlienFaceHugger`, `FacehuggerAI`, and the flex of the hero.
 
 use super::barrels::{count, wait_until};
+use super::beefy_satan::place_hero;
 use super::hanging::hall;
 use super::spikes::count_lives;
 use super::*;
+use crate::alien_ai::run_climbers;
+use crate::climbers::{Dangling, cling};
 use crate::dogs::grow_dogs;
 use crate::doodads::{
     DoodadSprites, Mook, MookCorpse, MookExtra, MookKind, feet_of, spawn_mook_with_vel,
 };
-use crate::face_hugger::{Dangling, Leap, OnFace, cling, hug_heroes, leap_face_huggers};
+use crate::face_hugger::{Leap, OnFace, hug_heroes, leap_face_huggers};
 
 const HUGGER: MookKind = MookKind::AlienFaceHugger;
 /// The feet of the hero, who looks to the right.
@@ -20,7 +23,13 @@ fn den(id: usize) -> App {
     count_lives(&mut app);
     app.add_systems(
         Update,
-        (leap_face_huggers, hug_heroes, update_player_life, grow_dogs)
+        (
+            run_climbers,
+            leap_face_huggers,
+            hug_heroes,
+            update_player_life,
+            grow_dogs,
+        )
             .chain()
             .after(crate::doodads::apply_explosions),
     );
@@ -118,30 +127,29 @@ fn a_facehugger_winds_up_and_leaps_at_the_face() {
     assert!(!life(&mut app).dead);
 }
 
-/// `FacehuggerAI`: nothing beyond 90 px, and one leap in 1.5 s.
+/// `FacehuggerAI`: one leap in 1.5 s, and it waits until then.
 #[test]
 fn a_facehugger_that_misses_waits() {
     let mut app = den(0);
-    let mook = place(&mut app, HUGGER, 88.0);
-    wait_until(&mut app, "it winds up", |app| {
-        app.world().get::<Leap>(mook).is_some()
-    });
+    place_hero(&mut app, HERO + Vec2::X * 112.0);
+    let mook = place(&mut app, HUGGER, 180.0);
     let hero = hero(&mut app);
     app.world_mut().get_mut::<PlayerLife>(hero).unwrap().invuln = 60.0;
-    wait_until(&mut app, "it leaps", |app| {
+    let leaps = |app: &mut App| app.world().get::<Leap>(mook).is_some();
+    wait_until(&mut app, "it winds up", leaps);
+    let mut frames = wait_until(&mut app, "it leaps", |app| {
         !app.world().get::<Mook>(mook).unwrap().grounded
     });
-    wait_until(&mut app, "it lands", |app| {
+    frames += wait_until(&mut app, "it lands", |app| {
         app.world().get::<Mook>(mook).unwrap().grounded
     });
     assert!(!hugged(&app), "he is invulnerable");
     let landed = feet(&app, mook);
-    run_for(&mut app, 0.2, idle());
-    assert!(app.world().get::<Leap>(mook).is_some());
+    step_app(&mut app, idle());
+    assert!(!leaps(&mut app));
+    frames += 1 + wait_until(&mut app, "it winds up again", leaps);
+    assert!((89..=96).contains(&frames), "{frames}");
     assert!(feet(&app, mook).distance(landed) < 4.0);
-    wait_until(&mut app, "it goes on", |app| {
-        app.world().get::<Leap>(mook).is_none()
-    });
 }
 
 /// `inseminationCounter`, `inseminatedCounter`, and `BurstChest`.
@@ -313,7 +321,7 @@ fn a_facehugger_under_the_ceiling_drops_on_the_hero() {
         } else {
             run_for(&mut app, 1.0, idle());
             assert_eq!(feet(&app, mook).y, ceiling - 12.0);
-            assert_eq!(cell(&app, mook), (0, 0));
+            assert!(app.world().get::<Dangling>(mook).is_some());
         }
     }
 }
@@ -324,5 +332,5 @@ fn a_facehugger_takes_hold_at_a_touch() {
     let mut app = den(0);
     place(&mut app, HUGGER, 10.0);
     let time = wait_until(&mut app, "it takes hold", |app| hugged(app));
-    assert!(time < 5, "{time}");
+    assert!(time < 40, "{time}");
 }

@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use crate::alarm_wave::AlarmWave;
+use crate::alien_ai::{Climber, Prey};
 use crate::audio::{Sfx, emit_sfx};
 use crate::decor::{Cell, center};
 use crate::doodads::{
@@ -62,10 +63,11 @@ pub fn heed_alerts(
         &Transform,
         Option<&mut Idle>,
         Option<&mut Scout>,
+        Option<&mut Climber>,
     )>,
 ) {
     for alert in alerts.read() {
-        for (mut mook, mut ex, tf, idle, scout) in &mut mooks {
+        for (mut mook, mut ex, tf, idle, scout, climber) in &mut mooks {
             let kind = ex.kind;
             let feet = feet_of(tf, kind.frame_dims().2);
             let is_upset = ex.panic > 0.0 || ex.burning > 0.0 || ex.attracted || ex.lure.is_some();
@@ -77,6 +79,13 @@ pub fn heed_alerts(
                 scout.alert(alert.at, alert.hero);
                 continue;
             }
+            if let Some(mut climber) = climber {
+                climber.alert(Prey {
+                    at: alert.hero.unwrap_or(alert.at),
+                    is_hero: alert.hero.is_some(),
+                });
+                continue;
+            }
             if ex.aiming || ex.guard.is_some() || ex.suicide_armed {
                 continue;
             }
@@ -85,7 +94,7 @@ pub fn heed_alerts(
                 None if chance(feet.x + time.elapsed_secs()) > 0.5 => 1.0,
                 None => -1.0,
             };
-            if kind.is_bomber() || kind == MookKind::AlienMelter {
+            if kind.is_bomber() {
                 ex.roused = true;
             } else if let Some(guard) = Guard::new(kind, side) {
                 ex.guard = Some(guard);

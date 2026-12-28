@@ -716,8 +716,9 @@ fn enemies_move_at_the_speeds_of_the_original() {
         (MookKind::Skinless, 90.0, 140.0, 90.0),
         (MookKind::Dog, 100.0, 155.0, 70.0),
         (MookKind::MegaDog, 100.0, 155.0, 70.0),
-        (MookKind::AlienFaceHugger, 90.0, 135.0, 63.0),
-        (MookKind::AlienXenomorph, 90.0, 120.0, 63.0),
+        // [`crate::alien_ai`] alerts these two.
+        (MookKind::AlienFaceHugger, 90.0, 90.0, 63.0),
+        (MookKind::AlienXenomorph, 90.0, 90.0, 63.0),
         (MookKind::AlienMelter, 45.0, 150.0, 31.5),
         (MookKind::AlienMosquito, 60.0, 79.8, 60.0),
     ] {

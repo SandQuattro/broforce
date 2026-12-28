@@ -18,7 +18,7 @@ use crate::input::PlayerInput;
 use crate::level::Doodad;
 use crate::parallax::ParallaxCamera;
 use crate::pathing::{Cell, Keys, PathAgent, Place, Skills, cell_at, find_path};
-use crate::player::walker::{Gait, Ground, MAX_FALL};
+use crate::player::walker::{Gait, Ground, JUMP_TIME, MAX_FALL};
 use crate::player::{
     EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, raycast_solid_terrain,
     spawn_primary_shot,
@@ -247,7 +247,7 @@ impl Follower {
     fn new(roll: &mut impl FnMut() -> f32) -> Self {
         let delay = roll();
         Self {
-            agent: PathAgent::default(),
+            agent: PathAgent::new(Skills::VILLAGER),
             has_leader: false,
             waits: false,
             path_delay: delay,
@@ -995,6 +995,7 @@ pub fn run_villagers(
                 MAN | WOMAN => 180.0,
                 _ => 200.0,
             },
+            jump_time: JUMP_TIME,
             max_fall: if villager.chute.is_some() {
                 CHUTE_FALL
             } else {
