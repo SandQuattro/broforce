@@ -199,6 +199,14 @@ always arise not in the map data itself, but at the seam:
     refugees count from 3), and some prefabs of a list of pictures are something
     else (`DoodadBloodPool` among the grass). Check for every level that uses the
     theme that each variation it asks for is there.
+29. **What a prefab holds is not all to be seen.**
+    `GibHolder.Awake` hides its children: a trash bag was drawn with the 33 pieces
+    that fly out of it. Look for the scripts that hide or move children before
+    drawing them as layers. A ray along `-transform.up` also follows the turn that
+    `Start` gives to the thing, so a turned web hangs on the wall, not on the floor.
+30. **Add new pictures to a shared sheet at its end.**
+    `assets/local/` serves every checkout, and an older build has the old places of
+    the pictures compiled in. A new one in the middle moves all that follow.
 
 ## Checklist Before Adding or Editing Any Level Object
 

@@ -181,10 +181,10 @@ pub use rider::update_rider;
 pub use specials::Grenade;
 pub use specials::{
     AcidExplosion, BARREL_DAMAGE, BarrelExplosion, BroSpecialKind, EnemyExplosion, Explosion,
-    FlashStun, Flee, FreezePulse, HologramDecoy, MissileHit, NoisyExplosion, PanicPulse,
-    special_kind, update_barrel_explosions, update_delay_explosions, update_grenades,
-    update_hologram_decoys, update_rc_cars, update_special_buffs, update_special_retriggers,
-    update_teleport_fx,
+    FlashStun, Flee, FreezePulse, HologramDecoy, MissileHit, NoisyExplosion, PIPE_BLAST,
+    PanicPulse, PipeBlast, special_kind, update_barrel_explosions, update_delay_explosions,
+    update_grenades, update_hologram_decoys, update_rc_cars, update_special_buffs,
+    update_special_retriggers, update_teleport_fx,
 };
 #[cfg(test)]
 pub use specials::{MolotovFire, RemoteControlCar};

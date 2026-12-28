@@ -397,7 +397,7 @@ fn a_door_falls_with_the_block_that_holds_it() {
         run_for(&mut app, 0.1, PlayerInput::default());
         assert_eq!(door(&mut app), None, "row {row}");
         let grid = app.world().resource::<TerrainGrid>();
-        assert!(grid.doors.is_empty(), "it is still in the way");
+        assert!(grid.barriers.is_empty(), "it is still in the way");
     }
 }
 

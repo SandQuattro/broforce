@@ -12,7 +12,7 @@ use crate::beheading::Victim;
 use crate::parallax::TILE;
 use crate::player::{Player, PlayerFeedback, SPRITE_OFFSET_Y};
 use crate::roofs::{self, BOARDS, is_roof};
-use crate::terrain::{FallingBlock, TerrainGrid, WideCrate, damage_terrain_cell};
+use crate::terrain::{FallingBlock, Rolled, SANDBAG, TerrainGrid, WideCrate, crush_terrain_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 /// `FallingBlock.yFallingSpeed`, `maxFallSpeed`, and `bounceThreshold`.
@@ -23,8 +23,8 @@ const BLOCK_BOUNCE: f32 = 200.0;
 const BOULDER_BOUNCE: f32 = 100.0;
 
 /// Falling crates, slabs and roofs: they crush soldiers and the hero, break cages,
-/// and hurt Satan. The slabs, the big crates, and the boulders stay on the ground,
-/// and the others go to pieces.
+/// and hurt Satan. The slabs, the sandbags, the big crates, and the boulders stay on
+/// the ground, and the others go to pieces.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_falling_blocks(
     mut commands: Commands,
@@ -72,6 +72,7 @@ pub fn update_falling_blocks(
     for (ent, mut block, mut tf, wide) in &mut blocks {
         // `FallingBlock.HitUnits`: a slow one hurts nobody, and neither do boards.
         let strikes = block.vel_y < -40.0 && block.raw != BOARDS;
+        let is_tough = matches!(block.raw, 12 | SANDBAG);
         block.vel_y = (block.vel_y - BLOCK_GRAVITY * dt).max(-BLOCK_MAX_FALL);
         let from_row = row_of(tf.translation.y);
         tf.translation.y += block.vel_y * dt;
@@ -119,7 +120,7 @@ pub fn update_falling_blocks(
             if is_under(feet, MookKind::Regular) {
                 struck = true;
                 // The small crates only break on him (`CrateBlock.HitUnits`).
-                if block.raw == 12 || wide.is_some() {
+                if is_tough || wide.is_some() {
                     crate::flame_worm::strike_hero(
                         &mut enemy_booms,
                         feet,
@@ -171,7 +172,7 @@ pub fn update_falling_blocks(
                     if let (Some(hp), Some(damage)) =
                         (fb.terrain_hp.as_deref_mut(), wide.land_damage())
                     {
-                        damage_terrain_cell(&mut grid, hp, wide.col, wide.row - 1, damage);
+                        crush_terrain_cell(&mut grid, hp, wide.col, wide.row - 1, damage);
                     }
                     // `BoulderBlock.CheckGroundBelowWhileResting`.
                     grid.disturb(tx, wide.row as i32);
@@ -190,9 +191,15 @@ pub fn update_falling_blocks(
             continue;
         }
         if let Some(row) = landed
-            && block.raw == 12
+            && is_tough
         {
-            emit_sfx(&mut fb.sfx, Sfx::SlabHit);
+            let is_bag = block.raw == SANDBAG;
+            let sound = if is_bag {
+                Sfx::SandbagLand
+            } else {
+                Sfx::SlabHit
+            };
+            emit_sfx(&mut fb.sfx, sound);
             if block.vel_y < -BLOCK_BOUNCE {
                 bounce(&mut block, &mut fb);
                 continue;
@@ -200,10 +207,14 @@ pub fn update_falling_blocks(
             // `FallingBlock.Land`.
             let (col, row) = (tx as usize, row as usize);
             if let Some(cell) = grid.cells.get_mut(row).and_then(|cells| cells.get_mut(col)) {
-                *cell = 12;
+                *cell = block.raw;
+            }
+            if is_bag {
+                let variant = block.variant;
+                grid.rolled.insert((col, row), Rolled { variant, turns: 0 });
             }
             if let Some(hp) = fb.terrain_hp.as_deref_mut() {
-                damage_terrain_cell(&mut grid, hp, col, row - 1, 1);
+                crush_terrain_cell(&mut grid, hp, col, row - 1, 1);
             }
             if let Some(d) = fb.dirty.as_deref_mut() {
                 d.0 = true;
@@ -212,7 +223,7 @@ pub fn update_falling_blocks(
             continue;
         }
         // `CrateBlock.HitUnits` breaks the crate.
-        if is_lost || landed.is_some() || (struck && block.raw != 12) {
+        if is_lost || landed.is_some() || (struck && !is_tough) {
             grid.wreck_fallen(block.home, block.raw);
             if is_roof(block.raw) || block.raw == BOARDS {
                 if let Some(row) = landed {

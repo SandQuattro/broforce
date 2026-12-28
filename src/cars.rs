@@ -130,11 +130,11 @@ fn shake(fb: &mut PlayerFeedback, strength: f32) {
 }
 
 /// `CreateGlassShards`.
-fn break_glass(fb: &mut PlayerFeedback, pos: Vec2, force: f32, vel: Vec2) {
+pub fn break_glass(fb: &mut PlayerFeedback, pos: Vec2, spread: f32, force: f32, vel: Vec2) {
     let glass = VfxEvent::Bits {
         bits: Bits::Shards,
         pos,
-        spread: 15.0,
+        spread,
         force,
         vel,
     };
@@ -179,7 +179,7 @@ pub fn run_cars(
             let is_new = blow.shot.is_none_or(|shot| !car.shots.contains(&shot));
             if is_new && car.take(blow.damage) && car.look == DAMAGED {
                 let vel = Vec2::new(0.0, 60.0) + blow.force * 0.3;
-                break_glass(fb, shells[i].center, 90.0, vel);
+                break_glass(fb, shells[i].center, 15.0, 90.0, vel);
                 shake(fb, 0.5);
             }
         }
@@ -192,7 +192,7 @@ pub fn run_cars(
             is_wrecked |= car.stand(&mut grid, fb, dt);
         }
         if is_wrecked {
-            break_glass(fb, car.at + car.picture, 180.0, Vec2::new(0.0, 100.0));
+            break_glass(fb, car.at + car.picture, 15.0, 180.0, Vec2::new(0.0, 100.0));
             blow_up_around(
                 commands,
                 fb,

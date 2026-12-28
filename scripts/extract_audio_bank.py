@@ -155,6 +155,12 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Hit_LargeRockSmash2ShortLow",
         "Hit_LargeRockSmash3Short",
     ],
+    # `hitSounds` of `SandbagBlock`, and `TrashBag.trashSound`.
+    "WORLD_SANDBAG_LAND": [
+        "Wood Thunk12 Short",
+        *(f"Wood Thunk{i}" for i in (11, 4, 1)),
+    ],
+    "WORLD_TRASH_BREAK": ["TrashSound_mixdown"],
     "WORLD_BUSH_HIT": ["Hit_Bush_Leaves3", "Hit_Bush_Leaves2", "Hit_Bush_Leaves1"],
     "WORLD_BUSH_DEATH": [f"Hit_Leaves{i:02}" for i in range(1, 6)],
     "WORLD_SKULL_BREAK": ["BoneBreak_Small01", "BoneBreak_Small02_short"],

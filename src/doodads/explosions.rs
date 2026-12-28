@@ -63,6 +63,7 @@ pub struct OtherBlasts<'w, 's> {
     time: Option<Res<'w, Time>>,
     noisy: Option<ResMut<'w, Messages<crate::player::NoisyExplosion>>>,
     acid: Option<MessageReader<'w, 's, crate::player::AcidExplosion>>,
+    pipes: Option<MessageReader<'w, 's, crate::player::PipeBlast>>,
 }
 
 /// `MapController.DamageGround` of the weakest rockets and grenades.
@@ -158,6 +159,17 @@ pub fn apply_explosions(
     if let Some(blasts) = others.acid.as_mut() {
         let acid = |b: &crate::player::AcidExplosion| (b.blast, BlastKind::Acid, b.ground, b.knock);
         all_booms.extend(blasts.read().map(acid));
+    }
+    if let Some(blasts) = others.pipes.as_mut() {
+        // `PipeBlock.Explode`.
+        all_booms.extend(blasts.read().map(|&crate::player::PipeBlast(at)| {
+            let blast = crate::player::Explosion {
+                pos: at - Vec2::new(0.0, 4.0),
+                radius: 30.0,
+                damage: 13,
+            };
+            (blast, BlastKind::Plain, (at, 20.0, 5), (40.0, 200.0))
+        }));
     }
     let seconds = others.time.as_deref().map_or(0.0, |t| t.elapsed_secs());
     for (boom, kind_of_blast, (ground, range, dig), knock) in all_booms {

@@ -9,9 +9,9 @@ use bevy::prelude::*;
 use crate::alarms::{ALARM, ON_TOWER, equip_tower};
 use crate::assets::decor_prefabs::{
     ALARM_TOWER, BLOODY_WIRE, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR,
-    CITY_OUTDOOR, CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FENCES, FLOTSAM, Flip, INDOOR,
+    CITY_OUTDOOR, CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FENCES, FLOTSAM, Fits, Flip, INDOOR,
     MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, Scaffold,
-    Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS,
+    Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS, WEBS,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -22,6 +22,7 @@ use crate::cross::perch_gull;
 use crate::doodads::{
     DoodadSprites, EnemyClock, Mook, MookExtra, Z_DOODAD, batter_mook, feet_of, unit_in_reach,
 };
+use crate::doors::Pane;
 use crate::drill_carrier::ground_below;
 use crate::flame_worm::enemy_step;
 use crate::hanging::{chance, is_frozen};
@@ -32,6 +33,7 @@ use crate::player::{Bullet, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSE
 use crate::roofs::POLE;
 use crate::terrain::{
     OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_BACKWALL, Z_FOREGROUND_DOODADS, is_loose,
+    quarter_turns,
 };
 use crate::vehicles::Roofs;
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -58,6 +60,10 @@ pub const GRASS: u16 = 53;
 const FENCE: u16 = 22;
 /// Their first variations are no pictures.
 const REFUGEES: u16 = 92;
+/// `DoodadType.AlienTerrainDecoration`, of which only the webs are here: every other
+/// variation from the first one on.
+const ALIEN_GROUND: u16 = 70;
+const FIRST_WEB: i32 = 9;
 const FIRST_REFUGEE: i32 = 3;
 /// `Map.PlaceBlock`: the depth of the back wall.
 const BACK_WALL: f32 = 17.0;
@@ -136,6 +142,7 @@ pub fn prefabs(dtype: u16, is_city: bool) -> Option<(&'static [DecorDef], usize)
         28 => return Some((SCAFFOLDS_BEHIND, RANDOM_BEHIND)),
         40 => EVIL,
         GRASS if is_city => CITY_GRASS,
+        ALIEN_GROUND => WEBS,
         76 => VAULT_WINDOWS,
         77 => VENTS,
         85 => CITY_WINDOWS,
@@ -164,6 +171,7 @@ pub fn sheets() -> BTreeSet<&'static str> {
         VENTS,
         CITY_WINDOWS,
         REFUGEE_PROPS,
+        WEBS,
     ];
     let all = lists.into_iter().chain(TOWERS).flatten().flat_map(|def| {
         let tough = def.toughness.iter();
@@ -200,6 +208,11 @@ fn prefab(d: &Doodad, is_city: bool) -> Option<&'static DecorDef> {
         return None;
     }
     let (list, random) = prefabs(d.dtype, is_city)?;
+    if d.dtype == ALIEN_GROUND {
+        let web = d.variation - FIRST_WEB;
+        let web = usize::try_from(web).ok().filter(|web| web % 2 == 0)?;
+        return list.get(web / 2);
+    }
     let first = match d.dtype {
         // `DoodadBloodPool`.
         GRASS if d.variation >= list.len() as i32 => return None,
@@ -264,6 +277,38 @@ pub fn base(grid: &TerrainGrid, (col, row): Cell, reach: i32) -> Option<Cell> {
     below
         .into_iter()
         .find(|&(col, row)| grid.is_solid(col, row))
+}
+
+/// `DoodadFloorGrating.Start`: how many quarter turns to the left a vent makes to
+/// close its shaft.
+fn vent_turns(grid: &TerrainGrid, (col, row): Cell) -> i32 {
+    /// `BackgroundVent`.
+    const SHAFT: u8 = 49;
+    const NEAR: [Cell; 4] = [(-1, 0), (1, 0), (0, 1), (0, -1)];
+    const BELOW_AND_ABOVE: [[Cell; 2]; 2] = [[(-1, -1), (1, -1)], [(-1, 1), (1, 1)]];
+    const LEFT_AND_RIGHT: [[Cell; 2]; 2] = [[(-1, 1), (-1, -1)], [(1, 1), (1, -1)]];
+    let [left, right, up, down] = NEAR;
+    let is_free = |(x, y): Cell| !grid.is_solid(col + x, row + y);
+    let wall = |(x, y): Cell| match grid.back_raw(col + x, row + y) {
+        0 => grid.raw(col + x, row + y),
+        wall => wall,
+    };
+    // Its two ends, the turns that put it at the one or the other, and the blocks
+    // that tell them apart.
+    let (ends, turns, corners) = match NEAR.map(is_free) {
+        [true, true, true, true] => return 0,
+        [true, true, ..] => ([left, right], [-1, 1], BELOW_AND_ABOVE),
+        [_, _, true, true] => ([up, down], [2, 0], LEFT_AND_RIGHT),
+        [true, _, _, true] => ([left, down], [2, 0], LEFT_AND_RIGHT),
+        [_, true, _, true] => ([right, down], [2, 0], LEFT_AND_RIGHT),
+        _ => return 0,
+    };
+    let walls = ends.map(wall);
+    let clues = [walls.map(|wall| wall == SHAFT), walls.map(|wall| wall != 0)];
+    let blocks = corners.map(|corners| corners.map(|cell| !is_free(cell)));
+    let mut clues = clues.into_iter().chain(blocks);
+    let clue = clues.find(|[first, second]| first != second);
+    clue.map_or(0, |[first, _]| turns[usize::from(!first)])
 }
 
 /// The seagulls in the trees of the jungle.
@@ -337,6 +382,56 @@ pub fn lay_ledges(ledges: Query<&Ledge>, platforms: Option<ResMut<OneWayPlatform
     }
 }
 
+/// `CobWebDoodad.Start`: how many quarter turns to the left a cobweb makes to fill
+/// its corner.
+fn cobweb_turns(grid: &TerrainGrid, (col, row): Cell) -> i32 {
+    let [left, right, down, up] =
+        [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(x, y): Cell| grid.is_solid(col + x, row + y));
+    match (down, up) {
+        (true, _) if right => 1,
+        (false, true) if right => 2,
+        (false, true) if left => -1,
+        _ => 0,
+    }
+}
+
+/// `JigglySlimeDoodad.Setup`: the lower left corner of its picture in the sheet, and
+/// how far the picture is from the middle of the cell.
+fn slime_look(grid: &TerrainGrid, (col, row): Cell) -> (Vec2, Vec2) {
+    const DRIPS: [[f32; 2]; 4] = [[64.0, 32.0], [64.0, 64.0], [96.0, 64.0], [96.0, 32.0]];
+    const PUDDLES: [[f32; 2]; 6] = [
+        [128.0, 32.0],
+        [128.0, 64.0],
+        [160.0, 32.0],
+        [160.0, 64.0],
+        [192.0, 32.0],
+        [192.0, 64.0],
+    ];
+    let is_solid = |x, y| grid.is_solid(col + x, row + y);
+    let (is_on, is_under) = (is_solid(0, -1), is_solid(0, 1));
+    let mut look = (Vec2::from(PUDDLES[0]), Vec2::ZERO);
+    if is_under && !is_solid(-1, 0) && !is_solid(1, 0) {
+        let looks: &[_] = if is_on || is_solid(0, -2) {
+            &PUDDLES
+        } else {
+            &DRIPS
+        };
+        let corner = looks[col.rem_euclid(looks.len() as i32) as usize];
+        look = (corner.into(), Vec2::new(0.0, -8.0));
+    }
+    for (side, top) in [(-1, 32.0), (1, 64.0)] {
+        if is_solid(side, 0) && (is_on || is_under) {
+            let (left, y) = if is_on { (0.0, 8.0) } else { (32.0, -8.0) };
+            // The one in a shaft moves twice.
+            look = (
+                Vec2::new(left, top),
+                look.1 + Vec2::new(side as f32 * -8.0, y),
+            );
+        }
+    }
+    look
+}
+
 pub fn spawn_decor(
     commands: &mut Commands,
     sprites: &DoodadSprites,
@@ -369,15 +464,40 @@ pub fn spawn_decor(
         flips += usize::from(def.flip.is_some());
         let is_odd = flips % 2 == 1;
         let is_mirrored = def.flip == Some(Flip::Mirror) && !is_odd;
+        let turns = match def.fits {
+            Some(Fits::Shaft) => vent_turns(grid, cell),
+            Some(Fits::Corner) => cobweb_turns(grid, cell),
+            Some(Fits::Picture) | None => 0,
+        };
+        let turned = |x, y| (quarter_turns(turns) * Vec3::new(x, y, 0.0)).truncate();
         let (mut rect, at) = picture(&def.cell, is_mirrored);
+        let mut at = turned(at.x, at.y);
+        if def.fits == Some(Fits::Picture) {
+            let (corner, offset) = slime_look(grid, cell);
+            let (min, max) = (
+                corner - Vec2::Y * rect.height(),
+                corner + Vec2::X * rect.width(),
+            );
+            (rect, at) = (Rect::from_corners(min, max), offset);
+        }
         if def.flip == Some(Flip::Lower) && is_odd {
             let lower = Vec2::new(0.0, rect.height());
             rect = Rect::from_corners(rect.min + lower, rect.max + lower);
         }
         let mut bases = vec![];
         let [is_on, is_under, is_beside] = def.holds;
+        let beside = |x, y| {
+            let aside = turned(x, y).round().as_ivec2();
+            (col + aside.x, row + aside.y)
+        };
         if is_on {
-            bases.extend(base(grid, cell, 3));
+            let mut below = (1..=3).map(|down| beside(0.0, -down as f32));
+            bases.extend(below.find(is_solid));
+        }
+        if matches!(def.fits, Some(Fits::Corner | Fits::Picture)) {
+            // `AttatchToTerrain`.
+            let corners = [beside(1.0, -1.0), beside(-1.0, 1.0)];
+            bases.extend(corners.iter().filter(|cell| is_solid(cell)));
         }
         if is_under {
             bases.extend(Some((col, row + 1)).filter(is_solid));
@@ -445,7 +565,14 @@ pub fn spawn_decor(
         let z = depth_of(def.depth, grid.is_city) + lift;
         let image = sprite.image.clone();
         let place = Transform::from_translation((center(cell) + at).extend(z));
-        thing.insert((sprite, place));
+        thing.insert((sprite, place.with_rotation(quarter_turns(turns))));
+        let glass = |look: usize| {
+            let found = def.panes.iter().find(|(i, _)| *i == look);
+            found.map(|(_, edges)| Pane::put(center(cell), *edges, turns))
+        };
+        if let Some(glass) = glass(0) {
+            thing.insert(glass);
+        }
         if let Some(car) = &def.car {
             thing.insert(Car::new(car, center(cell), at));
         } else {
@@ -464,7 +591,10 @@ pub fn spawn_decor(
             };
             let above = depth_of(part.depth, grid.is_city) + lift + (n + 1) as f32 * 2e-5 - z;
             let place = Transform::from_translation((offset - at).extend(above));
-            commands.spawn((sprite, place, ChildOf(entity)));
+            let mut part = commands.spawn((sprite, place, ChildOf(entity)));
+            if let Some(glass) = glass(n + 1) {
+                part.insert(glass);
+            }
         }
         for (perch, depth) in def.gulls {
             let z = depth_of(*depth, grid.is_city) + lift;
@@ -669,6 +799,33 @@ fn throw_leaves(fb: &mut PlayerFeedback, pos: Vec2, force: Vec2) {
     emit_vfx(&mut fb.vfx, leaves);
 }
 
+/// `GibHolder.ExplodeFromPoint` of a web or of a trash bag.
+fn burst(fb: &mut PlayerFeedback, bits: Bits, pos: Vec2) {
+    let (spread, force, rise) = match bits {
+        Bits::Web => (10.0, 40.0, 0.0),
+        Bits::Slime => (14.0, 5.0, 0.0),
+        _ => {
+            // `TrashBag.Death`.
+            emit_sfx(&mut fb.sfx, Sfx::TrashBreak);
+            let dirt = VfxEvent::TileChip {
+                pos,
+                wood: false,
+                count: 12,
+            };
+            emit_vfx(&mut fb.vfx, dirt);
+            (4.0, 35.0, 50.0)
+        }
+    };
+    let bits = VfxEvent::Bits {
+        bits,
+        pos,
+        spread,
+        force,
+        vel: Vec2::new(0.0, rise),
+    };
+    emit_vfx(&mut fb.vfx, bits);
+}
+
 /// `DoodadPiece.Launch`: a piece with the look `sprite` falls from `at`.
 pub fn drop_piece(commands: &mut Commands, piece: &'static DecorPiece, sprite: Sprite, at: Vec3) {
     let turns = Quat::from_rotation_z(piece.turns as f32 * FRAC_PI_2);
@@ -714,7 +871,10 @@ pub fn strike_decor(
     grid: Res<TerrainGrid>,
     sprites: Option<Res<DoodadSprites>>,
     mut blows: Blows,
-    mut decors: Query<(Entity, &mut Decor, &mut Sprite, &Transform), Without<Bullet>>,
+    mut decors: Query<
+        (Entity, &mut Decor, &mut Sprite, &Transform, Option<&Pane>),
+        Without<Bullet>,
+    >,
 ) {
     let (targets, shells): (Vec<Entity>, Vec<Shell>) = decors
         .iter()
@@ -729,7 +889,7 @@ pub fn strike_decor(
     let mut shot = vec![];
     for blow in struck {
         let entity = targets[blow.index];
-        let Ok((_, mut decor, mut sprite, _)) = decors.get_mut(entity) else {
+        let Ok((_, mut decor, mut sprite, ..)) = decors.get_mut(entity) else {
             continue;
         };
         if decor.is_bare {
@@ -762,7 +922,7 @@ pub fn strike_decor(
         }
     }
     let mut next = vec![];
-    for (entity, mut decor, mut sprite, tf) in &mut decors {
+    for (entity, mut decor, mut sprite, tf, pane) in &mut decors {
         let def = decor.def;
         decor.spared = (decor.spared - dt).max(0.0);
         if def.frames > 1 {
@@ -789,6 +949,12 @@ pub fn strike_decor(
             continue;
         }
         blows.commands.entity(entity).try_despawn();
+        if let Some(pane) = pane {
+            pane.burst(&mut blows.fb, Vec2::ZERO);
+        }
+        if let Some(bits) = def.gibs {
+            burst(&mut blows.fb, bits, tf.translation.truncate());
+        }
         let side = if decor.is_mirrored { -1.0 } else { 1.0 };
         for piece in def.pieces {
             let at = center(decor.cell) + Vec2::new(piece.from[0] * side, piece.from[1]);

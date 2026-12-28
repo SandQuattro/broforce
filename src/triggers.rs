@@ -28,7 +28,7 @@ use crate::pathing::Cell;
 use crate::player::{Explosion, Player, PlayerIntro, PlayerLife, PlayerLives, SPRITE_OFFSET_Y};
 use crate::scenes::{Acting, Call, Role};
 use crate::tanks::MookTank;
-use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, damage_terrain_cell};
+use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, crush_terrain_cell};
 use crate::trucks::{Z_TRUCK, spawn_truck};
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
 use crate::weather::Weather;
@@ -493,7 +493,7 @@ pub fn update_triggers(
                     if ux < world.grid.width && uy < world.grid.height {
                         let raw = world.grid.cells[uy][ux];
                         if raw != 0 {
-                            let _ = damage_terrain_cell(
+                            let _ = crush_terrain_cell(
                                 &mut world.grid,
                                 &mut world.terrain_hp,
                                 ux,

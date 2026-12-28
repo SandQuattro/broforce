@@ -130,11 +130,13 @@ fn is_bridge(raw: u8) -> bool {
 /// `BoulderBlock`: the raw value of the boulders and the containers, which are
 /// doodads in the levels.
 pub const HEAVY: u8 = 90;
+/// `SandbagBlock`.
+pub const SANDBAG: u8 = 83;
 
-/// `FallingBlock`: slabs, barrels, tanks, crates, boulders, roofs and huts fall
+/// `FallingBlock`: slabs, sandbags, barrels, tanks, crates, boulders, roofs and huts fall
 /// whole. The eggs have a system of their own, and no level has tyres.
 pub fn is_loose(raw: u8) -> bool {
-    matches!(raw, 12 | 16..=18 | HEAVY) || is_roof(raw)
+    matches!(raw, 12 | 16..=18 | HEAVY | SANDBAG) || is_roof(raw)
 }
 
 /// What a loss of the block `below` does to the one `above`, by the rules of
@@ -157,8 +159,7 @@ fn follows(below: u8, above: u8) -> Follows {
     match (below, above) {
         // The chance of a ladder is 0.
         (_, 0 | 6 | 39 | 63..=65 | 13) => Follows::Never,
-        (_, 19 | 26 | 42 | 53) | (26 | 42, _) => Follows::Never,
-        (_, 83) => Follows::Always,
+        (_, 19 | 26 | PIPE | 42 | 53) | (26 | 42, _) => Follows::Never,
         (_, 31..=33) if is_bridge(below) => Follows::ByChance,
         (_, 31..=33) if matches!(kind(below), 1 | 21 | 47 | 48) => Follows::ByChance,
         (_, 31..=33) => Follows::Never,
@@ -305,6 +306,10 @@ fn loose_sprite(
     variant: usize,
 ) -> (Sprite, Anchor) {
     let piece = match raw {
+        SANDBAG => {
+            let bags = cut(&art.sandbag, variant % 2, variant / 2);
+            return (bags, Anchor::CENTER);
+        }
         12 | 17 => None,
         HEAVY => art.crate_doodads.get(variant),
         18 => art.sets.wood.get(variant),
@@ -570,7 +575,7 @@ pub fn update_block_collapse(
 /// Where the falling blocks are drawn: the crates before the units, and the
 /// slabs behind them.
 fn falling_z(raw: u8, z_seq: u32) -> f32 {
-    let z = if raw == 12 {
+    let z = if matches!(raw, 12 | SANDBAG) {
         layer(2.0)
     } else {
         crate::vfx::Z_VFX + 0.45
@@ -645,7 +650,7 @@ fn drop_behind(
         }
         grid.let_go(cell, raw, FALL_PUSH);
         // `landDamage`.
-        let hit = terrain_hp.map(|hp| damage_terrain_cell(grid, hp, x, y - 1, 1));
+        let hit = terrain_hp.map(|hp| crush_terrain_cell(grid, hp, x, y - 1, 1));
         if let Some(CellDamageResult::Destroyed(raw)) = hit {
             grid.collapse.crumbled.push(((x, y - 1), raw));
         }
@@ -704,7 +709,7 @@ fn drop_wide_crate(
     if let Some(hp) = terrain_hp {
         for col in wide.cols() {
             if is_barrel_supported(grid, col, wide.row) {
-                damage_terrain_cell(grid, hp, col, wide.row - 1, 15);
+                crush_terrain_cell(grid, hp, col, wide.row - 1, 15);
             }
         }
     }
@@ -759,7 +764,7 @@ fn block_health(raw: u8, is_city: bool) -> i32 {
         12 | 20 | 30 => 1 - collapse_point(raw),
         31 => 3 - collapse_point(raw),
         32 => 5 - collapse_point(raw),
-        83 => 4,
+        SANDBAG => SANDBAG_SHOTS,
         1..=5 | 14 | 36 | 40 | 43 | 45 | 47 | 50 | 52 | 57 => 5,
         8 | 34 | 78 => 9,
         16 | 17 | 37 => 1,
@@ -771,6 +776,10 @@ fn block_health(raw: u8, is_city: bool) -> i32 {
         _ => 0,
     }
 }
+
+/// `health` 4 and `collapseHealthPoint` -1, in halves: only every second shot or
+/// strike at a sandbag takes 1.
+const SANDBAG_SHOTS: i32 = 10;
 
 /// `collapseHealthPoint`: these start to fall long before they break.
 fn collapse_point(raw: u8) -> i32 {
@@ -801,7 +810,9 @@ impl TerrainHealth {
 /// In [`TerrainGrid::back`]: what is left of a block that leaves something else
 /// than a wall. The rest is the raw value of the block.
 const BROKEN: u8 = 0x80;
-const PIPE: u8 = 28;
+pub const PIPE: u8 = 28;
+/// `PipeBlock.explodeDelayTime`.
+const PIPE_FUSE: f32 = 0.11;
 const VAULT: u8 = 50;
 const CITY_BRICK: u8 = 59;
 /// `BackgroundStoneDoodads`: windows in the back wall.
@@ -848,12 +859,40 @@ pub(crate) fn propane_fuse(raw: u8) -> Option<f32> {
     (raw == 17).then(|| explosive_fuse(raw, 2)).flatten()
 }
 
-/// Applies `damage` to foreground cell `(x, y)`, returning whether a barrel
-/// ignited, a block chipped, or a block shattered.
+/// Applies the `damage` of a shot or a strike to foreground cell `(x, y)`,
+/// returning whether a barrel ignited, a block chipped, or a block shattered.
 ///
 /// An ignited barrel keeps its cell until `update_lit_barrels` burns its fuse
 /// down and sets it off, so callers have nothing left to do for it.
 pub fn damage_terrain_cell(
+    grid: &mut TerrainGrid,
+    health: &mut TerrainHealth,
+    x: usize,
+    y: usize,
+    damage: i32,
+) -> CellDamageResult {
+    if grid.raw(x as i32, y as i32) != SANDBAG {
+        return wear_terrain_cell(grid, health, x, y, damage);
+    }
+    // `SandbagBlock.Damage`.
+    grid.disturb(x as i32, y as i32);
+    wear_terrain_cell(grid, health, x, y, 1)
+}
+
+/// The same for a blast or a weight.
+pub fn crush_terrain_cell(
+    grid: &mut TerrainGrid,
+    health: &mut TerrainHealth,
+    x: usize,
+    y: usize,
+    damage: i32,
+) -> CellDamageResult {
+    let is_bag = grid.raw(x as i32, y as i32) == SANDBAG;
+    let damage = if is_bag { damage * 2 } else { damage };
+    wear_terrain_cell(grid, health, x, y, damage)
+}
+
+fn wear_terrain_cell(
     grid: &mut TerrainGrid,
     health: &mut TerrainHealth,
     x: usize,
@@ -884,6 +923,13 @@ pub fn damage_terrain_cell(
         health.hp[y][x] = grid.health_of(raw);
     }
     let damage = damage.max(1);
+    let is_lit = grid.lit_barrels.contains_key(&(x, y));
+    if raw == PIPE && (is_lit || damage >= health.hp[y][x]) {
+        // `PipeBlock.Collapse`: the next blow does not wait.
+        let fuse = if is_lit { 0.0 } else { PIPE_FUSE };
+        grid.lit_barrels.insert((x, y), fuse);
+        return CellDamageResult::IgnitedBarrel;
+    }
     let point = collapse_point(raw);
     if grid.roofs.spent.contains(&(x, y)) {
         health.hp[y][x] = health.hp[y][x].min(-point);
@@ -895,7 +941,7 @@ pub fn damage_terrain_cell(
     if health.hp[y][x] <= 0 {
         grid.collapse_cell(x, y);
         health.hp[y][x] = 0;
-        if is_roof(raw) {
+        if is_roof(raw) || raw == SANDBAG {
             grid.roofs.debris.push(((x, y), raw));
             return CellDamageResult::IgnitedBarrel;
         }
@@ -946,8 +992,8 @@ pub struct TerrainGrid {
     pub roofs: Roofs,
     /// Where broken crates threw their ammo out.
     pub spilled: Vec<Vec2>,
-    /// The closed doors.
-    pub doors: Vec<Rect>,
+    /// The closed doors, and the glass that is whole.
+    pub barriers: Vec<Rect>,
     /// The bridges below other blocks: a support without a deck
     /// (`BridgeWithGirders.underneathPiece`).
     pub supports: HashSet<(usize, usize)>,
@@ -1016,6 +1062,7 @@ impl TerrainGrid {
             })
             .collect();
         grid.settle_roofs(&level.doodads);
+        grid.pile_sandbags();
         grid.roll_barrels(level, 0);
         for (doodad, d) in level.doodads.iter().enumerate() {
             if let Some(wide) = WideCrate::of(doodad, d, level.biome_theme()) {
@@ -1035,6 +1082,23 @@ impl TerrainGrid {
             .map(|block| (block, false))
             .collect();
         grid
+    }
+
+    /// `Map.PlaceGround`: which picture every sandbag has, and whether it is one
+    /// of the top of a heap.
+    fn pile_sandbags(&mut self) {
+        let is_open = |x, y| matches!(self.raw(x, y), 0 | SANDBAG);
+        let mut piled = vec![];
+        for (y, row) in self.cells.iter().enumerate() {
+            for x in (0..row.len()).filter(|&x| row[x] == SANDBAG) {
+                let (col, row) = (x as i32, y as i32);
+                let is_top =
+                    self.raw(col, row + 1) == 0 && is_open(col - 1, row) && is_open(col + 1, row);
+                let variant = usize::from(is_top) + 2 * (x % 2);
+                piled.push(((x, y), Rolled { variant, turns: 0 }));
+            }
+        }
+        self.rolled.extend(piled);
     }
 
     /// The block under the barbed wire around a unit
@@ -2813,7 +2877,7 @@ pub fn blast_ground(
     for cell in cells_in_circle(grid, center, range * 0.5) {
         let whole = grid.whole_block(cell);
         if struck.insert(whole) {
-            let hit = damage_terrain_cell(grid, health, cell.0, cell.1, damage);
+            let hit = crush_terrain_cell(grid, health, cell.0, cell.1, damage);
             if let CellDamageResult::Destroyed(raw) = hit {
                 destroyed.push((whole, raw));
             }
@@ -2895,7 +2959,7 @@ pub fn update_falling_slabs(
     }
     for at in touched {
         let (col, row) = (cell_at(at.x), cell_at(at.y));
-        if grid.raw(col, row) == 12 {
+        if matches!(grid.raw(col, row), 12 | SANDBAG) {
             grid.shake(col, row, STEP_SHAKE_TIME);
         }
     }
@@ -3128,7 +3192,8 @@ pub fn spawn_terrain(
                 // A wide crate has a picture of its own.
                 if grid.crate_at(x, y).is_none() {
                     let rolled = grid.rolled.get(&(x, y)).copied().unwrap_or_default();
-                    let z = if raw == 12 { Z_TERRAIN } else { Z_LOOSE };
+                    let is_low = matches!(raw, 12 | SANDBAG);
+                    let z = if is_low { Z_TERRAIN } else { Z_LOOSE };
                     let z = z + seq as f32 * Z_UNIQUE_STEP;
                     seq += 1;
                     commands.spawn((
@@ -3376,16 +3441,6 @@ pub fn spawn_terrain(
                     Vec2::splat(TILE),
                     &mut seq,
                 ),
-                83 => {
-                    // `Map.PlaceGround`: the top of a heap, and whole ones.
-                    let is_sand = |x, y| start.raw(x, y) == 83;
-                    let is_open = |x, y| is_sand(x, y) || start.raw(x, y) == 0;
-                    let (ix, iy) = (x as i32, y as i32);
-                    let is_top =
-                        start.raw(ix, iy + 1) == 0 && is_open(ix - 1, iy) && is_open(ix + 1, iy);
-                    let bags = cut(&art.sandbag, is_top as usize, x % 2);
-                    spawn_sprite(commands, bags, cell, Z_TERRAIN, &mut seq);
-                }
                 _ => {}
             }
         }
@@ -3943,7 +3998,6 @@ mod tests {
         assert_eq!(left(CITY_BRICK), BROKEN | CITY_BRICK);
         assert_eq!(left(3), BROKEN | 3);
         assert_eq!(left(VAULT), BROKEN | VAULT);
-        assert_eq!(left(PIPE), BROKEN | PIPE);
         assert_eq!(left(61), 0);
     }
 

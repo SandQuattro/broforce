@@ -190,7 +190,7 @@ use player::parachute::run_parachute;
 use player::{
     AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun,
     FreezePulse, MissileHit, NeuraliserPulse, NoisyExplosion, PanicPulse, PendingBroSwitch,
-    PlayerLives, StrikeHits, TimeSlow, apply_bro_switch, cycle_bro, follow_camera,
+    PipeBlast, PlayerLives, StrikeHits, TimeSlow, apply_bro_switch, cycle_bro, follow_camera,
     lower_hanging_body, spawn_player, update_barrel_explosions, update_boondock_companions,
     update_brobocop_targeting, update_brochete_machetes, update_brodator_targeting,
     update_broveheart_sword, update_bullets, update_delay_explosions, update_desperabro_band,
@@ -285,6 +285,7 @@ fn main() {
             keep_blasts::<Explosion>,
             keep_blasts::<EnemyExplosion>,
             keep_blasts::<AcidExplosion>,
+            keep_blasts::<PipeBlast>,
         ))
         .add_message::<NoisyExplosion>()
         .add_message::<NeuraliserPulse>()

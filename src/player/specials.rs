@@ -92,6 +92,9 @@ pub struct HologramDecoy {
 /// `BarrelBlock.Explode`: 12 to the enemies, and 1 more to everyone.
 pub const BARREL_DAMAGE: i32 = 13;
 
+/// Among the variants of the barrels: a pipe.
+pub const PIPE_BLAST: usize = 5;
+
 /// A barrel that blows up here (`BarrelBlock.Explode`).
 #[derive(Component)]
 pub struct BarrelExplosion {
@@ -254,6 +257,10 @@ pub struct AcidExplosion {
     /// the damage.
     pub ground: (Vec2, f32, i32),
 }
+
+/// The middle of a pipe that blows up. It digs less than any other blast.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct PipeBlast(pub Vec2);
 
 /// Handles 2nd-press triggers BEFORE `update_player` spends ammo:
 /// - MacBrover (5): detonate active Turkey decoy immediately.
@@ -2039,6 +2046,7 @@ pub fn update_barrel_explosions(
     mut booms: MessageWriter<Explosion>,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     mut acid_blasts: Option<ResMut<Messages<AcidExplosion>>>,
+    mut pipe_blasts: Option<ResMut<Messages<PipeBlast>>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut shake: Option<ResMut<CameraShake>>,
@@ -2050,6 +2058,27 @@ pub fn update_barrel_explosions(
     for (entity, barrel, tf) in &barrels {
         let pos = tf.translation.truncate();
         commands.entity(entity).try_despawn();
+        if barrel.variant == PIPE_BLAST {
+            // `PipeBlock.Explode`.
+            if let Some(blasts) = pipe_blasts.as_deref_mut() {
+                blasts.write(PipeBlast(pos));
+            }
+            if let Some(blasts) = enemy_booms.as_deref_mut() {
+                blasts.write(EnemyExplosion {
+                    pos: pos - Vec2::new(0.0, 4.0),
+                    radius: 20.0,
+                    damage: 1,
+                });
+            }
+            commands.spawn((
+                crate::doodads::FirePatch::new(1.8, 1),
+                Transform::from_translation(pos.extend(0.0)),
+            ));
+            if let Some(shake) = shake.as_deref_mut() {
+                shake.add(0.33);
+            }
+            continue;
+        }
         emit_vfx(&mut vfx, VfxEvent::DistortionRing { pos });
         let is_oil = barrel.variant == 1;
         let is_acid = barrel.variant == 3;
