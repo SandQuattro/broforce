@@ -2,7 +2,6 @@
 
 use bevy::prelude::*;
 
-use super::cages::{Cage, Rescue, break_cage};
 use super::feet_of;
 use super::mook_kinds::MookKind;
 use super::mooks::{Mook, MookExtra, crush, unit_in_reach};
@@ -24,7 +23,7 @@ const BLOCK_BOUNCE: f32 = 200.0;
 /// `bounceThreshold` of a `BoulderBlock`.
 const BOULDER_BOUNCE: f32 = 100.0;
 
-/// Falling crates, slabs and roofs: they crush soldiers and the hero, break cages,
+/// Falling crates, slabs and roofs: they crush soldiers and the hero,
 /// and hurt Satan. The slabs, the sandbags, the big crates, and the boulders stay on
 /// the ground, and the others go to pieces.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -43,26 +42,12 @@ pub fn update_falling_blocks(
     heroes: Query<&Transform, (With<Player>, Without<crate::terrain::FallingBlock>)>,
     mut mooks: Query<
         (Entity, &mut Mook, Option<&MookExtra>, &Transform),
-        (
-            Without<crate::terrain::FallingBlock>,
-            Without<PureEvil>,
-            Without<Cage>,
-        ),
+        (Without<crate::terrain::FallingBlock>, Without<PureEvil>),
     >,
     mut evils: Query<
         (Entity, &mut PureEvil, Option<&mut SatanAi>, &Transform),
         (Without<crate::terrain::FallingBlock>, Without<Mook>),
     >,
-    mut cages: Query<
-        (&mut Cage, &Transform, &mut Visibility),
-        (
-            Without<crate::terrain::FallingBlock>,
-            Without<Mook>,
-            Without<PureEvil>,
-            Without<Rescue>,
-        ),
-    >,
-    mut rescues: Query<&mut Rescue>,
 ) {
     if fb.cutscene.as_deref().is_some_and(|c| c.active)
         || fb.fail.as_deref().is_some_and(|f| f.active)
@@ -129,19 +114,6 @@ pub fn update_falling_blocks(
                         crate::flame_worm::CRUSH_DAMAGE,
                     );
                 }
-            }
-        }
-        // Crush cages open!
-        for (mut cage, ctf, mut vis) in cages.iter_mut().filter(|_| strikes) {
-            if !cage.broken && ctf.translation.truncate().distance(pos) <= 20.0 {
-                break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
-                emit_sfx(&mut fb.sfx, Sfx::TileBreakWood);
-                emit_vfx(
-                    &mut fb.vfx,
-                    VfxEvent::CageDebris {
-                        pos: ctf.translation.truncate(),
-                    },
-                );
             }
         }
         // Damage Satan on direct overhead bonk!

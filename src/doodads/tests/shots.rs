@@ -6,7 +6,6 @@ use bevy::prelude::*;
 
 use super::{advance_app, count, real_level, spawn_world, test_player};
 use crate::cutscene::CutsceneState;
-use crate::doodads::cages::Cage;
 use crate::doodads::checkpoints::{Checkpoint, update_checkpoint_flags, update_checkpoints};
 use crate::doodads::enemy_bullets::{EnemyBullet, update_enemy_bullets};
 use crate::doodads::hits::resolve_doodad_hits;
@@ -18,18 +17,11 @@ use crate::player::{Bullet, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
 
 #[test]
-fn bullets_break_cages_and_kill_mooks_and_pure_evil() {
+fn bullets_kill_mooks_and_pure_evil() {
     let Some(level) = real_level() else {
         return;
     };
     let mut app = spawn_world(level);
-    let cage_pos = {
-        let mut q = app.world_mut().query::<(&Cage, &Transform)>();
-        q.iter(app.world())
-            .next()
-            .map(|(_, tf)| tf.translation.truncate())
-            .unwrap()
-    };
     let mook_positions: Vec<Vec2> = {
         let mut q = app.world_mut().query::<(&Mook, &Transform)>();
         q.iter(app.world())
@@ -84,13 +76,6 @@ fn bullets_break_cages_and_kill_mooks_and_pure_evil() {
             Transform::from_xyz(pos.x, pos.y, 0.0),
         ));
     };
-
-    spawn_bullet(&mut app, cage_pos);
-    app.update();
-    {
-        let mut q = app.world_mut().query::<&Cage>();
-        assert!(q.iter(app.world()).filter(|c| c.broken).count() == 1);
-    }
 
     // Below the head.
     let breast = Vec2::new(0.0, 7.0 - SPRITE_OFFSET_Y);

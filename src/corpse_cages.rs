@@ -1,17 +1,15 @@
 //! Cages with corpses that hang on chains over the pits of Hell:
-//! `HangingCorpseCage`, a `DoodadDestroyable` with `ChainAnchor` and `Bouncy`.
+//! `HangingCorpseCage`, a `DoodadDestroyable`.
 
 use std::collections::HashSet;
-use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::prelude::*;
 
-use crate::assets::hanging_prefabs::{
-    self as prefabs, CHAIN_BIT_FORCE, CHAIN_BITS, CORPSE_CAGES, Piece,
-};
+use crate::assets::hanging_prefabs::{self as prefabs, CORPSE_CAGES};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beehive::is_beehive;
-use crate::doodads::{DoodadSprites, EnemyBullet, EnemyClock, MookKind, Z_DOODAD};
+use crate::chains::{Bouncy, Chain, ChainLink, piece_sprite, throw};
+use crate::doodads::{CAGE_HALF, Cage, DoodadSprites, EnemyBullet, EnemyClock, MookKind, Z_DOODAD};
 use crate::hanging::{cell_of, chance, is_frozen};
 use crate::input::PlayerInput;
 use crate::level::{BiomeTheme, Doodad, LevelData};
@@ -22,7 +20,7 @@ use crate::player::{
 };
 use crate::soul_turret::pit_cells;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
-use crate::vfx::{CameraShake, DebrisParticle, VfxEvent, emit_vfx};
+use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
 const HANGING_DOODAD: u16 = 29;
 /// The first of `CORPSE_CAGES` in `hangingDoodads`.
@@ -39,12 +37,6 @@ const SHAKE_TIME: f32 = 0.3;
 const FALL_ACCEL: f32 = 800.0;
 /// A cage that falls out of the map ends here.
 const OUT_OF_MAP: f32 = -64.0;
-
-const LINK_STEP: f32 = 6.0;
-const LINK_HALF: Vec2 = Vec2::new(1.5, 2.0);
-/// `CollapseDelayed` of the next link.
-const LINK_DELAY: f32 = 0.05;
-const STEP_INTERVAL: f32 = 0.3;
 
 /// `Projectile.projectileSize`, the reach of a bullet in `Map.DamageDoodads`.
 const SHOT_REACH: f32 = 8.0;
@@ -63,15 +55,8 @@ pub struct CorpseCage {
     health: i32,
     hurt: bool,
     guard: f32,
-    /// The block that holds the chain.
-    block: Option<(i32, i32)>,
-    /// From the cage upwards.
-    links: Vec<Link>,
-    weak: usize,
-    /// `strainCount`.
-    steps: u32,
-    step_wait: f32,
-    bounce: Bounce,
+    chain: Chain,
+    bouncy: Bouncy,
     drip: f32,
 }
 
@@ -84,44 +69,6 @@ enum Motion {
     Bursts(f32),
     Gone,
 }
-
-struct Link {
-    entity: Entity,
-    y: f32,
-    fuse: Option<f32>,
-    gone: bool,
-}
-
-#[derive(Default)]
-struct Bounce {
-    phase: f32,
-    speed: f32,
-    height: f32,
-}
-
-impl Bounce {
-    fn start() -> Self {
-        Self {
-            phase: FRAC_PI_2,
-            speed: 20.0,
-            height: 1.0,
-        }
-    }
-
-    fn offset(&mut self, dt: f32) -> f32 {
-        self.phase = (self.phase + dt * self.speed) % TAU;
-        self.speed -= self.speed * 1.2 * dt;
-        self.height -= self.height * 1.2 * dt;
-        if self.height < 0.001 {
-            self.height = 0.0;
-        }
-        self.phase.sin() * self.height
-    }
-}
-
-/// A link of the chain (`DoodadChainLink`).
-#[derive(Component)]
-pub struct ChainLink;
 
 /// `RealisticFlySimulatorClass`, relative to the cage.
 #[derive(Component)]
@@ -172,15 +119,6 @@ pub fn covered_cells(level: &LevelData) -> HashSet<(i32, i32)> {
         .collect()
 }
 
-fn piece_sprite(image: &Handle<Image>, piece: &Piece) -> Sprite {
-    let [left, top, w, h] = piece.rect;
-    Sprite {
-        image: image.clone(),
-        rect: Some(Rect::new(left, top, left + w, top + h)),
-        ..default()
-    }
-}
-
 /// `ChainAnchor.Start` hangs the cage from the block above, unless it stands
 /// on one.
 pub fn spawn_corpse_cage(
@@ -194,39 +132,12 @@ pub fn spawn_corpse_cage(
         return;
     };
     let pos = Vec2::new(d.x as f32, d.y as f32) * TILE;
-    let mut links: Vec<Link> = Vec::new();
-    let mut block = None;
-    let mut y = pos.y + prefab.chain_y;
-    while grid.raw(d.x, d.y - 1) == 0 && block.is_none() && y < grid.world_size().y {
-        // The lower row of the sheet lies in front of the upper one.
-        let front = links.len().is_multiple_of(2);
-        let top = if front { 8.0 } else { 0.0 };
-        let sprite = Sprite {
-            image: sprites.chain.clone(),
-            rect: Some(Rect::new(0.0, top, 8.0, top + 8.0)),
-            ..default()
-        };
-        let z = Z_CAGE - if front { 0.01 } else { 0.02 };
-        let entity = commands
-            .spawn((ChainLink, sprite, Transform::from_xyz(pos.x, y, z)))
-            .id();
-        links.push(Link {
-            entity,
-            y,
-            fuse: None,
-            gone: false,
-        });
-        let above = (d.x, cell_of(y + 4.0));
-        block = (grid.raw(above.0, above.1) != 0).then_some(above);
-        y += LINK_STEP;
-    }
-    // One of the upper row, 5 to 11 links up or the last but one.
-    let far = 2 * (2 + (chance(pos.x + 7.0 * pos.y) * 4.0) as usize) + 1;
-    let weak = far.min(links.len().saturating_sub(1));
-    let weak = if weak > 0 && weak.is_multiple_of(2) {
-        weak - 1
+    let foot = Vec2::new(pos.x, pos.y + prefab.chain_y);
+    let depths = [Z_CAGE - 0.01, Z_CAGE - 0.02];
+    let chain = if grid.raw(d.x, d.y - 1) == 0 {
+        Chain::hang(commands, &sprites.chain, grid, foot, depths)
     } else {
-        weak
+        Chain::default()
     };
 
     let cage = CorpseCage {
@@ -236,12 +147,8 @@ pub fn spawn_corpse_cage(
         health: HEALTH,
         hurt: false,
         guard: 0.0,
-        block,
-        links,
-        weak,
-        steps: 0,
-        step_wait: 0.0,
-        bounce: Bounce::default(),
+        chain,
+        bouncy: Bouncy::default(),
         drip: 0.2 + chance(pos.x),
     };
     let at = Transform::from_translation(pos.extend(Z_CAGE));
@@ -280,9 +187,7 @@ impl CorpseCage {
         if self.motion == Motion::Hangs {
             self.motion = Motion::Shakes(SHAKE_TIME);
         }
-        if let Some(link) = self.links.first_mut() {
-            link.fuse.get_or_insert(0.0);
-        }
+        self.chain.let_go();
     }
 
     /// `DoodadDestroyable.Damage`. True when it draws the first blood.
@@ -303,27 +208,17 @@ impl CorpseCage {
         self.guard = if self.hurt { 0.0 } else { HURT_GUARD };
         !std::mem::replace(&mut self.hurt, true)
     }
-
-    /// `Bouncy.StepOn` and `ChainAnchor.StrainChain`. False when it is too
-    /// soon after the last step, or without a chain.
-    fn step(&mut self) -> bool {
-        if self.links.is_empty() || self.step_wait > 0.0 || !self.is_whole() {
-            return false;
-        }
-        self.step_wait = STEP_INTERVAL;
-        self.bounce = Bounce::start();
-        self.steps += 1;
-        if self.steps == 3 {
-            self.links[self.weak].fuse.get_or_insert(0.0);
-        }
-        true
-    }
 }
 
 /// Does the hero step on the cage, cling to its side, or bump into it from
 /// below? `landed` is true in the frame in which he comes down on something.
-fn strains(cage: &CorpseCage, player: &Player, feet: Vec2, landed: bool, holds_up: bool) -> bool {
-    let (center, half) = cage.bounds();
+fn strains(
+    (center, half): (Vec2, Vec2),
+    player: &Player,
+    feet: Vec2,
+    landed: bool,
+    holds_up: bool,
+) -> bool {
     let gap = (feet.x - center.x).abs() - half.x;
     let (top, bottom) = (center.y + half.y, center.y - half.y);
     let height = crate::player::TERRAIN_HALF.y * 2.0;
@@ -339,8 +234,8 @@ fn strains(cage: &CorpseCage, player: &Player, feet: Vec2, landed: bool, holds_u
     holds_up && bumps && gap < 5.0
 }
 
-/// What the bullets, the blasts and the steps of the hero do to the cages and
-/// their chains (`Map.DamageDoodads`, `Bouncy.StepOn`).
+/// What the bullets, the blasts and the steps of the hero do to the cages, those of
+/// the captive bros too, and their chains (`Map.DamageDoodads`, `Bouncy.StepOn`).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn strike_cages(
     time: Res<Time>,
@@ -361,9 +256,10 @@ pub fn strike_cages(
     mut shots: Query<(&mut Bullet, &Transform, Option<&StrikeBox>)>,
     enemy_shots: Query<(&EnemyBullet, &Transform)>,
     mut cages: Query<&mut CorpseCage>,
+    mut prisons: Query<(&mut Cage, &Transform), Without<Player>>,
     mut links: Query<&mut Sprite, With<ChainLink>>,
 ) {
-    if cages.is_empty() || is_frozen(&clock) {
+    if cages.is_empty() && prisons.is_empty() || is_frozen(&clock) {
         return;
     }
     let blasts: Vec<_> = (booms.read().map(|b| (b.pos, b.radius, b.damage)))
@@ -379,21 +275,18 @@ pub fn strike_cages(
         let landed = player.grounded && !stood && speed < -50.0;
         let holds_up = input.is_some_and(|i| i.jump_held || i.move_y > 0.0);
         let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+        let strained =
+            |bounds| present(intro, life) && strains(bounds, player, feet, landed, holds_up);
         for mut cage in &mut cages {
-            let strained = present(intro, life) && strains(&cage, player, feet, landed, holds_up);
-            if !strained || !cage.step() {
-                continue;
+            if strained(cage.bounds()) && cage.is_whole() {
+                let CorpseCage { chain, bouncy, .. } = &mut *cage;
+                bouncy.step(std::slice::from_mut(chain), &mut links, &mut sfx);
             }
-            emit_sfx(&mut sfx, Sfx::ChainJangle);
-            if cage.steps == 2 || cage.steps == 3 {
-                emit_sfx(&mut sfx, Sfx::ChainSnap);
-            }
-            let weak = cage.links[cage.weak].entity;
-            if cage.steps == 2
-                && let Ok(mut sprite) = links.get_mut(weak)
-            {
-                let row = sprite.rect.map_or(0.0, |r| r.min.y);
-                sprite.rect = Some(Rect::new(8.0, row, 16.0, row + 8.0));
+        }
+        for (mut cage, tf) in &mut prisons {
+            if !cage.broken && strained((tf.translation.truncate(), CAGE_HALF)) {
+                let Cage { chains, bouncy, .. } = &mut *cage;
+                bouncy.step(chains, &mut links, &mut sfx);
             }
         }
     }
@@ -415,15 +308,16 @@ pub fn strike_cages(
         let near = |center: Vec2, half: Vec2| {
             (path.iter()).any(|at| (at - center).abs().cmplt(half + reach).all())
         };
+        for chain in prisons
+            .iter_mut()
+            .flat_map(|(cage, _)| cage.into_inner().chains.iter_mut())
+        {
+            chain.strike(near);
+        }
         // The cells of a cage that falls no longer stop a bullet.
         let mut stopped = false;
         for mut cage in &mut cages {
-            let x = cage.pos.x;
-            for link in &mut cage.links {
-                if !link.gone && near(Vec2::new(x, link.y), LINK_HALF) {
-                    link.fuse.get_or_insert(0.0);
-                }
-            }
+            cage.chain.strike(near);
             let (center, half) = cage.bounds();
             if cage.is_whole() && near(center, half) {
                 stopped |= matches!(cage.motion, Motion::Falls(_));
@@ -483,33 +377,6 @@ fn corpse_blood(pos: Vec2) -> VfxEvent {
     }
 }
 
-/// `Gib.Launch`.
-fn throw(
-    commands: &mut Commands,
-    image: &Handle<Image>,
-    piece: &Piece,
-    center: Vec2,
-    vel: Vec2,
-    life: f32,
-) {
-    let at = center + Vec2::from(piece.at);
-    // Pieces of one burst never share a depth.
-    let z = Z_CAGE + 0.05 + 1e-3 * (piece.rect[0] + piece.rect[1] * 0.1);
-    let size = Vec2::new(piece.rect[2], piece.rect[3]);
-    commands.spawn((
-        piece_sprite(image, piece),
-        Transform::from_translation(at.extend(z)),
-        DebrisParticle {
-            vel,
-            spin: 8.0 * chance(at.x + vel.x) - 4.0,
-            life,
-            max_life: life,
-            half: size * 0.5,
-            bounce: 0.4,
-        },
-    ));
-}
-
 /// Moves the cages, their chains and their flies (`DoodadDestroyable.Update`,
 /// `ChainAnchor.Update`, `Doodad.CollapseDelayed`).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -544,47 +411,10 @@ pub fn update_cages(
     for (entity, mut cage, mut tf, mut vis) in &mut cages {
         let cage = &mut *cage;
         cage.guard -= dt;
-        cage.step_wait -= dt;
-
-        if let (Some((col, row)), Some(top)) = (cage.block, cage.links.last_mut())
-            && grid.raw(col, row) == 0
-        {
-            top.fuse.get_or_insert(0.0);
-        }
-        let lift = cage.bounce.offset(dt);
-        let count = cage.links.len();
-        let holds = cage.links.first().is_some_and(|link| !link.gone);
-        for i in (0..count).rev() {
-            let link = &mut cage.links[i];
-            if link.gone {
-                continue;
-            }
-            if holds && let Ok(mut tf) = links.get_mut(link.entity) {
-                tf.translation.y = link.y + lift * (count - i) as f32 / count as f32;
-            }
-            let Some(fuse) = &mut link.fuse else {
-                continue;
-            };
-            *fuse -= dt;
-            if *fuse > 0.0 {
-                continue;
-            }
-            link.gone = true;
-            commands.entity(link.entity).try_despawn();
-            if i % 2 == 1 {
-                let at = Vec2::new(cage.pos.x, link.y);
-                for bit in &CHAIN_BITS {
-                    let force = CHAIN_BIT_FORCE * (0.7 + 0.5 * chance(at.y + bit.at[0]));
-                    let vel = Vec2::from(bit.at) * force;
-                    throw(&mut commands, &sprites.chain, bit, at, vel, 1.0);
-                }
-            }
-            match i.checked_sub(1) {
-                Some(below) => {
-                    cage.links[below].fuse.get_or_insert(LINK_DELAY);
-                }
-                None => cage.let_go(),
-            }
+        let lift = cage.bouncy.lift(dt);
+        let chain = &mut cage.chain;
+        if chain.update(&mut commands, &sprites.chain, &grid, &mut links, lift, dt) {
+            cage.let_go();
         }
 
         let mut sway = 0.0;
@@ -653,9 +483,7 @@ pub fn update_cages(
         if let Motion::Bursts(speed) = cage.motion {
             cage.motion = Motion::Gone;
             *vis = Visibility::Hidden;
-            if let Some(link) = cage.links.first_mut() {
-                link.fuse.get_or_insert(0.0);
-            }
+            cage.chain.let_go();
             for gib in cage.prefab.gibs {
                 let vel = Vec2::from(gib.vel) + Vec2::new(0.0, speed);
                 let image = &sprites.corpse_cages;
@@ -664,7 +492,7 @@ pub fn update_cages(
             emit_vfx(&mut vfx, corpse_blood(cage.pos));
             emit_sfx(&mut sfx, Sfx::CageBurst);
         }
-        if cage.motion == Motion::Gone && cage.links.iter().all(|link| link.gone) {
+        if cage.motion == Motion::Gone && cage.chain.is_gone() {
             commands.entity(entity).try_despawn();
         }
         let at = cage.pos + Vec2::new(sway, lift);

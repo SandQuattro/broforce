@@ -56,7 +56,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{Mook, MookExtra};
 use crate::input::PlayerInput;
 use crate::terrain::{
-    CellDamageResult, TerrainGrid, collides_solid_centered, damage_terrain_cell,
+    CellDamageResult, TerrainGrid, collides_solid_centered, strike_terrain_cell,
     sweep_hit_solid_cell,
 };
 use crate::vfx::{VfxEvent, VfxSprites, emit_vfx};
@@ -597,7 +597,7 @@ fn try_knife_terrain(grid: &mut TerrainGrid, fb: &mut PlayerFeedback, pos: Vec2,
         return false;
     };
     if let Some(hp) = fb.terrain_hp.as_deref_mut() {
-        match damage_terrain_cell(grid, hp, tx, ty, KNIFE_TERRAIN_DAMAGE) {
+        match strike_terrain_cell(grid, hp, tx, ty, KNIFE_TERRAIN_DAMAGE) {
             CellDamageResult::Destroyed(raw) => {
                 if let Some(d) = fb.dirty.as_deref_mut() {
                     d.0 = true;

@@ -2,7 +2,6 @@
 
 use bevy::prelude::*;
 
-use super::cages::{CAGE_HALF, Cage, Rescue, break_cage};
 use super::corpses::{CORPSE_LIFE, FRESH_BODY_TIME, MookCorpse, spawn_mook_corpse};
 use super::mook_kinds::MookKind;
 use super::mooks::{Mook, MookExtra, SUICIDE_DAMAGE};
@@ -19,14 +18,14 @@ use crate::hanging::{Strung, chance};
 use crate::parallax::TILE;
 use crate::player::bros::flame_wall::HELL_FLAME;
 use crate::player::rider::OnBack;
-use crate::player::{KNIFE, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, end_shot, knife_gap};
+use crate::player::{KNIFE, Player, SPRITE_OFFSET_Y, end_shot, knife_gap};
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::undead::{Undead, is_silent};
 use crate::vfx::{VfxEvent, emit_vfx};
 use crate::villagers::Credit;
 
 /// Samples along `start..=end` (clipped by solid terrain when `affect_scenery`)
-/// so fast bullets never tunnel through enemies/cages and never hit through walls.
+/// so fast bullets never tunnel through enemies and never hit through walls.
 pub(super) fn bullet_sweep_samples(
     grid: Option<&TerrainGrid>,
     start: Vec2,
@@ -100,7 +99,7 @@ pub(crate) fn drop_grenade(
     ));
 }
 
-/// Bullet and player-contact handling for cages, mooks and PureEvil.
+/// Bullet handling for mooks and PureEvil.
 #[allow(clippy::too_many_arguments)]
 pub fn resolve_doodad_hits(
     mut commands: Commands,
@@ -125,18 +124,11 @@ pub fn resolve_doodad_hits(
         ),
         (
             Without<Player>,
-            Without<Cage>,
             Without<Mook>,
             Without<PureEvil>,
             Without<MookCorpse>,
         ),
     >,
-    player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
-    mut cages: Query<
-        (Entity, &mut Cage, &Transform, &mut Visibility),
-        (With<Cage>, Without<Player>, Without<Rescue>),
-    >,
-    mut rescues: Query<&mut Rescue>,
     (mut mooks, mut bodies, thrown): (
         Query<
             (Entity, &mut Mook, &Transform, Option<&mut MookExtra>),
@@ -175,30 +167,6 @@ pub fn resolve_doodad_hits(
         .as_deref()
         .map(|t| t.delta_secs().clamp(0.0, 0.0334))
         .unwrap_or(0.0);
-    let boarded = clock.extraction.is_some_and(|e| e.is_boarded());
-    let player_feet = player_q.single().ok().and_then(|(tf, intro, life)| {
-        if boarded || intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead) {
-            None
-        } else {
-            Some(feet_of(tf, SPRITE_OFFSET_Y))
-        }
-    });
-    for (_entity, mut cage, tf, mut vis) in &mut cages {
-        if cage.broken {
-            continue;
-        }
-        let center = tf.translation.truncate();
-        let touched = player_feet.is_some_and(|p| {
-            let body = p + Vec2::new(0.0, 9.5);
-            rect_contains(center, CAGE_HALF, body)
-        });
-        if touched {
-            break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
-            emit_sfx(&mut sfx, Sfx::TileBreakWood);
-            emit_vfx(&mut vfx, VfxEvent::CageDebris { pos: center });
-        }
-    }
-
     for (
         bullet_entity,
         mut bullet_tf,
@@ -353,31 +321,6 @@ pub fn resolve_doodad_hits(
         for &sp in &samples {
             if consumed || predabro_spear.as_deref().is_some_and(|s| s.stuck) {
                 break;
-            }
-            for (_entity, mut cage, tf, mut vis) in &mut cages {
-                if !consumed
-                    && !cage.broken
-                    && rect_contains(
-                        tf.translation.truncate(),
-                        CAGE_HALF + Vec2::splat(4.0) + bhalf,
-                        sp,
-                    )
-                {
-                    break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
-                    emit_sfx(&mut sfx, Sfx::TileBreakWood);
-                    emit_vfx(
-                        &mut vfx,
-                        VfxEvent::CageDebris {
-                            pos: tf.translation.truncate(),
-                        },
-                    );
-                    any_hit = true;
-                    hit_pos = sp;
-                    bullet.pierce_left -= 1;
-                    if bullet.pierce_left <= 0 {
-                        consumed = true;
-                    }
-                }
             }
             for (entity, mut mook, tf, mut extra) in &mut mooks {
                 if consumed
