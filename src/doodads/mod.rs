@@ -73,10 +73,12 @@ use crate::acid::AcidSprites;
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
 use crate::beehive::{hang_beehive, is_beehive};
 use crate::beheading::{HeadlessSprites, Victim};
+use crate::blood_falls::pour_blood;
 use crate::blood_pool::{Fluid, fill_pit};
 use crate::bone_worm::bury_bone_worm;
 use crate::cutscene::CutsceneState;
 use crate::decor::{GRASS, TOWER, perch_gulls, raise_towers, sheets, spawn_decor};
+use crate::drips::wet_ceilings;
 use crate::eggs;
 use crate::extraction::ExtractionState;
 use crate::face_hugger::cling;
@@ -446,6 +448,8 @@ pub fn spawn_doodads(
     spawn_decor(commands, sprites, grid, &level.doodads);
     perch_gulls(commands, sprites, level.biome_theme(), &level.doodads);
     raise_towers(commands, sprites, level.biome_theme(), &level.doodads);
+    pour_blood(commands, sprites, grid, &level.doodads);
+    wet_ceilings(commands, grid, &level.doodads);
     // The checkpoint next to Satan (`GetNearestEvilUnit(64)`) calls the helicopter
     // of the finale.
     let is_guarded = |cp: &Doodad| {

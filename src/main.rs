@@ -12,6 +12,7 @@ mod beehive;
 mod beheading;
 mod big_blocks;
 mod blimp;
+mod blood_falls;
 mod blood_pool;
 mod blows;
 mod bombardment;
@@ -32,6 +33,7 @@ mod dogs;
 mod doodads;
 mod doors;
 mod drill_carrier;
+mod drips;
 mod eggs;
 mod enemies;
 mod exit_portal;
@@ -113,6 +115,7 @@ use beefy_satan::{fight_satan, strike_satan};
 use beehive::{buzz, fly_bees, run_beehives, strike_beehives};
 use beheading::run_headless;
 use blimp::{fly_blimps, lay_blimp_platforms, open_parachutes, strike_blimps};
+use blood_falls::flow_blood;
 use blood_pool::{float_trash, ripple_blood};
 use bone_worm::{bar_the_way, draw_bone_worms, raise_bone_worms, strike_bone_worms};
 use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
@@ -143,6 +146,7 @@ use doodads::{
 };
 use doors::run_doors;
 use drill_carrier::{run_drill_carriers, strike_drill_carriers};
+use drips::drip_from_ceilings;
 use eggs::update_eggs;
 use enemies::{
     ZiplineRide, hit_missiles, spawn_world_hazards_and_bosses, update_land_mines,
@@ -434,6 +438,7 @@ fn main() {
                             sway_lanterns,
                             update_crosses,
                             fly_gulls,
+                            flow_blood,
                             ripple_blood,
                             float_trash,
                         )
@@ -543,7 +548,7 @@ fn main() {
                         .chain(),
                     (
                         (bleed_slime, spill_slime, eat_blocks).chain(),
-                        (burst_bodies, spawn_vfx, spawn_gore).chain(),
+                        (drip_from_ceilings, burst_bodies, spawn_vfx, spawn_gore).chain(),
                         (update_biome_ambience, run_emitters, drift_motes).chain(),
                         update_swaying_foliage,
                         (update_vfx, fly_parts, fly_drops).chain(),

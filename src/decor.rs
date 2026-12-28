@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 use crate::alarms::{ALARM, ON_TOWER, equip_tower};
 use crate::assets::decor_prefabs::{
-    ALARM_TOWER, BLOODY_WIRE, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR,
+    ALARM_TOWER, BLOOD_FALL, BLOODY_WIRE, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR,
     CITY_OUTDOOR, CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FENCES, FLOTSAM, Fits, Flip,
     HELICOPTER_WRECK, HELL_FENCES, HELL_GULL, HELL_TREE_GULLS, HELL_WINDOWS, INDOOR, MOOK_DOORS,
     OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, SKULL_PILE, STONE_WINDOWS,
@@ -69,7 +69,7 @@ const ALIEN_GROUND: u16 = 70;
 const FIRST_WEB: i32 = 9;
 const FIRST_REFUGEE: i32 = 3;
 /// `DoodadType.BackgroundWindowStone`.
-const STONE_WINDOW: u16 = 51;
+pub const STONE_WINDOW: u16 = 51;
 /// `DoodadType.TutorialObject`: the only one that the levels have.
 const TUTORIAL: u16 = 56;
 const WRECK: i32 = 15;
@@ -208,7 +208,7 @@ pub fn sheets() -> BTreeSet<&'static str> {
     all.chain(doors)
         .chain(trash)
         .chain([ALARM_TOWER.sheet, HELICOPTER_WRECK.sheet])
-        .chain([SEWAGE, BLOODY_WIRE, HELL_GULL, SKULL_PILE])
+        .chain([SEWAGE, BLOODY_WIRE, HELL_GULL, SKULL_PILE, BLOOD_FALL.sheet])
         .collect()
 }
 
