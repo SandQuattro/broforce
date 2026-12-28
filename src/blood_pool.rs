@@ -7,6 +7,7 @@ use bevy::ecs::message::MessageCursor;
 use bevy::prelude::*;
 
 use crate::assets::decor_prefabs::{FLOTSAM, SEWAGE};
+use crate::blood_falls::Stream;
 use crate::decor::picture;
 use crate::doodads::{DoodadSprites, Mook, MookKind, feet_of};
 use crate::flame_worm::enemy_step;
@@ -167,6 +168,7 @@ pub fn ripple_blood(
     grid: Res<TerrainGrid>,
     heroes: Query<(&Player, &Transform), Without<Blood>>,
     mooks: Query<(&Mook, &Transform), Without<Blood>>,
+    falls: Query<(&Stream, &Transform), Without<Blood>>,
     mut pools: Query<(Entity, &mut Blood, &mut Transform, &mut Sprite)>,
 ) {
     /// `amplitudeM`.
@@ -178,7 +180,9 @@ pub fn ripple_blood(
         return;
     };
     let blasts = fb.booms.as_deref().map(|booms| seen.read(booms));
-    // `Map.ShakeTrees`: its place and its reach.
+    let falls = falls.iter();
+    let feet = falls.filter_map(|(stream, tf)| stream.foot(tf, &grid));
+    // `Map.ShakeTrees` and `Map.JiggleDoodads`: the place and the reach.
     let blasts: Vec<(Vec2, Vec2)> = blasts
         .into_iter()
         .flatten()
@@ -191,6 +195,7 @@ pub fn ripple_blood(
             };
             (blast.pos, reach.into())
         })
+        .chain(feet.map(|foot| (foot, Vec2::new(10.0, 16.0))))
         .collect();
     let heroes = heroes.iter().map(|(hero, tf)| (hero.vel, tf));
     let mooks = mooks.iter().map(|(mook, tf)| (mook.vel, tf));

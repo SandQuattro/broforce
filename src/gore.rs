@@ -107,6 +107,8 @@ enum Size {
     Small,
     Dot,
     Drip,
+    /// Of water (`waterParticlesDrips`).
+    Water,
 }
 
 /// A particle of the emitters `RedBloodParticlesBig`, `Small`, `Dots` and `Drips`.
@@ -253,7 +255,7 @@ impl Butcher<'_, '_, '_> {
             Size::Small => ((2.0, 2.5), (2.0, 4.0)),
             Size::Dot if kind.has_green_blood() => ((1.0, 2.0), (1.0, 2.0)),
             Size::Dot => ((1.0, 2.0), (0.7, 2.0)),
-            Size::Drip => ((1.0, 1.2), (1.0, 2.0)),
+            Size::Drip | Size::Water => ((1.0, 1.2), (1.0, 2.0)),
         };
         let width = width.0 + (width.1 - width.0) * self.unit();
         let life = life.0 + (life.1 - life.0) * self.unit();
@@ -270,6 +272,8 @@ impl Butcher<'_, '_, '_> {
                 custom_size: Some(Vec2::splat(width)),
                 ..default()
             }
+        } else if size == Size::Water {
+            Sprite::from_color(Color::WHITE, Vec2::splat(width))
         } else {
             let [r, g, b] = if green { GREEN_BIT } else { RED_BIT }.map(|c| c * light);
             Sprite::from_color(Color::srgb(r, g, b), Vec2::splat(width))
@@ -508,6 +512,10 @@ pub fn spawn_gore(
             VfxEvent::BloodDrip { kind, pos } => {
                 butcher.drop(Size::Drip, kind, pos, 0.0, 0.0, Vec2::ZERO);
             }
+            VfxEvent::WaterDrip { pos } => {
+                let nobody = MookKind::Regular;
+                butcher.drop(Size::Water, nobody, pos, 0.0, 0.0, Vec2::ZERO);
+            }
             VfxEvent::DoodadGibs {
                 doodad,
                 pos,
@@ -640,6 +648,7 @@ pub fn fly_drops(
             Size::Small => (0.2, 0.6, 0.4),
             Size::Dot => (2.0, 0.5, f32::INFINITY),
             Size::Drip => (0.7, 0.5, f32::INFINITY),
+            Size::Water => (0.7, 10.0, f32::INFINITY),
         };
         drop.life -= dt;
         drop.vel *= 1.0 - damp * dt;

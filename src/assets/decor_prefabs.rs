@@ -7615,6 +7615,17 @@ pub const SKULL_HEAPS: &[Heap] = &[
 ];
 pub const HEAP_SKULL_DEPTH: f32 = -25.0;
 
+/// The `apex` of `Blood Waterfall Source 1` under the third of `HELL_WINDOWS`: four
+/// rows for a pixel. On its left is the stream, which repeats after 128 rows.
+pub const BLOOD_FALL: Layer = Layer {
+    sheet: "decor/blood_waterfall.rgba",
+    cell: Piece {
+        rect: [16.0, 0.0, 16.0, 192.0],
+        at: [8.00, -23.00],
+    },
+    depth: 13.9,
+};
+
 /// `Crashed Helicopter Doodad` of `DoodadType.TutorialObject`.
 pub const HELICOPTER_WRECK: DecorDef = DecorDef {
     sheet: "decor/helicopter_spin.rgba",

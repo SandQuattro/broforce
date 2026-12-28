@@ -708,6 +708,10 @@ pub enum VfxEvent {
         kind: crate::doodads::MookKind,
         pos: Vec2,
     },
+    /// `EffectsController.CreateWaterDrip`.
+    WaterDrip {
+        pos: Vec2,
+    },
     /// Drop of a tired bro (`BroBase.CreateSweatParticle`, `waterParticlesDrip`):
     /// `vel` is the velocity of the bro.
     Sweat {
@@ -1151,6 +1155,7 @@ pub fn spawn_vfx(
             | VfxEvent::Blood { .. }
             | VfxEvent::BloodGush { .. }
             | VfxEvent::BloodDrip { .. }
+            | VfxEvent::WaterDrip { .. }
             | VfxEvent::DoodadGibs { .. }
             | VfxEvent::WormHead { .. } => {}
             // `weather::update_weather`.

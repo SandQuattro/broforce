@@ -747,6 +747,48 @@ def skull_pile(hell) -> tuple[list[str], list]:
     return consts, kinds
 
 
+def blood_fall(hell) -> list[str]:
+    """`BloodWaterfallSource` of a window. On the left of its sheet is the stream, which
+    repeats after 128 rows, on the right the `apex` with four rows for a pixel."""
+    fine = 4
+    root = root_of(hell, hell.read_typetree()["backgroundwindowsStone"][2])
+    slices = []
+    for go, x, y, z in below(root, 0.0, 0.0, DOODAD_DEPTH):
+        fall = script(go, "splashFrameRate")[1]
+        # The other one is the piece of the stream.
+        if fall and not fall["m_Enabled"]:
+            _, sprite = script(go, "pixelDimensions")
+            low, high = sprite["lowerLeftPixel"]["y"], sprite["pixelDimensions"]["y"]
+            slices.append((y, low, high, sprite["height"]))
+            of_apex = go, x, z
+    slices.sort(reverse=True)
+    go, x, z = of_apex
+    texture = sheet_of(go, picture).read().image.convert("RGBA")
+    renderer, tree = part(go, "MeshRenderer")
+    material = R.resolve(renderer, tree["m_Materials"][0]).read_typetree()
+    offset = dict(material["m_SavedProperties"]["m_TexEnvs"])["_MainTex"]["m_Offset"]["y"]
+    shift = offset * texture.height
+    rows = []
+    for _, low, high, tall in slices:
+        count = int(tall * fine)
+        rows += [low - high + high * (i + 0.5) / count - shift for i in range(count)]
+    image = Image.new("RGBA", (32, len(rows)))
+    for i, row in enumerate(rows):
+        for left, line in ((0, i - shift), (16, row)):
+            line = int(line // 1) % texture.height
+            image.paste(texture.crop((0, line, 16, line + 1)), (left, i))
+    file = "decor/blood_waterfall.rgba"
+    sheets[file] = image
+    middle = (slices[0][0] + slices[-1][0]) / 2
+    cell = f"Piece {{ rect: [16.0, 0.0, 16.0, {len(rows)}.0], at: [{x:.2f}, {middle:.2f}] }}"
+    return [
+        "",
+        "/// The `apex` of `Blood Waterfall Source 1` under the third of `HELL_WINDOWS`: four",
+        "/// rows for a pixel. On its left is the stream, which repeats after 128 rows.",
+        f"pub const BLOOD_FALL: Layer = Layer {{ sheet: {text(file)}, cell: {cell}, depth: {z:.1f} }};",
+    ]
+
+
 def helicopter_wreck(shared) -> list[str]:
     root = root_of(shared, shared.read_typetree()["tutorialObjects"][15])
     smoke = []
@@ -818,6 +860,7 @@ def main() -> None:
     consts += listed(hell, HELL_LISTS, shrapnels)
     pile, pile_skulls = skull_pile(hell)
     consts += pile
+    consts += blood_fall(hell)
     consts += helicopter_wreck(shared)
 
     consts += poles(shrapnels)
