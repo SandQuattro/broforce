@@ -295,6 +295,10 @@ fn a_hanging_body_frightens_the_enemies_below() {
 
 /// Places one doodad of a level into the hall.
 pub(super) fn furnish(app: &mut App, theme: u8, doodad: Doodad) {
+    furnish_all(app, theme, vec![doodad]);
+}
+
+pub(super) fn furnish_all(app: &mut App, theme: u8, doodads: Vec<Doodad>) {
     let grid = app.world().resource::<TerrainGrid>();
     let level = LevelData {
         width: grid.width,
@@ -305,7 +309,7 @@ pub(super) fn furnish(app: &mut App, theme: u8, doodad: Doodad) {
         bg_lines: vec![],
         raw_terrain: grid.cells.clone(),
         raw_back: grid.back.clone(),
-        doodads: vec![doodad],
+        doodads,
         triggers: vec![],
         ..default()
     };
@@ -327,7 +331,7 @@ pub(super) fn set_trap(app: &mut App, theme: u8, doodad: Doodad) {
         world.resource_scope(|world, grid: Mut<TerrainGrid>| {
             let sprites = DoodadSprites::default();
             let commands = &mut world.commands();
-            spawn_world_hazards_and_bosses(commands, &sprites, None, None, &grid, &level);
+            spawn_world_hazards_and_bosses(commands, &sprites, None, &grid, &level);
         });
     });
     world.flush();

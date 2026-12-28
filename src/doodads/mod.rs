@@ -92,6 +92,7 @@ use crate::skulls::pile_skulls;
 use crate::terrain::TerrainGrid;
 use crate::undead::lay_undead;
 use crate::villagers::{VillagerSprites, place_captive, place_villager};
+use crate::ziplines::hang_ziplines;
 use cages::spawn_level_cage;
 use checkpoints::{spawn_air_drop, spawn_checkpoint};
 use mook_spawn::pick_mook_kind;
@@ -128,7 +129,6 @@ pub struct DoodadSprites {
     pub mook_tank_rocket_hole: Handle<Image>,
     /// By [`crate::tanks::TankKind`].
     pub mook_tank_turrets: [Handle<Image>; 2],
-    pub zipline_point: Handle<Image>,
     pub mook_truck: Handle<Image>,
     pub mook_kopter: Handle<Image>,
     pub land_mine: Handle<Image>,
@@ -365,7 +365,6 @@ impl DoodadSprites {
             mook_tank_rocket_hole: load("props/mook_tank_rocket_hole.rgba", images),
             mook_tank_turrets: ["rocket", "launcher"]
                 .map(|kind| load(&format!("props/mook_tank_{kind}_turret.rgba"), images)),
-            zipline_point: load("props/zipline_point.rgba", images),
             mook_truck: load("props/mook_truck.rgba", images),
             mook_kopter: load("props/mook_kopter_chassis.rgba", images),
             land_mine: load("props/land_mine.rgba", images),
@@ -449,6 +448,7 @@ pub fn spawn_doodads(
     perch_gulls(commands, sprites, level.biome_theme(), &level.doodads);
     raise_towers(commands, sprites, level.biome_theme(), &level.doodads);
     pour_blood(commands, sprites, grid, &level.doodads);
+    hang_ziplines(commands, sprites, grid, &level.doodads);
     wet_ceilings(commands, grid, &level.doodads);
     // The checkpoint next to Satan (`GetNearestEvilUnit(64)`) calls the helicopter
     // of the finale.

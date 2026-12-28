@@ -789,6 +789,7 @@ pub fn update_tankbro_tank(
             piloting = Some(te);
             just_entered = true;
             if let Some(b) = env.fb.buffs.as_deref_mut() {
+                b.ride = None;
                 b.tank_bro.piloting = Some(te);
                 b.tank_bro.pilot_time = 0.0;
                 b.tank_bro.smash = SmashState::default();

@@ -134,7 +134,7 @@ fn the_truck_of_the_fourth_level_ends_at_the_bottom() {
         return; // assets/local is a gitignored local cache
     };
     let level = parse_level(&text).expect("level2 parses");
-    assert_eq!(level.truck_start(), Vec2::new(80.0, 168.0));
+    assert_eq!(level.start_location(), Vec2::new(80.0, 168.0));
     let mut app = empty_road(300.0, 227.0);
     let grid = TerrainGrid::from_level(&level);
     app.insert_resource(TerrainHealth::from_grid(&grid));

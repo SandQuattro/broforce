@@ -627,6 +627,8 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "SandBreak7",
         "SandBreak1_Shorter",
     ],
+    # `ZipLine`.
+    "WORLD_ZIPLINE": ["zip_Bike_CoastLoop2"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

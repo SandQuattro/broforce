@@ -12,6 +12,7 @@ use crate::assets::{L1TerrainSprites, local_assets_dir, read_rgba_file, rgba_to_
 use crate::audio::{Sfx, emit_sfx};
 use crate::extraction::{ExtractionSprites, Z_HELI};
 use crate::hero_truck::{HeroTruck, spawn_hero_truck, truck_platforms};
+use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{Action, Player, PlayerBubble, PlayerIntro, SPRITE_OFFSET_Y};
 use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
@@ -55,9 +56,24 @@ pub fn should_arrive_by_heli(grid: &TerrainGrid, destination: Vec2) -> bool {
     false
 }
 
+/// How the hero comes into the level, and where.
+fn arrival(level: &LevelData, grid: &TerrainGrid) -> (IntroMode, Vec2) {
+    let destination = level.start_location();
+    let has_point = level.spawn_point().is_some();
+    let mode = resolve_intro_mode(level.meta.spawn_mode, has_point, grid, destination);
+    (mode, destination)
+}
+
 /// Resolves `IntroMode` from `BF_INTRO` override or `LevelMeta::spawn_mode`
 /// (`HeroSpawnMode`: `0 = Auto`, `1 = Truck`, `2 = Helicopter`, `3 = Portal`, `4 = SpawnPoint`).
-pub fn resolve_intro_mode(spawn_mode: u8, grid: &TerrainGrid, destination: Vec2) -> IntroMode {
+/// `Auto` needs a spawn point to let the hero in without a transport, and the
+/// original never reads `SpawnPoint`.
+fn resolve_intro_mode(
+    spawn_mode: u8,
+    has_spawn_point: bool,
+    grid: &TerrainGrid,
+    destination: Vec2,
+) -> IntroMode {
     if let Ok(ov) = std::env::var("BF_INTRO") {
         match ov.trim().to_ascii_lowercase().as_str() {
             "truck" => return IntroMode::Truck,
@@ -71,7 +87,7 @@ pub fn resolve_intro_mode(spawn_mode: u8, grid: &TerrainGrid, destination: Vec2)
         1 => IntroMode::Truck,
         2 => IntroMode::Helicopter,
         3 => IntroMode::Portal,
-        4 => IntroMode::Instant,
+        0 if has_spawn_point => IntroMode::Instant,
         _ => {
             if should_arrive_by_heli(grid, destination) {
                 IntroMode::Helicopter
@@ -162,10 +178,10 @@ pub fn spawn_intro_for_level(
     heli_art: Option<&ExtractionSprites>,
     images: &mut Assets<Image>,
     grid: &TerrainGrid,
-    spawn_mode: u8,
-    destination: Vec2,
+    level: &LevelData,
 ) {
-    match resolve_intro_mode(spawn_mode, grid, destination) {
+    let (mode, destination) = arrival(level, grid);
+    match mode {
         IntroMode::Truck => spawn_truck_intro(commands, art, destination),
         IntroMode::Helicopter => {
             if let Some(ha) = heli_art {
@@ -272,13 +288,12 @@ fn spawn_portal_intro(commands: &mut Commands, images: &mut Assets<Image>, desti
     let dot = load_portal_img(&root_dir, "biomes/portal/dot.rgba", images);
     let lightning = load_portal_img(&root_dir, "biomes/portal/lightning.rgba", images);
 
-    let center = Vec2::new(destination.x, destination.y + 34.0);
     let parent = commands
         .spawn((
-            Transform::from_xyz(center.x, center.y, PORTAL_Z),
+            Transform::from_xyz(destination.x, destination.y, PORTAL_Z),
             Visibility::Inherited,
             IntroPortal {
-                pos: center,
+                pos: destination,
                 phase: PortalPhase::Opening,
                 timer: 1.35,
                 scale: 0.05,
@@ -713,10 +728,7 @@ pub fn update_heli_and_portal_intro(
                     if !portal.released {
                         portal.released = true;
                         let bump = next_unit(&mut time.elapsed().subsec_nanos()) * 70.0;
-                        release = Some((
-                            Vec2::new(portal.pos.x, portal.pos.y - 16.0),
-                            Vec2::new(60.0, 360.0 + bump),
-                        ));
+                        release = Some((portal.pos, Vec2::new(60.0, 360.0 + bump)));
                         emit_sfx(&mut fx.sfx, Sfx::Explosion);
                         if let Some(dw) = fx.distortion.as_deref_mut() {
                             dw.spawn_noisy_wobble(portal.pos);
@@ -845,6 +857,7 @@ pub fn update_heli_and_portal_intro(
 mod tests {
     use super::*;
     use crate::hero_truck::Z_HERO_TRUCK;
+    use crate::level::load_mission_level;
     use crate::player::{Player, PlayerIntro};
 
     #[test]
@@ -1082,14 +1095,20 @@ mod tests {
         grid.cells[3][..=8].fill(1);
         let dest = Vec2::new(80.0, 3.0 * TILE + TILE * 0.5);
         assert!(!should_arrive_by_heli(&grid, dest));
-        assert_eq!(resolve_intro_mode(0, &grid, dest), IntroMode::Truck);
-        assert_eq!(resolve_intro_mode(2, &grid, dest), IntroMode::Helicopter);
-        assert_eq!(resolve_intro_mode(3, &grid, dest), IntroMode::Portal);
+        assert_eq!(resolve_intro_mode(0, false, &grid, dest), IntroMode::Truck);
+        assert_eq!(
+            resolve_intro_mode(2, false, &grid, dest),
+            IntroMode::Helicopter
+        );
+        assert_eq!(resolve_intro_mode(3, false, &grid, dest), IntroMode::Portal);
 
         // Break a chasm at col 2 -> Helicopter!
         grid.cells[3][2] = 0;
         assert!(should_arrive_by_heli(&grid, dest));
-        assert_eq!(resolve_intro_mode(0, &grid, dest), IntroMode::Helicopter);
+        assert_eq!(
+            resolve_intro_mode(0, false, &grid, dest),
+            IntroMode::Helicopter
+        );
 
         // Restore road, place blocking wall at col 3, row 4 -> Helicopter!
         grid.cells[3][2] = 1;
@@ -1246,6 +1265,68 @@ mod tests {
             app.world().get_entity(portal).is_err(),
             "portal must close and despawn after releasing hero"
         );
+    }
+
+    /// `Player.WorkOutSpawnScenario`, `Map.FindStartLocation` and
+    /// `Map.AddBroToHeroTransport`. The spawn point of the sky fortress is unused.
+    #[test]
+    fn levels_with_a_spawn_point_let_the_hero_in_there() {
+        use IntroMode::{Helicopter, Instant, Portal, Truck};
+        let cell = |col: u16, row: u16| Vec2::new(col.into(), row.into()) * TILE;
+        for (index, mode, place) in [
+            (14, Instant, cell(0, 20)),
+            (16, Portal, cell(20, 13)),
+            (20, Truck, Vec2::new(80.0, 72.0)),
+            (22, Portal, cell(3, 15)),
+            (23, Instant, cell(17, 7)),
+        ] {
+            let mut level = load_mission_level(&local_assets_dir(), index);
+            let grid = TerrainGrid::from_level(&level);
+            assert_eq!(arrival(&level, &grid), (mode, place), "level {index}");
+            level.start_from((60, 20));
+            let again = (Helicopter, cell(60, 20));
+            assert_eq!(arrival(&level, &grid), again, "level {index}");
+        }
+    }
+
+    #[test]
+    fn he_stands_at_the_spawn_point_at_once_or_leaps_out_of_a_portal_around_it() {
+        use std::time::Duration;
+        let mut images = Assets::<Image>::default();
+        let art = L1TerrainSprites::load(&local_assets_dir(), &mut images);
+        let mut hero = |index: usize, seconds: f32| {
+            let level = load_mission_level(&local_assets_dir(), index);
+            let grid = TerrainGrid::from_level(&level);
+            let mut app = App::new();
+            app.insert_resource(Time::<()>::default());
+            let step =
+                |mut time: ResMut<Time>| time.advance_by(Duration::from_secs_f32(1.0 / 60.0));
+            app.add_systems(Update, (step, update_heli_and_portal_intro).chain());
+            let hidden = test_hidden_player(Vec2::splat(500.0));
+            let hero = app.world_mut().spawn(hidden).id();
+            spawn_intro_for_level(
+                &mut app.world_mut().commands(),
+                &art,
+                None,
+                &mut images,
+                &grid,
+                &level,
+            );
+            app.world_mut().flush();
+            for _ in 0..(seconds * 60.0) as u32 {
+                app.update();
+                let hero = app.world().entity(hero);
+                if !hero.get::<PlayerIntro>().unwrap().pending {
+                    let place = hero.get::<Transform>().unwrap().translation.truncate();
+                    let vel = hero.get::<Player>().unwrap().vel;
+                    return (place - Vec2::Y * SPRITE_OFFSET_Y, vel);
+                }
+            }
+            panic!("nobody let him in");
+        };
+        assert_eq!(hero(14, 0.1), (Vec2::new(0.0, 320.0), Vec2::ZERO));
+        let (place, vel) = hero(16, 3.0);
+        assert_eq!((place, vel.x), (Vec2::new(320.0, 208.0), 60.0));
     }
 
     #[test]

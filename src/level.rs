@@ -496,65 +496,48 @@ impl LevelData {
                 .any(|row| row.iter().any(|&v| matches!(v, 14 | 26 | 36 | 37 | 42)))
     }
 
-    /// `Map.FindStartLocation`: the truck stops at `x = 80` at the height of the
-    /// first column: the top of its highest block with air above it. A level
-    /// without ground there (e.g. `WM_Hell` `Swamp Zip`, whose plateau starts at
-    /// column 19) starts at its first flat ledge.
-    pub fn truck_start(&self) -> Vec2 {
+    /// The first of `Map.spawnPoints`.
+    pub fn spawn_point(&self) -> Option<Vec2> {
+        const SPAWN_POINT: u16 = 35;
+        let point = self.doodads.iter().find(|d| d.dtype == SPAWN_POINT)?;
+        Some(Vec2::new(point.x as f32, point.y as f32) * TILE)
+    }
+
+    /// `Map.FindStartLocation`, or the spawn point if nobody brings the hero
+    /// (`Player.WorkOutSpawnScenario`). The truck stops at `x = 80` at the height of
+    /// the first column: the top of its highest block with air above it.
+    pub fn start_location(&self) -> Vec2 {
+        const AUTO: u8 = 0;
+        const HELICOPTER: u8 = 2;
+        const PORTAL: u8 = 3;
         if let Some((col, row)) = self.start {
             return Vec2::new(col as f32, row as f32) * TILE;
         }
-        let surface_at = |col: usize| -> Option<usize> {
-            let mut saw_air = false;
-            for row in (0..self.height).rev() {
-                if self.raw_terrain[row][col] != 0 {
-                    if saw_air {
-                        return Some(row);
-                    }
-                } else {
-                    saw_air = true;
-                }
-            }
-            None
-        };
-        if let Some(row) = surface_at(0) {
-            return Vec2::new(80.0, row as f32 * TILE + TILE * 0.5);
+        if matches!(self.meta.spawn_mode, AUTO | HELICOPTER | PORTAL)
+            && let Some(point) = self.spawn_point()
+        {
+            return point;
         }
-        let col = 5.min(self.width.saturating_sub(1));
-        if let Some(row) = surface_at(col) {
-            return Vec2::new(80.0, row as f32 * TILE + TILE * 0.5);
-        }
-        // Prefer the first flat 2-tile ledge with `row >= 2`.
-        for c in (col + 1)..self.width.saturating_sub(1) {
-            if let (Some(r0), Some(r1)) = (surface_at(c), surface_at(c + 1))
-                && r0 >= 2
-                && r0 == r1
-            {
-                return Vec2::new(c as f32 * TILE, r0 as f32 * TILE + TILE * 0.5);
-            }
-        }
-        for c in 0..self.width {
-            if let Some(row) = surface_at(c) {
-                return Vec2::new(c as f32 * TILE, row as f32 * TILE + TILE * 0.5);
-            }
-        }
-        Vec2::new(
-            80.0,
-            (self.spawn_tile.1.saturating_sub(1) as f32) * TILE + TILE * 0.5,
-        )
+        let mut saw_air = false;
+        let ground = (0..self.height).rev().find(|&row| {
+            let is_air = self.raw_terrain[row][0] == 0;
+            saw_air |= is_air;
+            saw_air && !is_air
+        });
+        Vec2::new(80.0, ground.unwrap_or(0) as f32 * TILE + TILE * 0.5)
     }
 
     /// Initial camera center derived from the level's start location & world bounds.
     pub fn initial_camera(&self) -> Vec2 {
         let world_w = self.width as f32 * TILE;
         let world_h = self.height as f32 * TILE;
-        let truck = self.truck_start();
+        let start = self.start_location();
         let min_x = VIEW_HALF_WIDTH.min(world_w * 0.5) + self.first_col as f32 * TILE;
         let max_x = (world_w - VIEW_HALF_WIDTH).max(min_x);
-        let cx = (truck.x + (VIEW_HALF_WIDTH - 80.0)).clamp(min_x, max_x);
+        let cx = start.x.clamp(min_x, max_x);
         let min_y = 130.0_f32.min(world_h * 0.5);
         let max_y = (world_h - 130.0).max(min_y);
-        Vec2::new(cx, truck.y.clamp(min_y, max_y))
+        Vec2::new(cx, start.y.clamp(min_y, max_y))
     }
 }
 
@@ -1086,6 +1069,18 @@ mod tests {
         assert_eq!((hold, letterbox), (false, None));
     }
 
+    /// `Map.FindStartLocation` looks for air first.
+    #[test]
+    fn the_truck_stops_under_an_overhang() {
+        let level = LevelData {
+            width: 1,
+            height: 4,
+            raw_terrain: vec![vec![1], vec![1], vec![0], vec![1]],
+            ..Default::default()
+        };
+        assert_eq!(level.start_location(), Vec2::new(80.0, 24.0));
+    }
+
     #[test]
     fn all_four_wm_intro_missions_parse_with_triggers_and_spawn() {
         let root = crate::assets::local_assets_dir();
@@ -1095,9 +1090,9 @@ mod tests {
         for (i, m) in CAMPAIGN_MISSIONS.iter().enumerate() {
             let lvl = load_mission_level(&root, i);
             assert!(lvl.width >= 60 && lvl.height >= 32, "{}", m.id);
-            let ts = lvl.truck_start();
+            let ts = lvl.start_location();
             assert!(
-                ts.x >= 80.0 && ts.x < lvl.width as f32 * TILE && ts.y >= 24.0,
+                ts.x >= 0.0 && ts.x < lvl.width as f32 * TILE && ts.y >= 24.0,
                 "{} {ts:?}",
                 m.id
             );

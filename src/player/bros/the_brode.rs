@@ -35,7 +35,6 @@
 //!   `projectileSize = 8`, `affectScenery = true`)
 //!
 //! Unreachable / out-of-scope original code not ported:
-//! - `SetGunSprite` zipline branch (`TheBrode.cs:41-51`, no zipline entities)
 //! - `Damage` front-melee/knife immunity (`TheBrode.cs:69-75`, enemy attacks in
 //!   this port are `EnemyBullet`, handled via `DeflectProjectiles`)
 //! - `RunAvatarFiring` (`TheBrode.cs:99-107`, HUD handles avatar state)

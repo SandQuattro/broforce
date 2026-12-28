@@ -155,17 +155,19 @@ pub(crate) fn fire_dual_pistols(
     pos: Vec2,
 ) {
     let dir = player.facing;
+    let mut hangs = false;
     let front = fb
         .buffs
         .as_deref_mut()
         .map(|b| {
-            b.dual_muzzle_alt = !b.dual_muzzle_alt;
+            hangs = b.ride.is_some();
+            b.dual_muzzle_alt = !b.dual_muzzle_alt && !hangs;
             b.dual_muzzle_alt
         })
         .unwrap_or(true);
     let muzzle_x = if front { FRONT_MUZZLE_X } else { BACK_MUZZLE_X };
     let origin = Vec2::new(pos.x + dir * muzzle_x, pos.y + MUZZLE_Y);
-    player.gun_frame = if front { 3 } else { 6 };
+    player.gun_frame = if front || hangs { 3 } else { 6 };
     player.gun_counter = 0.0;
 
     let vy = (next_unit(rng) * 2.0 - 1.0) * PRIMARY_Y_SPREAD;

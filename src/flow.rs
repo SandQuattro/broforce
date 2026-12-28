@@ -177,7 +177,6 @@ pub struct RestartState<'w> {
     pub parallax: ResMut<'w, ParallaxXOffset>,
     pub dirty: ResMut<'w, crate::terrain::TerrainDirty>,
     pub extraction: ResMut<'w, ExtractionState>,
-    pub zipline: Option<ResMut<'w, crate::enemies::ZiplineRide>>,
     pub piloted_mech: Option<ResMut<'w, crate::bosses::PilotedMech>>,
     pub music: ResMut<'w, MusicState>,
     pub shake: ResMut<'w, CameraShake>,
@@ -222,9 +221,6 @@ pub fn restart_level(
     state.fail.overlay_spawned = false;
     state.fail.restart = false;
     state.extraction.reset();
-    if let Some(z) = state.zipline.as_deref_mut() {
-        *z = crate::enemies::ZiplineRide::default();
-    }
     if let Some(pm) = state.piloted_mech.as_deref_mut() {
         *pm = crate::bosses::PilotedMech::default();
     }
@@ -327,8 +323,7 @@ pub fn restart_level(
         assets.extraction_sprites.as_deref(),
         &mut assets.images,
         &assets.grid,
-        assets.level.meta.spawn_mode,
-        assets.level.truck_start(),
+        &assets.level,
     );
     spawn_player(&mut commands, &assets.sprites, &assets.level, &next);
     spawn_doodads(
@@ -342,7 +337,6 @@ pub fn restart_level(
         &mut commands,
         &assets.doodads_assets,
         assets.extraction_sprites.as_deref(),
-        Some(&assets.hud_sprites),
         &assets.grid,
         &assets.level,
     );

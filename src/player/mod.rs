@@ -26,6 +26,7 @@ use crate::terrain::{
     OneWayPlatforms, TerrainGrid, TerrainHealth, move_on_floors, standing_on_floor,
 };
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
+use crate::ziplines::{Ride, Ziplines};
 
 pub(crate) use self::movement::raycast_solid_terrain;
 use self::movement::{apply_ground_friction, frame_rect};
@@ -203,6 +204,8 @@ pub struct ActiveSpecialBuffs {
     pub rider: rider::Rider,
     pub hug: crate::face_hugger::Hug,
     pub flex: flex::Flex,
+    /// `attachedToZipline`.
+    pub ride: Option<Ride>,
     pub metal_timer: f32,
     pub rampage_timer: f32,
     pub rampage_tick: f32,
@@ -509,6 +512,7 @@ impl ActiveSpecialBuffs {
         self.rider = Default::default();
         self.hug = Default::default();
         self.flex = Default::default();
+        self.ride = None;
         self.metal_timer = 0.0;
         self.rampage_timer = 0.0;
         self.rampage_tick = 0.0;
@@ -1212,6 +1216,7 @@ pub struct PlayerFeedback<'w> {
     pub platforms: Option<Res<'w, OneWayPlatforms>>,
     pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
     pub strikes: Option<ResMut<'w, StrikeHits>>,
+    pub ziplines: Option<Res<'w, Ziplines>>,
 }
 
 /// Shared system parameter bundle for dedicated per-bro entity update systems.

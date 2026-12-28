@@ -23,7 +23,6 @@ use crate::doodads::{
 use crate::doors::hang_door;
 use crate::drill_carrier::{Z_DRILL_CARRIER, spawn_drill_carrier};
 use crate::extraction::{ExtractionSprites, ExtractionState};
-use crate::input::PlayerInput;
 use crate::level::{LevelData, TriggerKind};
 use crate::mook_doors::spawn_mook_door;
 use crate::motorbike::spawn_motorbike;
@@ -340,20 +339,6 @@ fn spent_on_missile(class: &str) -> Option<bool> {
     }
 }
 
-#[derive(Component, Debug, Clone)]
-pub struct ZipLineCable {
-    pub start: Vec2,
-    pub end: Vec2,
-}
-
-#[derive(Resource, Default, Debug, Clone)]
-pub struct ZiplineRide {
-    pub cable: Option<Entity>,
-    pub t: f32,
-    pub dir: f32,
-    pub cooldown: f32,
-}
-
 pub(crate) fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
     let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
     let mut ty = ((pos.y + TILE * 0.5) / TILE).floor() as i32;
@@ -377,7 +362,6 @@ pub fn spawn_world_hazards_and_bosses(
     commands: &mut Commands,
     sprites: &DoodadSprites,
     heli_sprites: Option<&ExtractionSprites>,
-    hud_sprites: Option<&HudSprites>,
     grid: &TerrainGrid,
     level: &LevelData,
 ) {
@@ -387,7 +371,6 @@ pub fn spawn_world_hazards_and_bosses(
         *s += 1;
         z
     };
-    let mut zipline_anchors: Vec<Vec2> = Vec::new();
 
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
@@ -472,11 +455,6 @@ pub fn spawn_world_hazards_and_bosses(
                     spawn_truck(commands, sprites, feet, next_z(Z_TRUCK, &mut seq));
                 }
             }
-            // `Zipline` (`dtype == 43`): collect anchor poles and pair into steel cables below.
-            43 => {
-                let gy = ground_top_at(grid, pos);
-                zipline_anchors.push(Vec2::new(pos.x, gy));
-            }
             // `Miniboss` (`dtype == 9`): `var == 0` -> `MammothTankBoss`,
             // `var == 1 | 2` -> `Mookopter` Terrorcopter, `var == 3` -> `MammothKopterBoss`,
             // `var == 4` -> `GoliathMechBoss`.
@@ -542,50 +520,6 @@ pub fn spawn_world_hazards_and_bosses(
             }
             _ => {}
         }
-    }
-
-    // Pair consecutive `Zipline` anchor poles (`ZiplinePoint.SetupZipline`) into
-    // rideable steel cables with end posts.
-    zipline_anchors.sort_by(|a, b| a.x.total_cmp(&b.x));
-    let cable_img = hud_sprites.map(|h| h.white.clone()).unwrap_or_default();
-    for &[a, b] in zipline_anchors.as_chunks::<2>().0 {
-        let (start, end) = if a.y >= b.y { (a, b) } else { (b, a) };
-        let z_a = next_z(Z_HAZARD, &mut seq);
-        commands.spawn((
-            Sprite {
-                image: sprites.zipline_point.clone(),
-                custom_size: Some(Vec2::new(16.0, 32.0)),
-                ..default()
-            },
-            Transform::from_xyz(start.x, start.y + 16.0, z_a),
-        ));
-        let z_b = next_z(Z_HAZARD, &mut seq);
-        commands.spawn((
-            Sprite {
-                image: sprites.zipline_point.clone(),
-                custom_size: Some(Vec2::new(16.0, 32.0)),
-                flip_x: true,
-                ..default()
-            },
-            Transform::from_xyz(end.x, end.y + 16.0, z_b),
-        ));
-        let p0 = start + Vec2::new(0.0, 24.0);
-        let p1 = end + Vec2::new(0.0, 24.0);
-        let diff = p1 - p0;
-        let len = diff.length().max(1.0);
-        let mid = (p0 + p1) * 0.5;
-        let angle = diff.y.atan2(diff.x);
-        let z_cable = next_z(Z_HAZARD + 0.15, &mut seq);
-        commands.spawn((
-            Sprite {
-                image: cable_img.clone(),
-                color: Color::srgb(0.24, 0.27, 0.32),
-                custom_size: Some(Vec2::new(len, 2.2)),
-                ..default()
-            },
-            Transform::from_xyz(mid.x, mid.y, z_cable).with_rotation(Quat::from_rotation_z(angle)),
-            ZipLineCable { start: p0, end: p1 },
-        ));
     }
 }
 
@@ -1228,24 +1162,16 @@ pub fn update_vehicles_and_bosses(
     }
 }
 
-/// Updates flying `EnemyRocket`s and interactive `ZipLineCable` rides
-/// (`ZipLine.cs`).
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn update_rockets_and_ziplines(
+/// Updates flying `EnemyRocket`s.
+#[allow(clippy::type_complexity)]
+pub fn update_rockets(
     mut commands: Commands,
     time: Res<Time>,
     clock: BossClock,
-    input: Option<Res<PlayerInput>>,
-    mut ride: Option<ResMut<ZiplineRide>>,
     mut io: BossIo,
-    mut player_q: Query<
-        (
-            &mut Player,
-            &mut Transform,
-            Option<&PlayerIntro>,
-            Option<&PlayerLife>,
-        ),
-        (Without<EnemyRocket>, Without<ZipLineCable>),
+    player_q: Query<
+        (&Transform, Option<&PlayerIntro>, Option<&PlayerLife>),
+        (With<Player>, Without<EnemyRocket>),
     >,
     mut rockets: Query<
         (
@@ -1255,9 +1181,8 @@ pub fn update_rockets_and_ziplines(
             &mut Sprite,
             Option<&mut Engine>,
         ),
-        (Without<Player>, Without<ZipLineCable>),
+        Without<Player>,
     >,
-    cables: Query<(Entity, &ZipLineCable)>,
 ) {
     if clock.cutscene.is_some_and(|c| c.active)
         || clock.fail.is_some_and(|f| f.active)
@@ -1271,16 +1196,14 @@ pub fn update_rockets_and_ziplines(
         1.0
     };
     let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
-    let raw_dt = time.delta_secs().clamp(0.0, 0.0334);
     let hero_feet = player_q
         .single()
         .ok()
-        .filter(|(_, _, intro, life)| {
+        .filter(|(_, intro, life)| {
             !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
         })
-        .map(|(_, tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
+        .map(|(tf, ..)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
 
-    // 1) Flying `EnemyRocket` projectiles (`MookBazooka` & `MookTankRockets`).
     let hero_hides = clock.buffs.is_some_and(|b| b.hides_player());
     let world_size = io.grid.world_size();
     for (re, mut rk, mut tf, mut sp, voice) in &mut rockets {
@@ -1348,68 +1271,6 @@ pub fn update_rockets_and_ziplines(
                 });
             }
             emit_sfx(&mut io.sfx, Sfx::Explosion);
-        }
-    }
-
-    // 2) Interactive `ZipLineCable` latching & riding (`ZipLine.cs`: `200 px/s` downhill, `60 px/s` uphill).
-    if let (Some(ride), Some(inp)) = (ride.as_deref_mut(), input.as_deref()) {
-        if ride.cooldown > 0.0 {
-            ride.cooldown = (ride.cooldown - raw_dt).max(0.0);
-        }
-        if let Ok((mut player, mut ptf, intro, life)) = player_q.single_mut() {
-            let alive = !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead);
-            if !alive {
-                ride.cable = None;
-            } else if let Some(cable_e) = ride.cable {
-                if let Ok((_, cable)) = cables.get(cable_e) {
-                    let seg = cable.end - cable.start;
-                    let len = seg.length().max(1.0);
-                    let going_down = ride.dir >= 0.0;
-                    let spd = if going_down { 200.0 } else { 60.0 };
-                    ride.t += ride.dir * (spd / len) * raw_dt;
-                    if inp.move_x.abs() > 0.2 {
-                        let want_dir = if seg.x >= 0.0 {
-                            inp.move_x.signum()
-                        } else {
-                            -inp.move_x.signum()
-                        };
-                        ride.dir = want_dir;
-                    }
-                    let cable_pt = cable.start.lerp(cable.end, ride.t.clamp(0.0, 1.0));
-                    ptf.translation.x = cable_pt.x;
-                    ptf.translation.y = cable_pt.y - 18.0 + SPRITE_OFFSET_Y;
-                    player.vel = Vec2::ZERO;
-                    player.grounded = false;
-                    if inp.jump_button_just_pressed {
-                        ride.cable = None;
-                        ride.cooldown = 0.35;
-                        player.vel.y = 220.0;
-                        emit_sfx(&mut io.sfx, Sfx::Jump);
-                    } else if inp.move_y < -0.5 || ride.t <= 0.0 || ride.t >= 1.0 {
-                        ride.cable = None;
-                        ride.cooldown = 0.35;
-                        player.vel = seg.normalize_or_zero() * (ride.dir * 120.0);
-                    }
-                } else {
-                    ride.cable = None;
-                }
-            } else if ride.cooldown <= 0.0 && (!player.grounded || inp.move_y > 0.5) {
-                let hands = ptf.translation.truncate() + Vec2::new(0.0, 4.0);
-                for (ce, cable) in &cables {
-                    let seg = cable.end - cable.start;
-                    let len_sq = seg.length_squared().max(1.0);
-                    let t = ((hands - cable.start).dot(seg) / len_sq).clamp(0.0, 1.0);
-                    let closest = cable.start + seg * t;
-                    if closest.distance(hands) <= 14.0 {
-                        ride.cable = Some(ce);
-                        ride.t = t;
-                        ride.dir = 1.0;
-                        player.vel = Vec2::ZERO;
-                        emit_sfx(&mut io.sfx, Sfx::TargetBeep);
-                        break;
-                    }
-                }
-            }
         }
     }
 }
@@ -1767,86 +1628,5 @@ mod tests {
             "Terrorcopter fired 15 death explosions: {death_booms}"
         );
         assert!(app.world().resource::<ExtractionState>().is_over());
-    }
-
-    #[test]
-    fn zipline_carries_hero_along_cable() {
-        let mut app = App::new();
-        app.add_message::<Explosion>();
-        app.add_message::<EnemyExplosion>();
-        app.add_message::<Sfx>();
-        app.add_message::<VfxEvent>();
-        app.insert_resource(Time::<()>::default());
-        app.insert_resource(flat_grid());
-        app.insert_resource(DoodadSprites::default());
-        app.insert_resource(PlayerInput {
-            move_y: 1.0,
-            ..Default::default()
-        });
-        app.insert_resource(ZiplineRide::default());
-        app.world_mut().spawn(ZipLineCable {
-            start: Vec2::new(60.0, 80.0),
-            end: Vec2::new(220.0, 40.0),
-        });
-        let player_e = app
-            .world_mut()
-            .spawn((
-                Player {
-                    spawn: Vec2::new(64.0, 62.0),
-                    vel: Vec2::ZERO,
-                    facing: 1.0,
-                    grounded: false,
-                    ducking: false,
-                    on_ladder: false,
-                    wall_dir: 0,
-                    action: crate::player::Action::Air,
-                    frame: 0,
-                    frame_counter: 0.0,
-                    frame_rate: 0.0667,
-                    coyote: 0.0,
-                    jump_buffer: 0.0,
-                    jump_hold: 0.0,
-                    fire_counter: 0.0,
-                    was_fire: false,
-                    gun_frame: 0,
-                    gun_counter: 0.0,
-                    knife_hand: 0,
-                    last_knife_stab_y: 0.0,
-                    special_ammo: 3,
-                    using_special: false,
-                    special_thrown: false,
-                },
-                PlayerLife {
-                    dead: false,
-                    timer: 0.0,
-                    invuln: 0.0,
-                    hit_applied: false,
-                },
-                Transform::from_xyz(64.0, 76.0, 0.0),
-            ))
-            .id();
-        app.add_systems(
-            Update,
-            (
-                |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
-                update_rockets_and_ziplines,
-            )
-                .chain(),
-        );
-
-        for _ in 0..15 {
-            app.update();
-        }
-        assert!(
-            app.world().resource::<ZiplineRide>().cable.is_some(),
-            "hero latched onto zipline cable"
-        );
-        let x_now = app
-            .world()
-            .get::<Transform>(player_e)
-            .unwrap()
-            .translation
-            .x;
-        assert!(x_now > 90.0, "zipline carried hero downhill: x={x_now}");
     }
 }

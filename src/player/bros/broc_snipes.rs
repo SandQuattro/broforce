@@ -44,7 +44,6 @@
 //! Unreachable / out-of-scope original code not ported:
 //! - `Map.DisturbWildLife` / `Map.HurtWildLife` (no wildlife system)
 //! - `ConstrainToFragileBarriers` (no fragile barrier collider layer)
-//! - `attachedToZipline` / `AnimateZipline` (no zipline entities)
 //! - `Inseminate` (`AlienFaceHugger` not present)
 //! - `IsAttacking` front-melee/drill damage override (enemy attacks in this
 //!   port are `EnemyBullet`, handled via `DeflectProjectiles`)
@@ -799,6 +798,9 @@ pub(crate) fn start_impale_dash(ctx: &mut BroCtx, c: &mut BrocCombo) -> bool {
     if c.dash.active || c.dash.cooldown > 0.0 || ctx.player.special_ammo == 0 {
         ctx.player.using_special = false;
         return false;
+    }
+    if let Some(b) = ctx.fb.buffs.as_deref_mut() {
+        b.ride = None;
     }
     clear_hit_flags(c);
     c.attack = None;

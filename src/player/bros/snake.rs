@@ -128,18 +128,20 @@ pub(crate) fn fire_silenced_smgs(
     pos: Vec2,
 ) {
     let dir = player.facing;
+    let mut hangs = false;
     let frontgun = fb
         .buffs
         .as_deref_mut()
         .map(|b| {
             b.snake_glider_active = false;
             let cur = b.dual_muzzle_alt;
-            b.dual_muzzle_alt = !cur;
+            hangs = b.ride.is_some();
+            b.dual_muzzle_alt = !cur && !hangs;
             cur
         })
         .unwrap_or(false);
 
-    player.gun_frame = if frontgun { 3 } else { 6 };
+    player.gun_frame = if frontgun || hangs { 3 } else { 6 };
     player.gun_counter = 0.0;
 
     let muzzle_x = if frontgun {

@@ -23,7 +23,7 @@ fn place(index: usize) -> (World, L1TerrainSprites) {
     let mut commands = Commands::new(&mut queue, &world);
     spawn_terrain(&mut commands, &art, &grid, &level);
     spawn_doodads(&mut commands, &sprites, &art, &grid, &level);
-    spawn_world_hazards_and_bosses(&mut commands, &sprites, None, None, &grid, &level);
+    spawn_world_hazards_and_bosses(&mut commands, &sprites, None, &grid, &level);
     queue.apply(&mut world);
     (world, art)
 }

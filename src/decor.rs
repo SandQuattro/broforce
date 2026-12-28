@@ -10,9 +10,10 @@ use crate::alarms::{ALARM, ON_TOWER, equip_tower};
 use crate::assets::decor_prefabs::{
     ALARM_TOWER, BLOOD_FALL, BLOODY_WIRE, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR,
     CITY_OUTDOOR, CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FENCES, FLOTSAM, Fits, Flip,
-    HELICOPTER_WRECK, HELL_FENCES, HELL_GULL, HELL_TREE_GULLS, HELL_WINDOWS, INDOOR, MOOK_DOORS,
-    OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, SKULL_PILE, STONE_WINDOWS,
-    Scaffold, Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS, WEBS,
+    HELICOPTER_WRECK, HELL_FENCES, HELL_GULL, HELL_TREE_GULLS, HELL_WINDOWS, HELL_ZIPLINE_POSTS,
+    HELL_ZIPLINES, INDOOR, MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND,
+    SEWAGE, SKULL_PILE, STONE_WINDOWS, Scaffold, Strip, TOWER_LEDGES, TOWERS, TREE_GULLS,
+    VAULT_WINDOWS, VENTS, WEBS, ZIPLINE_POSTS, ZIPLINES,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -188,6 +189,8 @@ pub fn sheets() -> BTreeSet<&'static str> {
         STONE_WINDOWS,
         HELL_FENCES,
         HELL_WINDOWS,
+        ZIPLINE_POSTS,
+        HELL_ZIPLINE_POSTS,
     ];
     let all = lists.into_iter().chain(TOWERS).flatten().flat_map(|def| {
         let tough = def.toughness.iter();
@@ -205,7 +208,12 @@ pub fn sheets() -> BTreeSet<&'static str> {
         parts.map(|part| part.sheet).chain(def.ruins)
     });
     let trash = FLOTSAM.iter().map(|item| item.sheet);
+    let lines = ZIPLINES.iter().chain(HELL_ZIPLINES).flat_map(|def| {
+        let parts = def.pole.iter().flatten().chain(def.cable.clothes);
+        parts.map(|part| part.sheet).chain([def.cable.sheet])
+    });
     all.chain(doors)
+        .chain(lines)
         .chain(trash)
         .chain([ALARM_TOWER.sheet, HELICOPTER_WRECK.sheet])
         .chain([SEWAGE, BLOODY_WIRE, HELL_GULL, SKULL_PILE, BLOOD_FALL.sheet])

@@ -32,8 +32,6 @@
 //!
 //! Out-of-scope original code not ported:
 //! - `Map.DisturbWildLife` (`BroneyRoss.cs:24`, no wildlife entities)
-//! - `SetGunSprite` one-armed ladder hang / zipline `+ 9` column branch
-//!   (`BroneyRoss.cs:78-85`, no one-armed ladder hang or zipline entities)
 //! - `HeroController.FlashSpecialAmmo` (`BroneyRoss.cs:131`, no HUD ammo flash)
 
 use bevy::prelude::*;
@@ -147,21 +145,23 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         let dir = ctx.player.facing;
         // `BroneyRoss.cs`: `frontgun` starts `false`, so shot 0 fires rear hand
         // (`5.5`, `gunFrame = 6`), then toggles to front hand (`16.5`, `gunFrame = 3`).
+        let mut hangs = false;
         let rear = ctx
             .fb
             .buffs
             .as_deref_mut()
             .map(|b| {
+                hangs = b.ride.is_some();
                 let st = &mut b.broney_ross;
                 let use_rear = !st.rear_hand;
-                st.rear_hand = use_rear;
-                st.gun_frame = if use_rear { 6 } else { 3 };
+                st.rear_hand = use_rear && !hangs;
+                st.gun_frame = if use_rear && !hangs { 6 } else { 3 };
                 st.gun_counter = 0.0;
                 use_rear
             })
             .unwrap_or(true);
 
-        ctx.player.gun_frame = if rear { 6 } else { 3 };
+        ctx.player.gun_frame = if rear && !hangs { 6 } else { 3 };
         ctx.player.gun_counter = 0.0;
 
         let muzzle_x = if rear { REAR_MUZZLE_X } else { FRONT_MUZZLE_X };

@@ -29,6 +29,7 @@ use crate::roofs::{BOARDS, HUT, Roofs, is_roof, shake_time, stand, stand_girders
 use crate::skulls::{self, SKULLS, Skulls};
 use crate::stains::{Edge, Side};
 use crate::vfx::next_unit;
+use crate::ziplines::{ZIPLINE, holders};
 
 pub const Z_TERRAIN: f32 = -160.0;
 pub const Z_BACKWALL: f32 = -180.0;
@@ -1089,26 +1090,25 @@ pub struct TerrainGrid {
 
 impl TerrainGrid {
     pub fn from_level(level: &LevelData) -> Self {
+        let is_hell = level.biome_theme() == BiomeTheme::Hell;
+        let is_ground = |&(x, y): &(i32, i32)| {
+            let row = usize::try_from(y)
+                .ok()
+                .and_then(|y| level.raw_terrain.get(y));
+            let raw = row.and_then(|row| row.get(usize::try_from(x).ok()?));
+            raw.is_some_and(|raw| !matches!(raw, 0 | 6 | 13 | 16 | 17))
+        };
         let mut steel_on_collapse = HashSet::new();
         for d in &level.doodads {
-            let reach = match d.dtype {
-                3 | 43 => 1,
-                TOWER => 2,
+            let below = |reach: i32| (-reach..=reach).map(|aside| (d.x + aside, d.y - 1));
+            let cells: Vec<_> = match d.dtype {
+                3 => below(1).collect(),
+                TOWER => below(2).collect(),
+                ZIPLINE => holders(d, is_hell, is_ground),
                 _ => continue,
             };
-            let ty = d.y - 1;
-            if ty < 0 || ty as usize >= level.height {
-                continue;
-            }
-            for tx in d.x - reach..=d.x + reach {
-                if tx < 0 || tx as usize >= level.width {
-                    continue;
-                }
-                let raw = level.raw_terrain[ty as usize][tx as usize];
-                if !matches!(raw, 0 | 6 | 13 | 16 | 17) {
-                    steel_on_collapse.insert((tx as usize, ty as usize));
-                }
-            }
+            let cells = cells.into_iter().filter(is_ground);
+            steel_on_collapse.extend(cells.map(|(x, y)| (x as usize, y as usize)));
         }
         let mut grid = Self {
             width: level.width,

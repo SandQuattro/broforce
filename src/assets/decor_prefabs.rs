@@ -211,6 +211,34 @@ pub struct HeapSkull {
     pub bit: usize,
 }
 
+/// `ZiplinePoint`: what is below a post, and the cable that it holds.
+pub struct ZiplineDef {
+    /// `GeneratePole`: a piece of the pole, 16 px high, and its foot.
+    pub pole: Option<[Layer; 2]>,
+    /// Where the cable leaves the post: so far towards the other one, and so high.
+    pub anchor: [f32; 2],
+    /// `flipEndPoint`: the lower one is mirrored, and holds the cable so much higher.
+    pub flipped: Option<f32>,
+    /// `isTelephonePole`: it throws the hero up at its end.
+    pub is_telephone: bool,
+    /// The block below it turns to steel when it breaks.
+    pub steel_below: bool,
+    /// It hangs on a wall, and turns to it. Those beside it turn to steel.
+    pub is_washing: bool,
+    pub cable: Cable,
+}
+
+/// `ZipLine`.
+pub struct Cable {
+    pub sheet: &'static str,
+    pub width: f32,
+    /// How fast the hero slides down.
+    pub speed: f32,
+    pub is_guts: bool,
+    /// `hangingObjects`.
+    pub clothes: &'static [Layer],
+}
+
 /// What flies away from a broken piece.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bits {
@@ -7647,6 +7675,340 @@ pub const WRECK_SMOKE: &[([f32; 2], f32, f32)] = &[
     ([-64.50, -58.10], 0.033, 15.0),
     ([16.30, 13.30], 0.033, 15.0),
     ([37.30, -5.70], 0.025, 11.0),
+];
+
+/// `DoodadType.Zipline`.
+pub const ZIPLINE_POSTS: &[DecorDef] = &[
+    // ZiplinePoint
+    DecorDef {
+        sheet: "decor/ziplinepoint.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [0.00, -8.00],
+        },
+        depth: 5.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Telephone Pole Zipline
+    DecorDef {
+        sheet: "decor/forest_doodads.rgba",
+        cell: Piece {
+            rect: [0.0, 40.0, 32.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 25.0,
+        gulls: &[
+            (
+                Perch {
+                    at: [0.00, 12.00],
+                    lift: 8.0,
+                    chance: 0.20,
+                },
+                2.0,
+            ),
+            (
+                Perch {
+                    at: [-6.00, -4.02],
+                    lift: 8.0,
+                    chance: 0.20,
+                },
+                2.0,
+            ),
+            (
+                Perch {
+                    at: [4.00, -4.02],
+                    lift: 8.0,
+                    chance: 0.20,
+                },
+                2.0,
+            ),
+        ],
+        holds: [false, false, false],
+        ledges: &[[-11.0, 10.0, -0.1]],
+        ..PLAIN
+    },
+    // Telephone Pole Zipline with Transformer Box
+    DecorDef {
+        sheet: "decor/forest_doodads.rgba",
+        cell: Piece {
+            rect: [0.0, 40.0, 32.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 25.0,
+        layers: &[Layer {
+            sheet: "decor/forest_doodads.rgba",
+            cell: Piece {
+                rect: [0.0, 128.0, 32.0, 32.0],
+                at: [-1.00, -9.17],
+            },
+            depth: 2.3,
+        }],
+        gulls: &[
+            (
+                Perch {
+                    at: [4.00, -4.02],
+                    lift: 8.0,
+                    chance: 0.20,
+                },
+                2.0,
+            ),
+            (
+                Perch {
+                    at: [-6.00, -4.02],
+                    lift: 8.0,
+                    chance: 0.20,
+                },
+                2.0,
+            ),
+            (
+                Perch {
+                    at: [0.00, 12.00],
+                    lift: 8.0,
+                    chance: 0.20,
+                },
+                2.0,
+            ),
+        ],
+        holds: [false, false, false],
+        ledges: &[[-11.0, 10.0, -0.1]],
+        ..PLAIN
+    },
+    // WashingLinePoint
+    DecorDef {
+        sheet: "decor/washinglinepoint.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [-3.00, -8.00],
+        },
+        depth: 6.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+pub const ZIPLINES: &[ZiplineDef] = &[
+    // ZiplinePoint
+    ZiplineDef {
+        pole: None,
+        anchor: [0.0, 0.0],
+        flipped: None,
+        is_telephone: false,
+        steel_below: true,
+        is_washing: false,
+        cable: Cable {
+            sheet: "decor/zipline_right.rgba",
+            width: 1.66,
+            speed: 200.0,
+            is_guts: false,
+            clothes: &[],
+        },
+    },
+    // Telephone Pole Zipline
+    ZiplineDef {
+        pole: Some([
+            Layer {
+                sheet: "decor/forest_doodads.rgba",
+                cell: Piece {
+                    rect: [0.0, 80.0, 32.0, 16.0],
+                    at: [0.00, 0.00],
+                },
+                depth: 25.0,
+            },
+            Layer {
+                sheet: "decor/forest_doodads.rgba",
+                cell: Piece {
+                    rect: [0.0, 96.0, 32.0, 32.0],
+                    at: [0.00, -8.00],
+                },
+                depth: 25.0,
+            },
+        ]),
+        anchor: [6.0, -1.0],
+        flipped: None,
+        is_telephone: true,
+        steel_below: false,
+        is_washing: false,
+        cable: Cable {
+            sheet: "decor/zipline_right.rgba",
+            width: 1.66,
+            speed: 200.0,
+            is_guts: false,
+            clothes: &[],
+        },
+    },
+    // Telephone Pole Zipline with Transformer Box
+    ZiplineDef {
+        pole: Some([
+            Layer {
+                sheet: "decor/forest_doodads.rgba",
+                cell: Piece {
+                    rect: [0.0, 80.0, 32.0, 16.0],
+                    at: [0.00, 0.00],
+                },
+                depth: 25.0,
+            },
+            Layer {
+                sheet: "decor/forest_doodads.rgba",
+                cell: Piece {
+                    rect: [0.0, 96.0, 32.0, 32.0],
+                    at: [0.00, -8.00],
+                },
+                depth: 25.0,
+            },
+        ]),
+        anchor: [6.0, -1.0],
+        flipped: None,
+        is_telephone: true,
+        steel_below: false,
+        is_washing: false,
+        cable: Cable {
+            sheet: "decor/zipline_right.rgba",
+            width: 1.66,
+            speed: 200.0,
+            is_guts: false,
+            clothes: &[],
+        },
+    },
+    // WashingLinePoint
+    ZiplineDef {
+        pole: None,
+        anchor: [7.0, 0.0],
+        flipped: None,
+        is_telephone: false,
+        steel_below: false,
+        is_washing: true,
+        cable: Cable {
+            sheet: "decor/zipline_right.rgba",
+            width: 1.66,
+            speed: 160.0,
+            is_guts: false,
+            clothes: &[
+                Layer {
+                    sheet: "decor/washingline_clothes.rgba",
+                    cell: Piece {
+                        rect: [16.0, 7.0, 5.0, 14.0],
+                        at: [0.00, -8.00],
+                    },
+                    depth: 3.0,
+                },
+                Layer {
+                    sheet: "decor/washingline_clothes.rgba",
+                    cell: Piece {
+                        rect: [23.0, 7.0, 8.0, 14.0],
+                        at: [0.00, -8.00],
+                    },
+                    depth: 3.0,
+                },
+                Layer {
+                    sheet: "decor/washingline_clothes.rgba",
+                    cell: Piece {
+                        rect: [33.0, 7.0, 10.0, 14.0],
+                        at: [0.00, -8.00],
+                    },
+                    depth: 3.0,
+                },
+                Layer {
+                    sheet: "decor/washingline_clothes.rgba",
+                    cell: Piece {
+                        rect: [46.0, 7.0, 6.0, 14.0],
+                        at: [0.00, -8.00],
+                    },
+                    depth: 3.0,
+                },
+                Layer {
+                    sheet: "decor/washingline_clothes.rgba",
+                    cell: Piece {
+                        rect: [54.0, 7.0, 7.0, 14.0],
+                        at: [0.00, -8.00],
+                    },
+                    depth: 3.0,
+                },
+                Layer {
+                    sheet: "decor/washingline_clothes.rgba",
+                    cell: Piece {
+                        rect: [63.0, 7.0, 7.0, 14.0],
+                        at: [0.00, -8.00],
+                    },
+                    depth: 3.0,
+                },
+                Layer {
+                    sheet: "decor/washingline_clothes.rgba",
+                    cell: Piece {
+                        rect: [72.0, 7.0, 5.0, 14.0],
+                        at: [0.00, -8.00],
+                    },
+                    depth: 3.0,
+                },
+                Layer {
+                    sheet: "decor/washingline_clothes.rgba",
+                    cell: Piece {
+                        rect: [79.0, 7.0, 4.0, 14.0],
+                        at: [0.00, -8.00],
+                    },
+                    depth: 3.0,
+                },
+                Layer {
+                    sheet: "decor/washingline_clothes.rgba",
+                    cell: Piece {
+                        rect: [85.0, 7.0, 7.0, 14.0],
+                        at: [0.00, -8.00],
+                    },
+                    depth: 3.0,
+                },
+            ],
+        },
+    },
+];
+
+/// `DoodadType.Zipline` of Hell.
+pub const HELL_ZIPLINE_POSTS: &[DecorDef] = &[
+    // Hell ZiplinePoint
+    DecorDef {
+        sheet: "decor/hell_ziplinepoint.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [0.00, 3.00],
+        },
+        depth: 8.0,
+        holds: [false, false, false],
+        ledges: &[[-4.0, 4.8, 15.0]],
+        ..PLAIN
+    },
+];
+pub const HELL_ZIPLINES: &[ZiplineDef] = &[
+    // Hell ZiplinePoint
+    ZiplineDef {
+        pole: Some([
+            Layer {
+                sheet: "decor/hell_ziplinepoint.rgba",
+                cell: Piece {
+                    rect: [0.0, 32.0, 16.0, 16.0],
+                    at: [0.00, 0.00],
+                },
+                depth: 8.0,
+            },
+            Layer {
+                sheet: "decor/hell_ziplinepoint.rgba",
+                cell: Piece {
+                    rect: [0.0, 48.0, 16.0, 32.0],
+                    at: [0.00, -8.00],
+                },
+                depth: 12.0,
+            },
+        ]),
+        anchor: [0.0, 5.0],
+        flipped: Some(-2.0),
+        is_telephone: true,
+        steel_below: true,
+        is_washing: false,
+        cable: Cable {
+            sheet: "decor/zipline_right_hell2.rgba",
+            width: 2.00,
+            speed: 200.0,
+            is_guts: true,
+            clothes: &[],
+        },
+    },
 ];
 
 /// `DoodadType.Pole` of the jungle and of the city.
