@@ -21,6 +21,7 @@ use crate::assets::{bro_defs, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::{CutsceneState, SeenIntros};
 use crate::extraction::ExtractionState;
+use crate::flight::Flight;
 use crate::flow::MissionFail;
 use crate::level::{CAMPAIGN_MISSIONS, CampaignState};
 use crate::parallax::ParallaxCamera;
@@ -40,6 +41,8 @@ pub enum GameScreen {
     #[default]
     Playing,
     Paused,
+    /// The helicopter on its way to a territory: [`crate::flight`].
+    Flight,
 }
 
 /// Returns the startup screen: `MainMenu` for normal interactive launches,
@@ -62,6 +65,7 @@ pub fn initial_game_screen() -> GameScreen {
         "BF_AUTO_SPECIAL",
         "BF_CUTSCENE",
         "BF_EXTRACT",
+        "BF_FLIGHT",
     ]
     .iter()
     .any(|k| std::env::var_os(k).is_some());
@@ -531,6 +535,7 @@ pub struct MenuGameRefs<'w> {
     settings: Option<ResMut<'w, GameSettings>>,
     progress: Option<ResMut<'w, CampaignProgress>>,
     seen_intros: Option<ResMut<'w, SeenIntros>>,
+    flight: Option<ResMut<'w, Flight>>,
     sfx: Option<ResMut<'w, Messages<Sfx>>>,
 }
 
@@ -665,6 +670,7 @@ pub fn update_menu_and_pause(
         }
     } else {
         match *screen {
+            GameScreen::Flight => {}
             GameScreen::Playing => {
                 let blocked = refs.cutscene.as_deref().is_some_and(|c| c.active)
                     || refs.fail.as_deref().is_some_and(|f| f.active)
@@ -739,6 +745,9 @@ pub fn update_menu_and_pause(
                             state.keep_bro_on_restart = true;
                             if let Some(f) = refs.fail.as_deref_mut() {
                                 f.restart = true;
+                            }
+                            if let Some(flight) = refs.flight.as_deref_mut() {
+                                flight.is_due = true;
                             }
                             *screen = GameScreen::Playing;
                         }
@@ -823,7 +832,7 @@ pub fn update_menu_and_pause(
 
     // 2) Spawn / despawn overlay entities when GameScreen or submenu changes.
     let want = match (*screen, state.controls_open) {
-        (GameScreen::Playing, _) => None,
+        (GameScreen::Playing | GameScreen::Flight, _) => None,
         (sc, true) => Some(SpawnedMenu::Controls(sc)),
         (GameScreen::MainMenu, false) => Some(SpawnedMenu::Main),
         (GameScreen::Paused, false) => Some(SpawnedMenu::Paused),
@@ -954,6 +963,7 @@ mod tests {
         app.insert_resource(GameScreen::MainMenu);
         app.insert_resource(MenuState::default());
         app.insert_resource(MissionFail::default());
+        app.insert_resource(Flight::default());
         app.insert_resource(ActiveBroDef(bro_defs::BROS[0]));
         app.add_systems(Update, update_menu_and_pause);
 
@@ -993,6 +1003,7 @@ mod tests {
             app.world().resource::<ActiveBroDef>().0.id,
             bro_defs::BROS[2].id
         );
+        assert!(app.world().resource::<Flight>().is_due);
 
         // Press Esc -> Paused; press Esc again -> Playing!
         app.world_mut()
@@ -1181,5 +1192,19 @@ mod tests {
         press(&mut app, KeyCode::ArrowDown);
         press(&mut app, KeyCode::Enter);
         assert_eq!(kept(&app), (9, 3, 2, 40));
+    }
+
+    /// Only the way from the map of the world leads through the air.
+    #[test]
+    fn a_mission_begins_again_without_a_flight() {
+        let mut app = played();
+        app.insert_resource(Flight::default());
+        app.insert_resource(GameScreen::Paused);
+        for _ in 0..3 {
+            press(&mut app, KeyCode::ArrowDown);
+        }
+        press(&mut app, KeyCode::Enter);
+        assert!(app.world().resource::<MissionFail>().restart);
+        assert!(!app.world().resource::<Flight>().is_due);
     }
 }

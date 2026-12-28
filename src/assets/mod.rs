@@ -34,7 +34,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use level1_prefabs::PieceDef;
 
-use crate::level::{BiomeTheme, LevelData};
+use crate::level::{BiomeTheme, LevelData, Territory};
 use crate::parallax::CAVES;
 use crate::weather::Sky;
 
@@ -276,17 +276,28 @@ impl L1Background {
             first: Sky::at_start(theme, level.meta.weather),
             later: Sky::later(level),
         };
-        let mut out = match theme {
-            BiomeTheme::Jungle => Self::load(&mut backdrops),
-            _ => Self::load_theme(&mut backdrops),
-        };
+        let mut out = Self::load_theme(&mut backdrops);
         if level.doodads.iter().any(|d| CAVES.contains(&d.dtype)) {
             out.name(backdrops.manifest("caves"));
         }
         out
     }
 
+    /// The land under a helicopter.
+    pub fn load_for_flight(root: &Path, to: Territory, images: &mut Assets<Image>) -> Self {
+        Self::load_theme(&mut Backdrops {
+            root,
+            images,
+            theme: to.theme(),
+            first: Some(to.sky()),
+            later: vec![],
+        })
+    }
+
     fn load_theme(backdrops: &mut Backdrops) -> Self {
+        if backdrops.theme == BiomeTheme::Jungle {
+            return Self::load(backdrops);
+        }
         let pieces = backdrops.manifest(backdrops.theme.slug());
         if !pieces.iter().any(|(tag, _)| tag == "sky") {
             return Self::load(backdrops);

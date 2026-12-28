@@ -50,6 +50,7 @@ mod face_hugger;
 mod final_bosses;
 mod fireballs;
 mod flame_worm;
+mod flight;
 mod flow;
 mod footsteps;
 mod force_field;
@@ -186,7 +187,8 @@ use face_hugger::{hug_heroes, hug_soldiers, leap_face_huggers};
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use fireballs::{fly_fireballs, mark_falls};
 use flame_worm::leap_flame_worms;
-use flow::{LevelFails, MissionFail, restart_level, update_mission_fail};
+use flight::{Flight, fly, is_flying, take_off};
+use flow::{LevelFails, MissionFail, restart_level, reveal, update_mission_fail};
 use footsteps::{Tread, scrape_walls, sound_treads};
 use force_field::{ForceFieldPlugin, draw_fields, grow_fields, strike_fields};
 use glow::{GlowPlugin, update_card_look};
@@ -325,6 +327,7 @@ fn main() {
         .init_resource::<Brotality>()
         .init_resource::<BossCard>()
         .insert_resource(initial_campaign_state())
+        .insert_resource(Flight::at_start())
         .insert_resource(initial_game_screen())
         .add_plugins((
             keep_blasts::<Explosion>,
@@ -350,7 +353,9 @@ fn main() {
             Update,
             (
                 update_menu_and_pause,
+                take_off,
                 restart_level,
+                reveal,
                 (
                     (
                         read_player_input,
@@ -654,6 +659,14 @@ fn main() {
                 )
                     .chain()
                     .run_if(is_playing),
+                (
+                    fly,
+                    update_parallax_layers,
+                    update_distortion_waves,
+                    update_weather,
+                )
+                    .chain()
+                    .run_if(is_flying),
                 (apply_time_scale, update_card_look, update_heat_haze),
                 (
                     sound_treads,

@@ -18,6 +18,7 @@ use crate::doodads::PureEvil;
 use crate::enemies::Terrorcopter;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
+use crate::menu::GameScreen;
 use crate::player::{ActiveBroDef, Player, SPRITE_OFFSET_Y};
 use crate::save::GameSettings;
 use crate::triggers::LevelCue;
@@ -363,7 +364,9 @@ pub struct SoundBank {
     pub music_satan_chant: Handle<AudioSource>,
     pub music_hell_chase: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
+    pub music_flight: Handle<AudioSource>,
     pub heli_loop: Handle<AudioSource>,
+    pub flight_engine: Handle<AudioSource>,
 }
 
 impl SoundBank {
@@ -418,7 +421,9 @@ impl SoundBank {
             music_satan_chant: clip("music_satan_chant"),
             music_hell_chase: clip("music_hell_chase"),
             music_victory: clip("victory"),
+            music_flight: clip("music_flight"),
             heli_loop: clip("heli_loop"),
+            flight_engine: clip("flight_engine"),
         }
     }
 
@@ -1153,7 +1158,7 @@ pub fn update_music(
     bank: Option<Res<SoundBank>>,
     mut state: ResMut<MusicState>,
     settings: Option<Res<GameSettings>>,
-    screen: Option<Res<crate::menu::GameScreen>>,
+    screen: Option<Res<GameScreen>>,
     fail: Res<MissionFail>,
     extraction: Res<ExtractionState>,
     player_q: Query<&Transform, With<Player>>,
@@ -1184,9 +1189,10 @@ pub fn update_music(
         }
     }
     state.hush = (state.hush + state.fade * time.delta_secs()).clamp(0.0, 1.0);
-    let on_menu = screen
-        .as_deref()
-        .is_some_and(|&s| s == crate::menu::GameScreen::MainMenu);
+    let shows = |wanted| screen.as_deref() == Some(&wanted);
+    let on_menu = shows(GameScreen::MainMenu);
+    // It brings its own music.
+    let on_flight = shows(GameScreen::Flight);
     let near_boss = !on_menu
         && (kopter_q.iter().any(|k| !k.dead && k.alerted)
             || player_q.single().ok().is_some_and(|ptf| {
@@ -1202,7 +1208,7 @@ pub fn update_music(
 
     let desired = if on_menu {
         MusicTrack::Menu
-    } else if fail.active {
+    } else if fail.active || on_flight {
         MusicTrack::Silent
     } else if extraction.is_over() {
         MusicTrack::Victory
@@ -1291,7 +1297,9 @@ pub(crate) mod tests {
             music_satan_chant: Handle::default(),
             music_hell_chase: Handle::default(),
             music_victory: Handle::default(),
+            music_flight: Handle::default(),
             heli_loop: Handle::default(),
+            flight_engine: Handle::default(),
         }
     }
 
@@ -1467,6 +1475,16 @@ pub(crate) mod tests {
         let st = app.world().resource::<MusicState>();
         assert_eq!(st.current, MusicTrack::Silent);
         assert!(!st.heli_playing);
+
+        // The flight to the next territory has its own music.
+        app.insert_resource(MissionFail::default());
+        app.insert_resource(ExtractionState::default());
+        app.update();
+        let track = |app: &App| app.world().resource::<MusicState>().current;
+        assert_eq!(track(&app), MusicTrack::Boss);
+        app.insert_resource(GameScreen::Flight);
+        app.update();
+        assert_eq!(track(&app), MusicTrack::Silent);
     }
 
     /// `SwitchToBossMusic`, `SwitchToOminousMusic`, and `FadeOutMusic`.

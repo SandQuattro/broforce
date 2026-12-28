@@ -42,8 +42,8 @@ pub const Z_TREES_BG: f32 = -265.0;
 pub const Z_BUSHES_BG: f32 = -255.0;
 
 /// The place of a depth of the original between the layers above.
-fn backdrop_z(depth: f32) -> f32 {
-    const LAYERS: [(f32, f32); 7] = [
+pub fn backdrop_z(depth: f32) -> f32 {
+    const LAYERS: [(f32, f32); 8] = [
         (46.0, Z_BUSHES_BG),
         (48.0, Z_TREES_BG),
         (51.0, Z_FOLIAGE_BG),
@@ -51,6 +51,7 @@ fn backdrop_z(depth: f32) -> f32 {
         (60.0, Z_PARALLAX2),
         (75.5, Z_CLOUDS),
         (79.5, Z_PARALLAX3),
+        (95.0, Z_CLOUD_SCATTER),
     ];
     let next = LAYERS.partition_point(|&(layer, _)| layer <= depth);
     let next = next.clamp(1, LAYERS.len() - 1);
@@ -66,7 +67,7 @@ const Z_SKY_PORTAL: f32 = -410.0;
 const Z_UNIQUE_STEP: f32 = 1e-4;
 
 /// `ParallaxFollow.Start` moves what stands higher farther back.
-const DEPTH_PER_PX: f32 = 0.0003;
+pub const DEPTH_PER_PX: f32 = 0.0003;
 
 /// `ParallaxController.parallaxXOffset` (negative drifts layers like wind).
 #[derive(Resource, Default)]
@@ -108,7 +109,7 @@ impl ParallaxLayer {
 }
 
 /// A picture with a `ParallaxFollow`.
-fn spawn_layer(
+pub fn spawn_layer(
     commands: &mut Commands,
     piece: &L1Piece,
     base: Vec2,
@@ -228,14 +229,20 @@ fn spawn_scatter_clouds(
 }
 
 /// Small LCG used for the original's `UnityEngine.Random` scatter calls.
-struct Lcg(u64);
+pub struct Lcg(pub u64);
 
 impl Lcg {
-    fn new(seed: u64) -> Self {
-        Self(seed)
+    /// Another sequence at every start, as in the original.
+    pub fn from_clock() -> Self {
+        Self(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(0x4252_4F46_4F52_4345),
+        )
     }
 
-    fn unit(&mut self) -> f32 {
+    pub fn unit(&mut self) -> f32 {
         self.0 = self
             .0
             .wrapping_mul(6_364_136_223_846_793_005)
@@ -260,12 +267,7 @@ pub fn spawn_background(
     // Original scatters `parallaxClouds` with `UnityEngine.Random.value`,
     // which is time-seeded and reshuffles the visible clouds on every level
     // load. Seed our LCG the same way instead of pinning one layout forever.
-    let mut rng = Lcg::new(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0x4252_4F46_4F52_4345),
-    );
+    let mut rng = Lcg::from_clock();
     spawn_scatter_clouds(commands, &bg.parallax_clouds, camera, &mut rng, &mut seq);
 
     // The trees of the burning jungle stand on the layer of the ground.
@@ -677,7 +679,7 @@ mod tests {
 
     #[test]
     fn scatter_rng_stays_in_unit_interval() {
-        let mut rng = Lcg::new(0x4252_4F46_4F52_4345);
+        let mut rng = Lcg(0x4252_4F46_4F52_4345);
         for _ in 0..1000 {
             let v = rng.unit();
             assert!((0.0..1.0).contains(&v), "value {v} out of range");
