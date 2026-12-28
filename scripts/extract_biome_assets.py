@@ -561,6 +561,7 @@ def extract_biome_tiles_and_enemies() -> int:
         count += 1
     extract_force_field(inter_dir)
     extract_stun_stars(inter_dir)
+    extract_body_flames(OUT.parent / "vfx")
 
     return count
 
@@ -578,6 +579,25 @@ def extract_stun_stars(out_dir: Path) -> None:
         for turn in range(rounds):
             strip.paste(stars, (turn * width, 0))
         save_brga(out_dir / f"stun_stars{i}.rgba", strip)
+
+
+def extract_body_flames(out_dir: Path) -> None:
+    """`Mook.flames`: `Flame3`, `Flame2` and `Flame1`, a `FlickerFader` with a texture
+    for each frame. One strip each."""
+    right = [f"FlameLuke_right{i}" for i in (1, 2, 3, 5, 6, 7, 8, 9, 10)]
+    left = [f"FlameLuke_left{i}" for i in range(1, 11)]
+    plain = [f"Flame{i}" for i in range(1, 11)]
+    wanted = {*right, *left, *plain}
+    pictures = {
+        obj.peek_name(): obj.read().image.convert("RGBA")
+        for obj in el1.R.env.objects
+        if obj.type.name == "Texture2D" and obj.peek_name() in wanted
+    }
+    for number, names in enumerate((right, left, plain), 1):
+        strip = Image.new("RGBA", (32 * len(names), 32))
+        for i, name in enumerate(names):
+            strip.paste(pictures[name], (32 * i, 0))
+        save_brga(out_dir / f"body_flame_{number}.rgba", strip)
 
 
 def find_mesh(name: str) -> MeshHandler:

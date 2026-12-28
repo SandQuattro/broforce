@@ -34,6 +34,7 @@ Decompiled C# tells you the logic, but Unity serialized prefabs and `Material` a
 - **An empty override is behaviour:** `SkinnedMook.UseFire` and `MookRiotShield.FireWeapon` have no body, so these enemies never shoot although the prefab has a projectile and a fire rate.
 - **Custom melee combo chaining (`BroBase` / `NorrisBro` / `PistolWhipBro`):** set `m.cooldown = 0.0` when delegating to a bro's own frame-based melee state machine; a non-zero generic `MELEE_COOLDOWN` swallows early combo taps (`meleeFollowUp`).
 - **Melee type comes from the prefab (`BroBase.meleeType`):** do not guess it or draw a shared placeholder row. The old generic slash used body row 10, which is blank on the sheets of MacBrover, Bro in Black, Indiana Brones and Anderbro, so they disappeared during melee. `every_bro_stays_visible_during_melee` guards against blank cells.
+- **The melee of a bro can change with the place (`BroBase.StartMelee`):** over a pig every bro strikes with the knife. Whoever asks for the melee of a bro has to ask for the knife first (`has_borrowed_knife` in `src/player/bros/mod.rs`): the body, the gun, the cancel, and the state "melee is running".
 - **A class can overrule the flags of its prefab:** `canWallClimb` is off in the prefab of Bronan, and `BronanTheBrobarian.CalculateMovement` turns it on again in every frame. Before a flag of a prefab goes into `bro_defs.rs`, search the class for assignments to it, and let the extractor record the final value.
 - **The cell of an animated puff comes from its prefab (`SpriteSM.pixelDimensions`):** the rings of Anderbro's zone are 80 px cells in a sheet of 2048x128. Cut into 128 px cells, they looked like circles that run about.
 - **A shot that changes sides becomes a `Bullet`:** `return_zone.rs` turns whatever the zone catches into a `Bullet` of the hero with a `Returned` beside it. The flight, hits, and blasts of `update_bullets` then hold for it, and the enemy systems no longer see it.
@@ -50,6 +51,9 @@ Original Broforce feels explosive because **every single destroyed or collapsing
 - **Pitfalls fixed in `src/vfx.rs`:**
   - Keep `MAX_DEBRIS` generous (`1200`, not `260`) so multi-tile craters and cascading bridge collapses never choke out particles.
   - Fade debris alpha via `sprite.color.set_alpha(fade)` — overwriting `sprite.color = Color::srgba(1.0, 1.0, 1.0, fade)` wipes custom RGB spark/ember tints on frame 1!
+
+- **A blast is no flame:** `Map.ExplodeUnits` wounds and knocks, and only `MapController.BurnUnitsAround` lights those around it, with a range, a damage, and a `playerNum` of its own at every call (`Blaze` in `src/doodads/fire.rs`). With the number of the enemies, -1, it lights only aliens, because the soldiers are on the same side. Copy each call; do not derive the flames from the radius of the blast.
+- **Fire hurts when it is out:** `burnDamage` only gathers, and `StopBurning` applies it. A test that waits for a death by fire has to wait for the end of `burnTime`, which runs at double speed.
 
 ### Boss cutscenes (`src/boss_cutscene.rs`)
 

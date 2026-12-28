@@ -48,6 +48,7 @@ mod enter_portal;
 mod exit_portal;
 mod explosive_shots;
 mod face_hugger;
+mod fire;
 mod fireballs;
 mod flame_worm;
 mod flashes;

@@ -7,9 +7,9 @@ use super::*;
 use crate::acid::{Acid, splash_heroes};
 use crate::assets::{L1TerrainSprites, local_assets_dir};
 use crate::doodads::{
-    BarrelWarning, EnemyBullet, MookExtra, PropaneRocket, ThrownMook, flash_lit_barrels,
-    update_enemy_bullets, update_falling_blocks, update_lit_barrels, update_propane_rockets,
-    update_rolling_barrels,
+    BarrelWarning, EnemyBullet, MookExtra, MookKind, PropaneRocket, ThrownMook, burn_units,
+    flash_lit_barrels, update_enemy_bullets, update_falling_blocks, update_lit_barrels,
+    update_propane_rockets, update_rolling_barrels,
 };
 use crate::slime::SlimeSpill;
 use crate::terrain::{
@@ -452,6 +452,25 @@ fn a_barrel_burns_where_it_stands() {
         assert_eq!(blast.pos, Vec2::new(12.0, 1.0) * TILE);
         assert_eq!(blast.radius, range);
         assert_eq!(grid(&app).raw(12, 1), 0);
+    }
+}
+
+/// `BarrelBlock.Explode`: the flames of the oil reach farther than the blast, and they
+/// are on the side of the soldiers.
+#[test]
+fn the_flames_of_the_oil_burn_only_aliens() {
+    for (kind, burns) in [(MookKind::Regular, false), (MookKind::AlienMelter, true)] {
+        let mut app = yard(0, &[(8, 1)]);
+        app.add_systems(Update, burn_units.after(update_barrel_explosions));
+        let mook = spawn_mook(&mut app, Vec2::new(8.0 * TILE + 80.0, 8.0), 99);
+        app.world_mut().get_mut::<MookExtra>(mook).unwrap().kind = kind;
+        light(&mut app, 8);
+        while blasts(&app).is_empty() {
+            step_app(&mut app, PlayerInput::default());
+        }
+        step_app(&mut app, PlayerInput::default());
+        let ex = app.world().get::<MookExtra>(mook).unwrap();
+        assert_eq!(ex.burning > 0.0, burns, "{kind:?}");
     }
 }
 

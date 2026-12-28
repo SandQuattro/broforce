@@ -10,8 +10,8 @@ use crate::assets::decor_prefabs::Bits;
 use crate::blood_pool::{Fluid, fill_pit};
 use crate::decor::{GRASS, sheets, spawn_decor};
 use crate::doodads::{
-    DoodadSprites, EnemyBullet, FirePatch, Mook, MookExtra, MookKind, update_fire_patches,
-    update_mooks,
+    DoodadSprites, EnemyBullet, FirePatch, Mook, MookExtra, MookKind, burn_units,
+    update_fire_patches, update_mooks,
 };
 use crate::footsteps::{Move, Tread, Walker};
 use crate::gore::{fly_drops, spawn_gore};
@@ -557,7 +557,12 @@ fn a_drop_that_falls_on_a_blade_colours_it() {
 #[test]
 fn fire_darkens_the_grass_and_burns_it_down() {
     let mut app = field(false, [6]);
-    app.add_systems(Update, update_fire_patches.after(update_bullets));
+    app.add_systems(
+        Update,
+        (update_fire_patches, burn_units)
+            .chain()
+            .after(update_bullets),
+    );
     // One flame strikes as long as it is in the grass.
     shoot(&mut app, BRORACUS, HEART, Vec2::new(60.0, 0.0), 1);
     let scorched = looks(&mut app)[0];

@@ -10,7 +10,7 @@ use crate::doodads::corpses::{MookCorpse, update_mook_corpses};
 use crate::doodads::enemy_bullets::EnemyBullet;
 use crate::doodads::explosions::apply_explosions;
 use crate::doodads::ground_top_at;
-use crate::doodads::mooks::{Mook, MookExtra, update_mooks};
+use crate::doodads::mooks::{Mook, update_mooks};
 use crate::doodads::pure_evil::{PureEvil, SatanAi, update_pure_evil};
 use crate::parallax::TILE;
 use crate::player::{Action, Player, SPRITE_OFFSET_Y};
@@ -41,7 +41,7 @@ fn pure_evil_stands_on_ground_with_prefab_32px_sprite() {
 }
 
 #[test]
-fn mook_panic_burning_corpse_and_satan_boss_fight_behaviors() {
+fn mook_corpse_and_satan_boss_fight_behaviors() {
     let Some(level) = real_level() else {
         return;
     };
@@ -60,8 +60,7 @@ fn mook_panic_burning_corpse_and_satan_boss_fight_behaviors() {
             .chain(),
     );
 
-    // 1. Blast near an existing Mook panics/ignites it (outside lethal radius)
-    // and a direct blast kills another Mook and launches a flying MookCorpse!
+    // 1. A direct blast kills a Mook and launches a flying MookCorpse!
     let mook_pos = app
         .world_mut()
         .query::<(&Mook, &Transform)>()
@@ -71,22 +70,6 @@ fn mook_panic_burning_corpse_and_satan_boss_fight_behaviors() {
         .1
         .translation
         .truncate();
-    app.world_mut()
-        .resource_mut::<Messages<crate::player::Explosion>>()
-        .write(crate::player::Explosion {
-            pos: mook_pos + Vec2::new(56.0, 0.0),
-            radius: 44.0,
-            damage: 25,
-        });
-    app.update();
-    let panicked = app
-        .world_mut()
-        .query::<&MookExtra>()
-        .iter(app.world())
-        .any(|ex| ex.panic > 0.0 && ex.burning > 0.0);
-    assert!(panicked, "nearby blast panics and ignites Mook");
-
-    // Direct blast on a Mook spawns a physics MookCorpse.
     app.world_mut()
         .resource_mut::<Messages<crate::player::Explosion>>()
         .write(crate::player::Explosion {

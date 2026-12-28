@@ -41,7 +41,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs::{self, ProjectileDef};
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::FirePatch;
+use crate::doodads::{Blaze, FirePatch};
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -859,11 +859,13 @@ pub(crate) fn step_satchel(
         pos.x < -32.0 || pos.y < -64.0 || pos.x > world.x + 32.0 || pos.y > world.y + 64.0;
     if bullet.life <= 0.0 || out_of_bounds {
         if !out_of_bounds {
+            let radius = bullet.def.explode_range.max(SATCHEL_RANGE);
             booms.write(Explosion {
                 pos,
-                radius: bullet.def.explode_range.max(SATCHEL_RANGE),
+                radius,
                 damage: bullet.def.damage.max(SATCHEL_DAMAGE),
             });
+            commands.spawn(Blaze::new(radius * 1.1, 5).at(pos));
             commands.spawn((
                 FirePatch::new(2.2, 1),
                 Transform::from_xyz(pos.x, pos.y, 0.0),

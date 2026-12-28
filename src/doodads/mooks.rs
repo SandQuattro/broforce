@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use super::brutes::{BruteHunt, brute_strikes};
 use super::corpses::spawn_mook_corpse;
 use super::enemy_bullets::{ENEMY_BULLET_LIFE, ENEMY_BULLET_SPEED, EnemyBullet};
-use super::fire::FirePatch;
+use super::fire::{Blaze, FirePatch};
 use super::mook_kinds::MookKind;
 use super::mook_spawn::MOOK_CANOPY;
 use super::thrown_mooks::ThrownMook;
@@ -76,6 +76,10 @@ pub struct MookParachute {
     pub owner: Entity,
 }
 
+/// The flames on a burning enemy, and `fireSpreadRate`.
+const FLAME_RATE: f32 = 0.13;
+const FIRE_SPREAD_RATE: f32 = 0.067;
+
 /// The frames of the walk in which an `AlienBrute` stands on his forelegs.
 pub(super) fn stomps(frame: i32) -> bool {
     matches!(frame.rem_euclid(20), 0 | 1 | 10 | 11)
@@ -144,8 +148,15 @@ pub struct MookExtra {
     pub suicide_timer: f32,
     pub panic: f32,
     pub panic_dir: f32,
+    /// `burnTime`.
     pub burning: f32,
+    /// What the flames have gathered. He takes it when they are out.
+    pub burn_damage: i32,
+    /// `fireAmount` of one with a shield.
+    pub fire_on_shield: i32,
+    /// Up to the next flame on him, and up to the next look at the others.
     pub burn_vfx: f32,
+    pub burn_spread: f32,
     pub was_grounded: bool,
     pub fall_start_y: f32,
     pub attracted: bool,
@@ -232,6 +243,7 @@ pub(super) fn trigger_suicide_detonation(
             damage: SUICIDE_DAMAGE,
         });
     }
+    commands.spawn(Blaze::new(70.0, 1).at(pos));
     commands.spawn((
         FirePatch::new(3.0, 2),
         Transform::from_xyz(pos.x, pos.y, 0.0),
@@ -439,13 +451,6 @@ pub fn update_mooks(
         .collect();
 
     let view = camera.single().ok();
-    // Collect currently burning Mook positions for `Mook.BurnOthers` fire spread.
-    let burning_positions: Vec<(Entity, Vec2)> = mook_q
-        .iter()
-        .filter(|(_, m, ex, ..)| m.alive && ex.as_deref().is_some_and(|e| e.burning > 0.0))
-        .map(|(e, _, _, tf, ..)| (e, tf.translation.truncate()))
-        .collect();
-
     for (entity, mut mook, mut extra, mut tf, mut sprite, mut idle, mut led, scout, mut acting) in
         &mut mook_q
     {
@@ -464,44 +469,35 @@ pub fn update_mooks(
             continue;
         }
 
-        // `Mook.BurnOthers`: catch fire if brushing past another burning Mook.
-        if let Some(ex) = extra.as_deref_mut()
-            && ex.burning <= 0.0
-        {
-            let my_center = tf.translation.truncate();
-            if burning_positions
-                .iter()
-                .any(|&(other, opos)| other != entity && opos.distance(my_center) <= 16.0)
-            {
-                ex.burning = 2.2;
-                ex.panic = 2.2;
-                ex.panic_dir = -mook.facing;
-                emit_sfx(&mut sfx, ex.kind.voice(Sfx::MookPanic));
-            }
-        }
-
         // Tick burning, panic & dance timers.
         let mut burning = false;
         let mut panicking = false;
         let mut dancing = false;
-        let mut burn_expired = false;
+        let mut is_burnt = false;
         if let Some(ex) = extra.as_deref_mut() {
             if ex.burning > 0.0 {
-                burning = true;
-                ex.burning = (ex.burning - dt).max(0.0);
+                // The fire neither frightens nor stops an `AlienBrute`.
+                burning = ex.kind != MookKind::AlienBrute;
                 ex.burn_vfx -= dt;
                 if ex.burn_vfx <= 0.0 {
-                    ex.burn_vfx = 0.11;
-                    emit_vfx(
-                        &mut vfx,
-                        VfxEvent::FlamePuff {
-                            pos: pos + Vec2::new(0.0, 14.0),
-                        },
-                    );
+                    ex.burn_vfx += FLAME_RATE;
+                    let height = ex.kind.unit_size().y;
+                    let pos = pos + Vec2::new(0.0, height);
+                    emit_vfx(&mut vfx, VfxEvent::BodyFlame { pos });
                 }
+                // `BurnOthers`.
+                ex.burn_spread -= dt;
+                if ex.burn_spread <= 0.0 {
+                    ex.burn_spread += FIRE_SPREAD_RATE;
+                    commands.spawn(Blaze::new(16.0, 0).at(pos));
+                }
+                // `RunBurning` and `StopBurning`.
+                ex.burning = (ex.burning - 2.0 * dt).max(0.0);
                 if ex.burning <= 0.0 {
-                    // `canBeSetOnFire`.
-                    burn_expired = ex.kind != MookKind::HellBigGuy;
+                    ex.panic = 0.0;
+                    mook.vel.x = 0.0;
+                    ex.hp -= ex.burn_damage;
+                    is_burnt = ex.hp <= 0 || ex.kind.is_bomber();
                 }
             }
             if ex.panic > 0.0 {
@@ -514,7 +510,7 @@ pub fn update_mooks(
             }
         }
         let who = Victim::of(extra.as_deref());
-        if burn_expired {
+        if is_burnt {
             mook.alive = false;
             if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
                 commands.entity(para).try_despawn();
@@ -539,10 +535,10 @@ pub fn update_mooks(
                     &mut commands,
                     Some(&sprites),
                     cpos,
-                    Vec2::new(mook.facing * 90.0, 120.0),
+                    Vec2::ZERO,
                     mook.facing,
                     who,
-                    Some(0),
+                    extra.as_deref().map(|ex| ex.hp),
                 );
                 emit_sfx(&mut sfx, kind_init.voice(Sfx::MookDeath));
                 emit_sfx(&mut sfx, Sfx::GibSplat);
@@ -554,8 +550,6 @@ pub fn update_mooks(
         let stunned = mook.stun > 0.0;
         if stunned {
             mook.stun = (mook.stun - dt).max(0.0);
-        } else if burning {
-            sprite.color = Color::srgb(1.0, 0.52, 0.22);
         } else if sprite.color != Color::WHITE {
             sprite.color = Color::WHITE;
         }

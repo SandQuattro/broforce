@@ -54,7 +54,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::FirePatch;
+use crate::doodads::{Blaze, FirePatch};
 use crate::parallax::TILE;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
@@ -96,7 +96,6 @@ pub(crate) const CAR_PANIC_INTERVAL: f32 = 0.05;
 pub(crate) const CAR_PANIC_TIME: f32 = 0.1;
 pub(crate) const CAR_LOWER_BLAST_OFFSET_Y: f32 = 32.0;
 pub(crate) const CAR_BLAST_FORCE: Vec2 = Vec2::new(200.0, 200.0);
-pub(crate) const CAR_BURN_DURATION: f32 = 5.0;
 pub(crate) const CAR_PLUME_COUNT: u8 = 5;
 pub(crate) const CAR_PLUME_SPEED: f32 = 360.0;
 pub(crate) const CAR_SHAKE: f32 = 1.0;
@@ -606,6 +605,7 @@ pub(crate) fn step_sticky_grenade(
                 radius: def.explode_range,
                 damage: def.damage,
             });
+            commands.spawn(Blaze::new(def.explode_range * 1.1, 5).at(pos));
             commands.spawn((
                 FirePatch::new(2.2, 1),
                 Transform::from_xyz(pos.x, pos.y, 0.0),
@@ -646,6 +646,7 @@ pub(crate) fn detonate_rc_car(
         16,
         CAR_BLAST_FORCE,
     );
+    commands.spawn(Blaze::new(range, 5).at(blast_pos));
     commands.spawn((
         FirePatch::new(2.4, 2),
         Transform::from_xyz(blast_pos.x, blast_pos.y, 0.0),

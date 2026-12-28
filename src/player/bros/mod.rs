@@ -14,7 +14,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::{ActiveSpecialBuffs, Bullet, Player, PlayerFeedback, PlayerLife, Z_BULLET};
+use super::{ActiveSpecialBuffs, BODY_SIZE, Bullet, Player, PlayerFeedback, PlayerLife, Z_BULLET};
 
 pub mod anderbro;
 pub mod ash;
@@ -643,6 +643,10 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
 
 /// Returning `true` skips the generic knife slash and sets `m.cooldown = 0.0`.
 pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
+    if draws_borrowed_knife(ctx) {
+        rambro::start_knife_melee(ctx.player, ctx.input, ctx.fb);
+        return true;
+    }
     match ctx.def.id {
         5 => macbrover::start_melee(ctx),
         14 => anderbro::start_melee(ctx),
@@ -672,6 +676,25 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         40 => desperabro::start_melee(ctx),
         _ => false,
     }
+}
+
+/// `BroBase.StartMelee`: whoever stands on a pig strikes with a knife.
+fn draws_borrowed_knife(ctx: &BroCtx) -> bool {
+    let id = ctx.def.id;
+    let Some(b) = ctx.fb.buffs.as_deref() else {
+        return false;
+    };
+    let has_own_blade = match id {
+        12 | 29 | 39 | 40 => true,
+        28 => !b.broheart.disarmed,
+        _ => uses_knife(id),
+    };
+    !has_own_blade && (b.rambro_knife_active || b.is_over_pig && !melee_running(id, b))
+}
+
+/// The knife of a bro who has another melee on the ground.
+fn has_borrowed_knife(id: usize, b: &ActiveSpecialBuffs) -> bool {
+    b.rambro_knife_active && !uses_knife(id)
 }
 
 /// Per-frame melee update called after movement.
@@ -705,6 +728,9 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
 type RunningMelee = (bool, fn(&mut ActiveSpecialBuffs));
 
 fn running_melee(id: usize, b: &ActiveSpecialBuffs) -> Option<RunningMelee> {
+    if has_borrowed_knife(id, b) {
+        return Some((b.rambro_knife_hit, rambro::cancel_knife_melee));
+    }
     let (active, hit, cancel): (bool, bool, fn(&mut ActiveSpecialBuffs)) = match id {
         2 => (b.broracus_melee_active, b.broracus_melee_hit, |b| {
             b.broracus_melee_active = false;
@@ -821,6 +847,17 @@ pub(crate) fn end_spent_melee(id: usize, b: &mut ActiveSpecialBuffs) {
 
 /// Optional body sprite override checked first in the body frame chain.
 pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyLook> {
+    let look = own_body_look(id, b, player);
+    if has_borrowed_knife(id, b) {
+        return Some(BodyLook {
+            sheet: look.and_then(|look| look.sheet),
+            cell: rambro::knife_body_frame(b),
+        });
+    }
+    look
+}
+
+fn own_body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyLook> {
     match id {
         5 => macbrover::body_look(b),
         14 => anderbro::body_look(b, player),
@@ -858,6 +895,15 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
 
 /// Optional gun sprite override checked first in the gun sprite section.
 pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Option<GunLook> {
+    if has_borrowed_knife(id, b) {
+        return Some(GunLook {
+            sheet: None,
+            cell: (0, 0),
+            size: Vec2::splat(BODY_SIZE),
+            offset: Vec2::ZERO,
+            hidden: true,
+        });
+    }
     match id {
         17 => Some(bronan::gun_look(b, player)),
         18 => Some(ripbro::gun_look(b, player)),

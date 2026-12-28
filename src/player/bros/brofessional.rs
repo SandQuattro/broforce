@@ -361,7 +361,8 @@ fn start_custom_melee(ctx: &mut BroCtx, st: &mut BrofessionalState) {
     let close_enough_to_stab = target.is_some_and(|(_, tpos)| {
         (tpos.x - ctx.pos.x).abs() <= 12.0 && (tpos.y - ctx.pos.y).abs() <= 12.0
     });
-    if close_enough_to_stab {
+    let is_over_pig = ctx.fb.buffs.as_deref().is_some_and(|b| b.is_over_pig);
+    if close_enough_to_stab || is_over_pig {
         st.stab_frame = Some(0);
         st.stab_counter = -0.05;
         st.stab_hit = false;

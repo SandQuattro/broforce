@@ -13,7 +13,7 @@ use crate::doodads::barrels::{
 use crate::doodads::enemy_bullets::update_enemy_bullets;
 use crate::doodads::explosions::apply_explosions;
 use crate::doodads::falling_blocks::update_falling_blocks;
-use crate::doodads::fire::{FirePatch, update_fire_patches};
+use crate::doodads::fire::{FirePatch, burn_units, update_fire_patches};
 use crate::doodads::mooks::{Mook, MookExtra};
 use crate::parallax::TILE;
 use crate::player::{Bullet, Player, PlayerLife, SPRITE_OFFSET_Y};
@@ -359,7 +359,7 @@ fn fire_patch_ignites_mook_burns_wood_and_spreads_to_neighbors() {
     app.insert_resource(grid);
     app.insert_resource(hp);
     app.insert_resource(crate::terrain::TerrainDirty::default());
-    app.add_systems(Update, update_fire_patches);
+    app.add_systems(Update, (update_fire_patches, burn_units).chain());
 
     let gun = app.world_mut().spawn_empty().id();
     let me = app
@@ -393,7 +393,7 @@ fn fire_patch_ignites_mook_burns_wood_and_spreads_to_neighbors() {
     }
     let ex = app.world().get::<MookExtra>(me).unwrap();
     assert!(
-        ex.burning > 0.0 && ex.panic > 0.0,
+        ex.burning > 0.0 && ex.panic_dir != 0.0,
         "FirePatch ignites Mook into burning panic ({ex:?})"
     );
     assert!(

@@ -555,9 +555,10 @@ fn a_deadly_fall_leaves_a_body() {
 fn a_burnt_enemy_leaves_a_body() {
     let mut app = slaughterhouse();
     let mook = enemy(&mut app, 3);
-    app.world_mut().get_mut::<MookExtra>(mook).unwrap().burning = 0.01;
+    let mut ex = app.world_mut().get_mut::<MookExtra>(mook).unwrap();
+    (ex.burning, ex.burn_damage) = (0.01, 4);
     step_app(&mut app, PlayerInput::default());
-    assert_eq!(corpse(&mut app).unwrap().0, 0);
+    assert_eq!(corpse(&mut app).unwrap().0, -1);
     assert_eq!(blood(&mut app), [Some(10)]);
 }
 

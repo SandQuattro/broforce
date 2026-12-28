@@ -45,6 +45,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
+use crate::doodads::Blaze;
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::specials::DelayExplosion;
@@ -200,6 +201,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
                 timer: EXPLODING_HEART_FUSE,
                 radius: EXPLODING_HEART_RADIUS,
                 damage: EXPLODING_HEART_DAMAGE,
+                blaze: Some(Blaze::new(EXPLODING_HEART_RADIUS, 1)),
             },
             Transform::from_xyz(hit_pos.x, hit_pos.y + 8.0, 0.0),
         ));

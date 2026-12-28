@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use super::corpses::{CORPSE_LIFE, FRESH_BODY_TIME, MookCorpse, spawn_mook_corpse};
+use super::fire::{Blaze, SHIELD_LIMIT, set_alight};
 use super::mook_kinds::MookKind;
 use super::mooks::{Mook, MookExtra, SUICIDE_DAMAGE};
 use super::pulses::disarm_shield;
@@ -18,7 +19,7 @@ use crate::hanging::{Strung, chance};
 use crate::parallax::TILE;
 use crate::player::bros::flame_wall::HELL_FLAME;
 use crate::player::rider::OnBack;
-use crate::player::{KNIFE, Player, SPRITE_OFFSET_Y, end_shot, knife_gap};
+use crate::player::{KNIFE, Player, SPRITE_OFFSET_Y, StrikeBox, end_shot, knife_gap};
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::undead::{Undead, is_silent};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -51,6 +52,23 @@ pub(super) fn bullet_sweep_samples(
         out.push(p);
     }
     out
+}
+
+/// `DamageType.Fire`.
+fn is_fire(class: &str, strike: Option<&StrikeBox>) -> bool {
+    matches!(class, "FlameBullet" | "FlameShotgunProjectile")
+        || strike.is_some_and(|strike| {
+            matches!(
+                strike.tag,
+                HELL_FLAME
+                    | "flame_wall"
+                    | "molotov"
+                    | "molotov_contact"
+                    | "molotov_fire"
+                    | "toll_broad_fire"
+                    | "brocketeer_blastoff"
+            )
+        })
 }
 
 /// How far a bullet reaches from its middle (`HitUnits` of the projectiles).
@@ -366,8 +384,7 @@ pub fn resolve_doodad_hits(
                     let max_hp = kind.health().max(pre_hp);
                     let is_dragon_main =
                         dragon_pellet.is_some() && bullet.def.class == "FlameShotgunProjectile";
-                    let is_fire = !is_dragon_main
-                        && matches!(bullet.def.class, "FlameBullet" | "FlameShotgunProjectile");
+                    let is_fire = !is_dragon_main && is_fire(bullet.def.class, strike_box);
                     // `MookHellBoomer.Damage`.
                     let is_stabbed = pre_hp > 6
                         && extra.as_deref().is_some_and(|e| e.kind.is_boomer())
@@ -406,6 +423,19 @@ pub fn resolve_doodad_hits(
                             && ex.panic <= 0.0
                             && hit_dir != mook.facing
                     });
+                    // The shield keeps off only what comes from the front, and the
+                    // fire counts from every side.
+                    let is_kept_off = is_fire
+                        && extra.as_deref_mut().is_some_and(|ex| {
+                            ex.fire_on_shield += unit_dmg;
+                            shielded_front && ex.fire_on_shield <= SHIELD_LIMIT
+                        });
+                    let unit_dmg = match extra.as_deref_mut() {
+                        _ if is_kept_off => 0,
+                        Some(ex) if is_fire => ex.gather_heat(unit_dmg),
+                        _ => unit_dmg,
+                    };
+                    let fire_side = if blow.x >= 0.0 { 1.0 } else { -1.0 };
                     if shielded_front && !is_fire {
                         let mpos = tf.translation.truncate();
                         let disarm = if let Some(ex) = extra.as_deref_mut() {
@@ -447,26 +477,14 @@ pub fn resolve_doodad_hits(
                         let seed = seconds + sp.x;
                         let sprites = sprites.as_deref();
                         acid::cover_enemy(&mut commands, sprites, &mut vfx, enemy, blow, seed);
-                    } else if is_fire
-                        && let Some(ex) = extra.as_deref_mut()
-                        && ex.burning <= 0.0
-                        && ex.acid.is_none()
-                    {
-                        // Fire ignites Mook into panicked burning sprint before death!
-                        ex.burning = 1.6;
-                        ex.panic = 1.6;
-                        ex.panic_dir = if bullet.vel.x != 0.0 {
-                            bullet.vel.x.signum()
-                        } else {
-                            -mook.facing
-                        };
-                        emit_sfx(&mut sfx, ex.kind.voice(Sfx::MookPanic));
-                        emit_vfx(
-                            &mut vfx,
-                            VfxEvent::FlamePuff {
-                                pos: tf.translation.truncate(),
-                            },
-                        );
+                    } else if is_fire && unit_dmg == 0 {
+                        if !is_kept_off && let Some(ex) = extra.as_deref_mut() {
+                            let unit = (&mut *mook, ex, tf.translation.truncate());
+                            set_alight(unit, true, fire_side, &mut sfx, &mut vfx);
+                        }
+                        if let (Some(sb), Some(sh)) = (strike_box, strikes.as_deref_mut()) {
+                            sh.hits.push(sb.hit(entity, feet, max_hp));
+                        }
                     } else if let Wound::Runs(run) = wound
                         && let Some(ex) = extra.as_deref_mut()
                     {
@@ -533,6 +551,10 @@ pub fn resolve_doodad_hits(
                             if kind.is_heavy() {
                                 mook.vel.x = (mook.vel.x + hit_dir * 8.0).clamp(-200.0, 200.0);
                             }
+                            if is_fire && let Some(ex) = extra.as_deref_mut() {
+                                let unit = (&mut *mook, ex, mpos);
+                                set_alight(unit, true, fire_side, &mut sfx, &mut vfx);
+                            }
                         } else {
                             mook.alive = false;
                             let who = Victim::of(extra.as_deref());
@@ -566,6 +588,13 @@ pub fn resolve_doodad_hits(
                                     radius: 40.0,
                                     damage: SUICIDE_DAMAGE,
                                 });
+                                // `MookSuicide.MakeEffects` and `MookJetpack.Explode`.
+                                let heat = if kind == MookKind::Suicide {
+                                    70.0
+                                } else {
+                                    64.8
+                                };
+                                commands.spawn(Blaze::new(heat, 1).at(feet));
                                 gore::blow_apart(&mut vfx, who, feet);
                             } else {
                                 if kind == MookKind::Grenadier

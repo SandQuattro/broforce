@@ -208,7 +208,7 @@ fn a_burning_bomber_explodes_in_the_end() {
     let mook = bomber(&mut app, x, Vec2::ZERO);
     app.world_mut().get_mut::<MookExtra>(mook).unwrap().burning = 1.0;
     let (time, _) = first_blast(&mut app, 2.0).unwrap();
-    assert!((0.9..1.1).contains(&time), "{time}");
+    assert!((0.45..0.55).contains(&time), "{time}");
 }
 
 /// `Mook.Land` with `isBouncy`, `FallOnFace`, and `RunFallen`.

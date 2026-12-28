@@ -10,7 +10,7 @@ use crate::doodads::{
     DoodadSprites, Mook, MookCorpse, MookExtra, MookKind, batter_mook, feet_of, spawn_mook_entity,
     unit_in_reach,
 };
-use crate::player::{EnemyExplosion, PlayerFeedback};
+use crate::player::{ActiveSpecialBuffs, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y};
 use crate::vehicles::Roofs;
 
 /// `Platform` over its feet: the left and the right end, and the top.
@@ -118,12 +118,35 @@ pub fn lay_backs(
         (Entity, &Transform, Option<&MookExtra>, Option<&MookCorpse>),
         Or<(With<Mook>, With<MookCorpse>)>,
     >,
+    heroes: Query<&Transform, With<Player>>,
+    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
 ) {
+    let hero = heroes.single().ok();
+    let mut is_over_pig = false;
     for (pig, tf, ex, body) in &pigs {
         let kind = ex.map(|ex| ex.kind).or(body.map(|body| body.kind));
         if kind == Some(MookKind::Pig) {
             let feet = feet_of(tf, MookKind::Pig.frame_dims().2);
-            commands.entity(pig).try_insert(Roofs::over(feet, &BACK));
+            let back = Roofs::over(feet, &BACK);
+            is_over_pig |= hero.is_some_and(|hero| is_over(hero, &back));
+            commands.entity(pig).try_insert(back);
         }
     }
+    if let Some(buffs) = buffs.as_deref_mut() {
+        buffs.is_over_pig = is_over_pig;
+    }
+}
+
+/// The three rays of `BroBase.StartMelee`.
+fn is_over(hero: &Transform, back: &Roofs) -> bool {
+    const FROM: f32 = 5.0;
+    const LENGTH: f32 = 16.0;
+    let feet = hero.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
+    let from = feet.y + FROM;
+    back.0.iter().any(|back| {
+        (from - LENGTH..from).contains(&back.top)
+            && [0.0, 4.0, -4.0]
+                .iter()
+                .any(|dx| (back.min_x..=back.max_x).contains(&(feet.x + dx)))
+    })
 }

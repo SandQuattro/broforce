@@ -5,6 +5,7 @@ use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::CutsceneState;
+use crate::doodads::Blaze;
 use crate::input::PlayerInput;
 use crate::slime::SlimeSpill;
 use crate::terrain::{TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid};
@@ -108,6 +109,7 @@ pub struct DelayExplosion {
     pub timer: f32,
     pub radius: f32,
     pub damage: i32,
+    pub blaze: Option<Blaze>,
 }
 
 /// Explosion event emitted when a grenade fuse ends (`Grenade.Death`).
@@ -919,26 +921,6 @@ pub fn update_rc_cars(
         b.bronnar_jensen.car = None;
         b.bronnar_jensen.explode = false;
         b.bronnar_jensen.drive = super::bros::bronnar_jensen::DriveInput::default();
-    }
-
-    // Ignite Mooks within blast range (`RemoteControlExplosiveCar.cs:100`).
-    if !detonations.is_empty() {
-        for (_, mook, extra, mtf) in &mut set.p1() {
-            if !mook.alive {
-                continue;
-            }
-            let Some(mut ex) = extra else {
-                continue;
-            };
-            let mpos = mtf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-            for &(bpos, _, brange) in &detonations {
-                if (mpos + Vec2::new(0.0, 8.0)).distance(bpos) <= brange {
-                    ex.burning = ex
-                        .burning
-                        .max(super::bros::bronnar_jensen::CAR_BURN_DURATION);
-                }
-            }
-        }
     }
 
     // `RemoteControlExplosiveCar.cs:107`.
@@ -1825,6 +1807,7 @@ pub fn update_grenades(
                                     timer: 0.2 * step as f32,
                                     radius: 24.0,
                                     damage: 10,
+                                    blaze: None,
                                 },
                                 Transform::from_xyz(next.x, next.y, Z_BULLET - 0.2),
                             ));
@@ -2070,6 +2053,7 @@ pub fn update_barrel_explosions(
                     damage: 1,
                 });
             }
+            commands.spawn(Blaze::new(20.0, 1).at(pos));
             commands.spawn((
                 crate::doodads::FirePatch::new(1.8, 1),
                 Transform::from_translation(pos.extend(0.0)),
@@ -2097,6 +2081,7 @@ pub fn update_barrel_explosions(
                 });
             }
             emit_vfx(&mut vfx, VfxEvent::Explosion { pos, radius: 32.0 });
+            commands.spawn(Blaze::of_mooks(64.0).at(pos));
             commands.spawn(SlimeSpill::new(48.0, 15).at(pos));
             let drops = VfxEvent::Dots {
                 color: SLIME,
@@ -2171,12 +2156,14 @@ pub fn update_barrel_explosions(
             });
         }
         if is_oil {
+            commands.spawn(Blaze::of_mooks(radius * 2.0).at(pos));
             for step in 1..=3 {
                 commands.spawn((
                     DelayExplosion {
                         timer: 0.2 * step as f32,
                         radius: 24.0,
                         damage: 10,
+                        blaze: None,
                     },
                     Transform::from_xyz(pos.x, pos.y, 0.0),
                 ));
@@ -2211,6 +2198,9 @@ pub fn update_delay_explosions(
                 radius: d.radius,
                 damage: d.damage,
             });
+            if let Some(blaze) = d.blaze {
+                commands.spawn(blaze.at(tf.translation.truncate()));
+            }
             commands.entity(entity).try_despawn();
         }
     }

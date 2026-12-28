@@ -121,10 +121,12 @@ fn the_flames_kill_the_hero_and_other_enemies_but_not_the_brute() {
     app.world_mut().get_mut::<Mook>(mook).unwrap().stun = 9.0;
     new_wall(&mut app, &[], 3.0).unwrap();
     run_for(&mut app, 0.2, PlayerInput::default());
-    assert!(app.world().get_entity(mook).is_ok());
+    let burns = |app: &App| Some(app.world().get::<MookExtra>(mook)?.burning > 0.0);
+    assert_eq!(burns(&app), Some(false));
     run_for(&mut app, 0.3, PlayerInput::default());
-    assert!(app.world().get_entity(mook).is_err());
+    assert_eq!(burns(&app), Some(true));
     run_for(&mut app, 0.4, PlayerInput::default());
+    assert_eq!(burns(&app), None);
     assert!(!is_dead(&mut app));
     run_for(&mut app, 0.3, PlayerInput::default());
     assert!(is_dead(&mut app));

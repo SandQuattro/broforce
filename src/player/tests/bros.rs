@@ -11169,14 +11169,11 @@ fn dirty_brory_molotov_splits_into_four_fires() {
     // Step one more frame so `resolve_doodad_hits` resolves the StrikeBoxes
     // spawned by `update_grenades` on the detonation frame.
     step_app(&mut app2, PlayerInput::default());
-    let hp_after = app2
-        .world()
-        .get::<crate::doodads::MookExtra>(target)
-        .expect("10-hp mook must survive initial Molotov fire impact")
-        .hp;
+    let ex = app2.world().get::<crate::doodads::MookExtra>(target);
+    let ex = ex.expect("10-hp mook must survive initial Molotov fire impact");
     assert!(
-        hp_after < 10,
-        "Molotov unit-proximity detonation must damage the target mook (GrenadeMolotov.cs:51, 72), got hp={hp_after}"
+        ex.burning > 0.0 && ex.burn_damage > 0,
+        "Molotov unit-proximity detonation must set the target alight (GrenadeMolotov.cs:51, 72)"
     );
 }
 

@@ -77,6 +77,7 @@ pub struct VfxSprites {
     pub metal_shrapnel: Handle<Image>,
     pub boulder_gibs: Handle<Image>,
     pub flame_puff: Handle<Image>,
+    pub body_flames: [Handle<Image>; 3],
     pub flame_wall_puffs: [Handle<Image>; 3],
     pub plume_puff: Handle<Image>,
     pub foot_poofs: [Handle<Image>; 3],
@@ -204,6 +205,12 @@ impl VfxSprites {
                 load_opt("vfx/flame_wall_2.rgba", images, &flame_puff),
                 load_opt("vfx/flame_wall_3.rgba", images, &flame_puff),
             ],
+            body_flames: [
+                "vfx/body_flame_1.rgba",
+                "vfx/body_flame_2.rgba",
+                "vfx/body_flame_3.rgba",
+            ]
+            .map(|path| load_opt(path, images, &flame_puff)),
             flame_puff,
             plume_puff: load_opt("vfx/plume_puff.rgba", images, &explosion_small),
             foot_poofs: [
@@ -901,6 +908,10 @@ pub enum VfxEvent {
         pos: Vec2,
     },
     FlamePuff {
+        pos: Vec2,
+    },
+    /// `Mook.flames`: a flame on a burning enemy.
+    BodyFlame {
         pos: Vec2,
     },
     BarrelSparks {
@@ -3063,6 +3074,30 @@ pub fn spawn_vfx(
                         delay: 0.0,
                         elapsed: 0.0,
                         vel: Vec2::new(0.0, 10.0),
+                    },
+                ));
+            }
+            VfxEvent::BodyFlame { pos } => {
+                // `FlickerFader`: `Flame3`, `Flame2` or `Flame1`.
+                let kind = ((next_unit(&mut rng) * 3.0) as usize).min(2);
+                let frames = if kind == 0 { 9 } else { 10 };
+                commands.spawn((
+                    Sprite {
+                        image: sprites.body_flames[kind].clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::splat(32.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 8.0, next_z(&mut seq, 2.1)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames,
+                        frame_time: 0.0334,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
                     },
                 ));
             }
