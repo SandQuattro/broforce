@@ -52,6 +52,8 @@ pub struct Blows<'w, 's> {
 pub struct Passed {
     /// The index of the doodad.
     pub index: usize,
+    /// None is a blast.
+    pub shot: Option<Entity>,
     pub damage: i32,
     /// The speed of the shot.
     pub force: Vec2,
@@ -124,34 +126,37 @@ impl Blows<'_, '_> {
 
     /// `Map.DamageDoodads` for those that are not `isImpenetrable`: the shots of the
     /// hero strike everything in their way and fly on, and those of the enemies do
-    /// nothing.
+    /// nothing. A shot strikes a thing as long as it is in it.
     pub fn through(&mut self, shells: &[Shell]) -> Vec<Passed> {
         let Some(dt) = enemy_step(&self.fb, &self.time) else {
             return vec![];
         };
         let mut struck = vec![];
-        let mut strike = |damage, force, is_near: &dyn Fn(&Shell) -> bool| {
+        let mut strike = |shot, damage, force, is_near: &dyn Fn(&Shell) -> bool| {
             let near = (0..shells.len()).filter(|&i| is_near(&shells[i]));
             struck.extend(near.map(|index| Passed {
                 index,
+                shot,
                 damage,
                 force,
             }));
         };
-        for (_, bullet, tf, blade) in &self.shots {
+        for (shot, bullet, tf, blade) in &self.shots {
             let from = tf.translation.truncate();
             let damage = bullet.def.damage.max(1);
             if let Some(blade) = blade {
-                strike(damage, Vec2::ZERO, &|shell| shell.touches(from, blade.half));
+                strike(Some(shot), damage, Vec2::ZERO, &|shell| {
+                    shell.touches(from, blade.half)
+                });
                 continue;
             }
-            strike(damage, bullet.vel, &|shell| {
+            strike(Some(shot), damage, bullet.vel, &|shell| {
                 along(from, bullet.vel * dt).any(|at| shell.touches(at, Vec2::ZERO))
             });
         }
         let blasts = self.fb.booms.as_deref().map(|b| self.seen.read(b));
         for blast in blasts.into_iter().flatten() {
-            strike(blast.damage, Vec2::ZERO, &|shell| {
+            strike(None, blast.damage, Vec2::ZERO, &|shell| {
                 shell.touches(blast.pos, Vec2::splat(blast.radius))
             });
         }

@@ -241,6 +241,17 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_CHAIN_SNAP": ["Chain_Break2"],
     # `deathSounds` of the `SoundHolder` of `Spikes`.
     "WORLD_IMPALE": ["KnifeStabSwack1", "KnifeStabGutsish2", "KnifeStabGutsish3"],
+    # `effortSounds` and `hitSounds` of the `SoundHolder` of the barbed wire.
+    "WORLD_WIRE_CUT": [
+        "KnifeStabCut1",
+        "KnifeStabCut2",
+        "KnifeStabCut3",
+        "KnifeStabCut4",
+        "KnifeStabCut4_High",
+        "KnifeStabCut5_High",
+        "KnifeStabCut6_High",
+    ],
+    "WORLD_WIRE_LAND": ["MetalBreak1_ShortSoft", "MetalBreak3_ShortSoftTinny"],
     # `SoundHolder` of the `UndeadTrooper`: `greeting`, `panic`, `deathSounds`,
     # `powerUp`, and `resurrect`.
     "WORLD_UNDEAD_ALERT": [

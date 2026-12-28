@@ -1,8 +1,10 @@
 //! The decorations of the City (`ThemeHolder` of the City, `sharedObjectsReference`).
 
+use super::barrels::count;
 use super::hanging::{furnish, hall};
 use super::*;
 use crate::blood_pool::{Blood, Flotsam, float_trash, ripple_blood};
+use crate::cars::Car;
 use crate::cross::Gull;
 use crate::decor::{Decor, prefabs, spawn_decor, strike_decor};
 use crate::doodads::DoodadSprites;
@@ -109,14 +111,6 @@ fn a_pipe_on_the_left_is_mirrored_and_a_vent_below_is_upside_down() {
     assert_eq!(turns, [(true, false), (false, false), (false, true)]);
 }
 
-/// `SetLowerLeftBasedOnCollumn`.
-#[test]
-fn barbed_wire_goes_on_from_cell_to_cell() {
-    let wire: Vec<_> = (6..12).map(|x| doodad(FENCE, 1, x, 1)).collect();
-    let mut app = street(true, &wire);
-    assert_eq!(left_edges(&mut app), [32.0, 48.0, 0.0, 16.0, 32.0, 48.0]);
-}
-
 /// `DoodadGrass.SetupGrass`: a lone one is a left end.
 #[test]
 fn grass_ends_where_its_row_ends() {
@@ -221,7 +215,16 @@ fn every_prop_of_the_city_levels_is_found() {
             let last = list.len() as i32 + if dtype == REFUGEES { 3 } else { 0 };
             assert!(variation < last, "{dtype} {variation} at {}, {}", d.x, d.y);
         }
-        assert_eq!(pictures(&mut street(true, &props)).len(), props.len());
+        // The containers are blocks, and the barbed wire is a trap.
+        let is_other = |d: &&Doodad| match d.dtype {
+            INDOOR => matches!(d.variation, 16 | 17),
+            FENCE => d.variation == 1,
+            _ => false,
+        };
+        let others = props.iter().filter(is_other).count();
+        let mut app = street(true, &props);
+        let found = pictures(&mut app).len() + count::<Car>(&mut app);
+        assert_eq!(found, props.len() - others);
     }
 }
 
@@ -279,4 +282,11 @@ fn trash_goes_down_with_the_sewage() {
     for (full, low) in full.iter().zip(&low) {
         assert!((full - low - 7.2).abs() < 0.1, "{full} {low}");
     }
+}
+
+/// They are blocks (`FallingBlock`), and the terrain draws them.
+#[test]
+fn containers_are_no_decorations() {
+    let all = [doodad(INDOOR, 16, 3, 1), doodad(INDOOR, 17, 8, 1)];
+    assert!(pictures(&mut street(true, &all)).is_empty());
 }

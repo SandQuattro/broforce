@@ -1079,6 +1079,9 @@ pub fn update_mooks(
             if lifts_weight {
                 speed *= 0.3;
             }
+            if grid.wire_at(pos).is_some() {
+                speed *= 0.5;
+            }
             mook.vel.x = if kind == MookKind::AlienBrute
                 && let Some(ex) = extra.as_deref_mut()
             {

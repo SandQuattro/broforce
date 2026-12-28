@@ -13,13 +13,14 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use crate::assets::decor_prefabs::Bits;
 use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, BrickSet, ForegroundSet, PipeSet};
 use crate::assets::{BridgeSprites, L1Piece, L1TerrainSprites};
-use crate::decor::{TOWER, layer};
+use crate::decor::{TOWER, is_wire, layer};
 use crate::eggs;
-use crate::level::{BiomeTheme, LevelData};
+use crate::level::{BiomeTheme, Doodad, LevelData};
 use crate::parallax::{Looks, TILE};
 use crate::player::{GRENADE_HALF, Grenade, SPRITE_OFFSET_Y, TERRAIN_HALF};
 use crate::roofs::{BOARDS, HUT, Roofs, is_roof, shake_time, stand, stand_girders};
@@ -126,10 +127,14 @@ fn is_bridge(raw: u8) -> bool {
     matches!(raw, 4 | 5 | 40 | 61)
 }
 
-/// `FallingBlock`: slabs, barrels, tanks, crates, roofs and huts fall whole. The
-/// eggs have a system of their own, and no level has tyres.
+/// `BoulderBlock`: the raw value of the boulders and the containers, which are
+/// doodads in the levels.
+pub const HEAVY: u8 = 90;
+
+/// `FallingBlock`: slabs, barrels, tanks, crates, boulders, roofs and huts fall
+/// whole. The eggs have a system of their own, and no level has tyres.
 pub fn is_loose(raw: u8) -> bool {
-    matches!(raw, 12 | 16..=18) || is_roof(raw)
+    matches!(raw, 12 | 16..=18 | HEAVY) || is_roof(raw)
 }
 
 /// What a loss of the block `below` does to the one `above`, by the rules of
@@ -240,6 +245,7 @@ pub enum BarrelPhase {
 #[derive(Component, Debug, Clone)]
 pub struct RollingBarrel {
     pub raw: u8,
+    /// The look of a boulder.
     pub variant: usize,
     /// Quarter turns to the left before this roll.
     pub turns: i32,
@@ -300,6 +306,7 @@ fn loose_sprite(
 ) -> (Sprite, Anchor) {
     let piece = match raw {
         12 | 17 => None,
+        HEAVY => art.crate_doodads.get(variant),
         18 => art.sets.wood.get(variant),
         _ => art.sets.barrels.get(variant),
     };
@@ -366,31 +373,90 @@ pub const AMMO_CRATE: usize = 1;
 const SMALL_CRATE: usize = 1;
 pub const WIDE_AMMO_CRATE: usize = 4;
 
-/// Wide wooden crate (`DoodadCrate`): one block of two columns and one or two
-/// rows. Its cells hold wood (18), and break, fall and stand together.
+/// Looks of a [`WideCrate`] among the crate prefabs: first the wooden ones, then the
+/// containers of the City, the boulders, and those of Hell.
+const CONTAINERS: usize = 5;
+const BOULDERS: usize = 7;
+const HELL_BOULDERS: usize = 9;
+
+/// `BoulderBlock`: a wide wooden crate, a container (`DoodadCrate`), or a boulder. It
+/// takes one or two columns and rows, and its cells break, fall and stand together.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct WideCrate {
     /// Index into `LevelData::doodads`.
     pub doodad: usize,
-    /// Index into the crate prefabs of the theme.
+    /// Index into the crate prefabs.
     pub look: usize,
     /// The lower left cell.
     pub col: usize,
     pub row: usize,
+    /// Quarter turns to the left: a small boulder rolls.
+    pub turns: i32,
+    /// What is left of its `health` down to `collapseHealthPoint`.
+    hp: i32,
 }
 
 impl WideCrate {
-    /// `Doodad Big Crate`; the other ones are flat and break on landing.
-    pub fn is_big(self) -> bool {
-        self.look == 0
+    pub fn new(doodad: usize, look: usize, (col, row): (usize, usize)) -> Self {
+        let hp = match look {
+            0 => 6,
+            1..CONTAINERS => 2,
+            7 | 9 | 10 => 12,
+            _ => 15,
+        };
+        Self {
+            doodad,
+            look,
+            col,
+            row,
+            turns: 0,
+            hp,
+        }
+    }
+
+    /// The block that a doodad of a level is.
+    fn of(doodad: usize, d: &Doodad, theme: BiomeTheme) -> Option<Self> {
+        let look = match (d.dtype, d.variation, theme) {
+            (46, ..) => d.variant_index(4),
+            (12, 16 | 17, BiomeTheme::City) => CONTAINERS + d.variation as usize - 16,
+            (63, 0..=3, BiomeTheme::Hell) => HELL_BOULDERS + d.variation as usize,
+            (63, 0 | 1, _) => BOULDERS + d.variation as usize,
+            _ => return None,
+        };
+        let cell = (usize::try_from(d.x).ok()?, usize::try_from(d.y).ok()?);
+        Some(Self::new(doodad, look, cell))
+    }
+
+    /// The raw value of its cells.
+    pub fn raw(self) -> u8 {
+        if self.look < CONTAINERS { 18 } else { HEAVY }
+    }
+
+    /// `collapseOnLand` and `breakOnHitUnit` of the flat crates.
+    pub fn is_flat(self) -> bool {
+        (1..CONTAINERS).contains(&self.look)
+    }
+
+    /// `collumnWidth`.
+    pub fn width(self) -> usize {
+        if self.is_small() { 1 } else { 2 }
     }
 
     fn rows(self) -> usize {
-        if self.is_big() { 2 } else { 1 }
+        if self.is_flat() || self.is_small() {
+            1
+        } else {
+            2
+        }
     }
 
-    fn cols(self) -> std::ops::RangeInclusive<usize> {
-        self.col..=self.col + 1
+    /// A small boulder.
+    pub fn is_small(self) -> bool {
+        matches!(self.look, 7 | 9 | 10)
+    }
+
+    fn cols(self) -> std::ops::Range<usize> {
+        self.col..self.col + self.width()
     }
 
     fn cells(self) -> impl Iterator<Item = (usize, usize)> {
@@ -398,9 +464,23 @@ impl WideCrate {
         rows.flat_map(move |y| self.cols().map(move |x| (x, y)))
     }
 
-    /// `health` down to `collapseHealthPoint`, which is -1.
-    fn hp(self) -> i32 {
-        if self.is_big() { 6 } else { 2 }
+    /// `landDamage`.
+    pub fn land_damage(self) -> Option<i32> {
+        (CONTAINERS..BOULDERS).contains(&self.look).then_some(2)
+    }
+
+    /// Its picture around the center of the lower left cell.
+    fn sprite(self, art: Option<&L1TerrainSprites>) -> (Sprite, Anchor) {
+        let piece = art.and_then(|art| art.crate_doodads.get(self.look));
+        let sprite = Sprite {
+            image: piece.map(|p| p.image.clone()).unwrap_or_default(),
+            custom_size: piece.map(|p| p.size),
+            ..default()
+        };
+        (
+            sprite,
+            Anchor(piece.map_or(Vec2::ZERO, |p| -p.center / p.size)),
+        )
     }
 }
 
@@ -446,6 +526,7 @@ pub fn update_block_collapse(
         };
         crate::vfx::emit_vfx(&mut vfx, look);
     }
+    dirty.0 |= !grid.crate_debris.is_empty();
     for ((x, y), raw) in std::mem::take(&mut grid.roofs.debris) {
         dirty.0 = true;
         let pos = Vec2::new(x as f32, y as f32) * TILE;
@@ -632,27 +713,21 @@ fn drop_wide_crate(
         return false;
     }
     grid.release_crate(index);
-    let piece = art.and_then(|art| art.crate_doodads.get(wide.look));
     commands.spawn((
         FallingBlock {
             vel_y: 0.0,
-            raw: 18,
+            raw: wide.raw(),
             variant: 0,
             home: (wide.col, wide.row),
         },
         wide,
-        Sprite {
-            image: piece.map(|p| p.image.clone()).unwrap_or_default(),
-            custom_size: piece.map(|p| p.size),
-            ..default()
-        },
-        // The transform is the center of the lower left cell.
-        Anchor(piece.map_or(Vec2::ZERO, |p| -p.center / p.size)),
+        wide.sprite(art),
         Transform::from_xyz(
             wide.col as f32 * TILE,
             wide.row as f32 * TILE,
             falling_z(18, z_seq),
-        ),
+        )
+        .with_rotation(quarter_turns(wide.turns)),
     ));
     true
 }
@@ -668,7 +743,7 @@ pub struct TerrainHealth {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellDamageResult {
     None,
-    /// Also a roof that breaks: `update_block_collapse` does the rest.
+    /// Also a roof or a boulder that breaks: `update_block_collapse` does the rest.
     IgnitedBarrel,
     Chipped(u8),
     Destroyed(u8),
@@ -710,14 +785,11 @@ fn collapse_point(raw: u8) -> i32 {
 
 impl TerrainHealth {
     pub fn from_grid(grid: &TerrainGrid) -> Self {
-        let mut hp: Vec<Vec<i32>> = grid
+        let hp = grid
             .cells
             .iter()
             .map(|row| row.iter().map(|&raw| grid.health_of(raw)).collect())
             .collect();
-        for wide in &grid.crates {
-            hp[wide.row][wide.col] = wide.hp();
-        }
         Self {
             width: grid.width,
             height: grid.height,
@@ -791,7 +863,9 @@ pub fn damage_terrain_cell(
     if x >= grid.width || y >= grid.height || x >= health.width || y >= health.height {
         return CellDamageResult::None;
     }
-    let wide = grid.crate_at(x, y).map(|i| grid.crates[i]);
+    if let Some(i) = grid.crate_at(x, y) {
+        return grid.damage_crate(i, damage.max(1));
+    }
     let (x, y) = grid.whole_block((x, y));
     let raw = grid.cells[y][x];
     if raw == 0 || matches!(raw, 6 | 13 | 39 | 63 | 64 | 65) {
@@ -807,7 +881,7 @@ pub fn damage_terrain_cell(
         return CellDamageResult::IgnitedBarrel;
     }
     if health.hp[y][x] <= 0 {
-        health.hp[y][x] = wide.map_or_else(|| grid.health_of(raw), WideCrate::hp);
+        health.hp[y][x] = grid.health_of(raw);
     }
     let damage = damage.max(1);
     let point = collapse_point(raw);
@@ -852,8 +926,10 @@ pub struct TerrainGrid {
     pub steel_on_collapse: HashSet<(usize, usize)>,
     /// Indices into `LevelData::doodads` of the broken crates.
     pub collapsed_doodads: HashSet<usize>,
-    /// Where the crates have just gone to pieces.
-    pub crate_debris: Vec<Vec2>,
+    /// Where the crates have just gone to pieces, and their looks.
+    pub crate_debris: Vec<(Vec2, usize)>,
+    /// The small boulders that a blow rolls away, and to which side.
+    pub shoved: Vec<((usize, usize), i32)>,
     /// All barrels and roofs, and the other blocks with a look or a turn of their
     /// own.
     pub rolled: HashMap<(usize, usize), Rolled>,
@@ -875,6 +951,8 @@ pub struct TerrainGrid {
     /// The bridges below other blocks: a support without a deck
     /// (`BridgeWithGirders.underneathPiece`).
     pub supports: HashSet<(usize, usize)>,
+    /// The blocks under barbed wire, and if a hero has bled on it.
+    pub wire: HashMap<(i32, i32), bool>,
     /// How many blocks have been destroyed.
     pub destroyed: u32,
     pub is_city: bool,
@@ -940,16 +1018,40 @@ impl TerrainGrid {
         grid.settle_roofs(&level.doodads);
         grid.roll_barrels(level, 0);
         for (doodad, d) in level.doodads.iter().enumerate() {
-            if d.dtype == 46 && d.x >= 0 && d.y >= 0 {
-                grid.stand_crate(WideCrate {
-                    doodad,
-                    look: d.variant_index(4),
-                    col: d.x as usize,
-                    row: d.y as usize,
-                });
+            if let Some(wide) = WideCrate::of(doodad, d, level.biome_theme()) {
+                // `BoulderBlock.AddSelfToMapGridAtStart`: whatever is there.
+                for (x, y) in wide.cells() {
+                    if let Some(cell) = grid.cells.get_mut(y).and_then(|row| row.get_mut(x)) {
+                        *cell = 0;
+                    }
+                }
+                grid.stand_crate(wide);
             }
         }
+        let wire = level.doodads.iter().filter(|d| is_wire(d, grid.is_city));
+        let wire = wire.map(|d| (d.x, d.y - 1));
+        grid.wire = wire
+            .filter(|&(x, y)| grid.is_solid(x, y))
+            .map(|block| (block, false))
+            .collect();
         grid
+    }
+
+    /// The block under the barbed wire around a unit
+    /// (`TestVanDammeAnim.IsSurroundedByBarbedWire`).
+    pub fn wire_at(&self, feet: Vec2) -> Option<(i32, i32)> {
+        const HEIGHT: f32 = 10.0;
+        // The feet on the ground are not always exactly there.
+        const BELOW: f32 = 0.5;
+        let up = feet.y - TILE * 0.5 + BELOW;
+        let block = (
+            (feet.x / TILE + 0.5).floor() as i32,
+            (up / TILE).floor() as i32,
+        );
+        let is_in = up.rem_euclid(TILE) < HEIGHT + BELOW
+            && self.wire.contains_key(&block)
+            && self.is_solid(block.0, block.1);
+        is_in.then_some(block)
     }
 
     /// A level as the game starts it: `Map.woodBlockCount` and
@@ -1064,11 +1166,36 @@ impl TerrainGrid {
             return false;
         }
         for (x, y) in wide.cells() {
-            self.cells[y][x] = 18;
+            self.cells[y][x] = wide.raw();
             self.rolled.remove(&(x, y));
         }
         self.crates.push(wide);
         true
+    }
+
+    fn damage_crate(&mut self, index: usize, damage: i32) -> CellDamageResult {
+        let wide = &mut self.crates[index];
+        wide.hp -= damage;
+        let raw = wide.raw();
+        if wide.hp > 0 {
+            return CellDamageResult::Chipped(raw);
+        }
+        let (x, y) = (wide.col, wide.row);
+        self.collapse_cell(x, y);
+        if raw == HEAVY {
+            return CellDamageResult::IgnitedBarrel;
+        }
+        CellDamageResult::Destroyed(raw)
+    }
+
+    /// `FallingBlock.DamageInternal`: a small boulder without `health` rolls away from
+    /// the blow until it reaches its `collapseHealthPoint` of -10.
+    pub fn shove(&mut self, (x, y): (usize, usize), from: f32) {
+        let away = x as f32 * TILE - from;
+        let is_worn = |i: usize| self.crates[i].is_small() && self.crates[i].hp < 10;
+        if away != 0.0 && self.crate_at(x, y).is_some_and(is_worn) {
+            self.shoved.push(((x, y), away.signum() as i32));
+        }
     }
 
     /// Leaves the debris of a crate that is no longer in the grid.
@@ -1076,7 +1203,7 @@ impl TerrainGrid {
         self.collapsed_doodads.insert(wide.doodad);
         let debris = wide
             .cells()
-            .map(|(x, y)| Vec2::new(x as f32, y as f32) * TILE);
+            .map(|(x, y)| (Vec2::new(x as f32, y as f32) * TILE, wide.look));
         self.crate_debris.extend(debris);
         if wide.look == WIDE_AMMO_CRATE {
             // `ammoXOffset`: half a cell.
@@ -1097,7 +1224,7 @@ impl TerrainGrid {
         if let Some(i) = self.crate_at(x, y) {
             let wide = self.release_crate(i);
             for cell in wide.cells() {
-                self.remember(cell, 18, 0.0);
+                self.remember(cell, wide.raw(), 0.0);
             }
             self.shatter_crate(wide);
             return false;
@@ -1149,7 +1276,7 @@ impl TerrainGrid {
             self.clear_cell(x, y);
         }
         for cell in wide.cells() {
-            self.let_go(cell, 18, push);
+            self.let_go(cell, wide.raw(), push);
         }
         wide
     }
@@ -1158,8 +1285,9 @@ impl TerrainGrid {
         self.collapse.chances.get(&cell).unwrap_or(&1.0) * FALL_PUSH
     }
 
-    /// `FallingBlock.ClearBlockOnRoll`: a barrel or a crate rolls away.
+    /// `FallingBlock.ClearBlockOnRoll`: a barrel, a crate, or a boulder rolls away.
     pub fn roll_cell(&mut self, x: usize, y: usize) -> Rolled {
+        self.crates.retain(|wide| (wide.col, wide.row) != (x, y));
         let rolled = self.clear_cell(x, y);
         self.disturb(x as i32, y as i32 + 1);
         rolled
@@ -1180,7 +1308,7 @@ impl TerrainGrid {
     /// those around it as soon as it has gone.
     fn let_go(&mut self, (x, y): (usize, usize), raw: u8, push: f32) {
         self.tear_below((x, y), raw);
-        if raw != 18 {
+        if !matches!(raw, 18 | HEAVY) {
             let (x, y) = (x as i32, y as i32);
             for (x, y) in [(x, y), (x, y + 1), (x - 1, y), (x + 1, y)] {
                 if self.back_raw(x, y) == BOARDS {
@@ -1437,6 +1565,7 @@ impl TerrainGrid {
             21 => 42,
             26 => 47, // AlienEgg
             28 => 49, // Pipe
+            HEAVY => 32,
             30 => 51, // HutScaffolding
             31 => 60, // FactoryRoof
             32 => 52, // ThatchRoof
@@ -1495,6 +1624,7 @@ impl TerrainGrid {
             21 | 78 => 42,
             26 => 47,
             PIPE => 49,
+            HEAVY => 32,
             30 => 51,
             31 => 60,
             32 => 52,
@@ -1671,7 +1801,7 @@ impl TerrainGrid {
         let is_ladder = |x, y| matches!(self.raw(x, y), 6 | 39 | 63..=65);
         let is_solid = |x: i32, y: i32| {
             let is_inside = x >= 0 && y >= 0 && x < self.width as i32 && y < self.height as i32;
-            !is_inside || !(matches!(self.raw(x, y), 0 | 16..=18) || is_ladder(x, y))
+            !is_inside || !(matches!(self.raw(x, y), 0 | 16..=18 | HEAVY) || is_ladder(x, y))
         };
         if is_solid(x - 1, y) && !is_solid(x - 1, y + 1) && !is_solid(x - 1, y + 2) {
             LadderLook::Ledge
@@ -2682,11 +2812,12 @@ pub fn blast_ground(
     let mut destroyed = Vec::new();
     for cell in cells_in_circle(grid, center, range * 0.5) {
         let whole = grid.whole_block(cell);
-        if struck.insert(whole)
-            && let CellDamageResult::Destroyed(raw) =
-                damage_terrain_cell(grid, health, cell.0, cell.1, damage)
-        {
-            destroyed.push((whole, raw));
+        if struck.insert(whole) {
+            let hit = damage_terrain_cell(grid, health, cell.0, cell.1, damage);
+            if let CellDamageResult::Destroyed(raw) = hit {
+                destroyed.push((whole, raw));
+            }
+            grid.shove(whole, center.x);
         }
     }
     destroyed
@@ -2791,9 +2922,40 @@ pub fn rebuild_terrain(
         return;
     }
     dirty.0 = false;
-    for pos in grid.crate_debris.drain(..) {
-        crate::audio::emit_sfx(&mut sfx, crate::audio::Sfx::TileBreakWood);
-        crate::vfx::emit_vfx(&mut vfx, crate::vfx::VfxEvent::WoodDebris { pos });
+    for (pos, look) in grid.crate_debris.drain(..) {
+        let (sound, bits) = match look {
+            ..CONTAINERS => {
+                crate::audio::emit_sfx(&mut sfx, crate::audio::Sfx::TileBreakWood);
+                crate::vfx::emit_vfx(&mut vfx, crate::vfx::VfxEvent::WoodDebris { pos });
+                continue;
+            }
+            CONTAINERS..BOULDERS => {
+                let is_blue = look == CONTAINERS;
+                let bits = if is_blue {
+                    Bits::BlueMetal
+                } else {
+                    Bits::RedMetal
+                };
+                (crate::audio::Sfx::TurretBreak, bits)
+            }
+            BOULDERS..HELL_BOULDERS => (crate::audio::Sfx::TileBreakStone, Bits::Rubble),
+            _ => (crate::audio::Sfx::TileBreakStone, Bits::HellRubble),
+        };
+        crate::audio::emit_sfx(&mut sfx, sound);
+        // `DoodadCrate.EffectsDestroyed`, and the force of `Block.EffectsDestroyed`.
+        let (spread, force, up) = if look < BOULDERS {
+            (12.0, 150.0, 120.0)
+        } else {
+            (8.0, 100.0, 40.0)
+        };
+        let debris = crate::vfx::VfxEvent::Bits {
+            bits,
+            pos,
+            spread,
+            force,
+            vel: Vec2::new(0.0, up),
+        };
+        crate::vfx::emit_vfx(&mut vfx, debris);
     }
     for e in &pieces {
         commands.entity(e).try_despawn();
@@ -3238,15 +3400,19 @@ pub fn spawn_terrain(
     };
 
     for wide in &grid.crates {
-        if let Some(piece) = art.crate_doodads.get(wide.look) {
-            let pos = Vec2::new(wide.col as f32, wide.row as f32) * TILE;
-            let ent = spawn_piece(commands, piece, pos, Z_WIDE_CRATE, &mut seq);
-            commands.entity(ent).insert(Loose {
+        let at = Vec2::new(wide.col as f32, wide.row as f32) * TILE;
+        let z = Z_WIDE_CRATE + seq as f32 * Z_UNIQUE_STEP;
+        seq += 1;
+        commands.spawn((
+            wide.sprite(Some(art)),
+            Transform::from_translation(at.extend(z)).with_rotation(quarter_turns(wide.turns)),
+            TerrainPiece,
+            Loose {
                 cell: (wide.col, wide.row),
-                home: pos.x + piece.center.x,
+                home: at.x,
                 is_behind: false,
-            });
-        }
+            },
+        ));
     }
 
     // The trees placed by Map.PlaceDoodad.

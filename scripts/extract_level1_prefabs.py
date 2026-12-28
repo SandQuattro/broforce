@@ -29,6 +29,8 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "local"
 STREAMING = Path("/Applications/Broforce.app/Contents/Resources/Data/StreamingAssets")
 THEMEHOLDER_JUNGLE = -2817327561457268070
+THEMEHOLDER_CITY = -7929249493625210574
+THEMEHOLDER_HELL = -6087027985247222328
 
 
 class Resolver:
@@ -661,6 +663,18 @@ def main() -> None:
     # `Doodad Small Crate 1` with ammo in it: `DoodadCrate.ammoCrateLowerLeftY`.
     root = R.resolve(th, tt["crateDoodads"][1])
     add("CRATE_DOODADS", collect_prefab(root, lower_left_y=64), "cratedoodads_ammo", prefab_parallax(root))
+    # The containers of the City and the boulders are loose blocks as well.
+    for theme, fld, places in [
+        (THEMEHOLDER_CITY, "indoorDoodads", (16, 17)),
+        (THEMEHOLDER_JUNGLE, "boulders", (0, 1)),
+        (THEMEHOLDER_HELL, "boulders", (0, 1, 2, 3)),
+    ]:
+        holder = next(objs[theme] for objs in R.by_file.values() if theme in objs)
+        arr = holder.read_typetree()[fld]
+        for i in places:
+            root = R.resolve(holder, arr[i])
+            name = f"{'hell_' * (theme == THEMEHOLDER_HELL)}{fld.lower()}_{i}"
+            add("CRATE_DOODADS", collect_prefab(root), name, prefab_parallax(root))
 
     # --- Checkpoint pole + flag animation frames ---
     flag_tex = None

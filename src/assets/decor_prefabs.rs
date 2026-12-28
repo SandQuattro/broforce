@@ -29,6 +29,9 @@ pub struct DecorDef {
     pub toughness: Option<Toughness>,
     pub scaffold: Option<Scaffold>,
     pub body: Option<Body>,
+    pub car: Option<CarDef>,
+    /// Where one can stand on it: the left and the right end, and the top.
+    pub ledges: &'static [[f32; 3]],
     /// What falls down when it loses its support.
     pub pieces: &'static [DecorPiece],
 }
@@ -54,6 +57,8 @@ const PLAIN: DecorDef = DecorDef {
     toughness: None,
     scaffold: None,
     body: None,
+    car: None,
+    ledges: &[],
     pieces: &[],
 };
 
@@ -123,6 +128,16 @@ pub struct Body {
     pub gull: Perch,
 }
 
+/// `DoodadDestroyable`: a car. Its looks are side by side in the sheet: whole, damaged,
+/// and the wreck.
+pub struct CarDef {
+    pub health: i32,
+    /// Half of its size for the shots.
+    pub half: [f32; 2],
+    /// The ledges of every look.
+    pub ledges: [&'static [[f32; 3]]; 3],
+}
+
 /// Where a seagull sits.
 pub struct Perch {
     pub at: [f32; 2],
@@ -174,6 +189,12 @@ pub enum Bits {
     Planks,
     Thatch,
     Tin,
+    BlueMetal,
+    RedMetal,
+    Rubble,
+    HellRubble,
+    Shards,
+    Wire,
 }
 
 /// `Shrapnel`: a cell of `decor/bits.rgba`.
@@ -420,6 +441,158 @@ impl Bits {
                     life: 1.0,
                     gravity: 75.0,
                     spin: 4.0,
+                },
+            ],
+            Self::BlueMetal => &[
+                Bit {
+                    rect: [224.0, 0.0, 8.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+                Bit {
+                    rect: [232.0, 0.0, 8.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+                Bit {
+                    rect: [240.0, 0.0, 8.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+            ],
+            Self::RedMetal => &[
+                Bit {
+                    rect: [248.0, 0.0, 8.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+                Bit {
+                    rect: [256.0, 0.0, 8.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+                Bit {
+                    rect: [264.0, 0.0, 8.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+            ],
+            Self::Rubble => &[
+                Bit {
+                    rect: [272.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 0.6,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [280.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 0.6,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [288.0, 0.0, 4.0, 4.0],
+                    half: 2.0,
+                    life: 1.5,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [296.0, 0.0, 4.0, 4.0],
+                    half: 2.0,
+                    life: 1.5,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+            ],
+            Self::HellRubble => &[
+                Bit {
+                    rect: [304.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 0.6,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [312.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 0.6,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [320.0, 0.0, 4.0, 4.0],
+                    half: 2.0,
+                    life: 1.5,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [328.0, 0.0, 4.0, 4.0],
+                    half: 2.0,
+                    life: 1.5,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+            ],
+            Self::Shards => &[
+                Bit {
+                    rect: [336.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 1.6,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [344.0, 0.0, 3.0, 3.0],
+                    half: 1.5,
+                    life: 1.6,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [352.0, 0.0, 4.0, 4.0],
+                    half: 2.0,
+                    life: 1.6,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+            ],
+            Self::Wire => &[
+                Bit {
+                    rect: [360.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 1.5,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [368.0, 0.0, 4.0, 4.0],
+                    half: 2.0,
+                    life: 1.0,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [376.0, 0.0, 4.0, 4.0],
+                    half: 2.0,
+                    life: 1.0,
+                    gravity: 600.0,
+                    spin: 0.0,
                 },
             ],
         }
@@ -1963,6 +2136,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
             depth: -3.0,
         }],
+        ledges: &[[-20.0, -4.0, 62.0]],
         pieces: &[
             DecorPiece {
                 sheet: "decor/streetlamps_off.rgba",
@@ -2017,6 +2191,15 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 15.0,
+        car: Some(CarDef {
+            health: 12,
+            half: [21.0, 10.0],
+            ledges: [
+                &[[-15.0, 19.0, 13.0], [18.0, 30.0, 5.0], [-31.0, -15.0, 5.0]],
+                &[[-12.0, 16.0, 9.0], [16.0, 30.0, 3.0], [-30.0, -12.0, 3.0]],
+                &[[-12.0, 16.0, 9.0], [16.0, 28.0, 3.0], [-30.0, -12.0, 3.0]],
+            ],
+        }),
         ..PLAIN
     },
     // Urban Doodad RubbishBin
@@ -2035,6 +2218,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             skeleton: None,
             is_leafy: false,
         }),
+        ledges: &[[-6.0, 6.0, 6.0]],
         pieces: &[DecorPiece {
             sheet: "decor/city_randomdoodads.rgba",
             cell: Piece {
@@ -2060,6 +2244,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         },
         depth: 11.0,
         holds: [false, false, false],
+        ledges: &[[-8.0, 8.0, 8.0]],
         ..PLAIN
     },
     // City_Billboard1
@@ -2071,6 +2256,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         },
         depth: 16.0,
         holds: [false, false, false],
+        ledges: &[[-49.0, 47.0, 38.0]],
         ..PLAIN
     },
     // City_Camera
@@ -2098,6 +2284,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         frames: 2,
         in_row: 8,
         frame_time: 0.0667,
+        ledges: &[[-15.0, 15.0, 12.0]],
         ..PLAIN
     },
     // CarTaxi
@@ -2108,6 +2295,15 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 15.0,
+        car: Some(CarDef {
+            health: 12,
+            half: [21.0, 10.0],
+            ledges: [
+                &[[-15.0, 19.0, 13.0], [18.0, 30.0, 5.0], [-31.0, -15.0, 5.0]],
+                &[[-12.0, 16.0, 9.0], [16.0, 30.0, 3.0], [-30.0, -12.0, 3.0]],
+                &[[-12.0, 16.0, 9.0], [16.0, 28.0, 3.0], [-30.0, -12.0, 3.0]],
+            ],
+        }),
         ..PLAIN
     },
     // City_WaterTower
@@ -2129,6 +2325,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         },
         depth: 16.0,
         holds: [false, false, false],
+        ledges: &[[-75.0, 75.0, 63.0]],
         ..PLAIN
     },
     // City_Billboard3
@@ -2140,6 +2337,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         },
         depth: 16.0,
         holds: [false, false, false],
+        ledges: &[[-49.0, 47.0, 36.0]],
         ..PLAIN
     },
     // City_Billboard4
@@ -2151,6 +2349,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         },
         depth: 16.0,
         holds: [false, false, false],
+        ledges: &[[-58.0, 64.0, 69.0]],
         ..PLAIN
     },
     // CarVan
@@ -2161,6 +2360,15 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 15.0,
+        car: Some(CarDef {
+            health: 12,
+            half: [21.0, 10.0],
+            ledges: [
+                &[[-30.1, 25.9, 24.1], [-37.9, -19.5, 8.6]],
+                &[[-30.1, 25.9, 24.1], [-37.9, -19.5, 8.6]],
+                &[[-30.1, 25.9, 24.1], [-37.9, -19.5, 8.6]],
+            ],
+        }),
         ..PLAIN
     },
     // Urban Doodad BurningTyres
@@ -2288,6 +2496,12 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
         ],
         holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
         ..PLAIN
     },
     // City_Billboard6
@@ -2333,6 +2547,11 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
         ],
         holds: [false, false, false],
+        ledges: &[
+            [-48.0, 48.0, 120.0],
+            [-28.9, -19.1, 127.2],
+            [19.0, 28.8, 127.2],
+        ],
         ..PLAIN
     },
     // City_Billboard7
@@ -2378,6 +2597,11 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
         ],
         holds: [false, false, false],
+        ledges: &[
+            [-48.0, 48.0, 120.0],
+            [-28.9, -19.1, 127.2],
+            [19.0, 28.8, 127.2],
+        ],
         ..PLAIN
     },
     // City_Dumpster1
@@ -2449,6 +2673,12 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
         ],
         holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
         ..PLAIN
     },
     // City_Billboard10
@@ -2510,6 +2740,12 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
         ],
         holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
         ..PLAIN
     },
     // City_Billboard9
@@ -2571,6 +2807,12 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
         ],
         holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
         ..PLAIN
     },
     // City_Billboard8
@@ -2632,6 +2874,12 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
         ],
         holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
         ..PLAIN
     },
     // Table And Umbrella
@@ -3995,6 +4243,11 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
         ],
         holds: [false, false, false],
+        ledges: &[
+            [-48.0, 48.0, 120.0],
+            [-28.9, -19.1, 127.2],
+            [19.0, 28.8, 127.2],
+        ],
         ..PLAIN
     },
     // City_Billboard13
@@ -4056,6 +4309,12 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
         ],
         holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
         ..PLAIN
     },
     // City_Billboard14
@@ -4101,6 +4360,11 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
         ],
         holds: [false, false, false],
+        ledges: &[
+            [-48.0, 48.0, 152.0],
+            [18.9, 28.7, 159.1],
+            [-29.1, -19.3, 159.1],
+        ],
         ..PLAIN
     },
     // City_Billboard15
@@ -4146,6 +4410,11 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             },
         ],
         holds: [false, false, false],
+        ledges: &[
+            [-48.0, 48.0, 152.0],
+            [-29.1, -19.3, 159.1],
+            [18.9, 28.7, 159.1],
+        ],
         ..PLAIN
     },
 ];
@@ -4211,6 +4480,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
             skeleton: None,
             is_leafy: false,
         }),
+        ledges: &[[-6.0, 6.0, 6.0]],
         pieces: &[DecorPiece {
             sheet: "decor/city_randomdoodads.rgba",
             cell: Piece {
@@ -4295,6 +4565,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
             skeleton: None,
             is_leafy: false,
         }),
+        ledges: &[[-8.0, 4.0, -2.0]],
         pieces: &[DecorPiece {
             sheet: "decor/city_randomdoodads.rgba",
             cell: Piece {
@@ -4769,6 +5040,9 @@ pub const FLOTSAM: &[Layer] = &[
         depth: -2.7,
     },
 ];
+
+/// The barbed wire that has cut the hero.
+pub const BLOODY_WIRE: &str = "decor/barbed_wire_fence_bloody.rgba";
 
 /// `DoodadType.BackgroundWindowVault`.
 pub const VAULT_WINDOWS: &[DecorDef] = &[
@@ -5961,6 +6235,7 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
             ),
         ],
         holds: [false, false, false],
+        ledges: &[[-22.0, 22.0, 64.0]],
         ..PLAIN
     },
     // Doodad See Saw
@@ -5979,6 +6254,7 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
             },
             depth: 0.0,
         }],
+        ledges: &[[-24.0, 24.0, 2.0]],
         ..PLAIN
     },
     // Refugee_Truck_01
@@ -5989,6 +6265,15 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 5.3,
+        car: Some(CarDef {
+            health: 12,
+            half: [21.0, 10.0],
+            ledges: [
+                &[[-10.0, 15.9, 19.0], [6.2, 28.0, 8.0], [-30.0, -7.5, 10.1]],
+                &[[-10.0, 15.9, 20.0], [6.2, 28.0, 8.0], [-30.0, -7.5, 10.1]],
+                &[[-10.0, 15.9, 16.1], [6.2, 28.0, 8.0], [-30.0, -7.5, 10.1]],
+            ],
+        }),
         ..PLAIN
     },
     // Refugee_Van_01
@@ -5999,6 +6284,15 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 5.3,
+        car: Some(CarDef {
+            health: 12,
+            half: [21.0, 10.0],
+            ledges: [
+                &[[-31.0, 22.4, 23.9], [6.2, 30.9, 10.0]],
+                &[[-29.1, 21.1, 20.0], [6.2, 31.0, 8.9]],
+                &[[-29.0, 16.0, 18.9], [6.2, 30.9, 8.0]],
+            ],
+        }),
         ..PLAIN
     },
     // Refugee_Hatch_01
@@ -6009,6 +6303,15 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 5.3,
+        car: Some(CarDef {
+            health: 12,
+            half: [21.0, 10.0],
+            ledges: [
+                &[[-21.0, 6.9, 15.9], [6.2, 25.0, 5.0], [-28.0, -7.5, 5.0]],
+                &[[-19.0, 6.9, 12.9], [6.2, 25.0, 2.9], [-28.0, -7.5, 2.0]],
+                &[[-19.0, 6.9, 12.9], [6.2, 25.0, 2.9], [-28.0, -7.5, 2.0]],
+            ],
+        }),
         ..PLAIN
     },
     // Refugee_CheapBike_01
@@ -6019,6 +6322,15 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 5.3,
+        car: Some(CarDef {
+            health: 12,
+            half: [21.0, 10.0],
+            ledges: [
+                &[[-22.0, 7.0, 7.0], [-7.0, 8.9, 15.0], [-26.9, -14.0, 16.9]],
+                &[[-20.1, 8.9, 5.1], [-5.0, 11.0, 13.0], [-25.0, -12.0, 13.0]],
+                &[[-20.0, 11.9, 4.1], [-25.0, -12.0, 10.9], [-4.9, 11.0, 11.2]],
+            ],
+        }),
         ..PLAIN
     },
     // Refugee_BarbedFence_01
@@ -6130,6 +6442,7 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
         },
         depth: 19.0,
         holds: [false, false, false],
+        ledges: &[[-14.4, 11.8, 16.4], [-28.4, -15.7, 6.5], [9.8, 28.4, 5.4]],
         ..PLAIN
     },
     // Refugee_Tyres
@@ -6158,6 +6471,7 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
             },
             19.0,
         )],
+        ledges: &[[-10.0, 10.0, 56.0]],
         ..PLAIN
     },
     // Refugee_PowerPole_02
@@ -6176,6 +6490,7 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
             },
             19.0,
         )],
+        ledges: &[[-10.0, 10.0, 56.0]],
         ..PLAIN
     },
     // Refugee_PowerPole_03

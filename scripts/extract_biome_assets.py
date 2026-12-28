@@ -28,10 +28,10 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "local" / "biomes"
 
 THEMEHOLDERS = {
-    "city": -7929249493625210574,
+    "city": el1.THEMEHOLDER_CITY,
     "burning_jungle": 5537550319809204922,
     "forest": -3043908484749651337,
-    "hell": -6087027985247222328,
+    "hell": el1.THEMEHOLDER_HELL,
 }
 
 # `Map.PlaceDoodad`: the depth of a doodad.

@@ -8,14 +8,15 @@ use bevy::prelude::*;
 
 use crate::alarms::{ALARM, ON_TOWER, equip_tower};
 use crate::assets::decor_prefabs::{
-    ALARM_TOWER, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR, CITY_OUTDOOR,
-    CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FENCES, FLOTSAM, Flip, INDOOR, MOOK_DOORS, OUTDOOR,
-    POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, Scaffold, Strip, TOWER_LEDGES,
-    TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS,
+    ALARM_TOWER, BLOODY_WIRE, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR,
+    CITY_OUTDOOR, CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FENCES, FLOTSAM, Flip, INDOOR,
+    MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, Scaffold,
+    Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
+use crate::cars::Car;
 use crate::corpse_cages::Fly;
 use crate::cross::perch_gull;
 use crate::doodads::{
@@ -32,12 +33,13 @@ use crate::roofs::POLE;
 use crate::terrain::{
     OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_BACKWALL, Z_FOREGROUND_DOODADS, is_loose,
 };
+use crate::vehicles::Roofs;
 use crate::vfx::{VfxEvent, emit_vfx};
 
 pub type Cell = (i32, i32);
 
 /// `Projectile` and `Map.DamageDoodads`: how far a shot reaches.
-const SHOT_REACH: f32 = 8.0;
+pub const SHOT_REACH: f32 = 8.0;
 /// `Doodad.DamageOptional`: this much over its health ruins a doodad at once.
 const RUIN: i32 = 4;
 /// `DoodadScaffolding.Collapse`: to the next scaffold and the blocks that it holds,
@@ -52,6 +54,8 @@ const TREE: u16 = 14;
 pub const TOWER: u16 = 33;
 /// `DoodadType.TreeBushesForeground`: the grass of the City, and its pools.
 pub const GRASS: u16 = 53;
+/// `DoodadType.Fence`.
+const FENCE: u16 = 22;
 /// Their first variations are no pictures.
 const REFUGEES: u16 = 92;
 const FIRST_REFUGEE: i32 = 3;
@@ -124,8 +128,8 @@ pub fn prefabs(dtype: u16, is_city: bool) -> Option<(&'static [DecorDef], usize)
         12 if is_city => CITY_INDOOR,
         12 => INDOOR,
         13 => BUSHES,
-        22 if is_city => CITY_FENCES,
-        22 => FENCES,
+        FENCE if is_city => CITY_FENCES,
+        FENCE => FENCES,
         POLE if is_city => &POLES[1..],
         POLE => &POLES[..1],
         27 => SCAFFOLDS,
@@ -179,18 +183,28 @@ pub fn sheets() -> BTreeSet<&'static str> {
     let trash = FLOTSAM.iter().map(|item| item.sheet);
     all.chain(doors)
         .chain(trash)
-        .chain([ALARM_TOWER.sheet, SEWAGE])
+        .chain([ALARM_TOWER.sheet, SEWAGE, BLOODY_WIRE])
         .collect()
+}
+
+/// Barbed wire is a trap (`spikes::WIRE`).
+pub fn is_wire(d: &Doodad, is_city: bool) -> bool {
+    is_city && d.dtype == FENCE && d.variation == 1
 }
 
 fn prefab(d: &Doodad, is_city: bool) -> Option<&'static DecorDef> {
     if d.dtype == ALARM {
         return (d.variation == ON_TOWER).then_some(&ALARM_TOWER);
     }
+    if is_wire(d, is_city) {
+        return None;
+    }
     let (list, random) = prefabs(d.dtype, is_city)?;
     let first = match d.dtype {
         // `DoodadBloodPool`.
         GRASS if d.variation >= list.len() as i32 => return None,
+        // The freight containers are blocks (`WideCrate`).
+        12 if is_city && matches!(d.variation, 16 | 17) => return None,
         REFUGEES => FIRST_REFUGEE,
         _ => 0,
     };
@@ -412,6 +426,7 @@ pub fn spawn_decor(
                 roof = Some(top).filter(|top| grid.roofs.held.contains(top));
             }
         }
+        let mut thing = commands.entity(entity);
         let decor = Decor {
             is_mirrored,
             bases,
@@ -430,7 +445,15 @@ pub fn spawn_decor(
         let z = depth_of(def.depth, grid.is_city) + lift;
         let image = sprite.image.clone();
         let place = Transform::from_translation((center(cell) + at).extend(z));
-        commands.entity(entity).insert((decor, sprite, place));
+        thing.insert((sprite, place));
+        if let Some(car) = &def.car {
+            thing.insert(Car::new(car, center(cell), at));
+        } else {
+            thing.insert(decor);
+        }
+        if !def.ledges.is_empty() {
+            thing.insert(Roofs::over(center(cell), def.ledges));
+        }
         for (n, part) in def.layers.iter().enumerate() {
             let (rect, offset) = picture(&part.cell, is_mirrored);
             let sprite = Sprite {
@@ -646,6 +669,22 @@ fn throw_leaves(fb: &mut PlayerFeedback, pos: Vec2, force: Vec2) {
     emit_vfx(&mut fb.vfx, leaves);
 }
 
+/// `DoodadPiece.Launch`: a piece with the look `sprite` falls from `at`.
+pub fn drop_piece(commands: &mut Commands, piece: &'static DecorPiece, sprite: Sprite, at: Vec3) {
+    let turns = Quat::from_rotation_z(piece.turns as f32 * FRAC_PI_2);
+    let falling = FallingPiece {
+        piece,
+        at: at.truncate(),
+        speed: 0.0,
+        shakes: piece.delay,
+    };
+    let place = Transform::from_translation(at).with_rotation(turns);
+    let offset = picture(&piece.cell, false).1;
+    commands
+        .spawn((falling, place, Visibility::Inherited))
+        .with_child((sprite, Transform::from_translation(offset.extend(0.0))));
+}
+
 /// `DoodadPiece.Death`.
 fn shatter(fb: &mut PlayerFeedback, piece: &DecorPiece, at: Vec2, speed: f32) {
     let force = 80.0 + (speed / 3.0 - 50.0).clamp(0.0, 200.0);
@@ -661,8 +700,9 @@ fn shatter(fb: &mut PlayerFeedback, piece: &DecorPiece, at: Vec2, speed: f32) {
         Bits::Bone => Sfx::SkullBreak,
         Bits::Pot => Sfx::PotBreak,
         Bits::Glass => Sfx::BottleBreak,
+        Bits::Wire => Sfx::WireLand,
         Bits::Wood | Bits::DarkWood | Bits::Bamboo => Sfx::ScaffoldBreak,
-        Bits::Leaf | Bits::Tiles | Bits::Planks | Bits::Thatch | Bits::Tin => return,
+        _ => return,
     };
     emit_sfx(&mut fb.sfx, sound);
 }
@@ -756,26 +796,18 @@ pub fn strike_decor(
                 shatter(&mut blows.fb, piece, at, 0.0);
                 continue;
             }
-            let (rect, offset) = picture(&piece.cell, false);
-            let turns = Quat::from_rotation_z(piece.turns as f32 * FRAC_PI_2);
             let sprite = Sprite {
                 image: image(piece.sheet).unwrap_or_default(),
-                rect: Some(rect),
+                rect: Some(picture(&piece.cell, false).0),
                 flip_x: piece.mirrored != decor.is_mirrored,
                 ..default()
             };
-            let place =
-                Transform::from_translation(at.extend(tf.translation.z)).with_rotation(turns);
-            let falling = FallingPiece {
+            drop_piece(
+                &mut blows.commands,
                 piece,
-                at,
-                speed: 0.0,
-                shakes: piece.delay,
-            };
-            blows
-                .commands
-                .spawn((falling, place, Visibility::Inherited))
-                .with_child((sprite, Transform::from_translation(offset.extend(0.0))));
+                sprite,
+                at.extend(tf.translation.z),
+            );
         }
         if let Some(scaffold) = &def.scaffold {
             next.extend(decor.above);

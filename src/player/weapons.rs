@@ -730,6 +730,7 @@ pub fn update_bullets(
                             }
                             CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
                         }
+                        grid.shove((tx, ty), prev.x);
                     }
                 }
             }
