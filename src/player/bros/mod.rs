@@ -292,6 +292,7 @@ pub fn strike_wall(
     let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(grid, from, to, Vec2::splat(3.0)) else {
         return false;
     };
+    let damage = grid.melee_damage((tx, ty), damage);
     damage_single_cell(grid, fb, tx, ty, hit_pos, damage)
 }
 

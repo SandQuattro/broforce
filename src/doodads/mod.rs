@@ -41,8 +41,8 @@ pub use barrels::{
 pub(crate) use brutes::batter_mook;
 pub use brutes::update_brute_charges;
 pub use cages::{
-    Cage, Rescue, spawn_parachuted_cage, strike_canopies, update_falling_cages, update_rescue,
-    update_saveme_bubbles,
+    CAGE_HALF, Cage, Rescue, spawn_parachuted_cage, strike_canopies, update_rescue,
+    update_rescue_cages, update_saveme_bubbles,
 };
 #[cfg(test)]
 pub use checkpoints::CheckpointFlag;
@@ -458,7 +458,7 @@ pub fn spawn_doodads(
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         let role = Role((d.x, d.y));
         match d.dtype {
-            1 | 2 => spawn_level_cage(commands, sprites, terrain, d, pos),
+            1 | 2 => spawn_level_cage(commands, sprites, terrain, grid, d, pos),
             3 | TOWER => {
                 spawn_checkpoint(commands, terrain, d.dtype == TOWER, pos, is_guarded(d));
             }

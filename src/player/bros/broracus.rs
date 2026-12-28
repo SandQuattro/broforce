@@ -33,7 +33,7 @@ use crate::assets::bro_defs::{self, BroDef, SpecialDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::FirePatch;
 use crate::parallax::TILE;
-use crate::terrain::{CellDamageResult, TerrainGrid, damage_terrain_cell, sweep_hit_solid_cell};
+use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::specials::Grenade;
@@ -441,7 +441,7 @@ pub(crate) fn tick_custom_melee(
             Vec2::splat(3.5),
         ) && let Some(hp) = fb.terrain_hp.as_deref_mut()
         {
-            match damage_terrain_cell(grid, hp, tx, ty, PUNCH_TERRAIN_DAMAGE) {
+            match strike_terrain_cell(grid, hp, tx, ty, PUNCH_TERRAIN_DAMAGE) {
                 CellDamageResult::Destroyed(raw) => {
                     if let Some(d) = fb.dirty.as_deref_mut() {
                         d.0 = true;

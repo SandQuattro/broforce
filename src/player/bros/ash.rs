@@ -14,7 +14,7 @@ use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::input::PlayerInput;
-use crate::terrain::{CellDamageResult, TerrainGrid, damage_terrain_cell, sweep_hit_solid_cell};
+use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::weapons::{spawn_primary_shot, spread_next};
@@ -41,7 +41,7 @@ fn damage_cell_with_chainsaw(
     dmg: i32,
 ) -> bool {
     if let Some(hp) = fb.terrain_hp.as_deref_mut() {
-        match damage_terrain_cell(grid, hp, tx, ty, dmg) {
+        match strike_terrain_cell(grid, hp, tx, ty, dmg) {
             CellDamageResult::IgnitedBarrel => return true,
             CellDamageResult::Destroyed(raw) => {
                 if let Some(d) = fb.dirty.as_deref_mut() {

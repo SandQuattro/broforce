@@ -42,7 +42,7 @@ use crate::flow::MissionFail;
 use crate::gore;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
-use crate::terrain::{CellDamageResult, TerrainGrid, damage_terrain_cell};
+use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell};
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
 use super::super::{
@@ -515,7 +515,7 @@ pub(crate) fn tick_disembowel_melee(
             && ty >= 0
             && let Some(hp) = fb.terrain_hp.as_deref_mut()
         {
-            match damage_terrain_cell(grid, hp, tx as usize, ty as usize, MELEE_TERRAIN_DAMAGE) {
+            match strike_terrain_cell(grid, hp, tx as usize, ty as usize, MELEE_TERRAIN_DAMAGE) {
                 CellDamageResult::Destroyed(raw) => {
                     if let Some(d) = fb.dirty.as_deref_mut() {
                         d.0 = true;

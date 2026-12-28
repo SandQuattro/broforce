@@ -12,7 +12,7 @@
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
-use crate::terrain::{CellDamageResult, TerrainGrid, damage_terrain_cell, move_and_collide};
+use crate::terrain::{CellDamageResult, TerrainGrid, move_and_collide, strike_terrain_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::{frame_rect, raycast_solid_terrain};
@@ -83,7 +83,7 @@ fn damage_cell_with_sword(
     dmg: i32,
 ) -> bool {
     if let Some(hp) = fb.terrain_hp.as_deref_mut() {
-        match damage_terrain_cell(grid, hp, tx, ty, dmg) {
+        match strike_terrain_cell(grid, hp, tx, ty, dmg) {
             CellDamageResult::IgnitedBarrel => return true,
             CellDamageResult::Destroyed(raw) => {
                 if let Some(d) = fb.dirty.as_deref_mut() {

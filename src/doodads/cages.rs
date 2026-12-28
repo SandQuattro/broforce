@@ -1,17 +1,17 @@
-//! The caged bros: bars that break and fall, the bubble, the canopy, and the rescue.
+//! The caged bros: the bars and their chains, the bubble, the canopy, and the rescue.
 
 use bevy::prelude::*;
 
+use super::DoodadSprites;
 use super::mook_spawn::canopy_sprite;
-use super::mooks::{MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, Mook, MookExtra, crush};
-use super::pure_evil::{PureEvil, SatanAi};
-use super::{DoodadSprites, feet_of};
+use super::mooks::{MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL};
 use crate::assets::{HudSprites, L1TerrainSprites};
 use crate::audio::{Sfx, emit_sfx};
-use crate::beheading::Victim;
 use crate::blows::{Blows, Shell};
+use crate::chains::{Bouncy, Chain, ChainLink};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::decor::layer;
+use crate::hanging::cell_of;
 use crate::hud::HudLivesText;
 use crate::level::Doodad;
 use crate::parallax::TILE;
@@ -19,31 +19,60 @@ use crate::player::{
     ActiveBroDef, BroUnlocks, PendingBroSwitch, Player, PlayerIntro, PlayerLife, PlayerLives,
     SPRITE_OFFSET_Y, Z_PLAYER, next_bro_def,
 };
-use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
+use crate::terrain::{CAGE_HEALTH, TerrainGrid, move_and_collide, standing_on_solid};
 use crate::vfx::{VfxEvent, emit_vfx};
 use crate::villagers::Z_BUBBLE;
 
 /// The bars are before the units.
 const Z_CAGE: f32 = layer(-10.0);
 
-// Cage bars bounds (32x32) with a little margin for Hobro at the bottom.
-pub(super) const CAGE_HALF: Vec2 = Vec2::new(16.0, 17.0);
+/// Where the links of its chains are: the lower row of their sheet and the upper one.
+const Z_CHAIN: [f32; 2] = [layer(4.0), layer(5.0)];
+
+/// Half the size of the bars.
+pub const CAGE_HALF: Vec2 = Vec2::splat(16.0);
 const SAVEME_FRAMES: usize = 23;
 const SAVEME_FRAME_W: f32 = 32.0;
 const SAVEME_FRAME_H: f32 = 32.0;
 const SAVEME_INTERVAL: f32 = 1.5;
 const SAVEME_POP_TIME: f32 = 0.6;
 
+/// `Cage`. While it stands or hangs it is one of [`TerrainGrid::cages`], and the grid
+/// knows when it breaks.
 #[derive(Component)]
 pub struct Cage {
     pub broken: bool,
     pub bubble: Option<Entity>,
     pub hobro: Option<Entity>,
-    /// It has stood on something: a cage that hangs in the air from the start
-    /// of the level does not fall.
-    pub rested: bool,
-    pub falling: bool,
-    pub vel_y: f32,
+    /// The lower left one of its cells. None is a cage that comes down under a
+    /// parachute.
+    cell: Option<(i32, i32)>,
+    /// Its health and speed on the way down.
+    health: i32,
+    vel_y: f32,
+    /// Which of its columns stand on a block.
+    held: [bool; 2],
+    /// `ChainAnchor` of its columns, in Hell only.
+    pub chains: [Chain; 2],
+    pub bouncy: Bouncy,
+    lift: f32,
+}
+
+impl Cage {
+    fn new(cell: Option<(i32, i32)>) -> Self {
+        Self {
+            broken: false,
+            bubble: None,
+            hobro: None,
+            cell,
+            health: CAGE_HEALTH,
+            vel_y: 0.0,
+            held: [false; 2],
+            chains: default(),
+            bouncy: default(),
+            lift: 0.0,
+        }
+    }
 }
 
 /// `RescueBro` state machine for the Hobro inside a cage:
@@ -74,6 +103,7 @@ fn spawn_cage(
     sprites: &DoodadSprites,
     terrain: &L1TerrainSprites,
     pos: Vec2,
+    cage: Cage,
 ) -> Option<Entity> {
     let (bars, hobro) = (terrain.cage_broken.as_ref()?, terrain.cage_hobro.as_ref()?);
     // Hobro uses the original 32-column `Hobro_anim` sheet; frame 0
@@ -112,12 +142,9 @@ fn spawn_cage(
         },
         Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_CAGE),
         Cage {
-            broken: false,
             bubble: Some(bubble),
             hobro: Some(hobro_entity),
-            rested: false,
-            falling: false,
-            vel_y: 0.0,
+            ..cage
         },
     ));
     Some(cage.id())
@@ -143,40 +170,54 @@ pub fn spawn_parachuted_cage(
         return;
     };
     let pos = corner + Vec2::new(8.0, -8.0) - bars.center;
-    let Some(cage) = spawn_cage(commands, sprites, terrain, pos) else {
+    let Some(cage) = spawn_cage(commands, sprites, terrain, pos, Cage::new(None)) else {
         return;
     };
     let at = Transform::from_translation(CANOPY.extend(-0.002));
-    let canopy = commands.spawn((canopy_sprite(sprites), at, CageCanopy));
-    let canopy = canopy.id();
-    // It hangs in the air: it falls at once.
-    let falls = |mut cage: EntityWorldMut| {
-        if let Some(mut cage) = cage.get_mut::<Cage>() {
-            cage.rested = true;
-        }
-    };
-    commands.entity(cage).add_child(canopy).queue(falls);
+    let canopy = commands
+        .spawn((canopy_sprite(sprites), at, CageCanopy))
+        .id();
+    commands.entity(cage).add_child(canopy);
 }
 
-/// `Parachute.Damage`: without it the cage falls to pieces on the ground.
+/// `Parachute.Damage`: without it the cage falls to pieces on the ground. It can also
+/// be shot to pieces on its way.
 pub fn strike_canopies(
     mut blows: Blows,
     canopies: Query<(Entity, &GlobalTransform), With<CageCanopy>>,
+    mut cages: Query<(&mut Cage, &GlobalTransform)>,
 ) {
-    let shells: Vec<Shell> = canopies
-        .iter()
-        .map(|(_, at)| Shell {
-            center: at.translation().truncate() + CANOPY_SHELL - CANOPY,
-            half: Vec2::new(16.0, 8.0),
-            round: 0.0,
-        })
+    let mut falling: Vec<_> = cages
+        .iter_mut()
+        .filter(|(cage, _)| cage.cell.is_none() && !cage.broken)
         .collect();
+    let shell = |at: &GlobalTransform, off: Vec2, half: Vec2| Shell {
+        center: at.translation().truncate() + off,
+        half,
+        round: 0.0,
+    };
+    let (canopies, mut shells): (Vec<_>, Vec<_>) = canopies
+        .iter()
+        .map(|(canopy, at)| {
+            (
+                canopy,
+                shell(at, CANOPY_SHELL - CANOPY, Vec2::new(16.0, 8.0)),
+            )
+        })
+        .unzip();
+    shells.extend(
+        falling
+            .iter()
+            .map(|(_, at)| shell(at, Vec2::ZERO, CAGE_HALF)),
+    );
     if shells.is_empty() {
         return;
     }
-    let canopies: Vec<Entity> = canopies.iter().map(|(entity, _)| entity).collect();
-    for (i, _) in blows.at(&shells) {
-        blows.commands.entity(canopies[i]).try_despawn();
+    for (i, damage) in blows.at(&shells) {
+        match canopies.get(i) {
+            Some(&canopy) => blows.commands.entity(canopy).try_despawn(),
+            None => falling[i - canopies.len()].0.health -= damage,
+        }
     }
 }
 
@@ -184,34 +225,34 @@ pub(super) fn spawn_level_cage(
     commands: &mut Commands,
     sprites: &DoodadSprites,
     terrain: &L1TerrainSprites,
+    grid: &TerrainGrid,
     d: &Doodad,
     pos: Vec2,
 ) {
-    match d.dtype {
-        1 => {
-            spawn_cage(commands, sprites, terrain, pos);
+    let mut cage = Cage::new(Some((d.x, d.y - 1)));
+    if d.dtype == 1 {
+        if grid.is_hell {
+            // `ChainAnchor.Start`.
+            cage.chains = [0, 1].map(|side| {
+                if grid.is_solid(d.x + side, d.y - 2) {
+                    return Chain::default();
+                }
+                let foot = pos + Vec2::new(side as f32 * TILE, 8.0);
+                Chain::hang(commands, &sprites.chain, grid, foot, Z_CHAIN)
+            });
         }
-        _ => {
-            // CageEmpty: the original's empty cage prefab (bars only).
-            if let Some(bars) = &terrain.cage_broken {
-                commands.spawn((
-                    Sprite {
-                        image: bars.image.clone(),
-                        custom_size: Some(bars.size),
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_CAGE),
-                    Cage {
-                        broken: true,
-                        bubble: None,
-                        hobro: None,
-                        rested: false,
-                        falling: false,
-                        vel_y: 0.0,
-                    },
-                ));
-            }
-        }
+        spawn_cage(commands, sprites, terrain, pos, cage);
+    } else if let Some(bars) = &terrain.cage_broken {
+        // `CageTemporary`: there is nobody in it as long as one plays alone.
+        commands.spawn((
+            Sprite {
+                image: bars.image.clone(),
+                custom_size: Some(bars.size),
+                ..default()
+            },
+            Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_CAGE),
+            cage,
+        ));
     }
 }
 
@@ -270,24 +311,6 @@ pub fn update_saveme_bubbles(
         } else {
             *vis = Visibility::Hidden;
         }
-    }
-}
-
-pub(super) fn break_cage(
-    commands: &mut Commands,
-    cage: &mut Cage,
-    vis: &mut Visibility,
-    rescues: &mut Query<&mut Rescue>,
-) {
-    cage.broken = true;
-    *vis = Visibility::Hidden; // Block.SetCollapsedVisuals disables CageBig
-    if let Some(bubble) = cage.bubble.take() {
-        commands.entity(bubble).try_despawn();
-    }
-    if let Some(hobro) = cage.hobro
-        && let Ok(mut r) = rescues.get_mut(hobro)
-    {
-        r.freed = true;
     }
 }
 
@@ -446,19 +469,17 @@ pub fn update_rescue(
 /// `parachhuteFallSpeed`.
 const CANOPY_FALL: f32 = -110.0;
 
-/// `Cage.Update` + `Cage.ClampToGround`: when BOTH ground columns beneath a
-/// 2x2 cage (`center.x - 8` and `center.x + 8`, bottom `center.y - 16`) are
-/// destroyed, a cage that has rested on them falls with gravity (`1000 px/s^2`, terminal `-1200`),
-/// carries its Hobro + `SaveMe!` bubble downward, crushes enemies underneath,
-/// and shatters open on ground impact to free the Hobro (`Cage.cs:165-200`).
-/// Under a parachute it comes down whole.
+/// `Cage.Update`, `ChainAnchor.Update` and `Cage.DestroyBlockInternal`: a cage breaks and
+/// lets the captive go as soon as it loses a block below it or the chain on its right.
+/// One that comes from the sky stays whole under its parachute.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn update_falling_cages(
+pub fn update_rescue_cages(
     mut commands: Commands,
     time: Res<Time>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
-    grid: Res<TerrainGrid>,
+    sprites: Option<Res<DoodadSprites>>,
+    mut grid: ResMut<TerrainGrid>,
     mut shake: Option<ResMut<crate::vfx::CameraShake>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
@@ -471,187 +492,117 @@ pub fn update_falling_cages(
             &mut Visibility,
             Option<&Children>,
         ),
-        (
-            Without<Rescue>,
-            Without<SaveMeBubble>,
-            Without<Mook>,
-            Without<PureEvil>,
-        ),
+        Without<ChainLink>,
     >,
-    mut rescues: Query<
-        (&mut Rescue, &mut Transform),
-        (
-            Without<Cage>,
-            Without<SaveMeBubble>,
-            Without<Mook>,
-            Without<PureEvil>,
-        ),
-    >,
+    mut rescues: Query<(&mut Rescue, &mut Transform), (Without<Cage>, Without<ChainLink>)>,
     mut bubbles: Query<
         &mut Transform,
         (
             With<SaveMeBubble>,
             Without<Cage>,
             Without<Rescue>,
-            Without<Mook>,
-            Without<PureEvil>,
+            Without<ChainLink>,
         ),
     >,
-    mut mooks: Query<
-        (Entity, &mut Mook, Option<&MookExtra>, &Transform),
-        (
-            Without<Cage>,
-            Without<Rescue>,
-            Without<SaveMeBubble>,
-            Without<PureEvil>,
-        ),
-    >,
-    mut evils: Query<
-        (Entity, &mut PureEvil, Option<&mut SatanAi>, &Transform),
-        (
-            Without<Cage>,
-            Without<Rescue>,
-            Without<SaveMeBubble>,
-            Without<Mook>,
-        ),
-    >,
+    mut links: Query<&mut Transform, (With<ChainLink>, Without<Player>)>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-
-    let find_ground_top = |cx: f32, from_bottom: f32, to_bottom: f32| -> Option<f32> {
-        let mut best: Option<f32> = None;
-        for probe_x in [cx - 8.0, cx + 8.0] {
-            let col = ((probe_x + TILE * 0.5) / TILE).floor() as i32;
-            let row_hi = ((from_bottom + 2.0 + TILE * 0.5) / TILE).floor() as i32;
-            let row_lo = ((to_bottom - 2.0 + TILE * 0.5) / TILE).floor() as i32;
-            for row in (row_lo..=row_hi).rev() {
-                if grid.is_solid(col, row) {
-                    let top = row as f32 * TILE + TILE * 0.5;
-                    if top <= from_bottom + 2.0 && top >= to_bottom - 0.5 {
-                        best = Some(best.map_or(top, |b| b.max(top)));
-                        break;
-                    }
-                }
-            }
+    let sheet = sprites.map(|s| s.chain.clone()).unwrap_or_default();
+    for (entity, mut cage, mut tf, mut vis, parts) in &mut cages {
+        let cage = &mut *cage;
+        let lift = cage.bouncy.lift(dt);
+        let [left, right] = &mut cage.chains;
+        let mut pull =
+            |chain: &mut Chain| chain.update(&mut commands, &sheet, &grid, &mut links, lift, dt);
+        if pull(left) {
+            // `BroforceObject.Disturb`: `chainAnchor` is the last one.
+            right.let_go();
         }
-        best
-    };
-
-    for (cage_ent, mut cage, mut tf, mut vis, parts) in &mut cages {
-        if *vis == Visibility::Hidden {
+        let is_torn = pull(right);
+        if cage.broken {
             continue;
         }
         let mut parts = parts.into_iter().flatten();
         let canopy = parts.find(|&&part| canopies.contains(part)).copied();
-        let cx = tf.translation.x;
-        let bottom = tf.translation.y - 16.0;
-
-        if !cage.falling {
-            let supported = [cx - 8.0, cx + 8.0].iter().any(|&px| {
-                let col = ((px + TILE * 0.5) / TILE).floor() as i32;
-                let row = ((bottom - 1.5 + TILE * 0.5) / TILE).floor() as i32;
-                grid.is_solid(col, row)
-            });
-            if supported || !cage.rested {
-                cage.rested |= supported;
-                continue;
+        let bottom = tf.translation.y - CAGE_HALF.y;
+        let mut way = lift - cage.lift;
+        cage.lift = lift;
+        let mut breaks = false;
+        if let Some((x, y)) = cage.cell {
+            let held = [x, x + 1].map(|x| grid.is_solid(x, y - 1));
+            // `ShowBottomEdge` and `CollapseSurroundingBlocksOnFall`.
+            let has_lost = (cage.held.iter().zip(held)).any(|(&was, is)| was && !is);
+            cage.held = held;
+            if is_torn || has_lost {
+                grid.break_cage((x, y));
             }
-            cage.falling = true;
-            cage.vel_y = 0.0;
-        }
-
-        let max_fall = canopy.map_or(-1200.0, |_| CANOPY_FALL);
-        cage.vel_y = (cage.vel_y - 1000.0 * dt).max(max_fall);
-        let desired_dy = cage.vel_y * dt;
-        let hit_top = find_ground_top(cx, bottom, bottom + desired_dy);
-        let actual_dy = match hit_top {
-            Some(top) => top - bottom,
-            None => desired_dy,
-        };
-        tf.translation.y += actual_dy;
-
-        // Keep caged Hobro and `SaveMe!` bubble aligned inside the falling cage.
-        if let Some(hobro) = cage.hobro
-            && let Ok((r, mut rtf)) = rescues.get_mut(hobro)
-            && !r.freed
-        {
-            rtf.translation.y += actual_dy;
-        }
-        if let Some(bubble) = cage.bubble
-            && let Ok(mut btf) = bubbles.get_mut(bubble)
-        {
-            btf.translation.y += actual_dy;
-        }
-
-        let pos = tf.translation.truncate();
-        // Crush alive Mooks underneath the falling cage!
-        for (me, mut mook, extra, mtf) in &mut mooks {
-            if !mook.alive {
-                continue;
-            }
-            let mpos = mtf.translation.truncate();
-            if (pos.x - mpos.x).abs() <= 18.0 && (pos.y - mpos.y).abs() <= 18.0 {
-                mook.alive = false;
-                commands.entity(mook.gun).try_despawn();
-                commands.entity(me).try_despawn();
-                let who = Victim::of(extra);
-                let feet = feet_of(mtf, who.kind.frame_dims().2);
-                crush(&mut commands, &mut vfx, who, feet);
-                emit_sfx(&mut sfx, Sfx::MookDeath);
-                emit_sfx(&mut sfx, Sfx::GibSplat);
-            }
-        }
-        // Bonk Satan if a cage drops on his head!
-        for (ee, mut evil, sai, etf) in &mut evils {
-            if !evil.alive || sai.is_some_and(|s| s.invuln > 0.0) {
-                continue;
-            }
-            if etf.translation.truncate().distance(pos) <= 22.0 {
-                evil.health -= 20;
-                if evil.health <= 0 {
-                    evil.alive = false;
-                    commands.entity(ee).try_despawn();
-                    emit_sfx(&mut sfx, Sfx::SatanDeath);
-                    emit_sfx(&mut sfx, Sfx::GibSplat);
+            breaks = !grid.has_cage((x, y));
+        } else {
+            let max_fall = canopy.map_or(-1200.0, |_| CANOPY_FALL);
+            cage.vel_y = (cage.vel_y - 1000.0 * dt).max(max_fall);
+            way = cage.vel_y * dt;
+            if let Some(top) = ground_top(&grid, tf.translation.x, bottom, bottom + way) {
+                way = top - bottom;
+                if let Some(shake) = shake.as_deref_mut() {
+                    shake.add(0.22);
                 }
+                if canopy.is_some() {
+                    emit_sfx(&mut sfx, Sfx::TileBreakWood);
+                    let cell = (cell_of(tf.translation.x - 8.0), cell_of(top + 8.0));
+                    grid.stand_cage(cell, cage.health);
+                    cage.cell = Some(cell);
+                }
+                breaks = canopy.is_none();
+            }
+            breaks |= cage.health <= 0;
+            if let Some(canopy) = canopy.filter(|_| breaks || cage.cell.is_some()) {
+                commands.entity(canopy).try_despawn();
             }
         }
 
-        if hit_top.is_some() {
-            cage.falling = false;
-            cage.vel_y = 0.0;
-            if let Some(sh) = shake.as_deref_mut() {
-                sh.add(0.22);
-            }
-            emit_sfx(&mut sfx, Sfx::TileBreakWood);
-            if let Some(canopy) = canopy {
-                commands.entity(canopy).try_despawn();
-                continue;
-            }
-            emit_vfx(&mut vfx, VfxEvent::CageDebris { pos });
-            // `Cage.Update` (line 190): non-parachuted cage shatters open on
-            // impact, freeing the Hobro inside!
+        tf.translation.y += way;
+        let mut captive = cage.hobro.and_then(|hobro| rescues.get_mut(hobro).ok());
+        if let Some((_, tf)) = &mut captive {
+            tf.translation.y += way;
+        }
+        if let Some(mut tf) = cage.bubble.and_then(|bubble| bubbles.get_mut(bubble).ok()) {
+            tf.translation.y += way;
+        }
+        let is_lost = tf.translation.y < -64.0;
+        if breaks || is_lost {
             cage.broken = true;
             *vis = Visibility::Hidden;
             if let Some(bubble) = cage.bubble.take() {
                 commands.entity(bubble).try_despawn();
             }
-            if let Some(hobro) = cage.hobro
-                && let Ok((mut r, _)) = rescues.get_mut(hobro)
-            {
-                r.freed = true;
+        }
+        if breaks {
+            emit_sfx(&mut sfx, Sfx::TileBreakWood);
+            let pos = tf.translation.truncate();
+            emit_vfx(&mut vfx, VfxEvent::CageDebris { pos });
+            if let Some((mut captive, _)) = captive {
+                captive.freed = true;
             }
-        } else if tf.translation.y < -64.0 {
-            if let Some(bubble) = cage.bubble.take() {
-                commands.entity(bubble).try_despawn();
-            }
-            if let Some(hobro) = cage.hobro.take() {
+        } else if is_lost {
+            if let Some(hobro) = cage.hobro {
                 commands.entity(hobro).try_despawn();
             }
-            commands.entity(cage_ent).try_despawn();
+            commands.entity(entity).try_despawn();
         }
     }
+}
+
+/// `Cage.ClampToGround`: the ground under either column of a cage on its way down.
+fn ground_top(grid: &TerrainGrid, middle: f32, from: f32, to: f32) -> Option<f32> {
+    let rows = cell_of(to - 2.0)..=cell_of(from + 2.0);
+    let tops = [middle - 8.0, middle + 8.0].into_iter().filter_map(|x| {
+        (rows.clone().rev())
+            .filter(|&row| grid.is_solid(cell_of(x), row))
+            .map(|row| row as f32 * TILE + 8.0)
+            .find(|&top| top <= from + 2.0 && top >= to - 0.5)
+    });
+    tops.reduce(f32::max)
 }

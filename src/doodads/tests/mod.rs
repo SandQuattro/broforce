@@ -47,6 +47,7 @@ fn spawn_world(level: LevelData) -> App {
     app.add_message::<crate::player::Explosion>();
     app.add_message::<crate::player::FlashStun>();
     app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.insert_resource(crate::terrain::TerrainHealth::from_grid(&grid));
     app.insert_resource(images);
     app.insert_resource(Time::<()>::default());
     app.insert_resource(grid);

@@ -6,21 +6,19 @@ use bevy::prelude::*;
 
 use super::{advance_app, count, real_level, spawn_world, test_player};
 use crate::assets::{HudSprites, L1TerrainSprites, local_assets_dir};
-use crate::audio::Sfx;
 use crate::cutscene::{CutsceneQueue, SeenIntros};
 use crate::doodads::cages::{
-    Cage, CageCanopy, Rescue, SaveMeBubble, spawn_parachuted_cage, strike_canopies,
-    update_falling_cages, update_rescue,
+    Cage, CageCanopy, Rescue, spawn_parachuted_cage, strike_canopies, update_rescue,
+    update_rescue_cages,
 };
 use crate::doodads::explosions::apply_explosions;
 use crate::doodads::hits::resolve_doodad_hits;
 use crate::doodads::mooks::Mook;
-use crate::doodads::{DoodadSprites, Z_DOODAD, spawn_doodads};
+use crate::doodads::{DoodadSprites, spawn_doodads};
 use crate::hud::HudLivesText;
 use crate::parallax::TILE;
 use crate::player::{ActiveBroDef, BroUnlocks, PendingBroSwitch, PlayerLives, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
-use crate::vfx::VfxEvent;
 
 #[test]
 fn shooting_breaks_cage_through_real_player_fire() {
@@ -28,6 +26,12 @@ fn shooting_breaks_cage_through_real_player_fire() {
         return;
     };
     let mut app = spawn_world(level);
+    // A soldier stands before the cage.
+    let mut mooks = app.world_mut().query_filtered::<Entity, With<Mook>>();
+    let mooks: Vec<_> = mooks.iter(app.world()).collect();
+    for mook in mooks {
+        app.world_mut().despawn(mook);
+    }
     let (player, tf) = test_player(Vec2::new(760.0, 280.0));
     app.world_mut().spawn((player, tf, Sprite::default()));
     app.insert_resource(crate::input::PlayerInput::default());
@@ -55,10 +59,12 @@ fn shooting_breaks_cage_through_real_player_fire() {
             crate::player::update_player,
             resolve_doodad_hits,
             crate::player::update_bullets,
+            update_rescue_cages,
         )
             .chain(),
     );
-    for _ in 0..30 {
+    // It takes five of his bullets.
+    for _ in 0..45 {
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .press(KeyCode::KeyZ);
@@ -182,7 +188,7 @@ fn a_cage_comes_down_whole_under_its_parachute() {
         spawn_parachuted_cage(&mut world.commands(), &sprites, &art, corner);
         world.flush();
         app.add_plugins(TransformPlugin);
-        app.add_systems(Update, (strike_canopies, update_falling_cages).chain());
+        app.add_systems(Update, (strike_canopies, update_rescue_cages).chain());
         app.update();
         if shot {
             app.world_mut()
@@ -210,10 +216,34 @@ fn a_cage_comes_down_whole_under_its_parachute() {
     frames(&mut whole, 60);
     assert_eq!(cage(&mut whole), (false, Vec2::new(40.0, 56.0)));
     assert_eq!(count::<CageCanopy>(&mut whole), 0);
+    // It is a block from now on (`PlaceCageBlocks`).
+    let cells = [(2, 3), (3, 3), (2, 4), (3, 4)];
+    let covered = |app: &App| {
+        let grid = app.world().resource::<TerrainGrid>();
+        cells.map(|(x, y)| grid.is_solid(x, y))
+    };
+    assert_eq!(covered(&whole), [true; 4]);
+    whole.world_mut().resource_mut::<TerrainGrid>().cells[2][3] = 0;
+    frames(&mut whole, 1);
+    assert!(cage(&mut whole).0, "it has lost a block below it");
+    assert_eq!(covered(&whole), [false; 4]);
 
     let mut torn = app(true);
     frames(&mut torn, 60);
     assert!(cage(&mut torn).0, "it has fallen to pieces");
+
+    // The blast that tears the canopy is too far from the bars, and this one is not.
+    let mut shot = app(false);
+    let at = cage(&mut shot).1;
+    let blast = crate::player::Explosion {
+        pos: at - Vec2::new(0.0, 20.0),
+        radius: 10.0,
+        damage: crate::terrain::CAGE_HEALTH,
+    };
+    shot.world_mut().write_message(blast);
+    frames(&mut shot, 2);
+    assert!(cage(&mut shot).0 && cage(&mut shot).1.y > 150.0);
+    assert_eq!(count::<CageCanopy>(&mut shot), 0);
 }
 
 #[test]
@@ -236,7 +266,7 @@ fn explosion_breaks_nearby_cage_and_frees_hobro() {
             radius: 32.0,
             damage: 25,
         });
-    app.add_systems(Update, apply_explosions);
+    app.add_systems(Update, (apply_explosions, update_rescue_cages).chain());
     app.update();
     let broken = app
         .world_mut()
@@ -252,139 +282,4 @@ fn explosion_breaks_nearby_cage_and_frees_hobro() {
         .count();
     assert_eq!(broken, 1, "explosion breaks cage");
     assert_eq!(freed, 1, "breaking cage frees its hobro");
-}
-
-#[test]
-fn cage_falls_crushes_mook_and_shatters_freeing_hobro_when_floor_breaks() {
-    use std::time::Duration;
-    let mut grid = TerrainGrid {
-        width: 10,
-        height: 10,
-        cells: vec![vec![0; 10]; 10],
-        back: vec![vec![0; 10]; 10],
-        ..default()
-    };
-    grid.cells[0].fill(1); // lower floor at y = 0 (top = 8)
-    grid.cells[4][4] = 1; // upper ledge under cage left col
-    grid.cells[4][5] = 1; // upper ledge under cage right col
-
-    let mut app = App::new();
-    app.insert_resource(Time::<()>::default());
-    app.insert_resource(grid);
-    app.insert_resource(crate::vfx::CameraShake::default());
-    app.add_message::<Sfx>();
-    app.add_message::<VfxEvent>();
-    app.add_systems(Update, update_falling_cages);
-
-    // Spawn cage resting on row 4 (top = 72 -> cage center y = 88, x = 4*16 + 8 = 72).
-    let hobro = app
-        .world_mut()
-        .spawn((
-            Sprite::default(),
-            Transform::from_xyz(72.0, 89.0, Z_DOODAD - 0.1),
-            Rescue {
-                freed: false,
-                vel_y: 0.0,
-                state: 0,
-                frame: 0,
-                frame_counter: 0.0,
-                timer: 0.0,
-                done: false,
-            },
-        ))
-        .id();
-    let bubble = app
-        .world_mut()
-        .spawn((
-            Sprite::default(),
-            Transform::from_xyz(72.0, 108.0, Z_DOODAD + 0.5),
-            SaveMeBubble {
-                timer: 0.0,
-                anim: 0.0,
-            },
-        ))
-        .id();
-    let cage = app
-        .world_mut()
-        .spawn((
-            Sprite::default(),
-            Transform::from_xyz(72.0, 88.0, Z_DOODAD),
-            Visibility::Inherited,
-            Cage {
-                broken: false,
-                bubble: Some(bubble),
-                hobro: Some(hobro),
-                rested: false,
-                falling: false,
-                vel_y: 0.0,
-            },
-        ))
-        .id();
-    // Mook patrolling on lower floor directly beneath the cage.
-    let gun = app.world_mut().spawn_empty().id();
-    let mook = app
-        .world_mut()
-        .spawn((
-            Sprite::default(),
-            Transform::from_xyz(72.0, 23.0, Z_DOODAD),
-            Mook {
-                vel: Vec2::ZERO,
-                facing: 1.0,
-                grounded: true,
-                frame: 0,
-                frame_counter: 0.0,
-                gun_frame: 0,
-                fire_timer: 1.0,
-                fire_anim: 0.0,
-                alive: true,
-                gun,
-                stun: 0.0,
-            },
-        ))
-        .id();
-
-    // While supported, cage stays put.
-    app.world_mut()
-        .resource_mut::<Time>()
-        .advance_by(Duration::from_secs_f64(1.0 / 60.0));
-    app.update();
-    assert!(!app.world().entity(cage).get::<Cage>().unwrap().falling);
-
-    // Destroy both floor tiles beneath the cage -> cage falls, crushes Mook,
-    // lands on lower floor (top = 8 -> center = 24), shatters, and frees Hobro!
-    {
-        let mut g = app.world_mut().resource_mut::<TerrainGrid>();
-        g.cells[4][4] = 0;
-        g.cells[4][5] = 0;
-    }
-    for _ in 0..45 {
-        app.world_mut()
-            .resource_mut::<Time>()
-            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
-        app.update();
-    }
-    assert!(
-        app.world().get_entity(mook).is_err(),
-        "falling cage crushed the Mook underneath"
-    );
-    let c = app.world().entity(cage).get::<Cage>().unwrap();
-    assert!(c.broken, "cage shattered open on ground impact");
-    assert!(!c.falling, "cage settled on lower floor");
-    assert_eq!(
-        *app.world().entity(cage).get::<Visibility>().unwrap(),
-        Visibility::Hidden
-    );
-    let h = app.world().entity(hobro).get::<Rescue>().unwrap();
-    assert!(h.freed, "Hobro was freed when the falling cage shattered");
-    let h_y = app
-        .world()
-        .entity(hobro)
-        .get::<Transform>()
-        .unwrap()
-        .translation
-        .y;
-    assert!(
-        h_y < 40.0,
-        "Hobro fell down to the lower floor with the cage (y={h_y})"
-    );
 }

@@ -35,7 +35,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::CutsceneState;
 use crate::input::PlayerInput;
 use crate::parallax::{ParallaxCamera, VIEW_HALF_WIDTH};
-use crate::terrain::{CellDamageResult, TerrainGrid, damage_terrain_cell, sweep_hit_solid_cell};
+use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::weapons::{spawn_primary_shot, spread_next};
@@ -827,7 +827,7 @@ pub(crate) fn tick_custom_melee(
             feet + Vec2::new(player.facing * 18.0, 8.0),
             Vec2::splat(3.5),
         ) && let Some(hp) = fb.terrain_hp.as_deref_mut()
-            && let CellDamageResult::Destroyed(raw) = damage_terrain_cell(grid, hp, tx, ty, 3)
+            && let CellDamageResult::Destroyed(raw) = strike_terrain_cell(grid, hp, tx, ty, 3)
         {
             if let Some(d) = fb.dirty.as_deref_mut() {
                 d.0 = true;

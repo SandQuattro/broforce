@@ -761,6 +761,25 @@ fn drop_wide_crate(
     true
 }
 
+/// `health` of a cage.
+pub const CAGE_HEALTH: i32 = 5;
+
+/// `Cage`: the bars around a captive, two columns and two rows. They are solid
+/// ([`TerrainGrid::caged`]) but no terrain.
+#[derive(Clone, Copy, Debug)]
+pub struct Bars {
+    /// The lower left cell.
+    cell: (i32, i32),
+    hp: i32,
+}
+
+impl Bars {
+    fn cells(self) -> [(i32, i32); 4] {
+        let (x, y) = self.cell;
+        [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
+    }
+}
+
 /// What is left of the health of each cell.
 #[derive(Resource, Debug, Clone)]
 pub struct TerrainHealth {
@@ -772,8 +791,8 @@ pub struct TerrainHealth {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellDamageResult {
     None,
-    /// Also a roof, a boulder, a small cage, or skulls that break:
-    /// `update_block_collapse` does the rest.
+    /// Also a roof, a boulder, a cage, or skulls that break: `update_block_collapse`
+    /// and `update_rescue_cages` do the rest.
     IgnitedBarrel,
     Chipped(u8),
     Destroyed(u8),
@@ -909,6 +928,18 @@ pub fn damage_terrain_cell(
     wear_terrain_cell(grid, health, x, y, 1)
 }
 
+/// The same for a blow of a bro at arm's length.
+pub fn strike_terrain_cell(
+    grid: &mut TerrainGrid,
+    health: &mut TerrainHealth,
+    x: usize,
+    y: usize,
+    damage: i32,
+) -> CellDamageResult {
+    let damage = grid.melee_damage((x, y), damage);
+    damage_terrain_cell(grid, health, x, y, damage)
+}
+
 /// The same for a blast or a weight.
 pub fn crush_terrain_cell(
     grid: &mut TerrainGrid,
@@ -934,6 +965,16 @@ fn wear_terrain_cell(
     }
     if let Some(i) = grid.crate_at(x, y) {
         return grid.damage_crate(i, damage.max(1));
+    }
+    if let Some(i) = grid.cage_at(x, y) {
+        let bars = &mut grid.cages[i];
+        bars.hp -= damage.max(1);
+        if bars.hp > 0 {
+            return CellDamageResult::Chipped(SMALL_CAGE);
+        }
+        let cell = bars.cell;
+        grid.break_cage(cell);
+        return CellDamageResult::IgnitedBarrel;
     }
     let (x, y) = grid.whole_block((x, y));
     let raw = grid.cells[y][x];
@@ -1015,8 +1056,10 @@ pub struct TerrainGrid {
     pub rolled: HashMap<(usize, usize), Rolled>,
     /// Burning explosive cells and the seconds left on their fuses.
     pub lit_barrels: BTreeMap<(usize, usize), f32>,
-    /// Cells of the hanging cages: solid, but not terrain.
+    /// Cells of the cages: solid, but not terrain.
     pub caged: HashSet<(i32, i32)>,
+    /// The cages of the captive bros that stand or hang.
+    pub cages: Vec<Bars>,
     /// The wide crates that stand.
     pub crates: Vec<WideCrate>,
     pub collapse: Collapse,
@@ -1114,6 +1157,9 @@ impl TerrainGrid {
                 }
                 grid.stand_crate(wide);
             }
+        }
+        for d in level.doodads.iter().filter(|d| matches!(d.dtype, 1 | 2)) {
+            grid.stand_cage((d.x, d.y - 1), CAGE_HEALTH);
         }
         let wire = level.doodads.iter().filter(|d| is_wire(d, grid.is_city));
         let wire = wire.map(|d| (d.x, d.y - 1));
@@ -1265,9 +1311,52 @@ impl TerrainGrid {
     /// The cell that stands for the whole block in `(x, y)`: wide crates and
     /// tanks have more of them.
     pub fn whole_block(&self, (x, y): (usize, usize)) -> (usize, usize) {
-        match self.crate_at(x, y) {
-            Some(i) => (self.crates[i].col, self.crates[i].row),
-            None => self.tank_under(x as i32, y as i32).unwrap_or((x, y)),
+        match (self.crate_at(x, y), self.cage_at(x, y)) {
+            (Some(i), _) => (self.crates[i].col, self.crates[i].row),
+            (_, Some(i)) => {
+                let (x, y) = self.cages[i].cell;
+                (x as usize, y as usize)
+            }
+            _ => self.tank_under(x as i32, y as i32).unwrap_or((x, y)),
+        }
+    }
+
+    fn cage_at(&self, x: usize, y: usize) -> Option<usize> {
+        let cell = (x as i32, y as i32);
+        self.cages.iter().position(|c| c.cells().contains(&cell))
+    }
+
+    /// `Cage.PlaceCageBlocks`. `cell` is the lower left one.
+    pub fn stand_cage(&mut self, cell: (i32, i32), hp: i32) {
+        let bars = Bars { cell, hp };
+        self.caged.extend(bars.cells());
+        self.cages.push(bars);
+    }
+
+    pub fn has_cage(&self, cell: (i32, i32)) -> bool {
+        self.cages.iter().any(|bars| bars.cell == cell)
+    }
+
+    /// `Cage.Collapse`: what stands on either half comes down.
+    pub fn break_cage(&mut self, cell: (i32, i32)) {
+        let Some(i) = self.cages.iter().position(|bars| bars.cell == cell) else {
+            return;
+        };
+        for cell in self.cages.swap_remove(i).cells() {
+            self.caged.remove(&cell);
+        }
+        self.destroyed += 1;
+        let (x, y) = cell;
+        self.disturb(x, y + 2);
+        self.disturb(x + 1, y + 2);
+    }
+
+    /// `BroBase.TryMeleeTerrain`: a blow at arm's length opens a cage at once.
+    pub fn melee_damage(&self, (x, y): (usize, usize), damage: i32) -> i32 {
+        if self.cage_at(x, y).is_some() {
+            CAGE_HEALTH
+        } else {
+            damage
         }
     }
 

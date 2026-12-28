@@ -61,6 +61,7 @@ mod panes;
 mod panic;
 mod parachute;
 mod pipes;
+mod rescue_cages;
 mod return_zone;
 mod rider;
 mod rings;

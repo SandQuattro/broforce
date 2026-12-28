@@ -8,7 +8,7 @@ use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
-use crate::terrain::{CellDamageResult, TerrainGrid, damage_terrain_cell, sweep_hit_solid_cell};
+use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::raycast_solid_terrain;
@@ -642,7 +642,7 @@ pub(crate) fn tick_tazer_melee(
             Vec2::splat(3.5),
         ) && let Some(hp) = fb.terrain_hp.as_deref_mut()
         {
-            match damage_terrain_cell(grid, hp, tx, ty, 1) {
+            match strike_terrain_cell(grid, hp, tx, ty, 1) {
                 CellDamageResult::IgnitedBarrel => {}
                 CellDamageResult::Destroyed(raw) => {
                     if let Some(d) = fb.dirty.as_deref_mut() {

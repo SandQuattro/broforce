@@ -3,7 +3,6 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use super::cages::{CAGE_HALF, Cage, Rescue, break_cage};
 use super::corpses::{MookCorpse, fell_mook};
 use super::fire::FirePatch;
 use super::mook_kinds::MookKind;
@@ -119,11 +118,6 @@ pub fn apply_explosions(
     mut dirty: ResMut<crate::terrain::TerrainDirty>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut cages: Query<
-        (&mut Cage, &Transform, &mut Visibility),
-        (Without<Mook>, Without<PureEvil>, Without<Rescue>),
-    >,
-    mut rescues: Query<&mut Rescue>,
     mut mooks: Query<
         (Entity, &mut Mook, Option<&mut MookExtra>, &Transform),
         (Without<PureEvil>, Without<MookCorpse>),
@@ -140,12 +134,7 @@ pub fn apply_explosions(
             Option<&mut Fuse>,
             Option<&mut Bursting>,
         ),
-        (
-            Without<Mook>,
-            Without<PureEvil>,
-            Without<Cage>,
-            Without<Rescue>,
-        ),
+        (Without<Mook>, Without<PureEvil>),
     >,
 ) {
     let plain = |b: crate::player::Explosion, kind| {
@@ -199,20 +188,6 @@ pub fn apply_explosions(
         if !destroyed.is_empty() {
             dirty.0 = true;
             show_debris(&destroyed, boom.pos, &mut sfx, &mut vfx);
-        }
-        for (mut cage, tf, mut vis) in &mut cages {
-            // `MapController.DamageGround` strikes them as any other block.
-            let gap = (tf.translation.truncate() - ground).abs() - CAGE_HALF;
-            if !cage.broken && gap.max(Vec2::ZERO).length() <= range * 0.5 {
-                break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
-                emit_sfx(&mut sfx, Sfx::TileBreakWood);
-                emit_vfx(
-                    &mut vfx,
-                    VfxEvent::CageDebris {
-                        pos: tf.translation.truncate(),
-                    },
-                );
-            }
         }
         let mut blast = Blast::new(boom.pos, knock);
         for (entity, mut mook, mut extra, tf) in &mut mooks {
