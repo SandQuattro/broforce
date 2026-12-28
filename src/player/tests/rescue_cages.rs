@@ -10,7 +10,7 @@ use super::*;
 use crate::chains::ChainLink;
 use crate::corpse_cages::strike_cages;
 use crate::decor::layer;
-use crate::doodads::{Cage, Rescue, update_rescue_cages};
+use crate::doodads::{ALIEN_CAGE, Cage, Rescue, update_rescue_cages};
 use crate::terrain::{FallingBlock, blast_ground, update_block_collapse};
 
 const JUNGLE: u8 = 0;
@@ -18,14 +18,19 @@ const HELL: u8 = 4;
 const EARTH: u8 = 1;
 const CRATE: u8 = 18;
 /// The left column of the cage.
-const COL: usize = 10;
+pub(super) const COL: usize = 10;
 /// Its middle, and that of the chains.
-const X: f32 = COL as f32 * TILE + 8.0;
+pub(super) const X: f32 = COL as f32 * TILE + 8.0;
 const CHAINS: [f32; 2] = [X - 8.0, X + 8.0];
 const CEILING: usize = 8;
 
 /// A cage whose lower cells are in `row`.
 fn prison(theme: u8, row: usize, cells: &[(usize, usize, u8)]) -> App {
+    cage_of(1, theme, row, cells)
+}
+
+/// The same for a cage that is a doodad of the type `dtype`.
+pub(super) fn cage_of(dtype: u16, theme: u8, row: usize, cells: &[(usize, usize, u8)]) -> App {
     let mut app = works(cells);
     app.add_systems(
         Update,
@@ -37,7 +42,11 @@ fn prison(theme: u8, row: usize, cells: &[(usize, usize, u8)]) -> App {
             crate::doodads::update_falling_blocks.after(update_rescue_cages),
         ),
     );
-    furnish(&mut app, theme, doodad(1, 0, COL as i32, row as i32 + 1));
+    furnish(
+        &mut app,
+        theme,
+        doodad(dtype, 0, COL as i32, row as i32 + 1),
+    );
     step_app(&mut app, PlayerInput::default());
     app
 }
@@ -49,7 +58,7 @@ fn hanging(row: usize) -> App {
 }
 
 /// Where the bars are while they are whole.
-fn bars(app: &mut App) -> Option<Vec2> {
+pub(super) fn bars(app: &mut App) -> Option<Vec2> {
     let world = app.world_mut();
     let mut cages = world.query::<(&Cage, &Transform, &Visibility)>();
     let (cage, tf, vis) = cages.single(world).unwrap();
@@ -58,7 +67,7 @@ fn bars(app: &mut App) -> Option<Vec2> {
 }
 
 /// Where the captive stands, and whether he is free.
-fn captive(app: &mut App) -> (Vec2, bool) {
+pub(super) fn captive(app: &mut App) -> (Vec2, bool) {
     let world = app.world_mut();
     let mut captives = world.query::<(&Rescue, &Transform)>();
     let (captive, tf) = captives.single(world).unwrap();
@@ -84,18 +93,18 @@ fn counts(app: &mut App) -> [usize; 2] {
     links(app).map(|chain| chain.len())
 }
 
-fn covered(app: &App) -> Vec<(i32, i32)> {
+pub(super) fn covered(app: &App) -> Vec<(i32, i32)> {
     let cells = (0..8).flat_map(|y| (4..20).map(move |x| (x, y)));
     let is_bar = |&(x, y): &(i32, i32)| grid(app).is_solid(x, y) && grid(app).raw(x, y) == 0;
     cells.filter(is_bar).collect()
 }
 
-fn wait(app: &mut App, seconds: f32) {
+pub(super) fn wait(app: &mut App, seconds: f32) {
     run_for(app, seconds, PlayerInput::default());
 }
 
 /// He comes down on the cage from 20 px above it.
-fn land(app: &mut App, top: f32) {
+pub(super) fn land(app: &mut App, top: f32) {
     place_hero(app, Vec2::new(X, top + 20.0));
     let world = app.world_mut();
     let mut hero = world.query::<&mut Player>().single_mut(world).unwrap();
@@ -426,7 +435,8 @@ fn the_cages_of_the_campaign_are_blocks() {
     for (i, mission) in crate::level::CAMPAIGN_MISSIONS.iter().enumerate() {
         let level = crate::level::load_mission_level(&local_assets_dir(), i);
         let grid = TerrainGrid::from_level(&level);
-        for d in level.doodads.iter().filter(|d| matches!(d.dtype, 1 | 2)) {
+        let is_cage = |d: &&crate::level::Doodad| matches!(d.dtype, 1 | 2 | ALIEN_CAGE);
+        for d in level.doodads.iter().filter(is_cage) {
             found += 1;
             let cells = [(0, 0), (1, 0), (0, -1), (1, -1)];
             let is_solid = |(dx, dy)| grid.is_solid(d.x + dx, d.y + dy);

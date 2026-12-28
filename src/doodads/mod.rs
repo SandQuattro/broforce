@@ -9,6 +9,7 @@
 
 #![allow(clippy::type_complexity)]
 
+mod alien_cage;
 mod barrels;
 mod brutes;
 mod cages;
@@ -33,6 +34,9 @@ use std::collections::HashMap;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+pub use alien_cage::{ALIEN_CAGE, update_remains};
+#[cfg(test)]
+pub use alien_cage::{Quiver, Remains};
 #[cfg(test)]
 pub use barrels::{BarrelWarning, PropaneRocket};
 pub use barrels::{
@@ -40,6 +44,8 @@ pub use barrels::{
 };
 pub(crate) use brutes::batter_mook;
 pub use brutes::update_brute_charges;
+#[cfg(test)]
+pub use cages::SaveMeBubble;
 pub use cages::{
     CAGE_HALF, Cage, Rescue, spawn_parachuted_cage, strike_canopies, update_rescue,
     update_rescue_cages, update_saveme_bubbles,
@@ -466,7 +472,7 @@ pub fn spawn_doodads(
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         let role = Role((d.x, d.y));
         match d.dtype {
-            1 | 2 => spawn_level_cage(commands, sprites, terrain, grid, d, pos),
+            1 | 2 | ALIEN_CAGE => spawn_level_cage(commands, sprites, terrain, grid, d, pos),
             3 | TOWER => {
                 spawn_checkpoint(commands, terrain, d.dtype == TOWER, pos, is_guarded(d));
             }

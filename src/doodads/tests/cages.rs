@@ -223,6 +223,8 @@ fn a_cage_comes_down_whole_under_its_parachute() {
         cells.map(|(x, y)| grid.is_solid(x, y))
     };
     assert_eq!(covered(&whole), [true; 4]);
+    let grid = whole.world().resource::<TerrainGrid>();
+    assert!(!grid.has_alien_cage(cells[0]), "it is made of metal");
     whole.world_mut().resource_mut::<TerrainGrid>().cells[2][3] = 0;
     frames(&mut whole, 1);
     assert!(cage(&mut whole).0, "it has lost a block below it");

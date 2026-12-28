@@ -381,7 +381,8 @@ pub fn springboard(grid: &TerrainGrid, feet: Vec2) -> Option<Cell> {
     let under =
         [0.0, -TERRAIN_HALF.x, TERRAIN_HALF.x].map(|dx| ((feet.x + dx) / TILE).round() as i32);
     let block = under.into_iter().find(|&col| grid.is_solid(col, row))?;
-    matches!(grid.raw(block, row), ALIEN_FLESH | 26 | 42).then_some((block, row))
+    let is_bouncy = matches!(grid.raw(block, row), ALIEN_FLESH | 26 | 42);
+    (is_bouncy || grid.has_alien_cage((block, row))).then_some((block, row))
 }
 
 /// `AlienFleshBlock.Update`: destroyed flesh grows again from its neighbours, and crushes

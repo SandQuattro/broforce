@@ -108,6 +108,8 @@ pub struct Wound {
     /// 1 if the blow came from the left, and -1 if from the right.
     pub way: f32,
     pub is_broken: bool,
+    /// It is not in the earth but in the upper left cell of an alien cage.
+    is_in_cage: bool,
 }
 
 impl Wound {
@@ -119,6 +121,17 @@ impl Wound {
             cell,
             way: if is_from_right { -1.0 } else { 1.0 },
             is_broken,
+            is_in_cage: false,
+        }
+    }
+
+    /// `cell` is the lower left one of the cage.
+    pub fn of_cage(cell: (i32, i32), is_from_right: bool) -> Self {
+        Self {
+            cell: (cell.0 as usize, cell.1 as usize + 1),
+            way: if is_from_right { -1.0 } else { 1.0 },
+            is_broken: false,
+            is_in_cage: true,
         }
     }
 
@@ -135,6 +148,9 @@ impl Wound {
         gush(vfx, BLOOD, pos, Vec2::new(self.way * BLOW, 0.0));
         if self.is_broken {
             burst(sfx, vfx, pos, rng);
+        }
+        if self.is_in_cage {
+            emit_sfx(sfx, Sfx::CageHit);
         }
     }
 }

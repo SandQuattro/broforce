@@ -2915,7 +2915,7 @@ pub fn spawn_vfx(
                         (Bits::Web, _) => 19,
                         (Bits::Metal, _) => 12,
                         (Bits::AlienDirt, _) => 6,
-                        (Bits::Flesh | Bits::Grass | Bits::DryGrass, _) => 1,
+                        (Bits::Flesh | Bits::AlienCage | Bits::Grass | Bits::DryGrass, _) => 1,
                         (Bits::GrassLeaf | Bits::DryGrassLeaf, i) => i + 1,
                         // `SkullsBlock.GetSkullSpawnNumber`.
                         (Bits::Skull, _) => {

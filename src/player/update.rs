@@ -1066,7 +1066,9 @@ pub fn update_player(
             if player.grounded
                 && let Some(block) = alien_flesh::springboard(&grid, new_pos)
             {
-                grid.flesh.bounce_on(block);
+                if !grid.has_alien_cage(block) {
+                    grid.flesh.bounce_on(block);
+                }
                 // `graceJumping`: Jump came before the landing, or at once after it.
                 let landed_ago = fb.buffs.as_deref().map(|b| b.acrobatics.landed_ago);
                 if landed_ago.is_some_and(|ago| ago < 0.1) {

@@ -298,6 +298,7 @@ pub enum Bits {
     DryGrass,
     GrassLeaf,
     DryGrassLeaf,
+    AlienCage,
 }
 
 /// `Shrapnel`: a cell of `decor/bits.rgba`.
@@ -1217,6 +1218,57 @@ impl Bits {
                     life: 2.0,
                     gravity: 70.0,
                     spin: 0.0,
+                },
+            ],
+            Self::AlienCage => &[
+                Bit {
+                    rect: [848.0, 0.0, 6.0, 6.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [856.0, 0.0, 6.0, 6.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [864.0, 0.0, 6.0, 6.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [872.0, 0.0, 6.0, 6.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [880.0, 0.0, 6.0, 6.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [888.0, 0.0, 8.0, 7.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [896.0, 0.0, 8.0, 7.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
                 },
             ],
         }
@@ -9645,6 +9697,20 @@ pub const POLES: &[DecorDef] = &[
         ..PLAIN
     },
 ];
+
+/// `openedAlienCage` of an `AlienCage`. Its first frame is the whole cage.
+pub const ALIEN_CAGE: DecorDef = DecorDef {
+    sheet: "decor/cage.rgba",
+    cell: Piece {
+        rect: [0.0, 0.0, 48.0, 64.0],
+        at: [8.00, 0.00],
+    },
+    depth: 6.0,
+    frames: 11,
+    in_row: 21,
+    frame_time: 0.0660,
+    ..PLAIN
+};
 
 /// The seagulls of every tree of the jungle.
 pub const TREE_GULLS: &[&[Perch]] = &[
