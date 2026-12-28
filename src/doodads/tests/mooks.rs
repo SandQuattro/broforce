@@ -282,10 +282,12 @@ fn an_enemy_far_from_the_screen_stands_still() {
         300.0
     );
     assert!(after_a_second(walker, 8.0, Vec2::new(660.0, 100.0)).x > 310.0);
-    // He falls to the ground first, but the one with a jetpack hangs in the air.
+    // He falls to the ground first, but a mosquito hangs in the air.
     let far = Vec2::new(700.0, 100.0);
-    assert_eq!(after_a_second(walker, 60.0, far).y, 8.0);
-    let flyer = after_a_second(MookKind::Jetpack, 60.0, far);
+    for kind in [walker, MookKind::Jetpack] {
+        assert_eq!(after_a_second(kind, 60.0, far).y, 8.0, "{kind:?}");
+    }
+    let flyer = after_a_second(MookKind::AlienMosquito, 60.0, far);
     assert_eq!(flyer, Vec2::new(300.0, 60.0));
 }
 
@@ -330,6 +332,7 @@ fn running_enemies_kick_dust_like_the_bros() {
         MookKind::Scout,
         MookKind::Grenadier,
         MookKind::Bazooka,
+        MookKind::Jetpack,
         MookKind::Skinless,
     ] {
         let dust = enemy_dust(kind, 8.0, None, |_, _| {});
@@ -550,9 +553,7 @@ fn enemies_never_lose_their_arms() {
 fn fear_fire_and_dance_hide_the_weapon() {
     for kind in ARMED {
         for state in ["panic", "burning", "dance", "no shield"] {
-            // `AnimateJumping` keeps the arms of a frightened flyer visible.
-            let flies = kind == MookKind::Jetpack && state != "dance";
-            if flies || state == "no shield" && kind != MookKind::RiotShield {
+            if state == "no shield" && kind != MookKind::RiotShield {
                 continue;
             }
             let (mut app, enemy) = enemy_on_floor(kind, 8.0, None, |_, ex| {
@@ -894,7 +895,6 @@ fn dogs_aliens_and_frightened_or_charging_mooks_kick_no_dust() {
         MookKind::AlienBrute,
         MookKind::AlienMelter,
         MookKind::AlienMosquito,
-        MookKind::Jetpack,
     ] {
         let dust = enemy_dust(kind, 8.0, None, |_, _| {});
         assert!(dust.is_empty(), "{kind:?}: {dust:?}");
@@ -1128,7 +1128,8 @@ fn grenadier_bazooka_and_jetpack_mooks_use_authentic_attacks_and_hover() {
         )
             .chain(),
     );
-    for _ in 0..35 {
+    // The jetpack starts after 0.55 s.
+    for _ in 0..60 {
         app.update();
     }
     assert!(

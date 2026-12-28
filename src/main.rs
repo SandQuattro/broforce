@@ -72,6 +72,7 @@ mod intro;
 mod layers;
 mod level;
 mod lost_soul;
+mod lurker;
 mod maggots;
 mod melter;
 mod menu;
@@ -208,6 +209,7 @@ use intro::{spawn_intro_for_level, update_heli_and_portal_intro, update_intro};
 use layers::{Layer, LayersPlugin, spawn_other_cameras};
 use level::{CampaignState, initial_campaign_state, load_mission_level};
 use lost_soul::{burst_souls, fly_souls};
+use lurker::{hide_soldiers, leap_out, lurk};
 use maggots::crawl_maggots;
 use menu::{
     MenuAssets, MenuState, MissionStats, initial_game_screen, is_playing, tick_mission_stats,
@@ -398,11 +400,12 @@ fn main() {
                         update_checkpoint_flags,
                         update_pure_evil,
                         (
-                            (lead_dogs, hear_sounds, muster).chain(),
+                            (lead_dogs, hide_soldiers, hear_sounds, muster).chain(),
                             update_mooks,
                             (
                                 run_nests,
                                 run_scouts,
+                                (lurk, leap_out).chain(),
                                 (run_climbers, wage_war).chain(),
                                 run_errands,
                                 heed_alerts,

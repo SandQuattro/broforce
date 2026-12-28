@@ -26,6 +26,7 @@ use crate::hanging::{Strung, chance};
 use crate::hearing::ask;
 use crate::idle::Idle;
 use crate::lost_soul;
+use crate::lurker::Lurker;
 use crate::melter;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::rider::OnBack;
@@ -141,6 +142,8 @@ pub struct MookExtra {
     pub big_burst_left: u8,
     pub melee_cooldown: f32,
     pub jetpack_y: f32,
+    /// For how long one with a jetpack has been alerted.
+    pub alerted_for: f32,
     pub jetpack_vfx: f32,
     pub parachute: Option<Entity>,
     pub flash_timer: f32,
@@ -184,6 +187,14 @@ pub struct MookExtra {
 }
 
 impl MookExtra {
+    fn flies(&self) -> bool {
+        match self.kind {
+            // `jetpacksDelay`.
+            MookKind::Jetpack => self.alerted_for >= 0.55,
+            kind => kind.is_hoverer(),
+        }
+    }
+
     /// `BackSomersault`: not of a facehugger and of a melter who rolls already.
     pub(super) fn tumbles(&self) -> bool {
         self.kind.can_be_thrown()
@@ -323,6 +334,7 @@ pub fn update_mooks(
             Without<Growing>,
             Without<Lifted>,
             Without<Leap>,
+            Without<Lurker>,
             Without<Dangling>,
             Without<MookGun>,
             Without<MookParachute>,
@@ -463,7 +475,7 @@ pub fn update_mooks(
         let kind_init = extra.as_deref().map(|e| e.kind).unwrap_or_default();
         let mut pos = feet_of(&tf, kind_init.frame_dims().2);
         // `DisableWhenOffCamera`, which the warlock switches off.
-        let is_still = mook.grounded || kind_init.is_hoverer();
+        let is_still = mook.grounded || extra.as_deref().is_some_and(MookExtra::flies);
         if is_still
             && acting.is_none()
             && kind_init != MookKind::Warlock
@@ -710,6 +722,14 @@ pub fn update_mooks(
             fires_blindly = shots(kind, held + dt) > shots(kind, held);
         }
         let guard = extra.as_deref().and_then(|ex| ex.guard);
+        let mut flies = false;
+        if let Some(ex) = extra.as_deref_mut() {
+            // `MookJetpack.Update`.
+            if alert || guard.is_some() || idle.is_suspicious() {
+                ex.alerted_for += dt;
+            }
+            flies = ex.flies();
+        }
         let led_by = led.as_deref_mut().and_then(|led| led.keys.take());
         let led_by = led_by.filter(|_| !on_chute);
         let mut keys = None;
@@ -1068,7 +1088,7 @@ pub fn update_mooks(
                 led.let_go();
             }
             // Gravity (gentle -48 px/s while parachuting; hover thrust for Jetpack / Mosquito).
-            if kind.is_hoverer() && !stunned && !burning {
+            if flies && !stunned && !burning {
                 let target_y = extra
                     .as_deref()
                     .map(|e| e.jetpack_y)

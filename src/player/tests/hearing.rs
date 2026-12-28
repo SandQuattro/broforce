@@ -25,7 +25,7 @@ fn den() -> App {
 }
 
 /// A blast is heard 120 px away.
-fn bang(app: &mut App, pos: Vec2) {
+pub(super) fn bang(app: &mut App, pos: Vec2) {
     app.world_mut().write_message(Explosion {
         pos,
         radius: 1.0,
@@ -52,7 +52,7 @@ fn heard(app: &App, sfx: Sfx) -> usize {
 }
 
 /// The question marks over `alien` in the last frame.
-fn asks(app: &App, alien: Entity) -> bool {
+pub(super) fn asks(app: &App, alien: Entity) -> bool {
     let signs = app.world().resource::<Messages<VfxEvent>>();
     let mut new = signs.iter_current_update_messages();
     new.any(|sign| matches!(sign, VfxEvent::QuestionBubble { whom, .. } if *whom == alien))

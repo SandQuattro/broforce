@@ -78,6 +78,11 @@ impl Idle {
         });
     }
 
+    /// `MentalState.Suspicious`.
+    pub fn is_suspicious(&self) -> bool {
+        self.doubts.is_some()
+    }
+
     /// The direction of the walk, 0 while he stands.
     pub fn step(
         &mut self,

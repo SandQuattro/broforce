@@ -34,8 +34,8 @@ pub enum MookKind {
     Grenadier,
     /// `MookBazooka` (`variation = 8`): 4 HP RPG trooper firing `EnemyRocket`s.
     Bazooka,
-    /// `MookJetpack` (`variation = 9`): 3 HP hovering jetpack trooper that
-    /// explodes on death.
+    /// `MookJetpack` (`variation = 9`): 3 HP trooper that takes off when he
+    /// is alerted and explodes on death.
     Jetpack,
     /// `ZMookSkinless` (`variation = 12` in Hell): 3 HP ferocious skinless Hell trooper.
     Skinless,

@@ -100,7 +100,7 @@ pub(super) fn hunts(app: &App, alien: Entity) -> bool {
     app.world().get::<Led>(alien).unwrap().hurries
 }
 
-fn cell(app: &App, alien: Entity) -> (usize, usize) {
+pub(super) fn cell(app: &App, alien: Entity) -> (usize, usize) {
     let sprite = app.world().get::<Sprite>(alien).unwrap();
     let rect = sprite.rect.unwrap();
     let corner = rect.min / rect.width();
@@ -117,7 +117,7 @@ fn is_dead(app: &mut App) -> bool {
     world.query::<&PlayerLife>().single(world).unwrap().dead
 }
 
-fn sounds(app: &App, sfx: Sfx) -> usize {
+pub(super) fn sounds(app: &App, sfx: Sfx) -> usize {
     let sounds = app.world().resource::<Messages<Sfx>>();
     let new = sounds.iter_current_update_messages();
     new.filter(|&&sound| sound == sfx).count()

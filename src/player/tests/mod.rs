@@ -67,6 +67,7 @@ mod knife;
 mod level_end;
 mod long_grass;
 mod lost_soul;
+mod lurker;
 mod maggots;
 mod melter;
 mod missiles;

@@ -14,6 +14,7 @@ use crate::doodads::{Mook, MookExtra, MookKind, ThrownMook, feet_of, unit_in_rea
 use crate::flame_worm::enemy_step;
 use crate::hanging::{Strung, chance};
 use crate::idle::Idle;
+use crate::lurker::Lurker;
 use crate::pathing::{Cell, cell_at};
 use crate::player::PlayerFeedback;
 use crate::scout::is_distracted;
@@ -123,6 +124,20 @@ impl Doubts {
         }
     }
 
+    /// `PolymorphicAI.DoHidingThink`.
+    pub fn watching(seed: f32) -> Self {
+        Self::new([Doubt::Wait(0.25 + 0.05 * chance(seed)), Doubt::Look])
+    }
+
+    /// `PolymorphicAI.HearSound` of one who hides.
+    pub fn in_hiding(seed: f32) -> Self {
+        Self::new([
+            Doubt::Wait(0.1 + chance(seed)),
+            Doubt::Ask,
+            Doubt::Wait(0.4),
+        ])
+    }
+
     /// `PolymorphicAI.HearSound` of a calm one.
     pub fn of_enemy(sound: Vec2, feet: Vec2, seed: f32) -> Self {
         Self::new([
@@ -222,6 +237,7 @@ pub fn ask(
 /// Who hears what.
 #[allow(clippy::type_complexity)]
 pub fn hear_sounds(
+    mut commands: Commands,
     time: Res<Time>,
     fb: PlayerFeedback,
     mut noises: Noises,
@@ -232,6 +248,7 @@ pub fn hear_sounds(
         &Transform,
         (&mut Mook, &mut MookExtra, &mut Idle),
         Option<&mut Climber>,
+        Option<&mut Lurker>,
         Has<Dangling>,
     )>,
 ) {
@@ -245,14 +262,24 @@ pub fn hear_sounds(
     if loud.is_empty() && whispers.is_empty() {
         return;
     }
-    for (id, tf, body, mut climber, hangs) in &mut enemies {
+    for (id, tf, body, mut climber, mut lurker, hangs) in &mut enemies {
         let (mut mook, mut ex, mut idle) = body;
         let kind = ex.kind;
-        let Some(ears) = ears(kind).filter(|_| mook.alive) else {
+        let ears = match lurker {
+            Some(_) => Some(Lurker::EARS),
+            None => ears(kind),
+        };
+        let Some(ears) = ears.filter(|_| mook.alive) else {
             continue;
         };
         if mook.stun > 0.0 || is_distracted(&ex) || held.contains(id) {
             continue;
+        }
+        let is_hit = |whisper| matches!(whisper, &Whisper::Blow { whom, .. } if whom == id);
+        if lurker.is_some() && whispers.iter().any(is_hit) {
+            // `PolymorphicAI.SetRevealed`.
+            commands.entity(id).remove::<Lurker>();
+            lurker = None;
         }
         let feet = feet_of(tf, kind.frame_dims().2);
         let around = loud.iter().filter(|noise| {
@@ -273,7 +300,9 @@ pub fn hear_sounds(
         for (i, sound) in around.map(|noise| noise.at).chain(near).enumerate() {
             let seed = time.elapsed_secs() + feet.x + i as f32 * 1.7;
             let side = side_of(sound.x, feet.x);
-            if kind == MookKind::AlienMelter && ex.suicide_armed {
+            if let Some(lurker) = lurker.as_deref_mut() {
+                lurker.hear(seed);
+            } else if kind == MookKind::AlienMelter && ex.suicide_armed {
                 // `AlienMelterAI.HearSound`.
                 if (sound.x - feet.x).abs() > BESIDE {
                     mook.facing = side;

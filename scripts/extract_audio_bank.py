@@ -666,6 +666,14 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_GRASS_STEP": ["Hit_Leaves02", "Hit_Leaves01"],
     # `confused` of `SoundHolder Mook1` and of the aliens.
     "WORLD_MOOK_CONFUSED": [f"Normal Mook Huh{i}" for i in (1, 6, 15, 8, 11)],
+    # `attack2Sounds` of `SoundHolder Mook1` to `Mook3`.
+    "WORLD_MOOK_LAUGH": [
+        "Normal Mook Laugh5_Quick",
+        "Normal Mook Laugh7_Short",
+        "Normal Mook Laugh19_Quick",
+        "Normal Mook Laugh20_Quick",
+        "Normal Mook Laugh15_Quick",
+    ],
     "WORLD_HUGGER_CONFUSED": [f"Facehugger Curious{i} Short" for i in (4, 5)],
     "WORLD_MELTER_CONFUSED": [
         "Melter Highpitch Curious1",

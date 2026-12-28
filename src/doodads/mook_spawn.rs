@@ -180,7 +180,7 @@ pub fn spawn_mook_with_vel(
                 0.0
             },
             parachute: para_entity,
-            was_grounded: !parachute && !kind.is_hoverer(),
+            was_grounded: !parachute && kind != MookKind::AlienMosquito,
             fall_start_y: feet.y,
             ..Default::default()
         },
