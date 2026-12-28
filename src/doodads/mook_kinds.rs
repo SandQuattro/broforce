@@ -74,6 +74,9 @@ pub enum MookKind {
     AlienMelter,
     /// `ZAlienMosquito` (`DoodadType::Alien`, `variation = 4`): 3 HP hovering alien mosquito.
     AlienMosquito,
+    /// `Pig` (`DoodadType::Animal`, `variation = 0`): 3 HP, harms only those on whom
+    /// it falls ([`crate::pigs`]).
+    Pig,
     /// The body of a `Villager` ([`crate::villagers`]).
     Villager(crate::villagers::Look),
 }
@@ -126,9 +129,9 @@ impl MookKind {
         matches!(self, Self::HellBoomer | Self::SoulCatcher)
     }
 
-    /// `Unit.CanBeThrown`.
+    /// `Unit.CanBeThrown` of a `Mook`.
     pub(crate) fn can_be_thrown(self) -> bool {
-        !self.is_heavy() && !matches!(self, Self::AlienBrute | Self::AlienXenomorph)
+        !self.is_heavy() && !matches!(self, Self::AlienBrute | Self::AlienXenomorph | Self::Pig)
     }
 
     /// `Mook.canLandOnFace`. The others hop once after a throw and go on.
@@ -168,7 +171,8 @@ impl MookKind {
             | Self::Bazooka
             | Self::Jetpack
             | Self::Undead
-            | Self::Warlock => (70.0, 70.0, 70.0),
+            | Self::Warlock
+            | Self::Pig => (70.0, 70.0, 70.0),
             Self::BigGuy | Self::HellBigGuy => (40.0, 40.0, 40.0),
             Self::HellBoomer | Self::SoulCatcher => (20.0, 20.0, 20.0),
             Self::LostSoul => (25.0, 25.0, 25.0),
@@ -303,8 +307,8 @@ impl MookKind {
             Self::MegaDog => (0, 7),
             Self::AlienFaceHugger => (10, 6),
             Self::AlienBrute => (0, 7),
-            // Only his body is of this kind.
-            Self::Villager(_) => (0, 0),
+            // Only his body is of this kind. A pig has no such frames.
+            Self::Villager(_) | Self::Pig => (0, 0),
         }
     }
 
@@ -363,6 +367,8 @@ impl MookKind {
             (Self::AlienXenomorph, Sfx::Melee) => Sfx::XenoBite,
             (Self::AlienXenomorph, Sfx::MookDeath) => Sfx::XenoDeath,
             (Self::AlienXenomorph, Sfx::GibSplat) => Sfx::XenoHit,
+            (Self::Pig, Sfx::MookPanic) => Sfx::PigPanic,
+            (Self::Pig, Sfx::MookDeath) => Sfx::PigDeath,
             _ => sfx,
         }
     }
@@ -431,6 +437,7 @@ impl MookKind {
             Self::LostSoul => (32.0, 32.0, 8.0),
             Self::AlienXenomorph | Self::MegaDog => (48.0, 48.0, 23.0),
             Self::AlienBrute => (64.0, 64.0, 31.0),
+            Self::Pig => (32.0, 32.0, 16.0),
             _ => (32.0, 32.0, SPRITE_OFFSET_Y),
         }
     }

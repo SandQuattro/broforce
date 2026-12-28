@@ -72,6 +72,7 @@ mod mouth_pipes;
 mod panes;
 mod panic;
 mod parachute;
+mod pigs;
 mod pipes;
 mod rescue_cages;
 mod return_zone;
