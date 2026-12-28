@@ -58,6 +58,7 @@ mod grade;
 mod grass;
 mod hanging;
 mod health_bar;
+mod hearing;
 mod heat_haze;
 mod hell_air;
 mod hell_brute;
@@ -191,6 +192,7 @@ use grade::GradePlugin;
 use grass::{cut_grass, draw_grass, hide_in_grass, stain_grass, sway_grass};
 use hanging::{hang_victims, update_ropes};
 use health_bar::update_health_bar;
+use hearing::{Whisper, hear_sounds};
 use heat_haze::{HeatHazePlugin, update_heat_haze};
 use hell_air::{break_torches, drift_motes, run_emitters, sway_lanterns};
 use hell_brute::raise_flames;
@@ -337,6 +339,7 @@ fn main() {
         .add_message::<VfxEvent>()
         .add_message::<LevelCue>()
         .add_message::<Alert>()
+        .add_message::<Whisper>()
         .add_systems(Startup, (maximize_window, setup))
         .add_systems(
             Update,
@@ -392,7 +395,7 @@ fn main() {
                         update_checkpoint_flags,
                         update_pure_evil,
                         (
-                            lead_dogs,
+                            (lead_dogs, hear_sounds).chain(),
                             update_mooks,
                             (
                                 run_nests,

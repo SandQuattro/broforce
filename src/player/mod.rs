@@ -19,6 +19,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::CutsceneState;
 use crate::extraction::ExtractionState;
 use crate::footsteps::Tread;
+use crate::hearing::Whisper;
 use crate::hud::{HudAvatar, HudGrenadePip};
 use crate::input::PlayerInput;
 use crate::level::LevelData;
@@ -1220,6 +1221,7 @@ pub struct PlayerFeedback<'w> {
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub treads: Option<ResMut<'w, Messages<Tread>>>,
+    pub whispers: Option<ResMut<'w, Messages<Whisper>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub booms: Option<ResMut<'w, Messages<Explosion>>>,
     pub stuns: Option<ResMut<'w, Messages<FlashStun>>>,

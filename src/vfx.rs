@@ -117,6 +117,7 @@ pub struct VfxSprites {
     pub puff_large: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
     pub exclamation: Handle<Image>,
+    pub question: Handle<Image>,
 }
 
 impl VfxSprites {
@@ -242,6 +243,7 @@ impl VfxSprites {
             puff_large: load("vfx/puff_large.rgba", images),
             muzzle_flash: load("vfx/muzzle_flash.rgba", images),
             exclamation: load("vfx/exclamation.rgba", images),
+            question: load("vfx/question.rgba", images),
         }
     }
 }
@@ -906,6 +908,11 @@ pub enum VfxEvent {
     },
     AlertBubble {
         pos: Vec2,
+    },
+    /// `ReactionBubble` with the question mark, `over` the middle of a unit.
+    QuestionBubble {
+        whom: Entity,
+        over: f32,
     },
     FlamePuff {
         pos: Vec2,
@@ -3076,6 +3083,45 @@ pub fn spawn_vfx(
                         vel: Vec2::new(0.0, 10.0),
                     },
                 ));
+            }
+            VfxEvent::QuestionBubble { whom, over } => {
+                // `QuestionMark2`: it appears, rests on frame 8, and disappears.
+                const FRAME: f32 = 0.0334;
+                const RISE: f32 = 9.0 * FRAME;
+                const REST: f32 = 0.5;
+                if commands.get_entity(whom).is_err() {
+                    continue;
+                }
+                for (start_frame, frames, frame_time, delay) in [
+                    (0, 9, FRAME, 0.0),
+                    (8, 1, REST, RISE),
+                    (9, 6, FRAME, RISE + REST),
+                ] {
+                    commands.spawn((
+                        ChildOf(whom),
+                        Sprite {
+                            image: sprites.question.clone(),
+                            rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, over, 2.0),
+                        if delay > 0.0 {
+                            Visibility::Hidden
+                        } else {
+                            Visibility::Inherited
+                        },
+                        AnimatedVfx {
+                            frame_w: 32.0,
+                            frame_h: 32.0,
+                            start_frame,
+                            frames,
+                            frame_time,
+                            delay,
+                            elapsed: 0.0,
+                            vel: Vec2::ZERO,
+                        },
+                    ));
+                }
             }
             VfxEvent::BodyFlame { pos } => {
                 // `FlickerFader`: `Flame3`, `Flame2` or `Flame1`.

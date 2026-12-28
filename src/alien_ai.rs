@@ -12,6 +12,7 @@ use crate::doodads::{HeroPlace, Mook, MookExtra, MookKind, ThrownMook, feet_of};
 use crate::face_hugger::Leap;
 use crate::flame_worm::enemy_step;
 use crate::hanging::Strung;
+use crate::hearing::{Doubt, Doubts, Whisper, ask, ears, emit_whisper, is_behind, side_of};
 use crate::idle::Idle;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::pathing::{Cell, Keys, Place, Skills, cell_at};
@@ -65,6 +66,12 @@ const HALF_WIDTH: f32 = 8.0;
 /// `Damage` while it hangs: `stunTime`, and the wait that follows.
 const FALL_STUN: f32 = 0.3;
 const FALL_REST: f32 = 0.7;
+/// `Alien.FallDamage`: whoever falls faster than this waits.
+const DEEP_FALL: f32 = 350.0;
+const MELTER_DEEP_FALL: f32 = 370.0;
+const LANDING_REST: f32 = 0.4;
+/// `PlayGreetingSound` of a xenomorph: how far the others hear it.
+const CRY_REACH: Vec2 = Vec2::new(80.0, 32.0);
 
 /// The numbers of the prefab.
 struct Nature {
@@ -133,6 +140,10 @@ enum Mind {
     /// `EnemyActionType.FollowPath` of one that does not know of the hero yet, with
     /// the time left.
     Comes(Errand, f32),
+    /// `MentalState.Suspicious`, with the way to the sound.
+    Wonders(Doubts, Option<Errand>),
+    /// It turns to a sound and hunts on.
+    Turns(Doubts),
 }
 
 /// The mind of an alien that climbs.
@@ -156,6 +167,7 @@ pub struct Climber {
 
 /// What it knows at the moment.
 struct Me<'a> {
+    id: Entity,
     grid: &'a TerrainGrid,
     kind: MookKind,
     nature: Nature,
@@ -216,10 +228,6 @@ impl Me<'_> {
     }
 }
 
-fn side_of(gap: f32) -> f32 {
-    if gap < 0.0 { -1.0 } else { 1.0 }
-}
-
 impl Climber {
     fn new(kind: MookKind, feet: Vec2, alerted: bool) -> Self {
         Self {
@@ -258,7 +266,12 @@ impl Climber {
     }
 
     fn is_calm(&self) -> bool {
-        matches!(self.mind, Mind::Calm | Mind::Comes(..))
+        matches!(self.mind, Mind::Calm | Mind::Comes(..) | Mind::Wonders(..))
+    }
+
+    /// Whether [`crate::doodads::update_mooks`] does not lead a melter yet.
+    fn is_led(&self) -> bool {
+        matches!(self.mind, Mind::Comes(..) | Mind::Wonders(..))
     }
 
     /// `FullyAlert`.
@@ -268,6 +281,57 @@ impl Climber {
             self.unseen = 0;
             self.mind = Mind::Greets(0.0);
         }
+    }
+
+    /// `XenomorphAI.HearSound` and `FacehuggerAI.HearSound`.
+    pub fn hear(&mut self, sound: Vec2, (kind, feet): (MookKind, Vec2), mook: &Mook, seed: f32) {
+        let near = ears(kind).unwrap_or_default() * 0.5;
+        if (sound - feet).abs().cmplt(near).all() {
+            self.alert(Prey {
+                at: sound,
+                is_hero: true,
+            });
+            return;
+        }
+        match &mut self.mind {
+            Mind::Calm | Mind::Comes(..) => {
+                self.mind = Mind::Wonders(Doubts::of_alien(sound, feet, seed), None);
+            }
+            Mind::Wonders(doubts, _) if mook.grounded => doubts.follow(sound, seed),
+            Mind::Wonders(..) => {}
+            _ if kind == MookKind::AlienFaceHugger => {}
+            mind => {
+                self.unseen = 0;
+                let is_busy = match mind {
+                    Mind::Greets(_) | Mind::Drops => true,
+                    Mind::Turns(doubts) => doubts.turns(),
+                    _ => false,
+                };
+                if !is_busy && is_behind(sound, feet, mook.facing) {
+                    *mind = Mind::Turns(Doubts::turning(sound, feet, seed));
+                }
+            }
+        }
+    }
+
+    /// `Alien.FallDamage`.
+    fn land(&mut self, kind: MookKind, fall_speed: f32, idle: &mut Idle) {
+        let limit = if kind == MookKind::AlienMelter {
+            MELTER_DEEP_FALL
+        } else {
+            DEEP_FALL
+        };
+        if fall_speed <= limit {
+            return;
+        }
+        self.mind = match self.mind {
+            Mind::Calm | Mind::Comes(..) => {
+                idle.rest(LANDING_REST);
+                Mind::Calm
+            }
+            Mind::Wonders(..) => Mind::Wonders(Doubts::pausing(LANDING_REST), None),
+            _ => Mind::Rests(LANDING_REST),
+        };
     }
 
     /// `AlienClimber.Damage`, and that of the small ones who hang.
@@ -281,7 +345,9 @@ impl Climber {
         self.numb = 0.1 + 0.2 * damage as f32;
         if falls {
             mook.stun = mook.stun.max(FALL_STUN);
-            if !self.is_calm() {
+            if let Mind::Wonders(..) = self.mind {
+                self.mind = Mind::Wonders(Doubts::pausing(FALL_REST), None);
+            } else if !self.is_calm() {
                 self.mind = Mind::Rests(FALL_REST);
             }
         }
@@ -318,7 +384,7 @@ impl Climber {
             (self.prey, self.unseen) = (prey, 0);
             let way = prey.at - me.feet;
             if way.length() < NEAR {
-                let col = cell_at(me.feet).0 + 2 * side_of(way.x) as i32;
+                let col = cell_at(me.feet).0 + 2 * side_of(prey.at.x, me.feet.x) as i32;
                 return Mind::Runs(col, RUN_TIME);
             }
             if me.place.grounded && way.x.abs() <= LEAPS_WITHIN && self.can_leap(me.kind) {
@@ -373,12 +439,13 @@ impl Climber {
         let looks_out = match self.mind {
             Mind::Calm => true,
             Mind::Comes(..) => me.place.grounded,
+            Mind::Wonders(ref doubts, _) => me.place.grounded && doubts.goes(),
             _ => false,
         };
         if looks_out && let Some(prey) = me.notices() {
             self.alert(prey);
         }
-        if !matches!(self.mind, Mind::Calm | Mind::Drops)
+        if !(self.is_calm() || matches!(self.mind, Mind::Drops))
             && self.rested > STRIKES_EACH
             && let Some(prey) = me.reaches()
         {
@@ -392,6 +459,7 @@ impl Climber {
             self.prey = prey;
         }
         let mut follows = false;
+        let mut looks = false;
         match &mut self.mind {
             Mind::Calm if me.sticks() => {
                 keys.turn(idle.step(dt, now, me.grid, me.kind, me.feet, facing));
@@ -407,6 +475,36 @@ impl Climber {
                     self.mind = Mind::Calm;
                 }
             }
+            Mind::Wonders(doubts, errand) => {
+                if doubts.is_over() {
+                    doubts.think(*facing, me.feet.x + now);
+                }
+                match doubts.step(dt) {
+                    Some(Doubt::Ask) => ask(&mut fb.sfx, &mut fb.vfx, me.id, me.kind),
+                    Some(Doubt::Face(side)) => *facing = side,
+                    Some(Doubt::Look) => looks = true,
+                    Some(Doubt::Go(cell)) => {
+                        let way = errand
+                            .get_or_insert_with(|| Errand::to(cell, me.nature.skills))
+                            .keys(me.grid, &me.place, dt);
+                        follows = way.is_some();
+                        keys = way.unwrap_or_default();
+                        if !follows {
+                            doubts.arrive();
+                            *errand = None;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Mind::Turns(doubts) => {
+                if let Some(Doubt::Face(side)) = doubts.step(dt) {
+                    *facing = side;
+                }
+                if doubts.is_over() {
+                    self.mind = Mind::Hunts(None);
+                }
+            }
             Mind::Greets(age) => {
                 let has_greeted = *age >= GREETS_AT;
                 *age += dt;
@@ -414,9 +512,16 @@ impl Climber {
                     emit_sfx(&mut fb.sfx, me.kind.voice(Sfx::MookAlert));
                     let pos = me.feet + Vec2::new(0.0, 28.0);
                     emit_vfx(&mut fb.vfx, VfxEvent::AlertBubble { pos });
+                    if me.kind == MookKind::AlienXenomorph {
+                        let cry = Whisper::Around {
+                            at: me.feet,
+                            reach: CRY_REACH,
+                        };
+                        emit_whisper(&mut fb.whispers, cry);
+                    }
                 }
                 if *age >= REACTS_AT {
-                    *facing = side_of(self.prey.at.x - me.feet.x);
+                    *facing = side_of(self.prey.at.x, me.feet.x);
                     self.mind = Mind::Hunts(None);
                 }
             }
@@ -448,9 +553,12 @@ impl Climber {
                 }
             }
         }
+        if looks && let Some(prey) = me.notices() {
+            self.alert(prey);
+        }
         if self.winds_up {
             self.rested = 0.0;
-            *facing = side_of(self.prey.at.x - me.feet.x);
+            *facing = side_of(self.prey.at.x, me.feet.x);
         }
         if self.strike > 0.0 {
             // `RunJumpAttackingInput`.
@@ -542,6 +650,7 @@ pub fn run_climbers(
         let offset = kind.frame_dims().2;
         let mut feet = feet_of(&tf, offset);
         (led.keys, led.bites) = (None, false);
+        let landed_with = led.landed_with.take();
         let is_held = held.contains(alien);
         mook.grounded &= grip.is_none();
         let is_still = mook.grounded || grip.is_some();
@@ -554,9 +663,13 @@ pub fn run_climbers(
         if forgets || ex.attracted || ex.lure.is_some() {
             climber.mind = Mind::Calm;
         }
+        if let Some(fall_speed) = landed_with {
+            climber.land(kind, fall_speed, &mut idle);
+        }
         let is_upset = is_held || mook.stun > 0.0 || is_distracted(&ex);
-        let comes = matches!(climber.mind, Mind::Comes(..));
-        let rolls = kind == MookKind::AlienMelter && mook.grounded && (ex.suicide_armed || !comes);
+        let rolls = kind == MookKind::AlienMelter
+            && mook.grounded
+            && (ex.suicide_armed || !climber.is_led());
         // `Launch` out of an egg.
         let is_launched = leaps && climber.is_calm();
         let mut keys = Keys::default();
@@ -571,6 +684,7 @@ pub fn run_climbers(
             }
         } else if !is_launched {
             let me = Me {
+                id: alien,
                 grid: &grid,
                 kind,
                 feet,
@@ -669,6 +783,7 @@ mod tests {
     /// One that stands at `FEET` and looks to the left.
     fn me<'a>(grid: &'a TerrainGrid, kind: MookKind, prey: &'a [Prey]) -> Me<'a> {
         Me {
+            id: Entity::PLACEHOLDER,
             grid,
             kind,
             nature: Nature::of(kind).unwrap(),
@@ -744,6 +859,98 @@ mod tests {
         }
     }
 
+    fn standing(facing: f32) -> Mook {
+        Mook {
+            vel: Vec2::ZERO,
+            facing,
+            grounded: true,
+            frame: 0,
+            frame_counter: 0.0,
+            gun_frame: 0,
+            fire_timer: 0.0,
+            fire_anim: 0.0,
+            alive: true,
+            gun: Entity::PLACEHOLDER,
+            stun: 0.0,
+        }
+    }
+
+    /// `PolymorphicAI.HearSound` of an alerted one; `FacehuggerAI` does nothing.
+    #[test]
+    fn a_hunter_turns_to_a_sound_behind_it() {
+        let turned = || Mind::Turns(Doubts::pausing(0.1));
+        let turning = || Mind::Turns(Doubts::turning(FEET + Vec2::X, FEET, 0.0));
+        let (xenomorph, hugger) = (MookKind::AlienXenomorph, MookKind::AlienFaceHugger);
+        for (i, (kind, mind, away, turns)) in [
+            (xenomorph, Mind::Hunts(None), 80.0, true),
+            (xenomorph, Mind::Hunts(None), -80.0, false),
+            (xenomorph, Mind::Runs(3, 1.0), 80.0, true),
+            (xenomorph, Mind::Rests(1.0), 80.0, true),
+            (xenomorph, Mind::Greets(0.0), 80.0, false),
+            (xenomorph, turned(), 80.0, true),
+            (xenomorph, turning(), 80.0, false),
+            (hugger, Mind::Hunts(None), 80.0, false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut alien = hunter(kind);
+            (alien.mind, alien.unseen) = (mind, 5);
+            let sound = FEET + Vec2::X * away;
+            alien.hear(sound, (kind, FEET), &standing(-1.0), 7.0);
+            assert_eq!(alien.unseen, if kind == hugger { 5 } else { 0 }, "{i}");
+            // A new queue starts with 0.35 s.
+            let Mind::Turns(doubts) = &mut alien.mind else {
+                assert!(!turns, "{i}");
+                continue;
+            };
+            let is_new = doubts.step(0.34).is_none() && doubts.step(0.02).is_none();
+            let starts = is_new && doubts.step(0.0) == Some(Doubt::Face(1.0));
+            assert!(starts, "{i}");
+            assert_eq!(turns, i != 6, "{i}");
+        }
+    }
+
+    /// `Alien.FallDamage`, and `AlienClimber.Damage` of a curious one.
+    #[test]
+    fn a_fall_cuts_its_deeds_short() {
+        let waits = |mind: &mut Mind, time: f32| {
+            let Mind::Wonders(doubts, None) = mind else {
+                return false;
+            };
+            let starts = doubts.step(time - 0.01).is_none() && !doubts.is_over();
+            starts && doubts.step(0.02).is_none() && doubts.is_over()
+        };
+        let sound = FEET + Vec2::X * 80.0;
+        let wonders = || Mind::Wonders(Doubts::of_alien(sound, FEET, 0.0), None);
+        let (xenomorph, melter) = (MookKind::AlienXenomorph, MookKind::AlienMelter);
+        for (kind, fall_speed, is_deep) in [
+            (xenomorph, 345.0, false),
+            (xenomorph, 355.0, true),
+            (melter, 365.0, false),
+            (melter, 375.0, true),
+        ] {
+            let land = |mind: Mind| {
+                let mut alien = hunter(kind);
+                alien.mind = mind;
+                alien.land(kind, fall_speed, &mut Idle::default());
+                alien.mind
+            };
+            let hunts = land(Mind::Runs(1, 1.0));
+            let rests = matches!(hunts, Mind::Rests(left) if left == 0.4);
+            assert_eq!(rests, is_deep, "{kind:?} {fall_speed}");
+            assert_eq!(waits(&mut land(wonders()), 0.4), is_deep);
+            let comes = Errand::to((20, 1), Skills::XENOMORPH);
+            let calms_down = matches!(land(Mind::Comes(comes, 1.0)), Mind::Calm);
+            assert_eq!(calms_down, is_deep);
+        }
+        let mut alien = hunter(melter);
+        alien.mind = wonders();
+        let hp = alien.hp - 1;
+        alien.feel(&mut standing(-1.0), hp, true, 0.01);
+        assert!(waits(&mut alien.mind, 0.7));
+    }
+
     /// `AlienClimber.Damage`.
     #[test]
     fn a_blow_that_knocks_it_down_makes_it_wait() {
@@ -753,19 +960,7 @@ mod tests {
             (false, true, false),
         ] {
             let mut alien = Climber::new(MookKind::AlienMelter, FEET, alerted);
-            let mut mook = Mook {
-                vel: Vec2::ZERO,
-                facing: -1.0,
-                grounded: false,
-                frame: 0,
-                frame_counter: 0.0,
-                gun_frame: 0,
-                fire_timer: 0.0,
-                fire_anim: 0.0,
-                alive: true,
-                gun: Entity::PLACEHOLDER,
-                stun: 0.0,
-            };
+            let mut mook = standing(-1.0);
             let hp = alien.hp - 2;
             alien.feel(&mut mook, hp, falls, 0.01);
             assert!((alien.numb - 0.5).abs() < 0.001, "{}", alien.numb);

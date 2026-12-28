@@ -16,6 +16,7 @@ use crate::beheading::{HEADSMAN, Victim, Wound, tear_head_off, wound};
 use crate::boomer::Bursting;
 use crate::gore;
 use crate::hanging::{Strung, chance};
+use crate::hearing::{Whisper, emit_whisper};
 use crate::parallax::TILE;
 use crate::player::bros::flame_wall::HELL_FLAME;
 use crate::player::rider::OnBack;
@@ -127,6 +128,7 @@ pub fn resolve_doodad_hits(
     clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut whispers: Option<ResMut<Messages<Whisper>>>,
     mut booms: MessageWriter<crate::player::Explosion>,
     mut bullets: Query<
         (
@@ -547,6 +549,11 @@ pub fn resolve_doodad_hits(
                         };
                         emit_sfx(&mut sfx, splat);
                         if survived {
+                            if !is_silent(bullet.def.class, strike_box) {
+                                let force = strike_box.map_or(bullet.vel, |strike| strike.force);
+                                let (whom, by) = (entity, force.x);
+                                emit_whisper(&mut whispers, Whisper::Blow { whom, by });
+                            }
                             // `MookBigGuy.Knock`: heavy resistance (`xI / 20`, `yI / 5`).
                             if kind.is_heavy() {
                                 mook.vel.x = (mook.vel.x + hit_dir * 8.0).clamp(-200.0, 200.0);

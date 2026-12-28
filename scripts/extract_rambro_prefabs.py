@@ -42,7 +42,7 @@ TEXTURES = {
     "MenuSelectBarWhiteFilled": "props/victory_panel.rgba",
     "flagUSBright": "props/victory_flag_bright.rgba",
     "pixelFlag": "props/pixel_flag.rgba",
-    # Combat VFX sheets: explosions, smoke, muzzle flash, blood, gibs, debris, alert '!'.
+    # Combat VFX sheets: explosions, smoke, muzzle flash, blood, gibs, debris, the marks over the heads.
     "ExplosionBallLarge": "vfx/explosion_large.rgba",
     "ExplosionSmallBall": "vfx/explosion_small.rgba",
     "smoke1": "vfx/smoke.rgba",
@@ -55,6 +55,7 @@ TEXTURES = {
     "Metal Shapnel": "vfx/metal_shrapnel.rgba",
     "Muzzle Flash Medium": "vfx/muzzle_flash.rgba",
     "ExclamationMark2": "vfx/exclamation.rgba",
+    "QuestionMark2": "vfx/question.rgba",
 }
 
 MAGIC = b"BRGA"

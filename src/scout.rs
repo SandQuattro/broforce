@@ -55,6 +55,8 @@ pub struct Led {
     pub hurries: bool,
     /// `fire` of an alien: it hurts, or takes hold of, whom it touches.
     pub bites: bool,
+    /// How fast it has just fallen to the ground.
+    pub landed_with: Option<f32>,
 }
 
 impl Led {
@@ -72,6 +74,7 @@ impl Led {
             waves: false,
             hurries: false,
             bites: false,
+            landed_with: None,
         }
     }
 

@@ -22,6 +22,8 @@ use super::{
 const ROLL_FRAMES: i32 = 13;
 /// Fall speed that turns a landing into a roll (`CanDoRollOnLand`).
 pub(super) const ROLL_MIN_FALL: f32 = 350.0;
+/// `TestVanDammeAnim.Land`: the enemies hear a faster fall.
+pub(super) const LOUD_LANDING: f32 = 150.0;
 /// Ground friction of a roll without a held direction (`RunGroundFriction`).
 const ROLL_FRICTION: f32 = 5.0;
 /// `chimneyFlipFrames` and its rate, `AnimateChimneyFlip`.

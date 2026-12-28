@@ -81,6 +81,23 @@ pub struct StrikeBox {
 }
 
 impl StrikeBox {
+    /// The melees, which do not call `Map.DisturbWildLife`.
+    pub fn is_quiet(&self) -> bool {
+        matches!(
+            self.tag,
+            "knife"
+                | "broffy_knife"
+                | "desperabro_knife"
+                | "punch"
+                | "pickaxe"
+                | "brofessional_stab"
+                | "van_damme_kick"
+                | "cherry_kick"
+                | "broden_uppercut"
+                | "brolander_shock_punch"
+        )
+    }
+
     /// The report on a target that has survived.
     pub fn hit(&self, target: Entity, pos: Vec2, max_hp: i32) -> StrikeHit {
         StrikeHit {

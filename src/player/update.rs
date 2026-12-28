@@ -8,6 +8,7 @@ use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx, weapon_sfx};
 use crate::doodads::MookKind;
 use crate::footsteps::{Move, Walker, emit_tread};
+use crate::hearing::{Whisper, emit_whisper};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
@@ -1347,6 +1348,13 @@ pub fn update_player(
                     who: Walker::Hero,
                 };
                 emit_vfx(&mut fb.vfx, landing);
+            }
+            if fall_speed > LOUD_LANDING {
+                let landing = Whisper::Around {
+                    at: new_pos,
+                    reach: Vec2::new(24.0, 16.0),
+                };
+                emit_whisper(&mut fb.whispers, landing);
             }
             if input.move_x != 0.0 {
                 emit_vfx(&mut fb.vfx, foot_dust(new_pos + Vec2::Y, Vec2::Y, false));

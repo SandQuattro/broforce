@@ -12,6 +12,7 @@ use crate::doodads::{
     DoodadSprites, Mook, MookExtra, MookKind, feet_of, spawn_mook_with_vel, update_mooks,
 };
 use crate::face_hugger::{Leap, leap_face_huggers};
+use crate::hearing::hear_sounds;
 use crate::parallax::ParallaxCamera;
 use crate::pathing::tests::map;
 use crate::scout::Led;
@@ -38,6 +39,9 @@ pub(super) fn cave(rows: &[&str], hero: Vec2) -> App {
     app.add_systems(
         Update,
         (
+            hear_sounds
+                .after(crate::doodads::resolve_doodad_hits)
+                .before(update_mooks),
             run_climbers.after(update_mooks),
             (heed_alerts, leap_face_huggers, burn_fuses).chain(),
         )
@@ -66,7 +70,7 @@ pub(super) fn alien(app: &mut App, kind: MookKind, feet: Vec2, alerted: bool) ->
 }
 
 /// An alien that hangs under the ceiling above `feet`.
-fn hanging(app: &mut App, kind: MookKind, feet: Vec2) -> Entity {
+pub(super) fn hanging(app: &mut App, kind: MookKind, feet: Vec2) -> Entity {
     let alien = alien(app, kind, feet, false);
     let world = app.world_mut();
     world.resource_scope(|world, grid: Mut<TerrainGrid>| {

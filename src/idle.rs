@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 use crate::doodads::MookKind;
 use crate::hanging::{cell_of, chance};
+use crate::hearing::{Doubt, Doubts, is_behind};
 use crate::parallax::TILE;
 use crate::pathing::{Cell, cell_at};
 use crate::terrain::TerrainGrid;
@@ -22,6 +23,10 @@ pub struct Idle {
     rolls: u32,
     /// The cells of a pig, which it does not choose again.
     home: Vec<Cell>,
+    /// What he does after a sound.
+    doubts: Option<Doubts>,
+    /// A question mark appears over him.
+    pub asks: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,6 +62,20 @@ impl Idle {
     pub fn forget(&mut self) {
         self.post = None;
         self.steps.clear();
+        self.doubts = None;
+    }
+
+    pub fn rest(&mut self, time: f32) {
+        self.steps = VecDeque::from([Step::Wait(time)]);
+    }
+
+    /// `PolymorphicAI.HearSound` of one who is not alerted.
+    pub fn hear(&mut self, sound: Vec2, feet: Vec2, facing: f32, seed: f32) {
+        self.doubts = Some(match self.doubts.take() {
+            None => Doubts::of_enemy(sound, feet, seed),
+            Some(old) if old.turns() || !is_behind(sound, feet, facing) => old,
+            Some(_) => Doubts::turning(sound, feet, seed),
+        });
     }
 
     /// The direction of the walk, 0 while he stands.
@@ -69,6 +88,17 @@ impl Idle {
         feet: Vec2,
         facing: &mut f32,
     ) -> f32 {
+        if let Some(doubts) = &mut self.doubts {
+            if doubts.is_over() {
+                doubts.think(*facing, feet.x + time);
+            }
+            match doubts.step(dt) {
+                Some(Doubt::Ask) => self.asks = true,
+                Some(Doubt::Face(side)) => *facing = side,
+                _ => {}
+            }
+            return 0.0;
+        }
         if self.steps.is_empty() && kind == MookKind::Pig {
             self.think_as_pig(time, grid, feet);
         } else if self.steps.is_empty() {

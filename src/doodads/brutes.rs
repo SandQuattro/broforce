@@ -12,6 +12,7 @@ use super::{DoodadSprites, feet_of};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::gore;
+use crate::hearing::{TURNS_AFTER, side_of};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::terrain::TerrainGrid;
 
@@ -34,6 +35,8 @@ pub struct BruteHunt {
     /// Time left of standing still, and the point he turns to after it.
     pub rest: f32,
     pub(super) look_at: Option<f32>,
+    /// How long he stands still after that.
+    looks_for: f32,
     /// Where he walks, and the time he has been held up by a wall.
     goal: Option<f32>,
     held_up: f32,
@@ -61,6 +64,14 @@ impl BruteHunt {
             shake: self.shake,
             ..default()
         };
+    }
+
+    /// `PolymorphicAI.HearSound` with a sound behind him.
+    pub fn turn_to(&mut self, x: f32, looks_for: f32) {
+        if self.look_at.is_none() {
+            self.halt(TURNS_AFTER);
+            (self.look_at, self.looks_for) = (Some(x), looks_for);
+        }
     }
 
     /// `AlienBrute.RunFiring` after `damageDelay`.
@@ -112,7 +123,11 @@ impl BruteHunt {
                 return 0.0;
             }
             if let Some(x) = self.look_at.take() {
-                mook.facing = if x < feet.x { -1.0 } else { 1.0 };
+                mook.facing = side_of(x, feet.x);
+                self.rest = std::mem::take(&mut self.looks_for);
+                if self.rest > 0.0 {
+                    return 0.0;
+                }
             }
         }
         let Some(prey) = prey else {
