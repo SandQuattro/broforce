@@ -50,6 +50,7 @@ mod health_bar;
 mod heat_haze;
 mod hell_air;
 mod hell_brute;
+mod hell_sky;
 mod hero_truck;
 mod hud;
 mod idle;
@@ -168,6 +169,7 @@ use health_bar::update_health_bar;
 use heat_haze::{HeatHazePlugin, update_heat_haze};
 use hell_air::{break_torches, drift_motes, run_emitters, sway_lanterns};
 use hell_brute::raise_flames;
+use hell_sky::rain_denizens;
 use hero_truck::drive_hero_truck;
 use hud::{
     spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator, update_letterbox,
@@ -553,7 +555,7 @@ fn main() {
                         update_mission_fail,
                         follow_camera,
                         update_distortion_waves,
-                        update_parallax_layers,
+                        (update_parallax_layers, rain_denizens).chain(),
                         (update_weather, light_clouds, change_backdrops, fall_rain).chain(),
                     )
                         .chain(),
