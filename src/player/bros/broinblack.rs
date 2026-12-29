@@ -11,8 +11,8 @@
 //!   progressively longer linger (`puffLife = 0.16`, `+0.05` per segment,
 //!   `frameRate = puffLife / 8`) plus blue trail sparks (`RunCricketEffects`).
 //!   Impact or midair expiry emits `NoisyExplosion` (`Noisy Cricket Ball` +
-//!   fullscreen WGSL `Quick Distortion Wobble` space-warp shockwave + ground
-//!   `FirePatch` burn at `range * 1.4`).
+//!   fullscreen WGSL `Quick Distortion Wobble` space-warp shockwave +
+//!   `BurnUnitsAround` at `range * 1.4`).
 //! - **Special (`Neuraliser`):** spawns a `16 px`-tall `white BallBeam`
 //!   (`props/neuraliser_beam.rgba`) horizontal flash beam from
 //!   `(X + 4*dir, Y + 9)` that grows forward in `16 px` wall-raycasted steps

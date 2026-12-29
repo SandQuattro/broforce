@@ -989,6 +989,7 @@ pub fn update_vehicles_and_bosses(
                 radius: 26.0,
                 damage: 25,
                 units: UnitBlast::new(39.0, 34.6, GRENADE_FORCE, GRENADE_LIFT),
+                ..default()
             });
             io.enemy_booms.write(EnemyExplosion {
                 pos: next,
@@ -1119,6 +1120,7 @@ pub fn update_rockets(
                 radius: 30.0,
                 damage: 25,
                 units: UnitBlast::new(45.0, 30.0, 400.0, 300.0),
+                ..default()
             });
             if shot_down {
                 emit_missile_hit(&mut io.missile_hits, next, Vec2::splat(30.0), 25, 0.25);

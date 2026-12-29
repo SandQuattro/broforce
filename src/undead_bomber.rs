@@ -232,6 +232,7 @@ pub fn burn_fuses(
                 radius,
                 damage,
                 units,
+                ..default()
             });
         }
         if let Some(booms) = enemy_booms.as_deref_mut()

@@ -2,7 +2,9 @@
 
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
+use crate::block_fires::kindle;
 use crate::cutscene::CutsceneState;
+use crate::doodads::is_flame;
 use crate::parallax::TILE;
 use crate::terrain::{
     CellDamageResult, TerrainGrid, TerrainHealth, collides_solid_centered, damage_terrain_cell,
@@ -97,6 +99,7 @@ pub(crate) fn blast_of(shot: &Bullet, pos: Vec2) -> Explosion {
         radius: def.explode_range,
         damage,
         units: units_of(def.class, def.explode_range, shot.anim_time),
+        ..default()
     }
 }
 
@@ -715,15 +718,6 @@ pub fn update_bullets(
                     let skip_same_wall = wall_pierce
                         .as_deref()
                         .is_some_and(|wp| wp.last_cell == Some((tx, ty)));
-                    if !skip_same_wall
-                        && def.class == "FlameBullet"
-                        && matches!(grid.raw(tx as i32, ty as i32), 1 | 4 | 18 | 43)
-                    {
-                        commands.spawn((
-                            crate::doodads::FirePatch::new(2.0, 1),
-                            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE + 8.0, 0.0),
-                        ));
-                    }
                     if skip_same_wall {
                         // Already damaged this wall cell while penetrating it on an earlier frame.
                     } else if let Some(hp) = terrain_hp.as_deref_mut() {
@@ -732,7 +726,16 @@ pub fn update_bullets(
                         } else {
                             def.damage
                         };
-                        match damage_terrain_cell(&mut grid, hp, tx, ty, block_dmg) {
+                        let block_dmg = if is_flame(def.class) {
+                            kindle(&mut grid, hp, (tx, ty), block_dmg)
+                        } else {
+                            block_dmg
+                        };
+                        let result = match block_dmg {
+                            0 => CellDamageResult::None,
+                            _ => damage_terrain_cell(&mut grid, hp, tx, ty, block_dmg),
+                        };
+                        match result {
                             CellDamageResult::Destroyed(raw) => {
                                 if let Some(dirty) = dirty.as_deref_mut() {
                                     dirty.0 = true;

@@ -2,6 +2,7 @@
 //! who ducks in it.
 
 use std::collections::HashSet;
+use std::f32::consts::TAU;
 
 use bevy::ecs::message::MessageCursor;
 use bevy::prelude::*;
@@ -9,10 +10,13 @@ use bevy::sprite::Anchor;
 
 use crate::assets::decor_prefabs::{Bits, DecorDef};
 use crate::audio::{Sfx, emit_sfx};
+use crate::block_fires::Ignition;
 use crate::blood_pool::{Blood, shake_reach, wades_in};
 use crate::blows::{Blows, Shell};
 use crate::decor::{Cell, SHOT_REACH, base, center, layer, picture};
-use crate::doodads::{DoodadSprites, EnemyBullet, FirePatch, Mook, MookExtra, feet_of};
+use crate::doodads::{
+    Blaze, DoodadSprites, EnemyBullet, GROUND_FIRE_RATE, Mook, MookExtra, feet_of, is_flame,
+};
 use crate::flame_worm::enemy_step;
 use crate::footsteps::{Move, emit_tread};
 use crate::hanging::cell_of;
@@ -83,11 +87,12 @@ pub struct Root {
     bits: Option<Bits>,
     /// `damageSoundCooldown`.
     rustles: f32,
-    /// `burnTime`, `burnDamage`, and `burnCounter`.
+    /// `burnTime`, `burnDamage`, `burnCounter`, `burnUnitsCounter`, and `flameCounter`.
     burns: f32,
     heat: i32,
     beat: f32,
-    flame: Option<Entity>,
+    units_clock: f32,
+    flame_clock: f32,
 }
 
 #[derive(Component)]
@@ -187,20 +192,42 @@ impl Blade {
     }
 
     /// `RunBurnLogic`.
-    fn burn(&mut self, dt: f32) {
+    fn burn(&mut self, blows: &mut Blows, rng: &mut u32, dt: f32) {
+        /// `Map.BurnUnitsAround_Local`.
+        const FIRE: Blaze = Blaze::new(4.0, 1);
+        /// `burningFlamesScatterDistance`.
+        const SCATTER: f32 = 3.3;
+
+        let place = self.clump;
         let Some(root) = self.root.as_mut().filter(|root| root.burns > 0.0) else {
             return;
         };
         root.burns -= dt;
-        root.beat += dt;
-        let is_over = root.burns <= 0.0;
-        let is_due = root.beat > 1.0;
-        if is_due {
-            root.beat -= 3.0;
-        }
         let heat = root.heat;
-        if is_over || (is_due && self.is_burnt_through()) {
+        if root.burns <= 0.0 {
             self.take(heat, true);
+            return;
+        }
+        root.units_clock += dt;
+        if root.units_clock > GROUND_FIRE_RATE {
+            root.units_clock -= GROUND_FIRE_RATE;
+            blows.commands.spawn(FIRE.at(place));
+        }
+        root.flame_clock += dt;
+        if root.flame_clock > 0.05 {
+            root.flame_clock -= 0.04 + dt;
+            let way = Vec2::from_angle(next_unit(rng) * TAU) * next_unit(rng).sqrt() * SCATTER;
+            let pos = place + Vec2::new(way.x, way.y * 1.5 + SCATTER);
+            emit_vfx(&mut blows.fb.vfx, VfxEvent::FlamePuff { pos });
+        }
+        root.beat += dt;
+        if root.beat > 1.0 {
+            root.beat -= 3.0;
+            let around = Ignition::Beside { is_forced: false };
+            blows.commands.spawn(around.at(place));
+            if self.is_burnt_through() {
+                self.take(heat, true);
+            }
         }
     }
 
@@ -292,7 +319,8 @@ pub fn plant(
                 burns: 0.0,
                 heat: 0,
                 beat: 0.0,
-                flame: None,
+                units_clock: 0.0,
+                flame_clock: 0.0,
             }),
         };
         let foot = at - Vec2::Y * TILE * 0.5;
@@ -379,7 +407,7 @@ pub fn cut_grass(
     grid: Res<TerrainGrid>,
     mut blows: Blows,
     shots: Query<&Bullet>,
-    mut flames: Query<&mut FirePatch>,
+    mut rng: Local<u32>,
     mut grass: Query<(Entity, &mut Blade)>,
 ) {
     const RUSTLES: f32 = 0.2;
@@ -406,31 +434,19 @@ pub fn cut_grass(
         }
         blade.sway.blow(blow.force.x);
         let shot = blow.shot.and_then(|shot| shots.get(shot).ok());
-        let is_fire = shot
-            .is_some_and(|shot| matches!(shot.def.class, "FlameBullet" | "FlameShotgunProjectile"));
+        let is_fire = shot.is_some_and(|shot| is_flame(shot.def.class));
         if blade.take(blow.damage, is_fire) {
             blade.shed(&mut blows.fb);
         }
     }
     for (entity, mut blade) in &mut grass {
         blade.spared -= dt;
-        blade.burn(dt);
+        blade.burn(&mut blows, &mut rng, dt);
         let (col, row) = blade.ground;
         let is_whole = blade.wear == Wear::Whole;
         let is_scorched = blade.tint < 1.0;
         if let Some(root) = &mut blade.root {
             root.rustles -= dt;
-            if root.burns > 0.0 {
-                let flame = root.flame.and_then(|flame| flames.get_mut(flame).ok());
-                if let Some(mut flame) = flame {
-                    flame.life = root.burns;
-                } else {
-                    let flame = FirePatch::new(root.burns, 0);
-                    let place = center((col, row + 1)).extend(0.0);
-                    let flame = (flame, Transform::from_translation(place));
-                    root.flame = Some(blows.commands.spawn(flame).id());
-                }
-            }
         }
         if grid.is_solid(col, row) {
             continue;

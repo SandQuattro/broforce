@@ -535,6 +535,7 @@ pub fn update_triggers(
                         radius,
                         damage,
                         units: HIDDEN_EXPLOSIVES,
+                        ..default()
                     });
                 }
                 if let Some(booms) = world.enemy_booms.as_deref_mut() {

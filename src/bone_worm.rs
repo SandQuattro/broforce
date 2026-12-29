@@ -1056,6 +1056,7 @@ pub fn strike_bone_worms(
                 radius: meal.range,
                 damage: meal.damage,
                 units: units_of(meal.class, meal.range, 0.0),
+                ..default()
             });
         }
     }

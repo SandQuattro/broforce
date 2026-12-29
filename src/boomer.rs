@@ -687,6 +687,7 @@ pub fn burst_boomers(
                 radius: burst.radius,
                 damage: BLAST_DAMAGE,
                 units: UnitBlast::new(burst.range * 1.25, burst.range, 460.0, 200.0).raised(-8.0),
+                ..default()
             });
         }
         if let Some(booms) = enemy_booms.as_deref_mut() {

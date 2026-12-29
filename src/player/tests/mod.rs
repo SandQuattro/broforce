@@ -53,6 +53,7 @@ mod exit_portal;
 mod explosive_shots;
 mod face_hugger;
 mod fire;
+mod fire_sources;
 mod fireballs;
 mod flame_worm;
 mod flashes;
@@ -318,11 +319,6 @@ fn grenade_specials_split_and_linger() {
             .iter()
             .all(|&spd| (205.0..=265.0).contains(&spd)),
         "molotov children must launch at 210..260 px/s, got {molotov_children:?}"
-    );
-    let mut pq = app.world_mut().query::<&crate::doodads::FirePatch>();
-    assert!(
-        pq.iter(app.world()).count() >= 5,
-        "molotov burns ground across radius 64 (GrenadeMolotov.cs:50)"
     );
 
     // FlashBang stuns.

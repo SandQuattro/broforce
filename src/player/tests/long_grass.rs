@@ -2,16 +2,17 @@
 
 use super::acrobatics::land;
 use super::beefy_satan::place_hero;
+use super::block_fires::{CRATE, flames};
 use super::city_props::doodad;
 use super::*;
 use std::collections::HashSet;
 
 use crate::assets::decor_prefabs::Bits;
+use crate::block_fires::burn_blocks;
 use crate::blood_pool::{Fluid, fill_pit};
 use crate::decor::{GRASS, sheets, spawn_decor};
 use crate::doodads::{
-    DoodadSprites, EnemyBullet, FirePatch, Mook, MookExtra, MookKind, burn_units,
-    update_fire_patches, update_mooks,
+    DoodadSprites, EnemyBullet, Mook, MookExtra, MookKind, burn_units, update_mooks,
 };
 use crate::footsteps::{Move, Tread, Walker};
 use crate::gore::{fly_drops, spawn_gore};
@@ -558,34 +559,59 @@ fn a_drop_that_falls_on_a_blade_colours_it() {
 #[test]
 fn fire_darkens_the_grass_and_burns_it_down() {
     let mut app = field(false, [6]);
-    app.add_systems(
-        Update,
-        (update_fire_patches, burn_units)
-            .chain()
-            .after(update_bullets),
-    );
+    burn_things(&mut app);
     // One flame strikes as long as it is in the grass.
     shoot(&mut app, BRORACUS, HEART, Vec2::new(60.0, 0.0), 1);
     let scorched = looks(&mut app)[0];
     // `scorchDamage` is 0.1 for each flame.
     let is_dark = |look: &Look| (0.5..0.95).contains(&look.tint);
     assert!(scorched.iter().all(is_dark), "{scorched:?}");
-    assert_eq!(count_fires(&mut app), 1);
     let burns = |app: &App, mook| app.world().get::<MookExtra>(mook).unwrap().burning > 0.0;
     let at = Vec2::new(6.0 * TILE + 8.0, FLOOR);
     let mook = spawn_mook(&mut app, at, 3);
-    wait(&mut app, 0.4);
+    assert_eq!(flames(&mut app, 0.4), [6].into());
     assert!(burns(&app, mook));
-    wait(&mut app, 6.9);
-    assert_eq!((count_fires(&mut app), lefts(&mut app, 0)[0]), (1, 16.0));
+    wait(&mut app, 6.5);
+    assert_eq!(flames(&mut app, 0.4), [6].into());
+    assert_eq!(lefts(&mut app, 0)[0], 16.0);
     // It burns on until the fire is too strong for it.
     wait(&mut app, 24.0);
     assert_eq!(lefts(&mut app, 0)[0], 144.0);
-    assert_eq!(count_fires(&mut app), 0);
+    assert_eq!(flames(&mut app, 0.4), [].into());
 }
 
-fn count_fires(app: &mut App) -> usize {
-    super::barrels::count::<FirePatch>(app)
+fn burn_things(app: &mut App) {
+    let fires = (burn_blocks, burn_units).chain();
+    app.add_systems(Update, fires.after(update_bullets));
+}
+
+/// `BurnBlocksAround` after 1 s.
+#[test]
+fn burning_grass_lights_the_wood_beside_it() {
+    let mut app = field(false, [6]);
+    burn_things(&mut app);
+    app.world_mut().resource_mut::<TerrainGrid>().cells[1][7] = CRATE;
+    shoot(&mut app, BRORACUS, HEART, Vec2::ZERO, 1);
+    assert_eq!(flames(&mut app, 0.8), [6].into());
+    assert_eq!(flames(&mut app, 0.6), [6, 7].into());
+}
+
+/// `BurnUnitsAround_Local` of 4 px every 0.25 s.
+#[test]
+fn burning_grass_burns_those_who_stand_in_it() {
+    for (dx, burns) in [(0.0, true), (11.0, true), (-14.0, false)] {
+        let mut app = field(false, [6]);
+        burn_things(&mut app);
+        shoot(&mut app, BRORACUS, HEART, Vec2::ZERO, 1);
+        let feet = Vec2::new(6.0 * TILE + dx, FLOOR);
+        let mook = spawn_mook(&mut app, feet, 3);
+        app.world_mut().get_mut::<Mook>(mook).unwrap().stun = 9.0;
+        let is_burning = |app: &App| app.world().get::<MookExtra>(mook).unwrap().burning > 0.0;
+        wait(&mut app, 0.1);
+        assert!(!is_burning(&app), "{dx}");
+        wait(&mut app, 0.3);
+        assert_eq!(is_burning(&app), burns, "{dx}");
+    }
 }
 
 /// `BurnCollapsePoint`.

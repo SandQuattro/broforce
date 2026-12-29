@@ -455,6 +455,7 @@ pub(crate) fn finish_teleport_to_hologram(
             damage: TELEFRAG_DAMAGE,
             // From his feet.
             units: UnitBlast::new(TELEFRAG_RADIUS, TELEFRAG_RADIUS, 0.0, 0.0).raised(-8.0),
+            ..default()
         });
     }
 }

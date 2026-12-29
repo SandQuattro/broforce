@@ -4,7 +4,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::corpses::{MookCorpse, fell_mook};
-use super::fire::{Blaze, FirePatch};
+use super::fire::{Blaze, set_alight};
 use super::mook_kinds::MookKind;
 use super::mooks::{Mook, MookExtra};
 use super::pulses::disarm_shield;
@@ -240,6 +240,7 @@ pub fn apply_explosions(
                 radius: 30.0,
                 damage: 13,
                 units: PIPE_UNITS,
+                ..default()
             };
             (blast, BlastKind::Plain, (pos, 20.0, 5))
         }));
@@ -251,6 +252,7 @@ pub fn apply_explosions(
                 radius: 0.0,
                 damage: b.damage,
                 units: b.units,
+                ..default()
             };
             (blast, BlastKind::Wreck, (b.pos, 0.0, 0))
         }));
@@ -276,15 +278,17 @@ pub fn apply_explosions(
         }
         if is_noisy {
             // `NoisyCricket.MakeEffects`: `BurnUnitsAround(..., range * 1.4, setGroundAlight: true)`.
-            commands.spawn(Blaze::new(radius * 1.4, 1).at(pos));
-            commands.spawn((
-                FirePatch::new(1.8, 1),
-                Transform::from_xyz(boom.pos.x, boom.pos.y, 0.0),
-            ));
+            let blaze = Blaze::new(radius * 1.4, 1).lighting_blocks();
+            commands.spawn(blaze.at(pos));
         }
-        let destroyed = terrain_hp.as_deref_mut().map_or_else(Vec::new, |hp| {
-            crate::terrain::blast_ground(&mut grid, hp, ground, range, dig)
-        });
+        let wear = if boom.is_fire {
+            crate::terrain::scorch_ground
+        } else {
+            crate::terrain::blast_ground
+        };
+        let destroyed = terrain_hp
+            .as_deref_mut()
+            .map_or_else(Vec::new, |hp| wear(&mut grid, hp, ground, range, dig));
         if !destroyed.is_empty() {
             dirty.0 = true;
             show_debris(&destroyed, boom.pos, &mut sfx, &mut vfx);
@@ -311,9 +315,29 @@ pub fn apply_explosions(
             let can_tumble = extra.as_deref().is_none_or(MookExtra::tumbles);
             // `BackSomersault` in `Mook.Damage`.
             let flips = can_tumble && force.y > 200.0;
+            let mut damage = damage_at(dist);
+            if units.is_fire
+                && dist < units.range
+                && let Some(ex) = extra.as_deref_mut()
+            {
+                // `Map.ExplodeUnits` twice, or 0 points with a `direction` of 0.
+                let felt = if dist < units.kill {
+                    [damage - 1, 1].map(|damage| ex.feel_fire(damage, away != mook.facing))
+                } else {
+                    [Some(0), None]
+                };
+                damage = felt.iter().flatten().sum();
+                if damage < ex.hp && felt.iter().any(Option::is_some) {
+                    set_alight((&mut mook, ex, mpos), true, away, &mut sfx, &mut vfx);
+                }
+                if damage == 0 && dist < units.kill {
+                    continue;
+                }
+            }
             if dist < units.kill {
                 if let Some(ex) = extra.as_deref_mut()
                     && ex.has_shield
+                    && !units.is_fire
                 {
                     // `MookRiotShield.Damage`: it saves him from the front, but only once.
                     disarm_shield(&mut mook, ex, mpos, &mut sfx, &mut vfx);
@@ -335,7 +359,7 @@ pub fn apply_explosions(
                     acid::cover_enemy(&mut commands, sprites, &mut vfx, enemy, force, seed);
                     continue;
                 }
-                let left = extra.as_deref().map_or(1, |e| e.hp) - damage_at(dist);
+                let left = extra.as_deref().map_or(1, |e| e.hp) - damage;
                 if left > 0 {
                     if let Some(ex) = extra.as_deref_mut() {
                         ex.hp = left;

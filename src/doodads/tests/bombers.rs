@@ -9,7 +9,6 @@ use crate::audio::Sfx;
 use crate::doodads::DoodadSprites;
 use crate::doodads::corpses::MookCorpse;
 use crate::doodads::enemy_bullets::update_enemy_bullets;
-use crate::doodads::fire::FirePatch;
 use crate::doodads::mook_kinds::MookKind;
 use crate::doodads::mook_mind::Mind;
 use crate::doodads::mook_spawn::spawn_mook_entity;
@@ -115,10 +114,6 @@ fn suicide_mook_detonation_kills_player_and_damages_tank() {
     assert!(
         app.world().get::<Player>(pe).unwrap().vel.y > 100.0,
         "suicide blast must kick hero away"
-    );
-    assert!(
-        count::<FirePatch>(&mut app) >= 1,
-        "suicide blast must ignite the ground (setGroundAlight: true)"
     );
 
     // 2) Invulnerable hero survives the suicide blast!

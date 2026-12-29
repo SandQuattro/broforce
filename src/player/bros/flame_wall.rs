@@ -25,6 +25,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::block_fires::Ignition;
 use crate::parallax::TILE;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, Z_VFX, emit_vfx};
@@ -33,7 +34,7 @@ use super::super::{
     BroEntityEnv, EnemyExplosion, Flee, FreezePulse, HERO_MIDDLE, MAX_DT, Player, PlayerFeedback,
     PlayerLife, SPRITE_OFFSET_Y, emit_missile_hit, emit_panic,
 };
-use super::{damage_ground_range, damage_single_cell, demolition_bro, spawn_strike};
+use super::{damage_ground_range, demolition_bro, spawn_strike};
 
 const UNIT_HIT_RADIUS: f32 = 12.0;
 const SHOT_HIT_RADIUS: f32 = 9.0;
@@ -49,7 +50,8 @@ const HOLY_WATER_BLESS_INTERVAL: f32 = 0.2;
 const HOLY_WATER_BLESS_RADIUS: f32 = 24.0;
 const HOLY_WATER_BLESS_DURATION: f32 = 1.7;
 const MAX_PUFF_DELAY: f32 = 0.04;
-const FORCE_DAMAGE_GROUND_CHANCE: f32 = 0.15;
+/// `forceDamageGroundChance`.
+pub(super) const FORCE_DAMAGE_GROUND_CHANCE: f32 = 0.15;
 const STEP_SHAKE: f32 = 0.2;
 const MATILDA_MARK_RANGE: f32 = 20.0;
 const MATILDA_TIME: f32 = 1.25;
@@ -258,7 +260,6 @@ pub struct FlameWallExplosion {
     max_row: i32,
     used: Vec<bool>,
     active: Vec<FloodPoint>,
-    burn_blocks: Vec<(i32, i32)>,
     /// New cells of a hostile wall.
     scorched: Vec<Vec2>,
     persistent: Vec<(i32, i32)>,
@@ -301,7 +302,6 @@ pub fn spawn_flame_wall(
                 max_row: 0,
                 used: Vec::new(),
                 active: Vec::new(),
-                burn_blocks: Vec::new(),
                 scorched: Vec::new(),
                 persistent: Vec::new(),
                 puddle_visuals: Vec::new(),
@@ -490,27 +490,12 @@ fn apply_cell_effect(
                 emit_missile_hit(&mut fb.missile_hits, center, reach, 10, delay);
             }
 
-            // Ignite flammable ground and barrels around the cell (`FlameWallExplosion.cs:388`).
+            // Around the cell that the flame comes from, and its lower left corner.
             if wall.params.burn_ground {
-                let below_row = row - 1;
-                if below_row >= 0 {
-                    let raw = grid.raw(col, below_row);
-                    if raw == 16 || raw == 17 {
-                        let bpos = Vec2::new(col as f32 * TILE, below_row as f32 * TILE);
-                        damage_single_cell(grid, fb, col as usize, below_row as usize, bpos, 1);
-                    } else if matches!(raw, 1 | 4 | 18 | 43)
-                        && next_unit(&mut wall.rng) < FORCE_DAMAGE_GROUND_CHANCE
-                    {
-                        commands.spawn((
-                            crate::doodads::FirePatch::new(1.5, 0),
-                            Transform::from_xyz(
-                                col as f32 * TILE,
-                                below_row as f32 * TILE + TILE * 0.5,
-                                0.0,
-                            ),
-                        ));
-                    }
-                }
+                let from = center - Vec2::new(dir_col as f32, dir_row as f32) * TILE;
+                let is_forced = next_unit(&mut wall.rng) < FORCE_DAMAGE_GROUND_CHANCE;
+                commands.spawn(Ignition::Beside { is_forced }.at(from));
+                commands.spawn(Ignition::Lick(5).at(from - TILE * 0.5));
             }
 
             // Spawn one of the 3 `FlameWallTestFlame*` puffs (`FlameWallExplosion.cs:342`).
@@ -839,10 +824,8 @@ fn run_points(
                                     dir_row: 0,
                                 });
                                 spawned_any = true;
-                            } else if wall.params.block_damage > 0
-                                && !wall.burn_blocks.contains(&(nc, nr))
-                            {
-                                wall.burn_blocks.push((nc, nr));
+                            } else if wall.params.block_damage > 0 {
+                                commands.spawn(burn_in_way(wall.params, pt));
                             }
                         }
                     }
@@ -884,10 +867,8 @@ fn run_points(
                                     dir_row: 0,
                                 });
                                 spawned_any = true;
-                            } else if wall.params.block_damage > 0
-                                && !wall.burn_blocks.contains(&(nc, nr))
-                            {
-                                wall.burn_blocks.push((nc, nr));
+                            } else if wall.params.block_damage > 0 {
+                                commands.spawn(burn_in_way(wall.params, pt));
                             }
                         }
                     }
@@ -1137,23 +1118,11 @@ fn run_points(
     }
 }
 
-fn flush_burn_blocks(
-    grid: &mut TerrainGrid,
-    fb: &mut PlayerFeedback,
-    wall: &mut FlameWallExplosion,
-) {
-    if wall.burn_blocks.is_empty() || wall.params.block_damage <= 0 {
-        wall.burn_blocks.clear();
-        return;
-    }
-    let dmg = wall.params.block_damage;
-    let blocks = std::mem::take(&mut wall.burn_blocks);
-    for (col, row) in blocks {
-        if col >= 0 && row >= 0 {
-            let pos = Vec2::new(col as f32 * TILE, row as f32 * TILE);
-            damage_single_cell(grid, fb, col as usize, row as usize, pos, dmg);
-        }
-    }
+/// `burnBlocksInPath`: whichever block stops the flames, the one above and to the right
+/// of them burns.
+fn burn_in_way(params: &FlameWallParams, from: FloodPoint) -> (Ignition, Transform) {
+    let block = Vec2::new(from.col as f32 + 1.0, from.row as f32 + 1.0);
+    Ignition::Block(params.block_damage).at(block * TILE)
 }
 
 /// About as far as `Map.HitUnits` with a range of 12 from the middle of a cell.
@@ -1420,7 +1389,6 @@ pub fn update_flame_walls(
                     0.1,
                 );
             }
-            flush_burn_blocks(&mut grid, fb, &mut wall);
             scorch_hero(&mut enemy_booms, &mut wall);
             let done = if is_holy {
                 wall.elapsed > wall.max_time
@@ -1479,7 +1447,6 @@ pub fn update_flame_walls(
                 bless_hero_in_puddle(&wall, fb, &player_q);
             }
         }
-        flush_burn_blocks(&mut grid, fb, &mut wall);
         scorch_hero(&mut enemy_booms, &mut wall);
         let done = if is_holy {
             wall.elapsed > wall.max_time || (wall.active.is_empty() && wall.persistent.is_empty())

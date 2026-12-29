@@ -4,11 +4,11 @@
 use bevy::prelude::*;
 
 use crate::assets::bro_audio;
+use crate::block_fires::Ignition;
 use crate::doodads::{DoodadSprites, Z_ENEMY_BULLET};
 use crate::enemies::{EnemyRocket, MISSILE_SIZE};
 use crate::fireballs::{FireKind, Mark, mark_fall, throw};
 use crate::parallax::VIEW_HALF_WIDTH;
-use crate::player::bros::brodell::on_bombardment_impact;
 use crate::player::{EnemyExplosion, Explosion, UnitBlast, raycast_solid_terrain};
 use crate::terrain::TerrainGrid;
 use crate::vehicles::{Engine, is_near};
@@ -97,6 +97,7 @@ pub fn burst(
         radius: RANGE,
         damage: DAMAGE,
         units: UNITS,
+        ..default()
     });
     enemy_booms.write(EnemyExplosion {
         pos,
@@ -104,7 +105,8 @@ pub fn burst(
         damage: DAMAGE,
     });
     emit_vfx(vfx, VfxEvent::HotFlash { pos, strength: 1.0 });
-    on_bombardment_impact(commands, pos, vfx);
+    commands.spawn(Ignition::Rays(RANGE * 0.7).at(pos));
+    emit_vfx(vfx, VfxEvent::FlamePuff { pos });
 }
 
 /// `BombardmentRepeat`.

@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 use super::corpses::{CORPSE_LIFE, FRESH_BODY_TIME, MookCorpse, spawn_mook_corpse};
-use super::fire::{Blaze, SHIELD_LIMIT, set_alight};
+use super::fire::{Blaze, is_flame, set_alight};
 use super::mook_kinds::MookKind;
 use super::mooks::{Mook, MookExtra, SUICIDE_DAMAGE};
 use super::pulses::disarm_shield;
@@ -61,7 +61,7 @@ pub(super) fn bullet_sweep_samples(
 
 /// `DamageType.Fire`.
 fn is_fire(class: &str, strike: Option<&StrikeBox>) -> bool {
-    matches!(class, "FlameBullet" | "FlameShotgunProjectile")
+    is_flame(class)
         || strike.is_some_and(|strike| {
             matches!(
                 strike.tag,
@@ -71,6 +71,7 @@ fn is_fire(class: &str, strike: Option<&StrikeBox>) -> bool {
                     | "molotov_contact"
                     | "molotov_fire"
                     | "toll_broad_fire"
+                    | "air_strike"
                     | "brocketeer_blastoff"
             )
         })
@@ -409,18 +410,10 @@ pub fn resolve_doodad_hits(
                             && ex.panic <= 0.0
                             && hit_dir != mook.facing
                     });
-                    // The shield keeps off only what comes from the front, and the
-                    // fire counts from every side.
-                    let is_kept_off = is_fire
-                        && extra.as_deref_mut().is_some_and(|ex| {
-                            ex.fire_on_shield += unit_dmg;
-                            shielded_front && ex.fire_on_shield <= SHIELD_LIMIT
-                        });
-                    let unit_dmg = match extra.as_deref_mut() {
-                        _ if is_kept_off => 0,
-                        Some(ex) if is_fire => ex.gather_heat(unit_dmg),
-                        _ => unit_dmg,
-                    };
+                    let burnt = extra.as_deref_mut().filter(|_| is_fire);
+                    let felt = burnt.map(|ex| ex.feel_fire(unit_dmg, hit_dir != mook.facing));
+                    let is_kept_off = felt == Some(None);
+                    let unit_dmg = felt.map_or(unit_dmg, Option::unwrap_or_default);
                     let fire_side = if blow.x >= 0.0 { 1.0 } else { -1.0 };
                     if shielded_front && !is_fire {
                         let mpos = tf.translation.truncate();
@@ -592,9 +585,10 @@ pub fn resolve_doodad_hits(
                                     radius: 40.0,
                                     damage: SUICIDE_DAMAGE,
                                     units: BOMBER_BLAST,
+                                    ..default()
                                 });
                                 // `MookJetpack.Explode`.
-                                commands.spawn(Blaze::new(64.8, 1).at(feet));
+                                commands.spawn(Blaze::new(64.8, 1).lighting_blocks().at(feet));
                                 gore::blow_apart(&mut vfx, who, feet);
                             } else {
                                 let body = spawn_mook_corpse(

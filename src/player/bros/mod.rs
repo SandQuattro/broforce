@@ -175,7 +175,7 @@ pub type BroShotQuery = (
 /// Nested query element appended to `update_grenades` for bro-specific grenade states.
 pub type BroGrenadeQuery = (
     Option<&'static mut super::specials::ClusterWaves>,
-    Option<&'static super::specials::MolotovFire>,
+    Option<&'static mut super::specials::MolotovFire>,
     Option<&'static demolition_bro::FreezeBomb>,
     Option<&'static broney_ross::SwarmSticky>,
     Option<&'static mut broney_ross::StickyUnit>,

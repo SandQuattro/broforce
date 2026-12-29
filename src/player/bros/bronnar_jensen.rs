@@ -54,7 +54,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{Blaze, FirePatch};
+use crate::doodads::Blaze;
 use crate::parallax::TILE;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
@@ -604,12 +604,10 @@ pub(crate) fn step_sticky_grenade(
                 radius: def.explode_range,
                 damage: def.damage,
                 units: units_of(def.class, def.explode_range, 0.0),
+                ..default()
             });
-            commands.spawn(Blaze::new(def.explode_range * 1.1, 5).at(pos));
-            commands.spawn((
-                FirePatch::new(2.2, 1),
-                Transform::from_xyz(pos.x, pos.y, 0.0),
-            ));
+            let blaze = Blaze::new(def.explode_range * 1.1, 5).lighting_blocks();
+            commands.spawn(blaze.at(pos));
             emit_sfx(sfx, Sfx::Explosion);
             emit_vfx(vfx, VfxEvent::FlamePuff { pos });
         }
@@ -618,8 +616,8 @@ pub(crate) fn step_sticky_grenade(
 }
 
 /// Executes `RemoteControlExplosiveCar.MakeEffects` (`RemoteControlExplosiveCar.cs:92-112`):
-/// `Explosion(damage=50, range=50)` that strikes the units from `(X, Y - 32)`, ground
-/// `FirePatch` burn 5, 5 plumes at `360 px/s`, and `CameraShake` `1.0`.
+/// `Explosion(damage=50, range=50)` that strikes the units from `(X, Y - 32)`,
+/// 5 plumes at `360 px/s`, and `CameraShake` `1.0`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn detonate_rc_car(
     commands: &mut Commands,
@@ -636,12 +634,10 @@ pub(crate) fn detonate_rc_car(
         radius: range,
         damage,
         units: UnitBlast::new(range, range * 0.8, 200.0, 200.0).raised(-32.0),
+        ..default()
     });
-    commands.spawn(Blaze::new(range, 5).at(blast_pos));
-    commands.spawn((
-        FirePatch::new(2.4, 2),
-        Transform::from_xyz(blast_pos.x, blast_pos.y, 0.0),
-    ));
+    let blaze = Blaze::new(range, 5).lighting_blocks();
+    commands.spawn(blaze.at(blast_pos));
     if let Some(s) = shake.as_deref_mut() {
         s.add(CAR_SHAKE);
     }

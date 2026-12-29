@@ -631,6 +631,7 @@ pub fn burst_souls(
                 radius: 20.0,
                 damage: BLAST_DAMAGE,
                 units: UnitBlast::new(55.2, 36.0, 500.0, 300.0).raised(3.0),
+                ..default()
             });
         }
         if let Some(booms) = enemy_booms.as_deref_mut()

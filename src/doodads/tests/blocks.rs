@@ -13,8 +13,8 @@ use crate::doodads::barrels::{
 use crate::doodads::enemy_bullets::update_enemy_bullets;
 use crate::doodads::explosions::{apply_explosions, throw_heroes_up};
 use crate::doodads::falling_blocks::update_falling_blocks;
-use crate::doodads::fire::{FirePatch, burn_units, update_fire_patches};
-use crate::doodads::mooks::{Mook, MookExtra};
+use crate::doodads::fire::Blaze;
+use crate::doodads::mooks::Mook;
 use crate::parallax::TILE;
 use crate::player::{Bullet, Player, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
@@ -233,7 +233,7 @@ fn frames_until(app: &mut App, what: &str, done: impl Fn(&mut App) -> bool) -> u
             return frame;
         }
         assert!(!explodes_within(app, 1), "exploded before {what}");
-        assert_eq!(count::<FirePatch>(app), 0);
+        assert_eq!(count::<Blaze>(app), 0);
     }
     panic!("never: {what}");
 }
@@ -339,71 +339,6 @@ fn falling_crate_crushes_mook_into_gibs_and_shatters_on_floor() {
         count::<crate::terrain::FallingBlock>(&mut app),
         0,
         "falling block shattered on floor impact"
-    );
-}
-
-#[test]
-fn fire_patch_ignites_mook_burns_wood_and_spreads_to_neighbors() {
-    let mut grid = TerrainGrid {
-        width: 8,
-        height: 6,
-        cells: vec![vec![0; 8]; 6],
-        back: vec![vec![0; 8]; 6],
-        ..default()
-    };
-    grid.cells[1][1..7].fill(4); // flammable wooden bridge planks
-    let hp = crate::terrain::TerrainHealth::from_grid(&grid);
-    let mut app = App::new();
-    app.add_message::<Sfx>();
-    app.add_message::<VfxEvent>();
-    app.insert_resource(Time::<()>::default());
-    app.insert_resource(grid);
-    app.insert_resource(hp);
-    app.insert_resource(crate::terrain::TerrainDirty::default());
-    app.add_systems(Update, (update_fire_patches, burn_units).chain());
-
-    let gun = app.world_mut().spawn_empty().id();
-    let me = app
-        .world_mut()
-        .spawn((
-            Mook {
-                vel: Vec2::ZERO,
-                facing: 1.0,
-                grounded: true,
-                frame: 0,
-                frame_counter: 0.0,
-                gun_frame: 0,
-                fire_timer: 1.0,
-                fire_anim: 0.0,
-                alive: true,
-                gun,
-                stun: 0.0,
-            },
-            MookExtra::default(),
-            Transform::from_xyz(48.0, 26.0, 0.0),
-        ))
-        .id();
-    app.world_mut()
-        .spawn((FirePatch::new(3.0, 2), Transform::from_xyz(48.0, 26.0, 0.0)));
-
-    for _ in 0..90 {
-        app.world_mut()
-            .resource_mut::<Time>()
-            .advance_by(Duration::from_secs_f32(1.0 / 60.0));
-        app.update();
-    }
-    let ex = app.world().get::<MookExtra>(me).unwrap();
-    assert!(
-        ex.burning > 0.0 && ex.panic_dir != 0.0,
-        "FirePatch ignites Mook into burning panic ({ex:?})"
-    );
-    assert!(
-        count::<FirePatch>(&mut app) >= 2,
-        "FirePatch spreads to adjacent flammable bridge planks"
-    );
-    assert!(
-        app.world().resource::<crate::terrain::TerrainDirty>().0,
-        "FirePatch burns through wooden bridge plank underneath"
     );
 }
 
@@ -573,10 +508,6 @@ fn barrel_rolls_when_pushed_falls_down_ladder_and_explodes_on_landing() {
         app.world().get_entity(me).is_err(),
         "falling barrel must crush the Mook standing at the bottom of the ladder"
     );
-    assert!(
-        count::<FirePatch>(&mut app) >= 1,
-        "oil barrel (variant=1) must spawn a FirePatch on impact detonation"
-    );
 }
 
 #[test]
@@ -620,6 +551,7 @@ fn barrel_explosion_kills_player_while_own_explosion_only_knocks_self() {
             radius: 48.0,
             damage: 25,
             units: crate::player::UnitBlast::new(48.0, 48.0, 400.0, 300.0),
+            ..default()
         });
     app.world_mut()
         .resource_mut::<Time>()

@@ -3,9 +3,7 @@
 use super::hanging::hall;
 use super::*;
 use crate::acid::Acid;
-use crate::doodads::{
-    Blaze, FirePatch, Mook, MookCorpse, MookExtra, MookKind, burn_units, update_fire_patches,
-};
+use crate::doodads::{Blaze, Mook, MookCorpse, MookExtra, MookKind, burn_units};
 use crate::player::bros::spawn_strike;
 use crate::undead_bomber::burn_fuses;
 use crate::warlock::Lifted;
@@ -21,12 +19,7 @@ fn wait(app: &mut App, seconds: f32) {
 
 fn yard() -> App {
     let mut app = hall(0, None);
-    app.add_systems(
-        Update,
-        (update_fire_patches, burn_units)
-            .chain()
-            .after(crate::doodads::apply_explosions),
-    );
+    app.add_systems(Update, burn_units.after(crate::doodads::apply_explosions));
     app
 }
 
@@ -274,18 +267,6 @@ fn an_alien_brute_burns_without_fear() {
     assert!(cries(&app));
 }
 
-/// `Block.RunBurnLogic`: one point each 0.25 s, 12 px around.
-#[test]
-fn burning_ground_strikes_four_times_a_second() {
-    let mut app = yard();
-    let mook = enemy(&mut app, MookKind::BigGuy, SPOT, 99);
-    app.world_mut().get_mut::<Mook>(mook).unwrap().stun = 60.0;
-    let fire = Transform::from_xyz(SPOT.x, FLOOR + 3.0, 0.0);
-    app.world_mut().spawn((FirePatch::new(9.0, 0), fire));
-    wait(&mut app, 2.05);
-    assert_eq!(state(&app, mook).unwrap().burn_damage, 8);
-}
-
 /// Only some blasts set fire to the enemies around them.
 #[test]
 fn blasts_do_not_burn() {
@@ -296,6 +277,7 @@ fn blasts_do_not_burn() {
         radius: 45.0,
         damage: 10,
         units: UnitBlast::new(90.0, 45.0, 200.0, 300.0),
+        ..default()
     });
     wait(&mut app, 0.1);
     assert!(!burns(&app, mook));

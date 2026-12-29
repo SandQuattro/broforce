@@ -343,7 +343,8 @@ pub fn update_propane_rockets(
                     pos,
                     radius: PROPANE_BLAST,
                     damage: crate::player::BARREL_DAMAGE,
-                    units: UnitBlast::new(PROPANE_BLAST * 1.2, PROPANE_BLAST, 200.0, 300.0),
+                    is_fire: true,
+                    units: UnitBlast::new(PROPANE_BLAST * 1.2, PROPANE_BLAST, 200.0, 300.0).fiery(),
                 });
             }
             if let Some(eb) = enemy_booms.as_deref_mut() {

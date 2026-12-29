@@ -9,8 +9,8 @@
 //!   Sticks immediately to nearby walls/ceilings (`CheckSpawnPoint`: 16 px left,
 //!   12 px right, 26 px up; unsticks if terrain is destroyed) OR sticks to
 //!   living Mooks in flight (`TryStickToUnit`), making them panic/run around
-//!   until the 28 px, 25-damage fiery blast detonates (`BurnUnitsAround` +
-//!   ground `FirePatch`). Bounces off floors/walls (`bounceX = 0.7, bounceY = 0.3,
+//!   until the 28 px, 25-damage fiery blast detonates and sets wood alight
+//!   (`BurnUnitsAround`). Bounces off floors/walls (`bounceX = 0.7, bounceY = 0.3,
 //!   friction = 0.4, gravity = 600`) after which `stickyToUnits` clears.
 //! - **Special (`SachelPackTurkey`):** instant `PressSpecial()` (no 4-frame
 //!   grenade windup). Throws a 32×32 4-frame (`0.10 s/frame`) explosive turkey
@@ -26,7 +26,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs::{BroDef, ProjectileDef};
 use crate::audio::Sfx;
-use crate::doodads::{Blaze, FirePatch};
+use crate::doodads::Blaze;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
@@ -414,7 +414,7 @@ pub(crate) fn throw_turkey_special(
     }
 }
 
-/// Spawns `SachelPack.MakeEffects` fiery detonation (blast + ground `FirePatch`).
+/// Spawns `SachelPack.MakeEffects` fiery detonation, which sets wood alight.
 pub(crate) fn detonate_sachel_pack(
     commands: &mut Commands,
     booms: &mut MessageWriter<Explosion>,
@@ -426,19 +426,17 @@ pub(crate) fn detonate_sachel_pack(
         pos,
         radius: DYNAMITE_RANGE,
         damage: DYNAMITE_DAMAGE,
+        is_fire: true,
         units: units_of("SachelPack", DYNAMITE_RANGE, 0.0),
     });
-    commands.spawn(Blaze::new(DYNAMITE_RANGE * 1.1, 5).at(pos));
-    commands.spawn((
-        FirePatch::new(2.2, 1),
-        Transform::from_xyz(pos.x, pos.y, 0.0),
-    ));
+    let blaze = Blaze::new(DYNAMITE_RANGE * 1.1, 5).lighting_blocks();
+    commands.spawn(blaze.at(pos));
     emit_sfx(sfx, Sfx::Explosion);
     emit_vfx(vfx, VfxEvent::FlamePuff { pos });
 }
 
 /// Spawns `SachelPackTurkey.MakeEffects` massive fiery detonation (`range = 80`,
-/// `damage = 35`, ground `FirePatch` spread + smoke/fire plumes).
+/// `damage = 35`, burning wood + smoke/fire plumes).
 pub(crate) fn detonate_turkey(
     commands: &mut Commands,
     booms: &mut MessageWriter<Explosion>,
@@ -451,14 +449,10 @@ pub(crate) fn detonate_turkey(
         radius: TURKEY_RANGE,
         damage: TURKEY_DAMAGE,
         units: units_of("SachelPackTurkey", TURKEY_RANGE, 0.0),
+        ..default()
     });
-    commands.spawn(Blaze::new(TURKEY_RANGE, 5).at(pos));
-    for dx in [-24.0_f32, 0.0, 24.0] {
-        commands.spawn((
-            FirePatch::new(2.6, 2),
-            Transform::from_xyz(pos.x + dx, pos.y, 0.0),
-        ));
-    }
+    let blaze = Blaze::new(TURKEY_RANGE, 5).lighting_blocks();
+    commands.spawn(blaze.at(pos));
     emit_sfx(sfx, Sfx::Explosion);
     emit_vfx(vfx, VfxEvent::HotFlash { pos, strength: 0.9 });
     for off in [

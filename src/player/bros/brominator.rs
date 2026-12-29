@@ -467,6 +467,7 @@ pub(crate) fn tick_custom_melee(
                         radius: SMASH_GROUND_RANGE,
                         damage: SMASH_GROUND_DAMAGE,
                         units: UnitBlast::new(64.0, 20.0, 300.0, 240.0),
+                        ..default()
                     });
                 }
                 emit_sfx(&mut fb.sfx, Sfx::Explosion);

@@ -417,6 +417,7 @@ fn detonate_bomb(
         pos,
         radius,
         damage: def.damage.max(15),
+        is_fire: true,
         units: units_of(def.class, radius, 0.0),
     });
     spawn_flame_wall(

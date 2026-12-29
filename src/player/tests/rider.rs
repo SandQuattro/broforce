@@ -193,6 +193,7 @@ fn a_bullet_in_the_back_kills_the_rider() {
         radius: 40.0,
         damage: 20,
         units: UnitBlast::new(52.0, 40.0, 200.0, 300.0),
+        ..default()
     };
     app.world_mut().write_message(blast);
     run_for(&mut app, 0.2, PlayerInput::default());
@@ -848,6 +849,7 @@ fn the_satchel_stays_on_the_body_of_the_thrown_mook() {
         radius: 12.0,
         damage: 9,
         units: UnitBlast::new(16.0, 12.0, 200.0, 300.0),
+        ..default()
     });
     step_app(&mut app, PlayerInput::default());
     assert!(app.world().get_entity(mook).is_err());
