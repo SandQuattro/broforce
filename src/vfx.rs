@@ -263,42 +263,6 @@ impl VfxSprites {
     }
 }
 
-/// Crisp micro-hitstop freeze triggered by heavy explosions and boss kills
-/// while camera shake continues vibrating.
-#[derive(Resource, Default, Debug, Clone)]
-pub struct HitStop {
-    pub timer: f32,
-}
-
-impl HitStop {
-    pub fn trigger(&mut self, secs: f32) {
-        self.timer = self.timer.max(secs);
-    }
-
-    pub fn active(&self) -> bool {
-        self.timer > 0.0
-    }
-}
-
-pub fn update_hitstop(time: Res<Time>, mut hs: ResMut<HitStop>) {
-    if hs.timer > 0.0 {
-        hs.timer = (hs.timer - time.delta_secs().clamp(0.0, MAX_DT)).max(0.0);
-    }
-}
-
-/// Registers the messages of a blast. They do not age in the freeze that the
-/// blast causes, so whoever stands still then can read them afterwards.
-pub fn keep_blasts<M: Message>(app: &mut App) {
-    app.init_resource::<Messages<M>>();
-    app.add_systems(First, age_blasts::<M>);
-}
-
-fn age_blasts<M: Message>(hitstop: Res<HitStop>, mut blasts: ResMut<Messages<M>>) {
-    if !hitstop.active() {
-        blasts.update();
-    }
-}
-
 pub use platformer_core::camera::CameraShake;
 
 /// Fullscreen space-warp post-process uniform attached to `Camera2d`.
@@ -1207,7 +1171,6 @@ pub fn spawn_vfx(
     mut commands: Commands,
     sprites: Option<Res<VfxSprites>>,
     mut shake: Option<ResMut<CameraShake>>,
-    mut hitstop: Option<ResMut<HitStop>>,
     mut distortion: Option<ResMut<DistortionWaves>>,
     mut reader: MessageReader<VfxEvent>,
     debris_q: Query<(), With<DebrisParticle>>,
@@ -1708,13 +1671,10 @@ pub fn spawn_vfx(
                 if let Some(s) = shake.as_deref_mut() {
                     s.add((radius / 48.0).clamp(0.35, 0.95));
                 }
-                if radius >= 44.0 {
-                    if let Some(dist) = distortion.as_deref_mut() {
-                        dist.spawn_blast_wobble(pos);
-                    }
-                    if let Some(hs) = hitstop.as_deref_mut() {
-                        hs.trigger(if radius >= 60.0 { 0.045 } else { 0.032 });
-                    }
+                if radius >= 44.0
+                    && let Some(dist) = distortion.as_deref_mut()
+                {
+                    dist.spawn_blast_wobble(pos);
                 }
                 // Central large fireball (`ExplosionBallLarge`: frames 1..32, starting
                 // on the bright white flash rather than the black silhouette f0).
@@ -2176,9 +2136,6 @@ pub fn spawn_vfx(
                 // 6x `flame_blue` electric blue plasma fireballs + smoke + blue sparks!
                 if let Some(s) = shake.as_deref_mut() {
                     s.add(0.88);
-                }
-                if let Some(hs) = hitstop.as_deref_mut() {
-                    hs.trigger(0.032);
                 }
                 if let Some(dist) = distortion.as_deref_mut() {
                     dist.spawn_noisy_wobble(pos);
@@ -2698,9 +2655,6 @@ pub fn spawn_vfx(
             VfxEvent::BloodBurst { pos, count, big } => {
                 if let Some(s) = shake.as_deref_mut() {
                     s.add(if big { 0.38 } else { 0.16 });
-                }
-                if big && let Some(hs) = hitstop.as_deref_mut() {
-                    hs.trigger(0.05);
                 }
                 let scale = if big { 1.35 } else { 1.0 };
                 // Original `BloodSprayExplode1`: 8 frames of 32x32.
@@ -4052,20 +4006,18 @@ mod tests {
     }
 
     #[test]
-    fn hitstop_barrel_sparks_flame_and_ceiling_debris_spawn_and_decay() {
+    fn barrel_sparks_flame_and_ceiling_debris_spawn_and_decay() {
         let mut app = App::new();
         app.add_message::<VfxEvent>();
         app.insert_resource(Time::<()>::default());
         app.insert_resource(test_sprites());
         app.insert_resource(CameraShake::default());
-        app.insert_resource(HitStop::default());
         app.add_systems(
             Update,
             (
                 |mut time: ResMut<Time>| {
                     time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
                 },
-                update_hitstop,
                 spawn_vfx,
                 update_vfx,
             )
@@ -4090,10 +4042,6 @@ mod tests {
         }
         app.update();
         assert!(
-            app.world().resource::<HitStop>().active(),
-            "large explosion triggers micro-hitstop"
-        );
-        assert!(
             app.world_mut()
                 .query::<&AnimatedVfx>()
                 .iter(app.world())
@@ -4106,13 +4054,6 @@ mod tests {
                 .iter(app.world())
                 .count()
                 >= 10
-        );
-        for _ in 0..10 {
-            app.update();
-        }
-        assert!(
-            !app.world().resource::<HitStop>().active(),
-            "micro-hitstop decays cleanly after a few frames"
         );
     }
 
@@ -4241,7 +4182,6 @@ mod tests {
         app.insert_resource(Time::<()>::default());
         app.insert_resource(test_sprites());
         app.insert_resource(CameraShake::default());
-        app.insert_resource(HitStop::default());
         app.insert_resource(DistortionWaves::default());
         app.add_systems(Update, spawn_vfx);
         {
@@ -4279,7 +4219,6 @@ mod tests {
             "5 muzzle sparks + 2 beam sparks + 14 explosion blue sparks = 21"
         );
         assert!(app.world().resource::<CameraShake>().trauma > 1.0);
-        assert!(app.world().resource::<HitStop>().active());
         let dw = &app.world().resource::<DistortionWaves>().waves;
         assert_eq!(dw.len(), 1, "NoisyExplosion spawns Quick Distortion Wobble");
         assert!((dw[0].size - 52.0).abs() < 0.01);

@@ -9,13 +9,16 @@ use super::shocks::{dredd, shock};
 use super::soldiers::{extra, has_gun};
 use super::*;
 use crate::doodads::{
-    GasCloud, GasVent, Mook, MookCorpse, MookExtra, MookKind, burst_gas, run_tear_gas, update_mooks,
+    GasCloud, GasVent, Mook, MookCorpse, MookExtra, MookKind, burst_gas, run_blindness,
+    run_tear_gas, update_mooks,
 };
 use crate::vfx::AnimatedVfx;
 
 /// The gas spreads from this cell of a long hall with the floor in row 0.
 fn gas(app: &mut App, col: i32, row: i32) {
-    app.add_systems(Update, run_tear_gas.before(update_mooks));
+    // The game runs it last, so the others come after it in the next frame.
+    let gas_first = run_tear_gas.before(run_blindness).before(update_mooks);
+    app.add_systems(Update, gas_first);
     let cloud = GasCloud::from(Vec2::new(col as f32, row as f32) * TILE);
     app.world_mut().spawn(cloud);
 }
@@ -203,6 +206,8 @@ fn he_chokes_for_four_seconds_and_calms_down() {
         let usual = if i % 9 == 0 { 28..=92 } else { 1..=3 };
         assert!(usual.contains(&frames) || i == last, "{runs:?}");
     }
+    // His mind goes on in the frame after the stun.
+    step_app(&mut app, idle());
     let body = extra(&app, soldier);
     assert!(!body.mind.is_alert() && !body.mind.knows_hero());
     assert_eq!(mook(&app, soldier).stun, 0.0);

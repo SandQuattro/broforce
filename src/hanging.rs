@@ -79,7 +79,6 @@ pub fn cell_of(v: f32) -> i32 {
 pub fn is_frozen(clock: &EnemyClock) -> bool {
     clock.cutscene.as_deref().is_some_and(|c| c.active)
         || clock.fail.as_deref().is_some_and(|f| f.active)
-        || clock.hitstop.as_deref().is_some_and(|h| h.active())
 }
 
 /// `Unit.SuspendFromRope` and `PredabroRope.SetUp`: ties a rope to the block

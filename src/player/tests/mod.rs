@@ -930,14 +930,13 @@ fn bro_app(id: usize) -> App {
     app.insert_resource(crate::terrain::TerrainDirty::default());
     app.insert_resource(crate::terrain::OneWayPlatforms::default());
     app.insert_resource(crate::vfx::CameraShake::default());
-    app.insert_resource(crate::vfx::HitStop::default());
     app.insert_resource(crate::vfx::DistortionWaves::default());
-    app.add_plugins(crate::vfx::keep_blasts::<Explosion>);
-    app.add_plugins(crate::vfx::keep_blasts::<EnemyExplosion>);
-    app.add_plugins(crate::vfx::keep_blasts::<AcidExplosion>);
-    app.add_plugins(crate::vfx::keep_blasts::<PipeBlast>);
-    app.add_plugins(crate::vfx::keep_blasts::<GrenadeBlast>);
-    app.add_plugins(crate::vfx::keep_blasts::<WreckBlast>);
+    app.add_message::<Explosion>();
+    app.add_message::<EnemyExplosion>();
+    app.add_message::<AcidExplosion>();
+    app.add_message::<PipeBlast>();
+    app.add_message::<GrenadeBlast>();
+    app.add_message::<WreckBlast>();
     app.add_message::<NoisyExplosion>();
     app.add_message::<crate::doodads::BlindPulse>();
     app.add_message::<FreezePulse>();
@@ -965,12 +964,7 @@ fn bro_app(id: usize) -> App {
         Visibility::Inherited,
     ));
 
-    app.add_systems(
-        Update,
-        (crate::vfx::update_hitstop, update_special_retriggers)
-            .chain()
-            .before(update_player),
-    );
+    app.add_systems(Update, update_special_retriggers.before(update_player));
     app.add_systems(
         Update,
         (

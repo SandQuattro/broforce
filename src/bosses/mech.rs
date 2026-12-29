@@ -113,10 +113,7 @@ pub fn update_pilotable_mechs(
     mut mechs: Query<(Entity, &mut MookMech, &mut Transform, &mut Sprite), Without<Mook>>,
     mut mooks: Query<(Entity, &mut Mook, &Transform)>,
 ) {
-    if clock.cutscene.is_some_and(|c| c.active)
-        || clock.fail.is_some_and(|f| f.active)
-        || clock.hitstop.is_some_and(|h| h.active())
-    {
+    if clock.cutscene.is_some_and(|c| c.active) || clock.fail.is_some_and(|f| f.active) {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);

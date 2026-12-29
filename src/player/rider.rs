@@ -234,7 +234,6 @@ pub fn update_rider(
 ) {
     if fb.cutscene.as_deref().is_some_and(|c| c.active)
         || fb.fail.as_deref().is_some_and(|f| f.active)
-        || fb.hitstop.as_deref().is_some_and(|h| h.active())
     {
         return;
     }

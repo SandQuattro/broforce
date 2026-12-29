@@ -231,8 +231,6 @@ fn blows_on_the_head_stun_it() {
     assert!(!worm(&mut app).unwrap().is_stunned());
 }
 
-/// `RunWormActivated` of a dead one: it hangs for 1.7 s, and falls. The freeze
-/// after a big blast does not save it.
 /// So that one swing of a knife hurts it once.
 #[test]
 fn the_hero_learns_that_his_blow_has_landed() {
@@ -243,13 +241,10 @@ fn the_hero_learns_that_his_blow_has_landed() {
     assert_eq!(app.world().resource::<StrikeHits>().hits.len(), 1);
 }
 
+/// `RunWormActivated` of a dead one: it hangs for 1.7 s, and falls.
 #[test]
 fn it_dies_and_falls_into_its_hole() {
     let mut app = risen(12);
-    app.add_systems(First, crate::vfx::update_hitstop);
-    app.world_mut()
-        .resource_mut::<crate::vfx::HitStop>()
-        .trigger(0.045);
     app.world_mut().write_message(Explosion {
         pos: Vec2::new(192.0, 20.0),
         radius: 20.0,

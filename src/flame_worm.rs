@@ -248,8 +248,7 @@ pub fn call_worm(
 /// The step of an enemy. `None` while the game stands still.
 pub fn enemy_step(fb: &PlayerFeedback, time: &Time) -> Option<f32> {
     let is_frozen = fb.cutscene.as_deref().is_some_and(|c| c.active)
-        || fb.fail.as_deref().is_some_and(|f| f.active)
-        || fb.hitstop.as_deref().is_some_and(|h| h.active());
+        || fb.fail.as_deref().is_some_and(|f| f.active);
     let is_slow = fb.time_slow.as_deref().is_some_and(|slow| slow.timer > 0.0);
     let dt = time.delta_secs().clamp(0.0, FRAME);
     (!is_frozen).then_some(if is_slow { dt * 0.25 } else { dt })

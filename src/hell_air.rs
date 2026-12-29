@@ -347,9 +347,6 @@ pub fn run_emitters(
     let (Ok(camera), Some(sprites)) = (cameras.single(), sprites) else {
         return;
     };
-    if clock.hitstop.as_deref().is_some_and(|h| h.active()) {
-        return;
-    }
     let dt = clock.step(&time);
     let mut roll = || next_unit(&mut rng);
     for (entity, mut emitter, tf, carrier) in &mut emitters {
@@ -481,9 +478,6 @@ pub fn drift_motes(
     mut motes: Query<(Entity, &mut Mote, &mut Transform, &mut Sprite)>,
     mut rng: Local<u32>,
 ) {
-    if clock.hitstop.as_deref().is_some_and(|h| h.active()) {
-        return;
-    }
     let dt = clock.step(&time);
     for (entity, mut mote, mut tf, mut sprite) in &mut motes {
         mote.age += dt;

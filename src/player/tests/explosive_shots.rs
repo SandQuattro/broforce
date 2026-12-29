@@ -8,7 +8,7 @@ use crate::enemies::*;
 use crate::final_bosses::{FinalBoss, FinalBossKind, update_final_bosses};
 use crate::tanks::{MookTank, TankKind, spawn_tank, strike_tanks};
 use crate::trucks::MookTruck;
-use crate::vfx::{HitStop, update_hitstop};
+use crate::vfx::{VfxSprites, spawn_vfx};
 use std::collections::VecDeque;
 
 const AT: Vec2 = Vec2::new(200.0, 100.0);
@@ -121,7 +121,6 @@ fn range(name: &str) -> (App, Entity) {
     app.add_systems(
         Update,
         (
-            update_hitstop,
             update_vehicles_and_bosses,
             strike_tanks,
             update_walls_of_guns,
@@ -189,10 +188,8 @@ fn an_explosive_shot_explodes_on_everything_that_stops_it() {
     }
 }
 
-/// A blast of 44 px and more freezes the picture for two frames. Whoever stands
-/// still in them takes the damage afterwards.
 #[test]
-fn a_blast_outlasts_the_freeze_that_it_causes() {
+fn a_blast_hurts_everything_that_a_shot_hits() {
     let blast = |name| {
         let (mut app, target) = range(name);
         let world = app.world_mut();
@@ -202,7 +199,6 @@ fn a_blast_outlasts_the_freeze_that_it_causes() {
             damage: 20,
             ..default()
         });
-        world.resource_mut::<HitStop>().trigger(0.032);
         for _ in 0..6 {
             step_app(&mut app, PlayerInput::default());
         }
@@ -218,5 +214,34 @@ fn a_blast_outlasts_the_freeze_that_it_causes() {
             _ => target.get::<FinalBoss>().unwrap().hp,
         };
         assert_eq!(hp, 70, "{name}");
+    }
+}
+
+/// Only a few scenes of the original slow the time down, and no blast does: a button
+/// pressed right after one counts.
+#[test]
+fn a_blast_swallows_no_press() {
+    let pos = AT + Vec2::X * 400.0;
+    for event in [
+        VfxEvent::Explosion { pos, radius: 64.0 },
+        VfxEvent::NoisyExplosion { pos, radius: 28.0 },
+        VfxEvent::BloodBurst {
+            pos,
+            count: 4,
+            big: true,
+        },
+    ] {
+        let name = format!("{event:?}");
+        let mut app = bro_app(0);
+        app.init_resource::<VfxSprites>();
+        app.add_systems(Update, spawn_vfx.after(update_player));
+        app.world_mut().write_message(event);
+        step_app(&mut app, PlayerInput::default());
+        let throw = PlayerInput {
+            special_just_pressed: true,
+            ..default()
+        };
+        step_app(&mut app, throw);
+        assert!(player_full(&mut app).0.using_special, "{name}");
     }
 }

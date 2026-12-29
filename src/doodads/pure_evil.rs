@@ -131,10 +131,7 @@ pub fn update_pure_evil(
         &mut Sprite,
     )>,
 ) {
-    if clock.cutscene.is_some_and(|c| c.active)
-        || clock.fail.is_some_and(|f| f.active)
-        || clock.hitstop.is_some_and(|h| h.active())
-    {
+    if clock.cutscene.is_some_and(|c| c.active) || clock.fail.is_some_and(|f| f.active) {
         return;
     }
     let slow = if clock.time_slow.is_some_and(|ts| ts.timer > 0.0) {
