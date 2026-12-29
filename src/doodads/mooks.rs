@@ -1605,7 +1605,7 @@ pub fn update_mooks(
         }
 
         let can_fight = !(stunned || dancing || panicking || burning);
-        let shoots = if nature.is_some() {
+        let shoots = if let Some(nature) = &nature {
             // `UseFire`: `IsItVisible` and `IsItSortOfVisible`.
             let (height, margin) = match kind {
                 MookKind::BigGuy => (8.0, Vec2::new(6.0, 13.0)),
@@ -1616,7 +1616,7 @@ pub fn update_mooks(
             let is_in_picture = view.is_none_or(|view| is_near(view, at, margin));
             let holds = can_fight && deed.is_some_and(|deed| deed.fires);
             let delay = &mut mook.fire_timer;
-            kind != MookKind::RiotShield
+            nature.has_gun()
                 && extra.as_deref_mut().is_some_and(|ex| {
                     let trigger = (holds, is_in_picture);
                     ex.reflexes.pull(kind, trigger, delay, dt)

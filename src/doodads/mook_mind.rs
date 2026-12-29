@@ -112,6 +112,12 @@ impl Nature {
             pace: if is_hard { 2.5 } else { 1.0 },
         })
     }
+
+    /// Whether he shoots when he fires. A dog bites, a bomber blows himself up, and
+    /// `UseFire` of the others is empty.
+    pub fn has_gun(&self) -> bool {
+        matches!(self.class, Class::Trooper | Class::Bazooka | Class::BigGuy)
+    }
 }
 
 /// `MentalState`.
