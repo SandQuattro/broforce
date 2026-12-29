@@ -46,7 +46,7 @@ pub struct Helicopter {
 }
 
 /// `Vector3.RotateTowards` for directions.
-fn turned_to(from: Vec3, to: Vec3, limit: f32) -> Vec3 {
+pub fn turned_to(from: Vec3, to: Vec3, limit: f32) -> Vec3 {
     let angle = from.angle_between(to);
     if angle <= limit {
         return to.normalize();
@@ -60,7 +60,7 @@ fn turned_to(from: Vec3, to: Vec3, limit: f32) -> Vec3 {
 }
 
 /// The way along the surface.
-fn along_surface(way: Vec3, up: Vec3) -> Option<Vec3> {
+pub fn along_surface(way: Vec3, up: Vec3) -> Option<Vec3> {
     way.reject_from_normalized(up).try_normalize()
 }
 
@@ -241,8 +241,7 @@ const ZOOM_DISTANCE: f32 = 5.0;
 /// `transitionTime` of the way to a territory and of that back.
 const WAY_THERE: f32 = 1.5;
 const WAY_BACK: f32 = 1.0;
-/// `Shake` of a flag that hits the ground.
-const JOLT: f32 = 1.2;
+/// How long a jolt lasts, always the same in the original.
 const JOLT_TIME: f32 = 0.3;
 /// `shakeFrequency`.
 const JOLT_SPEED: f32 = 100.0;
@@ -268,7 +267,7 @@ pub struct Watcher {
     way: Option<Way>,
     /// `isZooming` of a territory: closes in faster.
     is_hasty: bool,
-    /// The direction of the jolt and what is left of it.
+    /// The direction and the strength of the jolt, and what is left of it.
     jolt: (Vec3, f32),
 }
 
@@ -315,14 +314,14 @@ impl Watcher {
         self.way.is_none()
     }
 
-    pub fn shake(&mut self, direction: Vec3) {
-        self.jolt = (direction, JOLT_TIME);
+    pub fn shake(&mut self, direction: Vec3, strength: f32) {
+        self.jolt = (direction * strength, JOLT_TIME);
     }
 
     /// How far a jolt moves the camera.
     pub fn jolt(&self) -> Vec3 {
         let (direction, left) = self.jolt;
-        direction * ((left * JOLT_SPEED).sin() * JOLT * left.max(0.0))
+        direction * ((left * JOLT_SPEED).sin() * left.max(0.0))
     }
 
     /// `RecalculateZoom` and `RunZoom`: close when the helicopter hovers, far
@@ -599,7 +598,7 @@ mod tests {
     fn a_jolt_shakes_the_camera_for_a_moment() {
         let mut watcher = Watcher::new(Vec3::NEG_Z * HEIGHT);
         assert_eq!(watcher.jolt(), Vec3::ZERO);
-        watcher.shake(Vec3::Y);
+        watcher.shake(Vec3::Y, 1.2);
         let mut most = 0f32;
         let (mut ups, mut downs) = (0, 0);
         for _ in 0..18 {

@@ -5,11 +5,16 @@
 //! so do these cameras.
 
 mod art;
+mod clips;
 mod events;
+mod figures;
+mod gulls;
 mod helicopter;
 mod meter;
 mod panel;
 pub mod progress;
+
+use std::f32::consts::TAU;
 
 use bevy::audio::Volume;
 use bevy::camera::visibility::{NoFrustumCulling, RenderLayers};
@@ -18,7 +23,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::sprite_render::Material2dPlugin;
 
-use crate::assets::world_map::{PIECES, TERRITORIES, TerritoryDef, VOICES};
+use crate::assets::world_map::{PIECES, TERRITORIES, TerritoryDef, VARIANTS};
 use crate::flight::{Flight, take_off};
 use crate::flow::{LONGEST_STEP, MissionFail, Remains};
 use crate::input::{PlayerInput, read_player_input};
@@ -29,7 +34,10 @@ use crate::parallax::ParallaxCamera;
 use crate::save::{CampaignProgress, GameSettings};
 use crate::vfx::next_unit;
 use art::{Art, MapMaterial, Shelf, load_hull};
+use clips::move_limbs;
 use events::{Change, Land, News, Props, change_lands, drop_flags, shown_before, tell_news};
+use figures::{move_enemies, spawn_enemies};
+use gulls::{move_gulls, spawn_gulls};
 use helicopter::{Helicopter, Phase, Watcher, feels, look_rotation};
 use meter::{Kind, Meter, draw_meter, spawn_meter};
 use panel::{General, HALF_HEIGHT, Icon, Spot, View};
@@ -67,7 +75,8 @@ impl Plugin for WorldMapPlugin {
                         tell_news,
                         fly,
                         arrive,
-                        (drop_flags, change_lands),
+                        (drop_flags, change_lands, move_enemies, move_gulls),
+                        move_limbs,
                         (draw_globe, draw_icons, draw_general, draw_meter),
                         (speak, play_music),
                     )
@@ -176,6 +185,21 @@ impl Speaker<'_, '_> {
             .spawn((OnMap, AudioPlayer::new(clip), once))
             .id()
     }
+
+    /// One of the variants of a sound.
+    fn one_of(&mut self, name: &str, volume: f32, seed: &mut u32) -> Entity {
+        let count = VARIANTS.iter().find(|variants| variants.0 == name);
+        let count = count.map_or(1, |variants| variants.1);
+        let variant = (next_unit(seed) * count as f32) as u32;
+        self.play(&format!("{name}_{variant}"), volume)
+    }
+}
+
+/// `Random.onUnitSphere`.
+fn any_direction(seed: &mut u32) -> Vec3 {
+    let y = next_unit(seed) * 2.0 - 1.0;
+    let around = Vec2::from_angle(next_unit(seed) * TAU) * (1.0 - y * y).sqrt();
+    Vec3::new(around.x, y, around.y)
 }
 
 /// Debug hook: `BF_MAP=<id>` starts above a territory whose turn comes now,
@@ -205,6 +229,7 @@ fn open(
     mut speaker: Speaker,
     target: Query<&RenderTarget, With<ParallaxCamera>>,
     mut cameras: Query<(Entity, &mut Camera)>,
+    mut seed: Local<u32>,
 ) {
     remains.clear(&mut commands);
     let mut sleepers = vec![];
@@ -257,6 +282,8 @@ fn open(
     }
     spawn_cameras(&mut commands, &mut art, watcher, target);
     spawn_globe(&mut commands, &mut art, &seen);
+    spawn_enemies(&mut commands, &mut art, &mut seed);
+    spawn_gulls(&mut commands, &mut art, &mut seed);
     spawn_helicopter(&mut commands, &mut art, helicopter);
     spawn_interface(&mut commands, &mut art);
     spawn_meter(
@@ -786,8 +813,7 @@ fn speak(
     mut seed: Local<u32>,
 ) {
     if general.talks() && voices.is_empty() {
-        let sentence = (next_unit(&mut seed) * VOICES as f32) as u32;
-        let voice = speaker.play(&format!("general_{sentence}"), VOICE_VOLUME);
+        let voice = speaker.one_of("general", VOICE_VOLUME, &mut seed);
         speaker.commands.entity(voice).insert(Voice);
     }
 }
@@ -845,9 +871,13 @@ fn close(
 #[cfg(test)]
 mod tests {
     use bevy::app::TaskPoolPlugin;
+    use bevy::ecs::system::RunSystemOnce;
 
     use super::art::Paint;
+    use super::clips::Limb;
     use super::events::FallingFlag;
+    use super::figures::Enemy;
+    use super::gulls::Gull;
     use super::*;
     use crate::audio::MusicState;
     use crate::extraction::ExtractionState;
@@ -1148,6 +1178,144 @@ mod tests {
         assert!(!watcher(&mut app).follows());
         hear_the_news(&mut app);
         assert!(!sees(&mut app, Territory::Indonesia));
+    }
+
+    /// The enemies that are seen on a territory.
+    fn garrison(app: &mut App, territory: Territory) -> Vec<(Entity, Transform)> {
+        let spots = TERRITORIES[index_of(territory)].enemies;
+        let mut enemies = app
+            .world_mut()
+            .query_filtered::<(Entity, &Transform, &Visibility), With<Enemy>>();
+        let near = |place: &Transform| {
+            let up = place.translation.normalize();
+            let is_there = |&spot: &[f32; 3]| up.dot(Vec3::from(spot).normalize()) > 0.999_999;
+            spots.iter().any(is_there)
+        };
+        enemies
+            .iter(app.world())
+            .filter(|(_, place, visibility)| near(place) && **visibility != Visibility::Hidden)
+            .map(|(enemy, place, _)| (enemy, *place))
+            .collect()
+    }
+
+    #[test]
+    fn soldiers_come_with_the_terror() {
+        let mut app = map_after_liberation_of(Territory::Cambodia);
+        assert!(garrison(&mut app, Territory::Cambodia).is_empty());
+        assert_eq!(garrison(&mut app, Territory::Indonesia).len(), 3);
+        let mut app = map_after_liberation_of(Territory::Indonesia);
+        assert!(garrison(&mut app, Territory::Indonesia).is_empty());
+        assert!(garrison(&mut app, Territory::HongKong).is_empty());
+        frames(&mut app, 2.2);
+        let sizes = |app: &mut App| {
+            let enemies = garrison(app, Territory::HongKong).into_iter();
+            enemies.map(|enemy| enemy.1.scale.x).collect::<Vec<f32>>()
+        };
+        assert_eq!(sizes(&mut app).len(), 5);
+        assert!(sizes(&mut app).iter().all(|s| (0.8..0.95).contains(s)));
+        frames(&mut app, 1.0);
+        assert_eq!(sizes(&mut app), [1.0; 5]);
+    }
+
+    /// The models look along `y`, forwards or backwards, and stand along `z`.
+    #[test]
+    fn soldiers_and_aliens_stand_and_look_at_the_helicopter() {
+        for (territory, ahead, parts) in [
+            (Territory::Vietnam, Vec3::NEG_Y, 1),
+            (Territory::Congo, Vec3::Y, 2),
+        ] {
+            let earlier = TERRITORIES[..index_of(territory)].iter();
+            let mut app = map_after(earlier.flat_map(|def| missions(def.territory)));
+            hear_the_news(&mut app);
+            let above = helicopter(&mut app).place;
+            let mut children = app.world_mut().query::<&Children>();
+            let enemies = garrison(&mut app, territory);
+            assert_eq!(
+                enemies.len(),
+                TERRITORIES[index_of(territory)].enemies.len()
+            );
+            for (enemy, place) in enemies {
+                let up = place.translation.normalize();
+                assert!(place.rotation.mul_vec3(Vec3::Z).dot(up) > 0.999);
+                let way = (above - place.translation).reject_from(up).normalize();
+                let looks = place.rotation.mul_vec3(ahead).dot(way);
+                assert!(looks > 0.999, "{territory:?}: {looks}");
+                let children = children.query(app.world());
+                assert_eq!(children.iter_descendants(enemy).count(), parts);
+            }
+        }
+    }
+
+    #[test]
+    fn a_soldier_has_one_of_ten_cries() {
+        let mut app = map_after([]);
+        let cry = |mut speaker: Speaker| {
+            let mut seed = 0;
+            for _ in 0..200 {
+                speaker.one_of("mook_huh", 1.0, &mut seed);
+            }
+        };
+        app.world_mut().run_system_once(cry).unwrap();
+        for variant in 0..10 {
+            let count = sounds(&mut app, &format!("mook_huh_{variant}."));
+            assert!((5..=40).contains(&count), "{variant}: {count}");
+        }
+    }
+
+    /// How often a sound has begun.
+    fn sounds(app: &mut App, name: &str) -> usize {
+        let mut players = app.world_mut().query::<&AudioPlayer>();
+        let files = app.world().resource::<AssetServer>();
+        let is_it = |player: &&AudioPlayer| {
+            let path = files.get_path(player.0.id());
+            path.is_some_and(|path| path.to_string().contains(name))
+        };
+        players.iter(app.world()).filter(is_it).count()
+    }
+
+    #[test]
+    fn soldiers_throw_themselves_down_before_the_helicopter() {
+        let mut app = map_after([]);
+        // How far the soldiers lean who are seen.
+        let lies = |app: &mut App| {
+            let mut limbs = app
+                .world_mut()
+                .query_filtered::<(&Transform, &ChildOf), With<Limb>>();
+            let is_seen = |part: &ChildOf| {
+                let figure = app.world().entity(part.parent());
+                let visibility = figure.get::<Visibility>();
+                figure.contains::<Enemy>() && visibility != Some(&Visibility::Hidden)
+            };
+            let seen = limbs.iter(app.world()).filter(|(_, part)| is_seen(part));
+            let angle = |place: &Transform| place.rotation.to_axis_angle().1.to_degrees();
+            seen.map(|(place, _)| angle(place)).fold(0f32, f32::max)
+        };
+        assert_eq!(garrison(&mut app, Territory::Vietnam).len(), 2);
+        hear_the_news(&mut app);
+        assert!(lies(&mut app) < 1.0, "they jump up and down");
+        assert_eq!(sounds(&mut app, "mook_huh"), 0);
+        fly_to(&mut app, Territory::Vietnam);
+        frames(&mut app, 0.6);
+        assert!(lies(&mut app) > 85.0);
+        assert_eq!(sounds(&mut app, "mook_huh"), 2);
+    }
+
+    #[test]
+    fn seagulls_fly_around_the_globe_and_die_in_the_rotor() {
+        let mut app = map_after([]);
+        let count = count::<Gull>(&mut app);
+        assert!((20..=50).contains(&count), "{count}");
+        frames(&mut app, 2.0);
+        let mut gulls = app.world_mut().query_filtered::<&Transform, With<Gull>>();
+        let place = gulls.iter(app.world()).next().unwrap().translation;
+        assert!((place.length() - 5.8).abs() < 1e-3);
+        let mut helicopters = app.world_mut().query::<&mut Helicopter>();
+        let mut helicopter = helicopters.single_mut(app.world_mut()).unwrap();
+        helicopter.place = place.normalize() * 5.9;
+        frames(&mut app, FRAME);
+        assert_eq!(self::count::<Gull>(&mut app), count - 1);
+        assert_eq!(sounds(&mut app, "gull_splat"), 1);
+        assert!(watcher(&mut app).jolt() != Vec3::ZERO);
     }
 
     /// The camera must be back above the helicopter.
