@@ -40,6 +40,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::weapons::{spawn_primary_shot, spread_next};
 use super::super::*;
+use super::blow_doodads_at;
 
 /// Serialized `BroboCop.prefab` & `Brobocop.cs` constants.
 pub(crate) const AUTO9_MAX_CHARGE: f32 = 2.65;
@@ -785,6 +786,7 @@ pub(crate) fn tick_custom_melee(
     if b.brobocop_melee_frame >= 4 && !b.brobocop_melee_hit {
         b.brobocop_melee_hit = true;
         let hit_pos = feet + Vec2::new(player.facing * 13.0, 8.0);
+        blow_doodads_at(&mut fb.doodad_blows, hit_pos);
         let punch_def = bro_defs::ProjectileDef {
             class: "BrobocopPunch",
             sprite: None,

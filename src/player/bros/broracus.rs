@@ -42,6 +42,7 @@ use super::flame_wall::FORCE_DAMAGE_GROUND_CHANCE;
 use super::super::specials::Grenade;
 use super::super::weapons::{spawn_primary_shot, spread_next};
 use super::super::*;
+use super::blow_doodads_at;
 
 /// `BaBroracus.UseFire` & `FlameThrower Bullet 1/2/3.prefab` constants.
 pub(crate) const FLAME_OFFSET_X: f32 = 11.0;
@@ -399,6 +400,7 @@ pub(crate) fn tick_custom_melee(
     if b.broracus_melee_frame >= 4 && !b.broracus_melee_hit {
         b.broracus_melee_hit = true;
         let hit_pos = feet + Vec2::new(player.facing * 7.0, 12.0);
+        blow_doodads_at(&mut fb.doodad_blows, hit_pos);
         let punch_def = bro_defs::ProjectileDef {
             class: "BroracusPunch",
             sprite: None,

@@ -43,8 +43,8 @@ use super::super::{Action, ActiveSpecialBuffs, BODY_SIZE, Player, TERRAIN_HALF};
 use super::brade::{HERO_FADER, fader_trail};
 use super::ground_wave::{ExplosionGroundWave, WaveKind, spawn_ground_wave};
 use super::{
-    BodyLook, BroCtx, GunLook, Motion, ShockWaveState, damage_ground_range, spawn_strike,
-    strike_wall,
+    BodyLook, BroCtx, GunLook, Motion, ShockWaveState, blow_doodads, damage_ground_range,
+    spawn_strike, strike_wall,
 };
 
 const HEAD_HEIGHT: f32 = 12.0;
@@ -346,6 +346,9 @@ fn fire_weapon(ctx: &mut BroCtx, hold_time: f32) {
         b.bronan.deflect_energy = 0.0;
     }
 
+    // `BronanTheBrobarian.FireWeapon` -> `Blade.FireWeapon(X + 15*dir, Y + 6.5)`
+    // (`BronanTheBrobarian.cs:388, 438`, `Blade.cs:108`).
+    blow_doodads(ctx.fb, ctx.pos + Vec2::new(19.0 * dir, 6.5));
     // `Blade.TryHitWalls` (`Blade.cs:109-132`): dual horizontal raycasts 19 px
     // ahead (`groundSwordDamage = 3`). If wall hit, `SwingSwordGround` deals
     // 3 dmg in radius 8 (`BronanTheBrobarian.cs:405-417`); otherwise
@@ -880,6 +883,7 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
     };
 
     if do_uppercut {
+        blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
         spawn_strike(
             ctx.commands,
             "bronan_uppercut",
@@ -912,6 +916,7 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
     }
 
     if do_air_smash {
+        blow_doodads(ctx.fb, ctx.pos + Vec2::new(8.0 * dir, 8.0));
         spawn_strike(
             ctx.commands,
             "bronan_air_smash",

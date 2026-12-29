@@ -44,6 +44,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::weapons::{spawn_primary_shot, spread_next};
 use super::super::*;
+use super::blow_doodads_at;
 
 /// Serialized `Brominator.prefab` & `Brominator.cs` constants.
 pub(crate) const BROMINATOR_WINDUP: f32 = 0.35;
@@ -325,6 +326,7 @@ pub(crate) fn tick_custom_melee(
         // Ground Uppercut hit on frame 3 (`PerformUpperCut`).
         if b.brominator_melee_frame >= 3 && !b.brominator_melee_hit {
             b.brominator_melee_hit = true;
+            blow_doodads_at(&mut fb.doodad_blows, feet + Vec2::X * player.facing * 4.0);
             let hit_pos = feet + Vec2::new(player.facing * 8.0, 8.0);
             let uppercut_def = bro_defs::ProjectileDef {
                 class: "BrominatorUppercut",
@@ -411,6 +413,10 @@ pub(crate) fn tick_custom_melee(
         // Airborne Meteor Smash: midair body slam hitbox on frame 4 + landing `MakeSmashBlast`.
         if b.brominator_melee_frame == 4 && !b.brominator_melee_hit && !player.grounded {
             b.brominator_melee_hit = true;
+            blow_doodads_at(
+                &mut fb.doodad_blows,
+                feet + Vec2::new(player.facing * 8.0, 8.0),
+            );
             let slam_def = bro_defs::ProjectileDef {
                 class: "BrominatorSmash",
                 sprite: None,

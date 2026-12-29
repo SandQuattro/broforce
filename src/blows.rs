@@ -7,7 +7,9 @@ use bevy::prelude::*;
 
 use crate::doodads::EnemyBullet;
 use crate::flame_worm::enemy_step;
-use crate::player::{Bullet, Explosion, PlayerFeedback, StrikeBox, end_shot, shot_half};
+use crate::player::{
+    Bullet, Explosion, PlayerFeedback, StrikeBox, end_shot, shot_half, spares_doodads,
+};
 
 /// Half the size of a shot of an enemy that meets a block.
 const ENEMY_SHOT_HALF: Vec2 = Vec2::splat(3.0);
@@ -160,12 +162,12 @@ impl Blows<'_, '_> {
             }));
         };
         for (shot, bullet, tf, blade) in &self.shots {
+            if spares_doodads(&bullet.def, blade) {
+                continue;
+            }
             let from = tf.translation.truncate();
             let damage = bullet.def.damage.max(1);
             if let Some(blade) = blade {
-                if blade.spares_doodads() {
-                    continue;
-                }
                 strike(Some(shot), damage, Vec2::ZERO, &|shell| {
                     shell.touches(from, blade.half)
                 });
@@ -204,6 +206,9 @@ impl Blows<'_, '_> {
             })
         };
         for (shot, bullet, tf, strike) in &self.shots {
+            if layer == Layer::Doodad && spares_doodads(&bullet.def, strike) {
+                continue;
+            }
             let from = tf.translation.truncate();
             let damage = bullet.def.damage.max(1);
             // The cells of a thing would end the shot at its edge.
@@ -212,9 +217,6 @@ impl Blows<'_, '_> {
                 Layer::Unit | Layer::Body => Vec2::ZERO,
             };
             if let Some(strike) = strike {
-                if layer == Layer::Doodad && strike.spares_doodads() {
-                    continue;
-                }
                 let all = shells.iter().enumerate();
                 let near = all.filter(|(_, shell)| shell.touches(from, strike.half));
                 struck.extend(near.map(|(i, _)| (i, damage, from)));

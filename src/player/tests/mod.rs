@@ -44,6 +44,7 @@ mod cross;
 mod decor;
 mod depth;
 mod dogs;
+mod doodad_blows;
 mod doors;
 mod drill_carrier;
 mod drips;

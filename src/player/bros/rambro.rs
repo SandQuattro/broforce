@@ -64,7 +64,7 @@ use crate::vfx::{VfxEvent, VfxSprites, emit_vfx};
 use super::super::specials::{Explosion, Grenade, blow_up_grenade};
 use super::super::weapons::{spawn_primary_shot, spread_next};
 use super::super::*;
-use super::spawn_strike;
+use super::{blow_doodads, spawn_strike};
 
 /// `TestVanDammeAnim.UseFire` & `Rambro.FireWeapon` constants.
 pub(crate) const M60_MUZZLE_X: f32 = 10.0;
@@ -583,6 +583,7 @@ pub(crate) fn tick_knife_melee(
             emit_sfx(&mut fb.sfx, Sfx::Melee);
         }
         let dir = player.facing;
+        blow_doodads(fb, pos + Vec2::X * dir * 4.0);
         let center = pos + Vec2::new(dir * 8.0, 8.0);
         let force = KNIFE_FORCE * Vec2::new(dir, 1.0);
         spawn_strike(commands, KNIFE, center, KNIFE_REACH, KNIFE_DAMAGE, 1, force);

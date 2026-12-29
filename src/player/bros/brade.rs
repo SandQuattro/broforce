@@ -17,7 +17,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::{frame_rect, raycast_solid_terrain};
 use super::super::*;
-use super::damage_ground_range;
+use super::{blow_doodads, damage_ground_range};
 
 // Serialized `Blade.prefab` & `ThrowingKnife.prefab` constants:
 pub(crate) const GROUND_SWORD_DAMAGE: i32 = 2;
@@ -150,7 +150,7 @@ fn try_hit_walls(
 /// Spawn a short-lived invisible katana slash hitbox (`SwingSwordEnemies` / `SwingSwordGround`).
 fn spawn_sword_hitbox(commands: &mut Commands, pos: Vec2, facing: f32, radius: f32, dmg: i32) {
     let sdef = bro_defs::ProjectileDef {
-        class: "None",
+        class: "BradeSword",
         sprite: None,
         frame_w: 16.0,
         frame_h: 16.0,
@@ -208,6 +208,7 @@ pub(crate) fn start_katana_slash(
         b.brade_hit_wall = false;
     }
 
+    blow_doodads(fb, new_pos + Vec2::new(sign * 14.0, 6.5));
     let hit_wall = try_hit_walls(grid, fb, new_pos, sign, GROUND_SWORD_DAMAGE);
     if hit_wall {
         if let Some(b) = fb.buffs.as_deref_mut() {
@@ -342,6 +343,7 @@ pub(crate) fn step_dash_movement(
     new_pos.y = dash_y;
 
     if do_tick {
+        blow_doodads(fb, *new_pos + Vec2::X * sign * 4.0);
         // Carve destructible terrain ahead (`MapController.DamageGround(3, 24f)`
         // at `(X + 16*dir, Y + 7)`) BEFORE moving so Brade slices straight through!
         let carve_center = Vec2::new(new_pos.x + sign * 16.0, new_pos.y + 7.0);

@@ -7,7 +7,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::ActiveSpecialBuffs;
-use super::{BroCtx, spawn_strike, strike_wall};
+use super::{BroCtx, blow_doodads, spawn_strike, strike_wall};
 
 const PUNCH_FRAME_RATE: f32 = 0.025;
 const PUNCH_TARGET_RANGE: f32 = 56.0;
@@ -34,6 +34,8 @@ pub struct PunchParams {
     pub damage: i32,
     pub force: Vec2,
     pub jetpack: bool,
+    /// Forward/vertical offset of `Map.DamageDoodads` (`(13, 8)` in `BroBase`, `(8, 0)` in `TheBrolander`).
+    pub blow_offset: Vec2,
 }
 
 /// Default `BroBase.PerformPunchAttack` parameters (`damage = 4`, `force = (250, 250)`).
@@ -41,6 +43,7 @@ pub const DEFAULT_PUNCH: PunchParams = PunchParams {
     damage: 4,
     force: Vec2::new(250.0, 250.0),
     jetpack: false,
+    blow_offset: Vec2::new(13.0, 8.0),
 };
 
 fn find_nearest_target_x(ctx: &BroCtx) -> Option<f32> {
@@ -224,6 +227,10 @@ pub(crate) fn advance_punch(ctx: &mut BroCtx, params: &PunchParams) -> bool {
 /// `BroBase.PerformPunchAttack`.
 pub(crate) fn strike(ctx: &mut BroCtx, params: &PunchParams) {
     let dir = ctx.player.facing;
+    blow_doodads(
+        ctx.fb,
+        ctx.pos + Vec2::new(params.blow_offset.x * dir, params.blow_offset.y),
+    );
     let center = ctx.pos + Vec2::new(13.0 * dir, 8.0);
     spawn_strike(
         ctx.commands,

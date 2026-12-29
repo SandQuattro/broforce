@@ -181,7 +181,7 @@ pub use bros::tank_bro_tank::update_tankbro_tank;
 pub use bros::toll_broad::DragonPellet;
 #[cfg(test)]
 pub use bros::xebro::ChakramState;
-pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits};
+pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits, spares_doodads};
 pub use rider::update_rider;
 pub use specials::Grenade;
 pub use specials::{

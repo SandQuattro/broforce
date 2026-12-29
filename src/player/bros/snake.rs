@@ -53,6 +53,7 @@ use super::super::movement::frame_rect;
 use super::super::specials::{Explosion, Grenade, HologramDecoy};
 use super::super::weapons::spawn_primary_shot;
 use super::super::*;
+use super::blow_doodads;
 
 /// `SnakeBroskin.UseFire` / `FireWeapon` + `BulletBroHard` (`runProjectileCount = 5`) constants.
 pub(crate) const FRONT_MUZZLE_X: f32 = 12.5;
@@ -567,6 +568,7 @@ pub(crate) fn tick_baseball_bat(
         emit_sfx(&mut fb.sfx, Sfx::Melee);
         let dir = player.facing;
         let hit_pos = pos + Vec2::new(dir * 15.0, 10.0);
+        blow_doodads(fb, hit_pos);
         let bat_def = bro_defs::ProjectileDef {
             class: "SnakeBaseballBat",
             sprite: None,

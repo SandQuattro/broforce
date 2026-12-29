@@ -36,7 +36,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::ActiveSpecialBuffs;
-use super::{BroCtx, spawn_strike, strike_wall};
+use super::{BroCtx, blow_doodads, spawn_strike, strike_wall};
 
 const KICK_FRAME_RATE: f32 = 0.025;
 const KICK_START_COUNTER: f32 = -0.05;
@@ -243,6 +243,7 @@ pub(crate) fn tick_kick(ctx: &mut BroCtx, force_scale: f32) {
     }
 
     if should_strike {
+        blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
         if let Some(b) = ctx.fb.buffs.as_deref_mut() {
             b.van_damme_kick.target_x = None;
         }

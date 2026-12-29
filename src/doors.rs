@@ -277,7 +277,7 @@ pub fn run_doors(
     for (shot, tf, (bullet, grenade, enemy_bullet, rocket), strike) in &mut shots {
         let at = tf.translation.truncate();
         if let Some(strike) = strike {
-            if strike.spares_doodads() {
+            if strike.spares_doors() {
                 continue;
             }
             let reach = Rect::from_center_half_size(at, strike.half);

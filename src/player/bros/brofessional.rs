@@ -61,7 +61,7 @@ use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, GUN_ANIM_STEP, Player, PlayerLife, TERRAIN_HALF,
 };
 use super::flame_wall::{MATILDA_WAVE, WallDir, spawn_flame_wall};
-use super::{BodyLook, BroCtx, GunLook, Motion, spawn_strike, strike_wall};
+use super::{BodyLook, BroCtx, GunLook, Motion, blow_doodads, spawn_strike, strike_wall};
 
 const FIRE_RATE: f32 = 0.27;
 const MUZZLE_OFFSET_X: f32 = 14.0;
@@ -813,6 +813,7 @@ fn perform_knife_melee(
     play_miss: bool,
 ) {
     let dir = ctx.player.facing;
+    blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
     spawn_strike(
         ctx.commands,
         "brofessional_stab",

@@ -50,7 +50,7 @@ use super::super::movement::raycast_solid_terrain;
 use super::super::specials::Grenade;
 use super::super::weapons::spawn_primary_shot;
 use super::super::*;
-use super::spawn_strike;
+use super::{blow_doodads, spawn_strike};
 
 /// `BrodellWalker.UseFire` & `FireWeapon` constants.
 pub(crate) const SHOTGUN_CADENCE: f32 = 0.30; // fireDelay 0.20 + fireRate 0.10
@@ -679,6 +679,7 @@ pub(crate) fn tick_roundhouse_kick(
     if should_strike {
         emit_sfx(&mut fb.sfx, Sfx::Melee);
         let dir = player.facing;
+        blow_doodads(fb, pos + Vec2::X * dir * 4.0);
         let hit_pos = pos + Vec2::new(dir * 8.0, 9.0);
         let kick_def = bro_defs::ProjectileDef {
             class: "ChuckRoundhouseKick",

@@ -69,7 +69,8 @@ use super::super::{
 use super::brade::{HERO_FADER, fader_trail};
 use super::electric_zap::{BRODEN_ZAP, spawn_zap};
 use super::{
-    BodyLook, BroCtx, GunLook, Motion, damage_ground, damage_single_cell, spawn_strike, strike_wall,
+    BodyLook, BroCtx, GunLook, Motion, blow_doodads, damage_ground, damage_single_cell,
+    spawn_strike, strike_wall,
 };
 
 // Serialized `Broden` prefab + `Broden.cs` constants.
@@ -884,6 +885,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
             st.dash_tick += ctx.t;
             while st.dash_tick >= DASH_TICK_STEP {
                 st.dash_tick -= DASH_TICK_STEP;
+                blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
                 let hit_wall = damage_ground(
                     ctx.grid,
                     ctx.fb,
@@ -997,6 +999,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         if (5..7).contains(&fl) && !st.uppercut_hit && st.uppercut_last_try_frame != fl {
             st.uppercut_last_try_frame = fl;
             let dir = ctx.player.facing;
+            blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
             spawn_strike(
                 ctx.commands,
                 "broden_uppercut",
