@@ -63,15 +63,15 @@ pub use evil_grenades::{Dropped, EvilGrenade, drop_another, run_evil_grenades};
 pub(crate) use explosions::show_debris;
 pub use explosions::{apply_explosions, throw_heroes_up};
 pub use falling_blocks::update_falling_blocks;
-pub use fire::{Blaze, FirePatch, burn_units, update_fire_patches};
+pub use fire::{Blaze, FirePatch, GROUND_FIRE, GROUND_FIRE_RATE, burn_units, update_fire_patches};
 pub use hits::resolve_doodad_hits;
 pub use mook_kinds::MookKind;
 pub use mook_mind::{Foe, Nature};
 pub(crate) use mook_spawn::{MOOK_CANOPY, canopy_sprite, spawn_parachute};
 pub use mook_spawn::{spawn_mook_entity, spawn_mook_with_vel};
 pub(crate) use mooks::{
-    MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, SUICIDE_DAMAGE, settle, trigger_suicide_detonation,
-    unit_in_reach, wall_ahead,
+    MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, settle, trigger_suicide_detonation, unit_in_reach,
+    wall_ahead,
 };
 pub use mooks::{Mook, MookExtra, MookGun, update_mooks};
 pub use pulses::{apply_flash_stun, apply_freeze_pulse, apply_panic_pulses};

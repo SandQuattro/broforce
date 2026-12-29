@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, SoundBank, emit_sfx};
 use crate::doodads::{
-    DoodadSprites, Mook, MookCorpse, MookExtra, PureEvil, feet_of, unit_in_reach, wall_ahead,
+    Blaze, DoodadSprites, Mook, MookCorpse, MookExtra, PureEvil, feet_of, unit_in_reach, wall_ahead,
 };
 use crate::drill_carrier::ground_below;
 use crate::flame_worm::strike_all;
@@ -104,7 +104,11 @@ pub const fn wreck_at(pos: Vec2) -> WreckBlast {
     }
 }
 
-pub fn blow_up(fb: &mut PlayerFeedback, wreck: WreckBlast) {
+/// `BurnUnitsAround_NotNetworked` in `Tank.MakeEffectsDeath`.
+pub const WRECK_FIRE: Blaze = Blaze::of_mooks(64.0).lighting_blocks();
+
+pub fn blow_up(commands: &mut Commands, fb: &mut PlayerFeedback, wreck: WreckBlast) {
+    commands.spawn(WRECK_FIRE.at(wreck.pos));
     let blast = VfxEvent::Explosion {
         pos: wreck.pos + Vec2::new(0.0, 12.0),
         radius: 24.0,

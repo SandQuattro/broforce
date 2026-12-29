@@ -17,6 +17,7 @@ mod beehive;
 mod beheading;
 mod big_blocks;
 mod blimp;
+mod block_fires;
 mod blood_falls;
 mod blood_pool;
 mod blows;
@@ -70,6 +71,7 @@ mod hud;
 mod idle;
 mod input;
 mod intro;
+mod land_mine;
 mod layers;
 mod level;
 mod lost_soul;
@@ -137,6 +139,7 @@ use beefy_satan::{fight_satan, strike_satan};
 use beehive::{buzz, fly_bees, run_beehives, strike_beehives};
 use beheading::run_headless;
 use blimp::{fly_blimps, lay_blimp_platforms, open_parachutes, strike_blimps};
+use block_fires::burn_blocks;
 use blood_falls::flow_blood;
 use blood_pool::{float_trash, ripple_blood};
 use bone_trap::{crumble_bone_traps, run_bones, stop_at_bones, strike_bones};
@@ -173,8 +176,7 @@ use drill_carrier::{run_drill_carriers, strike_drill_carriers};
 use drips::drip_from_ceilings;
 use eggs::update_eggs;
 use enemies::{
-    hit_missiles, spawn_world_hazards_and_bosses, update_land_mines, update_rockets,
-    update_vehicles_and_bosses,
+    hit_missiles, spawn_world_hazards_and_bosses, update_rockets, update_vehicles_and_bosses,
 };
 use enter_portal::draw_enter_portal;
 use exit_portal::{
@@ -210,6 +212,7 @@ use hud::{
 };
 use input::{PlayerInput, read_player_input};
 use intro::{spawn_intro_for_level, update_heli_and_portal_intro, update_intro};
+use land_mine::update_land_mines;
 use layers::{Layer, LayersPlugin, spawn_other_cameras};
 use level::{CampaignState, initial_campaign_state, load_mission_level};
 use lost_soul::{burst_souls, fly_souls};
@@ -633,7 +636,7 @@ fn main() {
                         update_rolling_barrels,
                         (update_rescue_cages, update_remains).chain(),
                         update_propane_rockets,
-                        (update_fire_patches, burn_units).chain(),
+                        (update_fire_patches, burn_blocks, burn_units).chain(),
                     )
                         .chain(),
                     (

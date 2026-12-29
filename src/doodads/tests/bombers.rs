@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use super::{count, enemy_on_floor, step, test_player};
 use crate::audio::Sfx;
 use crate::doodads::DoodadSprites;
+use crate::doodads::corpses::MookCorpse;
 use crate::doodads::enemy_bullets::update_enemy_bullets;
 use crate::doodads::fire::FirePatch;
 use crate::doodads::mook_kinds::MookKind;
@@ -226,7 +227,7 @@ fn suicide_mook_charges_off_cliff_and_ladder_without_stalling() {
     app.add_systems(Update, update_mooks);
 
     let mut fell_past_ledge = false;
-    let mut detonated = false;
+    let mut died = false;
     for _ in 0..90 {
         app.world_mut()
             .resource_mut::<Time>()
@@ -239,12 +240,8 @@ fn suicide_mook_charges_off_cliff_and_ladder_without_stalling() {
         {
             fell_past_ledge = true;
         }
-        if !app
-            .world_mut()
-            .resource_mut::<Messages<crate::player::EnemyExplosion>>()
-            .is_empty()
-        {
-            detonated = true;
+        if count::<MookCorpse>(&mut app) > 0 {
+            died = true;
             break;
         }
     }
@@ -253,8 +250,8 @@ fn suicide_mook_charges_off_cliff_and_ladder_without_stalling() {
         "charging MookSuicide must run straight off the ledge/ladder without stalling"
     );
     assert!(
-        detonated,
-        "MookSuicide falling down the ladder shaft must detonate on hard impact"
+        died,
+        "MookSuicide falling down the ladder shaft must die of the hard impact"
     );
 }
 

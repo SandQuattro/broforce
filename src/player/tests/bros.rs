@@ -10489,6 +10489,7 @@ fn broniversal_serum_lasts_six_and_a_half_seconds_and_revives_corpses() {
             blow: Vec2::ZERO,
             hp: 0,
             time: 0.0,
+            is_hurt: false,
         },
         Sprite::default(),
         Transform::from_xyz(hero_feet.x + 40.0, hero_feet.y + SPRITE_OFFSET_Y, 0.0),

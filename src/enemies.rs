@@ -1,10 +1,9 @@
 //! Interactive world hazards, reinforcement bunkers, armored enemy
 //! vehicles, and the Terrorcopter (`Mookopter`) miniboss.
 //!
-//! Ported from `MineFieldSign.cs`,
-//! `Mine.cs`, `Mookopter.cs`, `MookopterPolyAI.cs`, and
-//! `MinibossEndCheck.cs`.
+//! Ported from `Mookopter.cs`, `MookopterPolyAI.cs`, and `MinibossEndCheck.cs`.
 
+use std::collections::HashSet;
 use std::f32::consts::{PI, TAU};
 
 use bevy::ecs::system::SystemParam;
@@ -18,16 +17,15 @@ use crate::blimp::spawn_blimp;
 use crate::bombardment;
 use crate::boss_strikes::Bulk;
 use crate::decor::is_wire;
-use crate::doodads::{
-    DoodadSprites, EnemyBullet, EnemyClock, Mook, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
-};
+use crate::doodads::{DoodadSprites, EnemyBullet, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET};
 use crate::doors::hang_door;
 use crate::drill_carrier::{Z_DRILL_CARRIER, spawn_drill_carrier};
 use crate::extraction::{ExtractionSprites, ExtractionState};
+use crate::land_mine::lay_mine;
 use crate::level::{LevelData, TriggerKind};
 use crate::mook_doors::spawn_mook_door;
 use crate::motorbike::spawn_motorbike;
-use crate::parallax::{ParallaxCamera, TILE};
+use crate::parallax::{Lcg, ParallaxCamera, TILE};
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, GRENADE_FORCE, GRENADE_LIFT, MissileHit, Player,
     PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox, StrikeHits, UnitBlast, WreckBlast,
@@ -39,20 +37,13 @@ use crate::spikes::{SHORT, SWORDS, WIRE, plant_spikes};
 use crate::tanks::{MookTank, TankKind, spawn_tank};
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::trucks::{MookTruck, Z_TRUCK, spawn_truck};
-use crate::vehicles::{Engine, wreck_at};
+use crate::vehicles::{Engine, WRECK_FIRE, wreck_at};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const Z_HAZARD: f32 = Z_DOODAD + 0.3;
 const Z_VEHICLE: f32 = Z_ENEMY - 1.5;
 const Z_BOSS: f32 = Z_ENEMY + 4.0;
 const GRAVITY: f32 = 1100.0;
-
-#[derive(Component, Debug, Clone)]
-pub struct LandMine {
-    pub detonating: bool,
-    pub exploded: bool,
-    pub fuse: f32,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum KopterPhase {
@@ -353,10 +344,6 @@ pub(crate) fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
     pos.y
 }
 
-fn rect_hit(center: Vec2, half: Vec2, p: Vec2) -> bool {
-    (p.x - center.x).abs() <= half.x && (p.y - center.y).abs() <= half.y
-}
-
 /// Spawns the doors (`26`), ammo crate sensors (`46`), reinforcement
 /// `MookDoor`s (`10`), `Spikes`/`MineFieldSign` traps (`21`), `MookTruck`s
 /// (`7`), and the `Mookopter` Terrorcopter miniboss (`9`).
@@ -367,6 +354,8 @@ pub fn spawn_world_hazards_and_bosses(
     grid: &TerrainGrid,
     level: &LevelData,
 ) {
+    let mut mined = HashSet::new();
+    let mut luck = Lcg::from_clock();
     let mut seq = 0u32;
     let next_z = |base: f32, s: &mut u32| -> f32 {
         let z = base + (*s as f32) * 0.005;
@@ -397,32 +386,8 @@ pub fn spawn_world_hazards_and_bosses(
                 mount_blade(commands, sprites, grid, (d.x, d.y), side, z);
             }
             21 => {
-                let gy = ground_top_at(grid, pos);
-                // `MineFieldSign` + buried `LandMine` on the ground surface.
-                let z_sign = next_z(Z_HAZARD - 0.1, &mut seq);
-                commands.spawn((
-                    Sprite {
-                        image: sprites.mine_sign.clone(),
-                        custom_size: Some(Vec2::splat(16.0)),
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x, gy + 8.0, z_sign),
-                ));
-                let z_mine = next_z(Z_HAZARD + 0.1, &mut seq);
-                commands.spawn((
-                    Sprite {
-                        image: sprites.land_mine.clone(),
-                        rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
-                        custom_size: Some(Vec2::splat(16.0)),
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x, gy + 3.0, z_mine),
-                    LandMine {
-                        detonating: false,
-                        exploded: false,
-                        fuse: 0.30,
-                    },
-                ));
+                let (cell, z) = ((d.x, d.y), next_z(Z_HAZARD - 0.1, &mut seq));
+                lay_mine(commands, sprites, grid, cell, z, &mut mined, luck.unit());
             }
             // `Hell Turret - Single Up - Lost Soul`.
             84 if d.variation == 0 => sink_soul_turret(commands, sprites, d),
@@ -521,134 +486,6 @@ pub fn spawn_world_hazards_and_bosses(
                     });
             }
             _ => {}
-        }
-    }
-}
-
-#[derive(SystemParam)]
-pub struct HazardIo<'w> {
-    pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
-    pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
-    pub booms: ResMut<'w, Messages<Explosion>>,
-    pub enemy_booms: MessageWriter<'w, EnemyExplosion>,
-}
-
-/// Updates `LandMine`s against player movement, bullets, and blasts.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn update_land_mines(
-    mut commands: Commands,
-    time: Res<Time>,
-    clock: EnemyClock,
-    mut io: HazardIo,
-    mut boom_cursor: Local<bevy::ecs::message::MessageCursor<Explosion>>,
-    player_q: Query<
-        (
-            &Player,
-            &Transform,
-            Option<&PlayerIntro>,
-            Option<&PlayerLife>,
-        ),
-        Without<LandMine>,
-    >,
-    bullets: Query<(Entity, &Bullet, &Transform, Option<&StrikeBox>)>,
-    mut mines: Query<(Entity, &mut LandMine, &Transform, &mut Sprite)>,
-    mooks: Query<(&Mook, &Transform), Without<Player>>,
-) {
-    if clock.cutscene.is_some_and(|c| c.active)
-        || clock.fail.is_some_and(|f| f.active)
-        || clock.hitstop.is_some_and(|h| h.active())
-    {
-        return;
-    }
-    let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
-    let hero_feet = player_q
-        .single()
-        .ok()
-        .filter(|(_, _, intro, life)| {
-            !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
-        })
-        .map(|(_, tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
-
-    // 1) Bullets & melee vs mines.
-    for (be, bullet, btf, strike) in &bullets {
-        let bp = btf.translation.truncate();
-        let is_melee = strike.is_some();
-        let mut consumed = false;
-
-        for (_, mut mine, mtf, mut sp) in &mut mines {
-            if mine.exploded || mine.detonating {
-                continue;
-            }
-            if rect_hit(mtf.translation.truncate(), Vec2::new(10.0, 8.0), bp) {
-                mine.detonating = true;
-                mine.fuse = 0.05;
-                sp.rect = Some(Rect::new(16.0, 0.0, 32.0, 16.0));
-                emit_sfx(&mut io.sfx, Sfx::TargetBeep);
-                if !is_melee {
-                    consumed = true;
-                }
-                break;
-            }
-        }
-        if consumed {
-            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, bullet, bp);
-        }
-    }
-
-    // 2) Explosions chain-detonate mines.
-    for boom in &blasts {
-        for (_, mut mine, mtf, mut sp) in &mut mines {
-            if !mine.exploded
-                && !mine.detonating
-                && mtf.translation.truncate().distance(boom.pos) <= boom.radius + 10.0
-            {
-                mine.detonating = true;
-                mine.fuse = 0.08;
-                sp.rect = Some(Rect::new(16.0, 0.0, 32.0, 16.0));
-            }
-        }
-    }
-
-    // 3) `LandMine` proximity trigger & `0.30 s` detonation (`Mine.cs`).
-    for (me, mut mine, mtf, mut sp) in &mut mines {
-        if mine.exploded {
-            continue;
-        }
-        let mpos = mtf.translation.truncate();
-        if !mine.detonating {
-            let hero_step = hero_feet
-                .is_some_and(|hf| (hf.x - mpos.x).abs() <= 11.0 && (hf.y - mpos.y).abs() <= 10.0);
-            let mook_step = mooks.iter().any(|(m, tf)| {
-                let mf = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-                m.alive && (mf.x - mpos.x).abs() <= 10.0 && (mf.y - mpos.y).abs() <= 10.0
-            });
-            if hero_step || mook_step {
-                mine.detonating = true;
-                sp.rect = Some(Rect::new(16.0, 0.0, 32.0, 16.0));
-                emit_sfx(&mut io.sfx, Sfx::TargetBeep);
-            }
-        } else {
-            mine.fuse -= dt;
-            if mine.fuse <= 0.0 {
-                mine.exploded = true;
-                commands.entity(me).try_despawn();
-                // `Mine.Explode` in the middle of the ground below.
-                let (pos, damage) = (mpos - Vec2::Y * 11.0, 20);
-                let units = UnitBlast::new(40.0, 40.0, 200.0, 300.0).raised(-6.0);
-                io.booms.write(Explosion {
-                    pos,
-                    radius: 20.0,
-                    damage,
-                    units,
-                });
-                io.enemy_booms.write(EnemyExplosion {
-                    pos: pos + Vec2::Y * units.rise,
-                    radius: units.kill,
-                    damage,
-                });
-                emit_sfx(&mut io.sfx, Sfx::Explosion);
-            }
         }
     }
 }
@@ -925,6 +762,7 @@ pub fn update_vehicles_and_bosses(
             if let Some(wrecks) = io.wrecks.as_deref_mut() {
                 let feet = tf.translation.truncate() - Vec2::new(0.0, 20.0);
                 wrecks.write(wreck_at(feet).giving_grace());
+                commands.spawn(WRECK_FIRE.at(feet));
             }
         }
 
@@ -1373,80 +1211,6 @@ mod tests {
     }
 
     #[test]
-    fn land_mine_triggers_on_step_and_detonates_with_lethal_enemy_explosion() {
-        let mut app = App::new();
-        app.add_message::<Explosion>();
-        app.add_message::<EnemyExplosion>();
-        app.add_message::<Sfx>();
-        app.add_message::<VfxEvent>();
-        app.insert_resource(Time::<()>::default());
-        app.insert_resource(flat_grid());
-        app.insert_resource(DoodadSprites::default());
-        app.world_mut().spawn((
-            Sprite::default(),
-            Transform::from_xyz(80.0, 27.0, Z_HAZARD),
-            LandMine {
-                detonating: false,
-                exploded: false,
-                fuse: 0.30,
-            },
-        ));
-        app.world_mut().spawn((
-            Player {
-                spawn: Vec2::new(80.0, 24.0),
-                vel: Vec2::ZERO,
-                facing: 1.0,
-                grounded: true,
-                ducking: false,
-                on_ladder: false,
-                wall_dir: 0,
-                action: crate::player::Action::Idle,
-                frame: 0,
-                frame_counter: 0.0,
-                frame_rate: 0.0667,
-                coyote: 0.0,
-                jump_buffer: 0.0,
-                jump_hold: 0.0,
-                fire_counter: 0.0,
-                was_fire: false,
-                gun_frame: 0,
-                gun_counter: 0.0,
-                knife_hand: 0,
-                last_knife_stab_y: 0.0,
-                special_ammo: 3,
-                using_special: false,
-                special_thrown: false,
-            },
-            PlayerLife {
-                dead: false,
-                timer: 0.0,
-                invuln: 0.0,
-                hit_applied: false,
-            },
-            Transform::from_xyz(80.0, 24.0 + SPRITE_OFFSET_Y, 0.0),
-        ));
-        app.add_systems(
-            Update,
-            (
-                |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
-                update_land_mines,
-            )
-                .chain(),
-        );
-
-        let mut enemy_blasts = 0usize;
-        for _ in 0..30 {
-            app.update();
-            enemy_blasts += app
-                .world_mut()
-                .resource_mut::<Messages<EnemyExplosion>>()
-                .drain()
-                .count();
-        }
-        assert_eq!(enemy_blasts, 1, "land mine detonated after 0.30 s fuse");
-    }
-
-    #[test]
     fn mook_truck_explodes_on_death() {
         let mut app = App::new();
         app.add_message::<Explosion>();
@@ -1502,7 +1266,6 @@ mod tests {
             Update,
             (
                 |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
-                update_land_mines,
                 update_vehicles_and_bosses,
                 crate::trucks::drive_trucks,
             )
@@ -1653,6 +1416,10 @@ mod tests {
                 .count();
         }
         assert_eq!(wrecks, [wreck]);
+        let world = app.world_mut();
+        let mut blazes = world.query_filtered::<&Transform, With<crate::doodads::Blaze>>();
+        let blazes: Vec<_> = blazes.iter(world).map(|tf| tf.translation).collect();
+        assert_eq!(blazes, [wreck.pos.extend(0.0)]);
         assert!(
             death_booms >= 15,
             "Terrorcopter fired 15 death explosions: {death_booms}"

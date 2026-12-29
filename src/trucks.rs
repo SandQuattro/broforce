@@ -270,7 +270,7 @@ pub fn drive_trucks(
             truck.dead = true;
             truck.chassis.is_settled = false;
             truck.chassis.vel = Vec2::new(0.0, if truck.bounces { BOUNCE } else { 0.0 });
-            blow_up(&mut fb, wreck_at(feet));
+            blow_up(&mut commands, &mut fb, wreck_at(feet));
             feet.y += 4.0;
         }
         // `DisableWhenOffCamera`.

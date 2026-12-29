@@ -3,7 +3,7 @@
 use super::hanging::{hall, set_trap};
 use super::*;
 use crate::doodads::{MookCorpse, MookExtra, update_enemy_bullets};
-use crate::enemies::LandMine;
+use crate::land_mine::LandMine;
 use crate::level::Doodad;
 use crate::player::bros::spawn_strike;
 use crate::saw_blade::{SawBlade, SawHolder, run_saw_blades, strike_saw_blades};

@@ -59,6 +59,7 @@ fn dead(app: &mut App, kind: MookKind, dx: f32) {
         blow: Vec2::ZERO,
         hp: 0,
         time: 0.0,
+        is_hurt: false,
     };
     let sprite = Sprite {
         rect: Some(Rect::new(160.0, 0.0, 192.0, 32.0)),

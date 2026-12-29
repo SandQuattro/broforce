@@ -402,6 +402,7 @@ fn a_platform_is_a_floor_for_the_others_too() {
         life: 9.0,
         grounded: true,
         time: 0.0,
+        is_hurt: false,
     };
     let tf = Transform::from_xyz(300.0, 72.0 + SPRITE_OFFSET_Y, 0.0);
     let body = app.world_mut().spawn((corpse, Sprite::default(), tf)).id();

@@ -710,7 +710,7 @@ pub fn drive_tanks(
         if !tank.dead && (tank.hull.hp <= 0 || feet.y < OUT_OF_MAP) {
             (tank.dead, tank.hull.hp) = (true, 0);
             tank.fuse.get_or_insert(FUSE);
-            blow_up(&mut fb, wreck_at(feet).giving_grace());
+            blow_up(&mut commands, &mut fb, wreck_at(feet).giving_grace());
         }
         if !tank.is_turret_dead && tank.turret.hp <= 0 {
             tank.is_turret_dead = true;
@@ -719,7 +719,7 @@ pub fn drive_tanks(
                 units: TURRET_UNITS,
                 ..wreck_at(feet + TURRET_BLAST)
             };
-            blow_up(&mut fb, wreck);
+            blow_up(&mut commands, &mut fb, wreck);
         }
         if let Some(fuse) = &mut tank.fuse {
             *fuse -= dt;

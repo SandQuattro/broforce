@@ -22,6 +22,7 @@ use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, BrickSet, ForegroundSet, PipeSet};
 use crate::assets::{BridgeSprites, L1Piece, L1TerrainSprites};
 use crate::big_blocks::{self, BIG_BRICK, STATUE};
+use crate::block_fires::BlockFires;
 use crate::decor::{TOWER, TREE_DEPTH, is_wire, layer};
 use crate::doodads::ALIEN_CAGE;
 use crate::eggs;
@@ -495,7 +496,7 @@ impl WideCrate {
         self.col..self.col + self.width()
     }
 
-    fn cells(self) -> impl Iterator<Item = (usize, usize)> {
+    pub fn cells(self) -> impl Iterator<Item = (usize, usize)> {
         let rows = self.row..self.row + self.rows();
         rows.flat_map(move |y| self.cols().map(move |x| (x, y)))
     }
@@ -1142,6 +1143,7 @@ pub struct TerrainGrid {
     /// The blows on alien earth in this frame.
     pub wounds: Vec<Wound>,
     pub flesh: Flesh,
+    pub fires: BlockFires,
     pub pipes: Pipes,
     /// `otherBigBlockPieces`: what breaks with a cell of a big block or a statue.
     pub joined: HashMap<(i32, i32), Vec<(i32, i32)>>,
@@ -1359,7 +1361,7 @@ impl TerrainGrid {
     }
 
     /// Lights the explosive block at `(x, y)`, if there is one.
-    fn light_barrel(&mut self, x: usize, y: usize) -> bool {
+    pub fn light_barrel(&mut self, x: usize, y: usize) -> bool {
         let variant = barrel_variant_at(self, x, y);
         let fuse = explosive_fuse(self.cells[y][x], variant);
         if let Some(fuse) = fuse {
@@ -1860,6 +1862,20 @@ impl TerrainGrid {
     /// Health of a whole block of this level.
     pub fn health_of(&self, raw: u8) -> i32 {
         block_health(raw, self.is_city)
+    }
+
+    /// `Block.health`: some blocks do not break before it is far below 0.
+    pub fn strength(&self, health: &TerrainHealth, (x, y): (usize, usize)) -> i32 {
+        if let Some(i) = self.crate_at(x, y) {
+            // `collapseHealthPoint` of all `DoodadCrate` is -1.
+            return self.crates[i].hp - 1;
+        }
+        let raw = self.cells[y][x];
+        let left = match health.hp[y][x] {
+            left @ 1.. => left,
+            _ => self.health_of(raw),
+        };
+        left + collapse_point(raw)
     }
 
     pub fn raw(&self, x: i32, y: i32) -> u8 {

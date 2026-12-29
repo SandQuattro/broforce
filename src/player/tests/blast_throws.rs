@@ -9,12 +9,11 @@ use super::own_grenades::{MIDDLE, flight};
 use super::soldiers::extra;
 use super::*;
 use crate::doodads::{
-    Mook, MookExtra, MookKind, PropaneRocket, ThrownMook, apply_flash_stun, update_enemy_bullets,
-    update_propane_rockets, update_thrown_mooks,
+    Mook, MookExtra, MookKind, PropaneRocket, ThrownMook, apply_flash_stun, burn_units,
+    update_enemy_bullets, update_propane_rockets, update_thrown_mooks,
 };
-use crate::enemies::{
-    EnemyBomb, EnemyRocket, LandMine, update_land_mines, update_rockets, update_vehicles_and_bosses,
-};
+use crate::enemies::{EnemyBomb, EnemyRocket, update_rockets, update_vehicles_and_bosses};
+use crate::land_mine::{LandMine, update_land_mines};
 use crate::level::{LevelData, TriggerActionDef, TriggerDef, TriggerKind};
 use crate::player::bros::bronnar_jensen::StickyPrimaryGrenade;
 use crate::player::bros::demolition_bro::DemolitionBomb;
@@ -216,14 +215,13 @@ fn bazooka(app: &mut App, place: Vec2) {
     put(app, blast, place);
 }
 
-/// The ground in which it lies is the middle of the blast.
+/// It has beeped for long enough, and its block is whole.
 fn mine(app: &mut App, place: Vec2) {
     let mine = LandMine {
-        detonating: true,
-        exploded: false,
-        fuse: 0.0,
+        cell: (0, 0),
+        fuse: Some(0.0),
     };
-    put(app, mine, place + Vec2::Y * 11.0);
+    put(app, mine, place);
 }
 
 const TANK: UnitBlast = UnitBlast::new(48.0, 32.0, 200.0, 120.0);
@@ -938,33 +936,55 @@ fn a_strike_at_the_pilot_hurts_the_tank() {
     assert_eq!(health - tanks.single(world).unwrap().0.hp, 5);
 }
 
-/// `TriggerActionDef::Explosion`: `HiddenExplosives`.
+/// `TriggerActionDef::Explosion`: `HiddenExplosives` that go off in row 3 of column
+/// `col`.
+fn mined_field(col: i32) -> App {
+    let mut app = field(0);
+    let explosion = TriggerActionDef::Explosion {
+        delay: 0.0,
+        col,
+        row: 3,
+        damage: 15,
+    };
+    app.insert_resource(TriggerRuntime::default());
+    app.insert_resource(LevelData {
+        triggers: vec![TriggerDef {
+            kind: TriggerKind::Time,
+            bottom_left: (0, 0),
+            upper_right: (0, 0),
+            only_once: true,
+            needs_brotality: false,
+            actions: vec![explosion],
+        }],
+        ..default()
+    });
+    app.add_systems(Update, update_triggers.before(update_enemy_bullets));
+    app
+}
+
+/// `BurnUnitsAround_NotNetworked(…, -1, 1, range * 4f, x, y, …)`.
+#[test]
+fn an_explosion_of_a_level_burns_the_aliens_far_around_it() {
+    for (kind, away, burns) in [
+        (MookKind::AlienMelter, 238.0, true),
+        (MookKind::AlienMelter, 242.0, false),
+        (MookKind::Regular, 100.0, false),
+    ] {
+        let mut app = mined_field(25);
+        app.add_systems(Update, burn_units.after(crate::doodads::apply_explosions));
+        place_hero(&mut app, at(3, 1));
+        let unit = enemy(&mut app, kind, at(25, 1) - Vec2::X * away, false);
+        run_for(&mut app, 0.1, idle());
+        assert_eq!(extra(&app, unit).burning > 0.0, burns, "{kind:?} {away}");
+    }
+}
+
 #[test]
 fn an_explosion_of_a_level_kills_or_throws_the_hero() {
     let end = [(57.0, true), (59.0, false), (68.0, false), (71.0, false)];
     for (away, dies) in end {
-        let mut app = field(0);
-        let place = at(25, 3);
-        let explosion = TriggerActionDef::Explosion {
-            delay: 0.0,
-            col: 25,
-            row: 3,
-            damage: 15,
-        };
-        app.insert_resource(TriggerRuntime::default());
-        app.insert_resource(LevelData {
-            triggers: vec![TriggerDef {
-                kind: TriggerKind::Time,
-                bottom_left: (0, 0),
-                upper_right: (0, 0),
-                only_once: true,
-                needs_brotality: false,
-                actions: vec![explosion],
-            }],
-            ..default()
-        });
-        app.add_systems(Update, update_triggers.before(update_enemy_bullets));
-        let middle = Vec2::new(place.x, 3.0 * TILE);
+        let mut app = mined_field(25);
+        let middle = Vec2::new(25.0, 3.0) * TILE;
         place_hero(&mut app, middle - MIDDLE + Vec2::X * away);
         let soldier = enemy(&mut app, MookKind::Skinless, at(24, 1), false);
         app.world_mut().get_mut::<MookExtra>(soldier).unwrap().hp = 20;

@@ -7,6 +7,7 @@ use super::mook_kinds::MookKind;
 use super::mooks::{Mook, MookExtra, unit_in_reach};
 use super::pulses::disarm_shield;
 use crate::audio::{Sfx, emit_sfx};
+use crate::block_fires::light_blocks;
 use crate::cutscene::CutsceneState;
 use crate::parallax::TILE;
 use crate::terrain::TerrainGrid;
@@ -44,21 +45,31 @@ pub struct Blaze {
     damage: i32,
     /// `playerNum` is -1: the soldiers are on the same side.
     is_of_mooks: bool,
+    /// `setGroundAlight`.
+    lights_blocks: bool,
 }
 
 impl Blaze {
-    pub fn new(range: f32, damage: i32) -> Self {
+    pub const fn new(range: f32, damage: i32) -> Self {
         Self {
             range,
             damage,
             is_of_mooks: false,
+            lights_blocks: false,
         }
     }
 
-    pub fn of_mooks(range: f32) -> Self {
+    pub const fn of_mooks(range: f32) -> Self {
         Self {
             is_of_mooks: true,
             ..Self::new(range, 1)
+        }
+    }
+
+    pub const fn lighting_blocks(self) -> Self {
+        Self {
+            lights_blocks: true,
+            ..self
         }
     }
 
@@ -73,12 +84,8 @@ pub(super) const SHIELD_LIMIT: i32 = 35;
 const BURN_TIME: f32 = 1.0;
 const BURN_TIME_MAX: f32 = 2.0;
 /// `Block.RunBurnLogic`.
-const GROUND_FIRE: Blaze = Blaze {
-    range: 12.0,
-    damage: 1,
-    is_of_mooks: false,
-};
-const GROUND_FIRE_RATE: f32 = 0.25;
+pub const GROUND_FIRE: Blaze = Blaze::new(12.0, 1);
+pub const GROUND_FIRE_RATE: f32 = 0.25;
 
 impl MookExtra {
     /// `Damage` by fire: how much of it he takes at once.
@@ -137,6 +144,7 @@ pub fn burn_units(
     mut commands: Commands,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut grid: ResMut<TerrainGrid>,
     blazes: Query<(Entity, &Blaze, &Transform)>,
     // `MookSuicideUndead.BurnInternal`.
     mut mooks: Query<(&mut Mook, &mut MookExtra, &Transform), Without<Lifted>>,
@@ -144,6 +152,9 @@ pub fn burn_units(
     for (entity, blaze, tf) in &blazes {
         commands.entity(entity).try_despawn();
         let at = tf.translation.truncate();
+        if blaze.lights_blocks {
+            light_blocks(&mut grid, at, blaze.range / 1.5);
+        }
         for (mut mook, mut ex, tf) in &mut mooks {
             let feet = feet_of(tf, ex.kind.frame_dims().2);
             if !mook.alive

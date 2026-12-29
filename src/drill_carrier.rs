@@ -336,7 +336,7 @@ pub fn run_drill_carriers(
                 _ => WRECK,
             };
             carrier.fall(&mut grid, DEATH_BOUNCE, frame);
-            blow_up(&mut fb, wreck_at(feet));
+            blow_up(&mut commands, &mut fb, wreck_at(feet));
         }
         let mut shake = 0.0;
         match &mut carrier.state {

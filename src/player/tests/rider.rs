@@ -598,7 +598,6 @@ fn a_thrown_enemy_lands_as_his_kind_does() {
     use MookKind::*;
     for (kind, lies) in [
         (Regular, true),
-        (Suicide, true),
         (Grenadier, true),
         (Bazooka, true),
         (Jetpack, true),

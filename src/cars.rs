@@ -247,7 +247,7 @@ pub fn run_cars(
                 units: BLAST,
                 ..wreck_at(car.fall.at)
             };
-            blow_up(fb, wreck);
+            blow_up(commands, fb, wreck);
         }
         if is_active && car.fall.speed < 0.0 {
             let point = car.fall.at + CRUSH_AT;

@@ -23,6 +23,7 @@ use crate::player::rider::OnBack;
 use crate::player::{BOMBER_BLAST, KNIFE, Player, SPRITE_OFFSET_Y, StrikeBox, end_shot, knife_gap};
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::undead::{Undead, is_silent};
+use crate::undead_bomber::Fuse;
 use crate::vfx::{VfxEvent, emit_vfx};
 use crate::villagers::Credit;
 
@@ -585,23 +586,18 @@ pub fn resolve_doodad_hits(
                             if !silent && bleeds {
                                 gore::bleed(&mut vfx, kind, feet, impulse);
                             }
-                            if matches!(kind, MookKind::Suicide | MookKind::Jetpack) {
+                            if kind == MookKind::Jetpack {
                                 booms.write(crate::player::Explosion {
                                     pos: feet,
                                     radius: 40.0,
                                     damage: SUICIDE_DAMAGE,
                                     units: BOMBER_BLAST,
                                 });
-                                // `MookSuicide.MakeEffects` and `MookJetpack.Explode`.
-                                let heat = if kind == MookKind::Suicide {
-                                    70.0
-                                } else {
-                                    64.8
-                                };
-                                commands.spawn(Blaze::new(heat, 1).at(feet));
+                                // `MookJetpack.Explode`.
+                                commands.spawn(Blaze::new(64.8, 1).at(feet));
                                 gore::blow_apart(&mut vfx, who, feet);
                             } else {
-                                spawn_mook_corpse(
+                                let body = spawn_mook_corpse(
                                     &mut commands,
                                     sprites.as_deref(),
                                     mpos,
@@ -610,6 +606,12 @@ pub fn resolve_doodad_hits(
                                     who,
                                     (!silent).then_some(pre_hp - unit_dmg),
                                 );
+                                if let (Some(body), Some("broden_unimpale")) =
+                                    (body, strike_box.map(|sb| sb.tag))
+                                {
+                                    let mut body = commands.entity(body);
+                                    body.entry::<Fuse>().and_modify(|mut fuse| fuse.befriend());
+                                }
                             }
                             commands.entity(entity).try_despawn();
                             commands.entity(mook.gun).try_despawn();
@@ -825,7 +827,7 @@ pub fn resolve_doodad_hits(
                     corpse.grounded = false;
                     corpse.time = 0.0;
                 }
-                corpse.hp -= harm;
+                corpse.hurt(harm);
                 gore::bleed(&mut vfx, corpse.kind, feet, corpse.vel);
                 if let (Some(sb), true) = (strike_box, is_knife)
                     && let Some(sh) = strikes.as_deref_mut()

@@ -63,6 +63,7 @@ fn grounded_mook_corpse_falls_when_floor_under_it_breaks() {
                 blow: Vec2::ZERO,
                 hp: 0,
                 time: 0.0,
+                is_hurt: false,
             },
             Sprite::default(),
             Transform::from_xyz(4.0 * TILE, 56.0 + SPRITE_OFFSET_Y, Z_ENEMY),

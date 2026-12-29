@@ -415,7 +415,7 @@ pub fn run_saw_blades(
             );
             for (mut body, tf) in &mut bodies {
                 if is_near(body.kind, body.feet(tf)) {
-                    body.hp -= damage;
+                    body.hurt(damage);
                     body.blow = force;
                     // `Knock`.
                     let vel = body.vel + force * Vec2::new(0.5, 1.0);

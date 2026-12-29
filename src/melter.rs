@@ -55,7 +55,7 @@ pub fn burst(
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
     shake: &mut Option<ResMut<CameraShake>>,
-    (feet, is_gibbed): (Vec2, bool),
+    (feet, is_harmless): (Vec2, bool),
 ) {
     let above = |y: f32| feet + Vec2::new(0.0, y);
     if let Some(blasts) = acid_blasts.as_deref_mut() {
@@ -66,7 +66,7 @@ pub fn burst(
                 damage: 9,
                 units: UnitBlast::new(46.0, 30.0, 500.0, 300.0),
             },
-            heroes: if is_gibbed { 0.0 } else { 33.6 },
+            heroes: if is_harmless { 0.0 } else { 33.6 },
             ground: (feet, 20.0, 15),
         });
     }
