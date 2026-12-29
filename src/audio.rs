@@ -402,6 +402,7 @@ pub struct SoundBank {
     pub music_satan: Handle<AudioSource>,
     pub music_satan_chant: Handle<AudioSource>,
     pub music_hell_chase: Handle<AudioSource>,
+    pub music_mech_pulse: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
     pub music_flight: Handle<AudioSource>,
     pub flight_engine: Handle<AudioSource>,
@@ -458,6 +459,7 @@ impl SoundBank {
             music_satan: clip("music_satan"),
             music_satan_chant: clip("music_satan_chant"),
             music_hell_chase: clip("music_hell_chase"),
+            music_mech_pulse: clip("music_mech_pulse"),
             music_victory: clip("victory"),
             music_flight: clip("music_flight"),
             flight_engine: clip("flight_engine"),
@@ -1196,6 +1198,8 @@ pub enum MusicTrack {
     Satan,
     SatanChant,
     HellChase,
+    /// `BossPulseType.Mech` (`Goliath` pulse, e.g. `Ziplines` `Ominous` trigger).
+    MechPulse,
 }
 
 #[derive(Resource, Default)]
@@ -1217,13 +1221,14 @@ pub struct HeliLoopAudio;
 
 impl MusicState {
     /// `SwitchToBossMusic` (3), `SwitchToOminousMusic` (17), `FadeOutMusic` (12).
-    fn order(&mut self, cue: &LevelCue) {
+    fn order(&mut self, cue: &LevelCue, has_satan: bool) {
         let (track, hush, fade) = match (cue.kind, cue.arg) {
-            (3, 20) => (Some(MusicTrack::Satan), 0.0, 0.0),
+            (3, 20) if has_satan => (Some(MusicTrack::Satan), 0.0, 0.0),
             // `fadeSpeed` of 0.02 up to 0.66 of the volume of 0.3.
-            (17, 10) => (Some(MusicTrack::SatanChant), 1.0, -0.1),
-            (17, 13) => (Some(MusicTrack::HellChase), 0.0, 0.0),
-            (12, _) => (self.ordered, self.hush, 0.5),
+            (17, 10) if has_satan => (Some(MusicTrack::SatanChant), 1.0, -0.1),
+            (17, 13) if has_satan => (Some(MusicTrack::HellChase), 0.0, 0.0),
+            (17, 1) => (Some(MusicTrack::MechPulse), 0.0, 0.0),
+            (12, _) if has_satan || self.ordered.is_some() => (self.ordered, self.hush, 0.5),
             _ => return,
         };
         (self.ordered, self.hush, self.fade) = (track, hush, fade);
@@ -1251,6 +1256,7 @@ pub fn update_music(
     mut state: ResMut<MusicState>,
     settings: Option<Res<GameSettings>>,
     screen: Option<Res<GameScreen>>,
+    level: Option<Res<crate::level::LevelData>>,
     fail: Res<MissionFail>,
     extraction: Res<ExtractionState>,
     player_q: Query<&Transform, With<Player>>,
@@ -1267,14 +1273,12 @@ pub fn update_music(
         MusicTrack::Action => 0.28,
         MusicTrack::Victory => 0.55,
         MusicTrack::Satan | MusicTrack::HellChase => 0.47,
-        MusicTrack::SatanChant => 0.31,
+        MusicTrack::SatanChant | MusicTrack::MechPulse => 0.31,
         MusicTrack::Silent | MusicTrack::None => 0.0,
     };
+    let has_satan = !satan.is_empty();
     for cue in cues.read() {
-        // The other bosses still have the one track of `near_boss`.
-        if !satan.is_empty() {
-            state.order(cue);
-        }
+        state.order(cue, has_satan);
     }
     state.hush = (state.hush + state.fade * time.delta_secs()).clamp(0.0, 1.0);
     let shows = |wanted| screen.as_deref() == Some(&wanted);
@@ -1304,6 +1308,8 @@ pub fn update_music(
         track
     } else if near_boss {
         MusicTrack::Boss
+    } else if level.as_deref().is_some_and(|l| l.meta.music == 9) {
+        MusicTrack::Silent
     } else {
         MusicTrack::Action
     };
@@ -1325,6 +1331,7 @@ pub fn update_music(
             MusicTrack::Satan => Some(&bank.music_satan),
             MusicTrack::SatanChant => Some(&bank.music_satan_chant),
             MusicTrack::HellChase => Some(&bank.music_hell_chase),
+            MusicTrack::MechPulse => Some(&bank.music_mech_pulse),
             MusicTrack::Silent | MusicTrack::None => None,
         };
         let playback = match desired {
@@ -1362,6 +1369,7 @@ pub(crate) mod tests {
             music_satan: Handle::default(),
             music_satan_chant: Handle::default(),
             music_hell_chase: Handle::default(),
+            music_mech_pulse: Handle::default(),
             music_victory: Handle::default(),
             music_flight: Handle::default(),
             flight_engine: Handle::default(),

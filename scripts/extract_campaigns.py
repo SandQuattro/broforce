@@ -643,13 +643,14 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
         lines.append("".join(f"{v:02x}" for v in lvl["bg"][y]))
 
     bloom = " bloom={},{}".format(*lvl["bloom"]) if lvl["bloom"] else ""
+    music = f" music={lvl['music_type']}" if lvl["music_type"] else ""
     lines.append(
         f"META theme={lvl['theme']} spawn_mode={lvl['hero_spawn_mode']} "
         f"suicide_mook={lvl['probs']['suicide_mook']} big_mook={lvl['probs']['big_mook']} "
         f"oil={lvl['probs']['oil_barrel']} propane={lvl['probs']['propane']} "
         f"acid={lvl['probs']['acid_barrel']} "
         f"ammo_crates={int(lvl['ammo_crates'])} "
-        f"weather={lvl['weather_type']} ambience={lvl['ambience']}{bloom}"
+        f"weather={lvl['weather_type']} ambience={lvl['ambience']}{music}{bloom}"
     )
 
     for d in lvl["doodads"]:
@@ -775,7 +776,15 @@ def main() -> None:
             "WM_Mission2 (mouse)",
             {0: "level_dogs", 1: "level_propane", 2: "level_scout", 3: "level_mooklauncher"},
         ),
-        ("WM_City1(mouse)", {0: "level_city1", 1: "level_grenadier", 2: "level_city_demo"}),
+        (
+            "WM_City1(mouse)",
+            {
+                0: "level_city1",
+                1: "level_grenadier",
+                2: "level_city_demo",
+                3: "level_city_ziplines",
+            },
+        ),
         ("WM_City2(mouse)", {4: "level_skyfortress"}),
         ("WM_Bombardment(mouse)", {0: "level_burning1", 2: "level_mammoth"}),
         (

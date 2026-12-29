@@ -179,7 +179,7 @@ fn seagulls_sit_on_the_fences() {
 /// No level asks for a variation that is not there.
 #[test]
 fn every_prop_of_the_city_levels_is_found() {
-    for mission in [12, 20, 25, 26] {
+    for mission in [12, 20, 25, 26, 27] {
         let level = crate::level::load_mission_level(&local_assets_dir(), mission);
         let props = level
             .doodads

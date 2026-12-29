@@ -226,6 +226,12 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         file: "levels/level_city_demo.full",
         territory: Territory::HongKong,
     },
+    CampaignMission {
+        id: "level_city_ziplines",
+        display_name: "28. CITY ZIPLINES",
+        file: "levels/level_city_ziplines.full",
+        territory: Territory::HongKong,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
@@ -321,9 +327,10 @@ pub struct LevelMeta {
     pub acid_barrel_prob: f32,
     /// `spawnAmmoCrates`.
     pub ammo_crates: bool,
-    /// `WeatherType` and `AmbienceType`.
+    /// `WeatherType`, `AmbienceType`, and `MusicType` (`9` = `Silence`).
     pub weather: u8,
     pub ambience: u8,
+    pub music: u8,
     /// `bloomEffectM` and `bloomThresholdM`; `None` without `bloomEffect`.
     pub bloom: Option<(f32, f32)>,
 }
@@ -341,6 +348,7 @@ impl Default for LevelMeta {
             ammo_crates: false,
             weather: 0,
             ambience: 0,
+            music: 0,
             bloom: None,
         }
     }
@@ -774,6 +782,7 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                             "ammo_crates" => meta.ammo_crates = v == "1",
                             "weather" => meta.weather = v.parse().unwrap_or(0),
                             "ambience" => meta.ambience = v.parse().unwrap_or(0),
+                            "music" => meta.music = v.parse().unwrap_or(0),
                             "bloom" => {
                                 meta.bloom = v
                                     .split_once(',')

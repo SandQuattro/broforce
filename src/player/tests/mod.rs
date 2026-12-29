@@ -38,6 +38,7 @@ mod ceiling_hang;
 mod checkpoints;
 mod city_demo;
 mod city_props;
+mod city_ziplines;
 mod climbers;
 mod corpse_cages;
 mod crates;
