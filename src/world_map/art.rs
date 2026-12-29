@@ -110,6 +110,8 @@ impl Paint {
             Self::Dust => -15.0,
             Self::Border => -10.0,
             Self::Specks(_) => 10.0,
+            // The closest to the camera.
+            Self::Glow => 50.0,
             _ => 0.0,
         }
     }

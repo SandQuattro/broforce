@@ -329,11 +329,12 @@ fn spawn_cameras(
             ..default()
         }),
     ));
-    // The glow around the globe and that over it, before the camera.
+    // The glow around the globe and that over it, before the camera, which
+    // looks along -z.
     let mut glow = |name: &str, size: f32, distance: f32| {
         (
             thing(art.quad(Vec2::splat(size)), art.material(name)),
-            Transform::from_xyz(0.0, 0.0, distance),
+            Transform::from_xyz(0.0, 0.0, -distance),
         )
     };
     globe.with_children(|camera| {
@@ -1105,6 +1106,22 @@ mod tests {
         assert!(!world.contains_resource::<Globe>());
         assert_eq!(count::<OnMap>(&mut app), 0);
         assert!(camera_is_active(&mut app));
+    }
+
+    #[test]
+    fn the_glow_surrounds_the_globe() {
+        let mut app = map_after([]);
+        frames(&mut app, FRAME);
+        let world = app.world_mut();
+        let mut cameras = world.query_filtered::<(&Transform, &Children), With<Watcher>>();
+        let (camera, glows) = cameras.single(world).unwrap();
+        let eye = camera.translation;
+        assert_eq!(glows.len(), 2);
+        for glow in glows {
+            let glow = camera.mul_transform(*world.get(*glow).unwrap());
+            let height = glow.translation.dot(eye.normalize());
+            assert!(height < 6.0, "{height} of {}", eye.length());
+        }
     }
 
     #[test]
