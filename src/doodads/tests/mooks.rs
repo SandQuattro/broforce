@@ -652,6 +652,34 @@ fn skinless_and_shield_mooks_never_shoot() {
     }
 }
 
+/// `MookDog.RunFiring` only bites, and `MookSuicide.UseFire` blows him up.
+#[test]
+fn dogs_and_bombers_never_shoot() {
+    for kind in [
+        MookKind::Dog,
+        MookKind::MegaDog,
+        MookKind::HellDog,
+        MookKind::Suicide,
+        MookKind::UndeadBomber,
+    ] {
+        let hero = Some(Vec2::new(420.0, 8.0));
+        let (mut app, enemy) = enemy_on_floor(kind, 8.0, hero, |mook, ex| {
+            mook.fire_timer = 0.0;
+            ex.mind = Mind::roused();
+        });
+        let mut attacks = false;
+        for _ in 0..240 {
+            step(&mut app);
+            let mook = app.world().get::<Mook>(enemy);
+            attacks |= mook.is_none_or(|mook| mook.vel.y > 50.0);
+            assert!(mook.is_none_or(|mook| mook.gun_frame == 0), "{kind:?}");
+            let mut shots = app.world_mut().query::<&EnemyBullet>();
+            assert_eq!(shots.iter(app.world()).count(), 0, "{kind:?}");
+        }
+        assert!(attacks, "{kind:?}");
+    }
+}
+
 /// `Mook.UseFire`, `MookBigGuy.UseFire`, and the `life` of `Bullet Mook`.
 #[test]
 fn shots_of_the_mooks_are_as_fast_and_as_short_as_in_the_original() {
