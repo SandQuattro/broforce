@@ -60,7 +60,8 @@ use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
 use super::super::movement::raycast_solid_terrain;
-use super::super::specials::{Explosion, RemoteControlCar};
+use super::super::specials::{Explosion, HeroThrow, RemoteControlCar};
+use super::super::weapons::throw_of;
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, GUN_ANIM_STEP, Player, SPRITE_OFFSET_Y, Z_BULLET,
 };
@@ -604,6 +605,7 @@ pub(crate) fn step_sticky_grenade(
                 pos,
                 radius: def.explode_range,
                 damage: def.damage,
+                throw: throw_of(def.class, def.explode_range, 0.0),
             });
             commands.spawn(Blaze::new(def.explode_range * 1.1, 5).at(pos));
             commands.spawn((
@@ -636,6 +638,7 @@ pub(crate) fn detonate_rc_car(
         pos: blast_pos,
         radius: range,
         damage,
+        throw: HeroThrow::new(range, 200.0, 200.0).raised(-32.0),
     });
     spawn_strike(
         commands,

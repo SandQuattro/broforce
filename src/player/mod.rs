@@ -184,18 +184,19 @@ pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits};
 pub use rider::update_rider;
 pub use specials::Grenade;
 pub use specials::{
-    AcidExplosion, BARREL_DAMAGE, BarrelExplosion, BroSpecialKind, EnemyExplosion, Explosion,
-    FlashStun, Flee, FreezePulse, GRENADE_FORCE, GRENADE_LIFT, GrenadeBlast, HologramDecoy,
-    MissileHit, NoisyExplosion, PIPE_BLAST, PanicPulse, PipeBlast, special_kind,
-    update_barrel_explosions, update_delay_explosions, update_grenades, update_hologram_decoys,
-    update_rc_cars, update_special_buffs, update_special_retriggers, update_teleport_fx,
+    AcidExplosion, BARREL_DAMAGE, BODY, BOMBER_THROW, BarrelExplosion, BroSpecialKind,
+    EnemyExplosion, Explosion, FlashStun, Flee, FreezePulse, GRENADE_FORCE, GRENADE_LIFT,
+    GrenadeBlast, HeroThrow, HologramDecoy, MissileHit, NoisyExplosion, PIPE_BLAST, PanicPulse,
+    PipeBlast, special_kind, update_barrel_explosions, update_delay_explosions, update_grenades,
+    update_hologram_decoys, update_rc_cars, update_special_buffs, update_special_retriggers,
+    update_teleport_fx,
 };
 #[cfg(test)]
 pub use specials::{MolotovFire, RemoteControlCar};
 pub(crate) use specials::{emit_missile_hit, emit_panic, launch_out_of_wall, warn_of_grenade};
 pub use update::update_player;
 pub use weapons::update_bullets;
-pub(crate) use weapons::{end_shot, ring_at_wall, shot_half, spawn_primary_shot};
+pub(crate) use weapons::{end_shot, ring_at_wall, shot_half, spawn_primary_shot, throw_of};
 
 /// Active per-bro timed special forms/modes (`Brominator` T-800 Metal Mode +
 /// minigun spin-up/recoil, `Brobocop` Auto-9 charge-up burst, `Brodator`

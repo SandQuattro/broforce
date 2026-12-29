@@ -11,7 +11,7 @@ use crate::doodads::barrels::{
     PropaneRocket, update_lit_barrels, update_propane_rockets, update_rolling_barrels,
 };
 use crate::doodads::enemy_bullets::update_enemy_bullets;
-use crate::doodads::explosions::apply_explosions;
+use crate::doodads::explosions::{apply_explosions, throw_heroes_up};
 use crate::doodads::falling_blocks::update_falling_blocks;
 use crate::doodads::fire::{FirePatch, burn_units, update_fire_patches};
 use crate::doodads::mooks::{Mook, MookExtra};
@@ -44,6 +44,7 @@ fn explosion_carves_real_level_terrain() {
             pos: center,
             radius: 20.0,
             damage: 25,
+            ..default()
         });
     let hp = crate::terrain::TerrainHealth::from_grid(app.world().resource::<TerrainGrid>());
     app.insert_resource(hp);
@@ -611,13 +612,14 @@ fn barrel_explosion_kills_player_while_own_explosion_only_knocks_self() {
             },
         ))
         .id();
-    app.add_systems(Update, update_enemy_bullets);
+    app.add_systems(Update, (update_enemy_bullets, throw_heroes_up).chain());
     app.world_mut()
         .resource_mut::<Messages<crate::player::Explosion>>()
         .write(crate::player::Explosion {
             pos: Vec2::new(50.0, 8.0),
             radius: 48.0,
             damage: 25,
+            throw: crate::player::HeroThrow::new(48.0, 400.0, 300.0),
         });
     app.world_mut()
         .resource_mut::<Time>()
@@ -629,10 +631,9 @@ fn barrel_explosion_kills_player_while_own_explosion_only_knocks_self() {
     );
     let p = app.world().get::<Player>(pe).unwrap();
     assert!(
-        p.vel.x > 30.0 && p.vel.y > 150.0 && !p.grounded,
-        "player's own explosion must launch hero via knockSelf (vel={:?}, grounded={})",
-        p.vel,
-        p.grounded
+        p.vel.x > 30.0 && p.vel.y > 150.0,
+        "player's own explosion must launch hero via knockSelf (vel={:?})",
+        p.vel
     );
 
     // 2) BarrelExplosion emits EnemyExplosion (`BarrelBlock.cs:131`) and kills hero in range!

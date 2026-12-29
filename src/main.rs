@@ -711,6 +711,7 @@ fn debug_demo_blast(mut done: Local<bool>, mut booms: MessageWriter<Explosion>) 
             pos: Vec2::new(parts[0], parts[1]),
             radius: parts[2],
             damage: 25,
+            ..default()
         });
     }
 }

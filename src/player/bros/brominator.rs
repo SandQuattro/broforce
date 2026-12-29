@@ -469,6 +469,7 @@ pub(crate) fn tick_custom_melee(
                         pos: feet,
                         radius: SMASH_GROUND_RANGE,
                         damage: SMASH_GROUND_DAMAGE,
+                        ..default()
                     });
                 }
                 let wave_def = bro_defs::ProjectileDef {

@@ -143,6 +143,7 @@ fn a_rolling_melter_bursts_at_the_hero() {
     assert!((1.5..1.9).contains(&time), "{time}");
     assert!((blast.pos.x - hero.x).abs() < 16.0, "{blast:?}");
     assert_eq!((blast.radius, blast.damage), (30.0, 9));
+    assert_eq!(blast.throw, HeroThrow::new(46.0, 500.0, 300.0));
     step_app(&mut app, PlayerInput::default());
     assert_eq!(count::<Acid>(&mut app), 1, "he covers the hero in acid");
     assert_eq!(count::<Mook>(&mut app), 0);

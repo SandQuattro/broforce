@@ -76,6 +76,7 @@ fn mook_corpse_and_satan_boss_fight_behaviors() {
             pos: mook_pos,
             radius: 48.0,
             damage: 25,
+            ..default()
         });
     app.update();
     assert!(

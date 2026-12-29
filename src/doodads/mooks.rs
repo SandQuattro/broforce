@@ -265,6 +265,7 @@ pub(super) fn trigger_suicide_detonation(
             pos: blast_pos,
             radius: 40.0,
             damage: SUICIDE_DAMAGE,
+            ..default()
         });
     }
     if let Some(eb) = enemy_booms.as_deref_mut() {

@@ -77,7 +77,7 @@ pub fn update_walls_of_guns(
             tur.hurt(dmg);
             b.pierce_left -= 1;
             if b.pierce_left <= 0 {
-                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
+                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b, bp);
             }
         }
     }

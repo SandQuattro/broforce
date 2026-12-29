@@ -12,6 +12,7 @@ use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell, sweep_h
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::raycast_solid_terrain;
+use super::super::weapons::blast_of;
 use super::super::*;
 
 // Serialized `BroDredd.prefab` & `BulletSeeking.prefab` overrides:
@@ -390,21 +391,13 @@ pub(crate) fn trigger_remote_rocket_retrigger(
                 emit_sfx(sfx, Sfx::Rocket);
                 emit_vfx(vfx, VfxEvent::RocketSmoke { pos });
             } else if st.elapsed > REMOTE_ROCKET_DETONATE_MIN_AGE {
-                booms.write(Explosion {
-                    pos,
-                    radius: bl.def.explode_range.max(REMOTE_ROCKET_RANGE),
-                    damage: bl.def.damage.max(REMOTE_ROCKET_DAMAGE),
-                });
+                booms.write(blast_of(&bl, pos));
                 commands.entity(e).try_despawn();
                 b.remote_rocket_active = false;
                 emit_sfx(sfx, Sfx::Explosion);
             }
         } else {
-            booms.write(Explosion {
-                pos,
-                radius: bl.def.explode_range.max(REMOTE_ROCKET_RANGE),
-                damage: bl.def.damage.max(REMOTE_ROCKET_DAMAGE),
-            });
+            booms.write(blast_of(&bl, pos));
             commands.entity(e).try_despawn();
             b.remote_rocket_active = false;
             emit_sfx(sfx, Sfx::Explosion);
@@ -472,11 +465,7 @@ pub(crate) fn update_remote_rocket<F: bevy::ecs::query::QueryFilter>(
             && elapsed > REMOTE_ROCKET_DETONATE_MIN_AGE
         {
             if let Some(bm) = booms.as_deref_mut() {
-                bm.write(Explosion {
-                    pos,
-                    radius: bullet.def.explode_range.max(REMOTE_ROCKET_RANGE),
-                    damage: bullet.def.damage.max(REMOTE_ROCKET_DAMAGE),
-                });
+                bm.write(blast_of(&bullet, pos));
             }
             emit_sfx(sfx, Sfx::Explosion);
             commands.entity(e).try_despawn();

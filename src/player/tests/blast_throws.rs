@@ -1,0 +1,584 @@
+//! `Map.ExplodeUnits` and a hero whom it does not hurt: `Unit.Knock`.
+
+use super::acrobatics::run;
+use super::barrels::count;
+use super::beefy_satan::place_hero;
+use super::climbers::{alien as enemy, at, idle};
+use super::grenadier::{is_dead, range};
+use super::own_grenades::{MIDDLE, flight};
+use super::*;
+use crate::doodads::{
+    Mook, MookKind, PropaneRocket, apply_flash_stun, update_enemy_bullets, update_propane_rockets,
+};
+use crate::enemies::{EnemyBomb, EnemyRocket, update_rockets, update_vehicles_and_bosses};
+use crate::level::{LevelData, TriggerActionDef, TriggerDef, TriggerKind};
+use crate::player::bros::bronnar_jensen::StickyPrimaryGrenade;
+use crate::player::bros::demolition_bro::DemolitionBomb;
+use crate::player::bros::macbrover::{SachelPackSticky, SpawnStick, TurkeyLure};
+use crate::player::bros::spawn_strike;
+use crate::player::bros::tank_bro::BazookaBlast;
+use crate::player::bros::tank_bro_tank::TankBroTank;
+use crate::triggers::{TriggerRuntime, update_triggers};
+use crate::vehicles::Roofs;
+
+type Blow = Box<dyn Fn(&mut App, Vec2)>;
+
+/// What goes off, and what the original does to the hero then.
+struct Case {
+    name: &'static str,
+    blow: Blow,
+    /// Nearer than that he dies.
+    kills: f32,
+    /// Nearer than that he is thrown.
+    reach: f32,
+    force: f32,
+    /// `yI`.
+    lift: f32,
+    /// How far the middle for the units is above the blast.
+    rise: f32,
+}
+
+fn case(name: &'static str, throw: (f32, f32, f32), blow: Blow) -> Case {
+    let (reach, force, lift) = throw;
+    Case {
+        name,
+        blow,
+        kills: 0.0,
+        reach,
+        force,
+        lift,
+        rise: 0.0,
+    }
+}
+
+impl Case {
+    fn killing(mut self, kills: f32) -> Self {
+        self.kills = kills;
+        self
+    }
+
+    fn above(mut self, rise: f32) -> Self {
+        self.rise = rise;
+        self
+    }
+}
+
+fn put(app: &mut App, what: impl Bundle, place: Vec2) -> Entity {
+    let looks = (
+        Sprite::default(),
+        Transform::from_translation(place.extend(Z_BULLET)),
+    );
+    app.world_mut().spawn((what, looks)).id()
+}
+
+fn shot_of(class: &'static str, range: f32, age: f32) -> Bullet {
+    Bullet {
+        vel: Vec2::ZERO,
+        life: 0.0,
+        anim_time: age,
+        def: bro_defs::ProjectileDef {
+            class,
+            explode_range: range,
+            gravity: 0.0,
+            ..bro_defs::BROS[1].projectile
+        },
+        pierce_left: 1,
+        hit_cooldown: 1.0,
+    }
+}
+
+/// The end of a shot `age` seconds after it was fired.
+fn shot(class: &'static str, range: f32, age: f32) -> Blow {
+    Box::new(move |app, place| {
+        put(app, shot_of(class, range, age), place);
+    })
+}
+
+fn satchel(class: &'static str, range: f32) -> Blow {
+    Box::new(move |app, place| {
+        let pack = SachelPackSticky::free(SpawnStick::default());
+        put(app, (shot_of(class, range, 1.0), pack), place);
+    })
+}
+
+fn barrel(variant: usize) -> Blow {
+    Box::new(move |app, place| {
+        put(app, BarrelExplosion { variant }, place);
+    })
+}
+
+/// A missile of an enemy that ends in the air.
+fn missile(health: i32, is_shell: bool) -> Blow {
+    Box::new(move |app, place| {
+        let mut rocket = EnemyRocket::new(Vec2::ZERO, 0.0);
+        (rocket.health, rocket.is_shell) = (health, is_shell);
+        put(app, rocket, place);
+    })
+}
+
+/// Of the Terrorcopter.
+fn enemy_bomb(app: &mut App, place: Vec2) {
+    let bomb = EnemyBomb {
+        vel: Vec2::ZERO,
+        life: 0.0,
+    };
+    put(app, bomb, place);
+}
+
+fn sticky_grenade(app: &mut App, place: Vec2) {
+    let pack = SachelPackSticky::free(SpawnStick::default());
+    let sticky = StickyPrimaryGrenade {
+        rot_vel_deg: 0.0,
+        angle_deg: 0.0,
+        anim_delay: 0.0,
+        anim_frame: 0,
+    };
+    let shot = shot_of("GrenadeStickyPrimary", 40.0, 1.0);
+    put(app, (shot, pack, sticky), place);
+}
+
+fn bomb(app: &mut App, place: Vec2) {
+    let shot = shot_of("DemolitionBroBomb", 16.0, 1.0);
+    put(app, (shot, DemolitionBomb), place);
+}
+
+fn turkey(app: &mut App, place: Vec2) {
+    let grenade = Grenade {
+        vel: Vec2::ZERO,
+        life: 0.0,
+        spin: 0.0,
+        def: bro_defs::by_id(5).unwrap().special,
+        stuck: false,
+    };
+    let lure = TurkeyLure {
+        stuck_left: false,
+        stuck_right: false,
+        stuck_up: false,
+        height_off_ground: 6.0,
+        anim_time: 0.0,
+    };
+    put(app, (grenade, lure), place);
+}
+
+/// The middle of the car is 6 px above its wheels.
+fn toy_car(app: &mut App, place: Vec2) {
+    let car = RemoteControlCar {
+        vel: Vec2::ZERO,
+        dir: 1.0,
+        life: 0.0,
+        anim_time: 0.0,
+        noise_delay: 9.0,
+        grounded: false,
+        jump_hold: 0.0,
+        was_jump: false,
+        damage: 50,
+        range: 50.0,
+    };
+    let car = put(app, car, place + Vec2::Y * (SPRITE_OFFSET_Y - 6.0));
+    let mut buffs = app.world_mut().resource_mut::<ActiveSpecialBuffs>();
+    buffs.bronnar_jensen.car = Some(car);
+}
+
+/// It blows up 8 px before its middle.
+fn flying_tank(app: &mut App, place: Vec2) {
+    let tank = PropaneRocket {
+        speed: 0.0,
+        timer: 0.0,
+        smoke_tick: 9.0,
+    };
+    put(app, (tank, Roofs::default()), place - Vec2::Y * 8.0);
+}
+
+fn bazooka(app: &mut App, place: Vec2) {
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(33).unwrap()));
+    let blast = BazookaBlast {
+        size: 48.0,
+        tick: -1.0,
+        hit: vec![],
+    };
+    put(app, blast, place);
+}
+
+/// `ExplodeUnits` of every blast near which a hero can stay alive.
+fn cases() -> Vec<Case> {
+    vec![
+        // `dontForgetFiredBy`: only within `killRange`, however long it flies.
+        case("rocket", (32.0, 400.0, 300.0), shot("Rocket", 32.0, 0.6)),
+        case(
+            "drunk rocket",
+            (28.0, 400.0, 300.0),
+            shot("DrunkRocket", 28.0, 1.0),
+        ),
+        // The `Update` of these two leaves out that of `Rocket`: they never forget him.
+        case(
+            "Dredd's rocket",
+            (44.0, 500.0, 300.0),
+            shot("RemoteRocket", 44.0, 1.0),
+        ),
+        case(
+            "airstrike",
+            (28.0, 400.0, 300.0),
+            shot("RocketBombardment", 28.0, 1.0),
+        ),
+        // `forgetFiredByCounter`: half a second later it does not know him any more.
+        case(
+            "Cherry's rocket",
+            (48.0, 800.0, 300.0),
+            shot("Rocket", 48.0, 0.45),
+        ),
+        case(
+            "Cherry's old rocket",
+            (72.0, 800.0, 300.0),
+            shot("Rocket", 48.0, 0.5),
+        ),
+        // The tank has fired them, and not he.
+        case(
+            "cannon",
+            (84.0, 320.0, 220.0),
+            shot("RocketMassive", 56.0, 0.1),
+        ),
+        case("shell", (36.0, 350.0, 300.0), shot("HeavyShell", 36.0, 0.1)),
+        // So have the enemies whose shots he has returned.
+        case(
+            "returned missile",
+            (45.0, 400.0, 300.0),
+            shot("RocketSeeking", 30.0, 0.1),
+        ),
+        case(
+            "returned shell",
+            (90.0, 20.0, 400.0),
+            shot("RocketBombardment", 60.0, 0.1),
+        ),
+        case(
+            "returned fire",
+            (32.0, 120.0, 300.0),
+            shot("FireBall", 32.0, 0.1),
+        ),
+        // `killRange` of 0.7 of the range.
+        case(
+            "noisy cricket",
+            (19.6, 800.0, 300.0),
+            shot("NoisyCricket", 28.0, 0.1),
+        ),
+        case("satchel", (19.6, 800.0, 300.0), satchel("SachelPack", 28.0)),
+        case(
+            "small satchel",
+            (14.0, 320.0, 300.0),
+            satchel("SachelPackSmall", 20.0),
+        ),
+        case(
+            "sticky grenade",
+            (28.0, 2000.0, 300.0),
+            Box::new(sticky_grenade),
+        ),
+        case("bomb", (11.2, 1600.0, 300.0), Box::new(bomb)),
+        case("turkey", (48.0, 1000.0, 300.0), Box::new(turkey)).above(-32.0),
+        case("toy car", (50.0, 200.0, 200.0), Box::new(toy_car)).above(-32.0),
+        // Twice at once, as nobody has fired the first one of the four.
+        case("bazooka", (48.0, 200.0, 420.0), Box::new(bazooka)),
+        // `BarrelBlock.Explode`: `range * 1.2` around `Y - 6`.
+        case("propane", (60.0, 200.0, 300.0), barrel(0))
+            .killing(50.0)
+            .above(-6.0),
+        case("oil", (52.8, 200.0, 300.0), barrel(1))
+            .killing(44.0)
+            .above(-6.0),
+        case("flying tank", (52.8, 200.0, 300.0), Box::new(flying_tank)).killing(44.0),
+        case("acid barrel", (52.8, 200.0, 300.0), barrel(3)).above(8.0),
+        case("egg", (44.8, 200.0, 300.0), barrel(crate::eggs::BLAST)).above(-6.0),
+        // Two blasts at once.
+        case("pipe", (40.0, 400.0, 600.0), barrel(PIPE_BLAST))
+            .killing(20.0)
+            .above(-4.0),
+        case("missile", (45.0, 400.0, 300.0), missile(4, false)).killing(30.0),
+        case(
+            "missile he shot down",
+            (45.0, 400.0, 300.0),
+            missile(0, false),
+        ),
+        case("bombardment", (90.0, 20.0, 400.0), missile(3, true)).killing(48.0),
+        case(
+            "bomb of an enemy",
+            (39.0, 50.0, 400.0),
+            Box::new(enemy_bomb),
+        )
+        .killing(33.5),
+        case("plasma", (0.0, 0.0, 0.0), shot("PlasmaBullet", 6.0, 0.1)),
+    ]
+}
+
+/// The hero of id `bro` in a hall where everything goes off.
+fn field(bro: usize) -> App {
+    let mut app = range();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(bro).unwrap()));
+    app.add_systems(
+        Update,
+        (
+            update_rockets,
+            update_propane_rockets,
+            update_vehicles_and_bosses,
+        )
+            .chain()
+            .after(update_bullets)
+            .before(update_enemy_bullets),
+    );
+    app
+}
+
+/// The speeds of the hero right after the blast, unless it kills or misses him.
+fn thrown(app: &mut App) -> Option<(Vec2, f32)> {
+    thrown_while(app, idle())
+}
+
+fn thrown_while(app: &mut App, input: PlayerInput) -> Option<(Vec2, f32)> {
+    (0..3).find_map(|_| {
+        let before = flight(app).0.y;
+        step_app(app, input);
+        let (vel, push) = flight(app);
+        (vel.y > before + 50.0 && !is_dead(app)).then_some((vel, push))
+    })
+}
+
+#[test]
+fn a_blast_throws_the_hero_within_its_reach() {
+    for case in cases() {
+        // Beside him, and under a hero who falls a pixel or two before it.
+        for (place, side, margin) in [(at(25, 1), Vec2::X, 1.0), (at(25, 8), Vec2::Y, 3.0)] {
+            let rings = [
+                (case.kills - margin, false),
+                (case.kills + margin, true),
+                (case.reach - margin, true),
+                (case.reach + margin, false),
+            ];
+            for (away, flies) in rings {
+                if away < 0.0 || flies && away > case.reach {
+                    continue;
+                }
+                let what = format!("{} at {away} px along {side}", case.name);
+                let mut app = field(0);
+                place_hero(&mut app, place);
+                let middle = place + MIDDLE - side * away;
+                (case.blow)(&mut app, middle - Vec2::Y * case.rise);
+                let thrown = thrown(&mut app);
+                assert_eq!(is_dead(&mut app), away < case.kills, "{what}");
+                assert_eq!(thrown.is_some(), flies, "{what}: {thrown:?}");
+                let Some((vel, push)) = thrown else {
+                    continue;
+                };
+                // `Knock` halves the force between the two speeds.
+                let share = (side.x * case.force * away / away.max(65.0) * 0.5).min(200.0);
+                assert!((vel.x - share).abs() < 2.0, "{what}: {vel}");
+                assert!((push - share).abs() < 6.0, "{what}: {push}");
+                assert!(vel.y <= 300.0, "{what}: {vel}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_blast_lifts_a_falling_hero() {
+    for case in cases().iter().filter(|case| case.reach > 0.0) {
+        let mut app = field(0);
+        let place = at(25, 8);
+        place_hero(&mut app, place);
+        let world = app.world_mut();
+        let mut hero = world.query::<&mut Player>().single_mut(world).unwrap();
+        (hero.vel, hero.grounded) = (Vec2::new(0.0, -300.0), false);
+        let away = case.kills + (case.reach - case.kills) * 0.3;
+        let middle = place + MIDDLE - Vec2::X * away;
+        (case.blow)(&mut app, middle - Vec2::Y * case.rise);
+        let (vel, _) = thrown(&mut app).unwrap_or_else(|| panic!("{}", case.name));
+        let way = player_state(&mut app).0 + MIDDLE - middle;
+        let force = way / way.length().max(65.0) * case.force + Vec2::Y * case.lift;
+        // The gravity of one to three frames.
+        let fall = vel.y - force.y + 300.0;
+        assert!((-60.0..=4.0).contains(&fall), "{}: {vel}", case.name);
+    }
+}
+
+/// `TankbroBazookaBlast.CreateBlast` at 48, 56, 64, and 72 px.
+#[test]
+fn the_blast_of_the_bazooka_throws_him_again_and_again() {
+    // The first two do not reach farther than 48 px, and the others than 50 px.
+    for (away, times) in [(49.0, 3), (51.0, 0)] {
+        let mut app = field(33);
+        let place = at(25, 8);
+        bazooka(&mut app, place + MIDDLE - Vec2::X * away);
+        let mut lifts = vec![];
+        for _ in 0..40 {
+            place_hero(&mut app, place);
+            let world = app.world_mut();
+            let mut hero = world.query::<&mut Player>().single_mut(world).unwrap();
+            (hero.vel, hero.grounded) = (Vec2::new(0.0, -300.0), false);
+            step_app(&mut app, idle());
+            let lift = flight(&mut app).0.y + 300.0;
+            if lift > 50.0 {
+                lifts.push(lift);
+            }
+        }
+        assert_eq!(lifts.len(), times, "{away}: {lifts:?}");
+        let is_right = |lift: &f32| (150.0..=211.0).contains(lift);
+        assert!(lifts.iter().all(is_right), "{lifts:?}");
+    }
+}
+
+/// `MookSuicide.Gib` and `MookJetpack.Gib` make a friend of the hero of one whom he kills.
+#[test]
+fn a_bomber_whom_he_kills_throws_him() {
+    for kind in [MookKind::Suicide, MookKind::Jetpack] {
+        for (away, flies) in [(37.0, true), (43.0, false)] {
+            for side in [Vec2::X, Vec2::Y] {
+                let mut app = field(0);
+                // The feet of the bomber are its middle.
+                let feet = at(25, 8);
+                place_hero(&mut app, feet + side * away - MIDDLE);
+                let bomber = enemy(&mut app, kind, feet, false);
+                app.world_mut().get_mut::<Mook>(bomber).unwrap().stun = 9.0;
+                let commands = &mut app.world_mut().commands();
+                let (half, blow) = (Vec2::splat(8.0), Vec2::ZERO);
+                spawn_strike(commands, "", feet + Vec2::Y * 8.0, half, 50, 9, blow);
+                let thrown = thrown(&mut app);
+                let what = format!("{kind:?} at {away} px along {side}: {thrown:?}");
+                assert!(!is_dead(&mut app), "{what}");
+                assert_eq!(thrown.is_some(), flies, "{what}");
+                if let Some((vel, _)) = thrown {
+                    let share = side.x * 800.0 * away / 65.0 * 0.5;
+                    assert!((vel.x - share.min(200.0)).abs() < 2.0, "{what}");
+                }
+            }
+        }
+    }
+}
+
+/// How the last blast throws the heroes.
+pub(super) fn last_throw(app: &App) -> HeroThrow {
+    let blasts = app.world().resource::<Messages<Explosion>>();
+    blasts.get_cursor().read(blasts).last().unwrap().throw
+}
+
+/// `TankBroTank` of 48 px.
+#[test]
+fn the_end_of_the_tank_throws_the_hero() {
+    let mut app = bro_app(33);
+    let call = PlayerInput {
+        special_just_pressed: true,
+        ..idle()
+    };
+    step_app(&mut app, idle());
+    step_app(&mut app, call);
+    run_for(&mut app, 4.0, idle());
+    let world = app.world_mut();
+    let mut tank = world.query::<&mut TankBroTank>().single_mut(world).unwrap();
+    assert!(tank.grounded);
+    tank.hp = 0;
+    step_app(&mut app, idle());
+    let throw = HeroThrow::new(48.0, 200.0, 150.0).raised(-6.0);
+    assert_eq!(last_throw(&app), throw);
+}
+
+/// `TriggerActionDef::Explosion`: `HiddenExplosives`.
+#[test]
+fn an_explosion_of_a_level_throws_the_hero() {
+    for (away, flies) in [(68.0, true), (71.0, false)] {
+        let mut app = field(0);
+        let place = at(25, 3);
+        let explosion = TriggerActionDef::Explosion {
+            delay: 0.0,
+            col: 25,
+            row: 3,
+            damage: 20,
+        };
+        app.insert_resource(TriggerRuntime::default());
+        app.insert_resource(LevelData {
+            triggers: vec![TriggerDef {
+                kind: TriggerKind::Time,
+                bottom_left: (0, 0),
+                upper_right: (0, 0),
+                only_once: true,
+                needs_brotality: false,
+                actions: vec![explosion],
+            }],
+            ..default()
+        });
+        app.add_systems(Update, update_triggers.before(update_enemy_bullets));
+        let middle = Vec2::new(place.x, 3.0 * TILE);
+        place_hero(&mut app, middle - MIDDLE + Vec2::X * away);
+        let thrown = thrown(&mut app);
+        assert_eq!(thrown.is_some(), flies, "{away}: {thrown:?}");
+        if let Some((vel, _)) = thrown {
+            assert_eq!(vel.x, 200.0);
+        }
+    }
+}
+
+/// `GrenadeTearGas.Death`.
+#[test]
+fn tear_gas_blinds_the_enemies_and_does_not_blow_up() {
+    let mut app = field(25);
+    app.add_message::<FlashStun>();
+    app.add_systems(Update, apply_flash_stun.after(update_grenades));
+    place_hero(&mut app, at(25, 1));
+    let soldier = enemy(&mut app, MookKind::Regular, at(26, 1), false);
+    let grenade = Grenade {
+        vel: Vec2::ZERO,
+        life: 0.0,
+        spin: 0.0,
+        def: bro_defs::SpecialDef {
+            class: "GrenadeTearGas",
+            range: 64.0,
+            ..bro_defs::by_id(25).unwrap().special
+        },
+        stuck: false,
+    };
+    put(&mut app, grenade, at(25, 1) + Vec2::Y * 4.0);
+    assert_eq!(thrown(&mut app), None);
+    assert_eq!(count::<Grenade>(&mut app), 0);
+    run_for(&mut app, 0.8, idle());
+    let mook = app.world().get::<Mook>(soldier).unwrap();
+    assert!(mook.alive && mook.stun > 1.5, "{}", mook.stun);
+}
+
+/// `CherryBroling.Knock`.
+#[test]
+fn a_blast_throws_cherry_higher_and_speeds_up_the_gun() {
+    for sprints in [false, true] {
+        let mut app = field(22);
+        let input = PlayerInput {
+            dash_held: sprints,
+            ..run(1.0)
+        };
+        step_app(&mut app, input);
+        let place = at(25, 8);
+        place_hero(&mut app, place);
+        let world = app.world_mut();
+        let mut hero = world.query::<&mut Player>().single_mut(world).unwrap();
+        (hero.vel, hero.grounded) = (Vec2::new(0.0, 200.0), false);
+        let middle = place + MIDDLE - Vec2::X * 13.0;
+        shot("Rocket", 48.0, 0.1)(&mut app, middle);
+        let (vel, push) = thrown_while(&mut app, input).unwrap();
+        assert_eq!(vel.y, 400.0);
+        let force = (player_state(&mut app).0 + MIDDLE - middle).x / 65.0 * 800.0;
+        let share = if sprints { 3.0 } else { 2.0 };
+        assert!((push - force / share).abs() < 1.0, "{sprints}: {push}");
+        let buffs = app.world().resource::<ActiveSpecialBuffs>();
+        assert_eq!(buffs.sprint.active, sprints);
+        assert_eq!(buffs.cherry.boost_time, 1.0);
+    }
+}
+
+/// `DemolitionBro.Knock`.
+#[test]
+fn a_hard_throw_makes_demolition_bro_somersault() {
+    for (fall, flips) in [(0.0, true), (-200.0, false)] {
+        let mut app = field(36);
+        let place = at(25, 8);
+        place_hero(&mut app, place);
+        let world = app.world_mut();
+        let mut hero = world.query::<&mut Player>().single_mut(world).unwrap();
+        (hero.vel, hero.grounded) = (Vec2::new(0.0, fall), false);
+        shot("Rocket", 32.0, 0.1)(&mut app, place + MIDDLE - Vec2::X * 5.0);
+        assert!(thrown(&mut app).is_some());
+        let buffs = app.world().resource::<ActiveSpecialBuffs>();
+        assert_eq!(buffs.demolition_bro.flip_frame.is_some(), flips, "{fall}");
+    }
+}

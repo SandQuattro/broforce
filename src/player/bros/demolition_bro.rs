@@ -46,6 +46,7 @@ use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::specials::Explosion;
+use super::super::weapons::throw_of;
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, GUN_ANIM_STEP, Player, Z_BULLET,
 };
@@ -67,9 +68,6 @@ const BOMB_HEIGHT_OFF_GROUND: f32 = 4.0;
 const BOMB_FLOOR_SETTLE_VY: f32 = -40.0;
 const BOMB_OFFSCREEN_MAX_LIFE: f32 = 0.3;
 const BOMB_VISIBLE_HALF_Y: f32 = 180.0;
-pub(crate) const BOMB_SELF_KNOCK_RADIUS: f32 = 32.0;
-pub(crate) const BOMB_SELF_KNOCK_Y: f32 = 300.0;
-pub(crate) const BOMB_SELF_KNOCK_X: f32 = 140.0;
 
 /// Per-bro runtime state for Demolition Bro (`id = 36`).
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -93,14 +91,8 @@ pub struct DemolitionBomb;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct FreezeBomb;
 
-/// Applies a knock impulse to Demolition Bro (`DemolitionBro.cs:71-85`):
-/// triggers `FrontSomersault` whenever `vel.y + |vel.x| > 250`.
-pub(crate) fn apply_knock(player: &mut Player, b: &mut ActiveSpecialBuffs, dv: Vec2) {
-    player.vel += dv;
-    if dv.y > 0.0 {
-        player.grounded = false;
-        player.ducking = false;
-    }
+/// `DemolitionBro.Knock` after that of the others: a hard one makes him somersault.
+pub(crate) fn roll_over(player: &Player, b: &mut ActiveSpecialBuffs) {
     if player.vel.y + player.vel.x.abs() > SOMERSAULT_KNOCK_THRESHOLD {
         b.demolition_bro.flip_frame = Some(0);
         b.demolition_bro.flip_counter = 0.0;
@@ -309,9 +301,6 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
 /// (`DemolitionBroBomb.cs:12-68`, `SachelPack.cs:209-340`): gravity `600`,
 /// bounce `0.75`, friction `0.995`, rotation `-vx * dt * 5°`, off-screen fuse
 /// clamp `<= 0.3 s`, and detonation via `Explosion(15, 16)` + `BOMBERMAN_CROSS`.
-///
-/// Returns `(ShotOutcome, Option<Vec2>)` where `Some(pos)` signals an actual
-/// detonation position for self-knock handling (`DemolitionBroBomb.cs:59`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn step_bomb(
     commands: &mut Commands,
@@ -325,7 +314,7 @@ pub(crate) fn step_bomb(
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
     dt: f32,
-) -> (ShotOutcome, Option<Vec2>) {
+) -> ShotOutcome {
     // Keep `hit_cooldown > 0` so `resolve_doodad_hits` never consumes the
     // bouncing bomb on Mook contact before remote detonation or fuse expiry.
     bullet.hit_cooldown = 1.0;
@@ -335,14 +324,14 @@ pub(crate) fn step_bomb(
 
     if detonate_now {
         detonate_bomb(commands, prev, def, booms, sfx);
-        return (ShotOutcome::Despawn, Some(prev));
+        return ShotOutcome::Despawn;
     }
 
     // Preserve the exact launch velocity on the spawn frame until the next
     // simulation step (matching Unity's `Instantiate` + `Fire` lifecycle).
     if bullet.anim_time == 0.0 {
         bullet.anim_time = 1e-6;
-        return (ShotOutcome::Keep, None);
+        return ShotOutcome::Keep;
     }
 
     bullet.anim_time += dt;
@@ -389,9 +378,8 @@ pub(crate) fn step_bomb(
     if bullet.life <= 0.0 || out {
         if bullet.life <= 0.0 && !out {
             detonate_bomb(commands, next, def, booms, sfx);
-            return (ShotOutcome::Despawn, Some(next));
         }
-        return (ShotOutcome::Despawn, None);
+        return ShotOutcome::Despawn;
     }
 
     // `DemolitionBroBomb.SetRotation` (`DemolitionBroBomb.cs:14`).
@@ -399,7 +387,7 @@ pub(crate) fn step_bomb(
     transform.translation.y = next.y;
     transform.rotate_z((-bullet.vel.x * dt * 5.0).to_radians());
 
-    (ShotOutcome::Keep, None)
+    ShotOutcome::Keep
 }
 
 fn emit_bounce_fx(
@@ -424,10 +412,12 @@ fn detonate_bomb(
 ) {
     // `DemolitionBroBomb.MakeEffects` (`DemolitionBroBomb.cs:53-68`):
     // initial 16 px / 15 dmg blast + `BombermanStyleExplosion` cross at `pos + (0, 1)`.
+    let radius = def.explode_range.max(16.0);
     booms.write(Explosion {
         pos,
-        radius: def.explode_range.max(16.0),
+        radius,
         damage: def.damage.max(15),
+        throw: throw_of(def.class, radius, 0.0),
     });
     spawn_flame_wall(
         commands,

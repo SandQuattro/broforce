@@ -94,6 +94,7 @@ fn blast(app: &mut App, col: i32, row: i32, damage: i32) {
         pos: Vec2::new(col as f32, row as f32) * TILE,
         radius: RADIUS,
         damage,
+        ..default()
     });
 }
 

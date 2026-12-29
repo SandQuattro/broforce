@@ -160,6 +160,7 @@ fn a_car_is_safe_for_a_moment_after_the_first_blow() {
             pos: AT,
             radius: 1.0,
             damage: 11,
+            ..default()
         });
         wait(app, 0.1);
     };

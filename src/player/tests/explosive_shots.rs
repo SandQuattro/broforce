@@ -207,6 +207,7 @@ fn a_blast_outlasts_the_freeze_that_it_causes() {
             pos: AT,
             radius: 44.0,
             damage: 20,
+            ..default()
         });
         world.resource_mut::<HitStop>().trigger(0.032);
         for _ in 0..6 {

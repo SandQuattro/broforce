@@ -340,6 +340,7 @@ pub(crate) fn step_frag_grenade(
                 pos: next,
                 radius: g.def.range,
                 damage: g.def.damage,
+                ..default()
             };
             blow_up_grenade(booms, grenades, boom, GRENADE_LIFT);
         }

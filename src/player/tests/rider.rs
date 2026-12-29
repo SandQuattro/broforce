@@ -192,6 +192,7 @@ fn a_bullet_in_the_back_kills_the_rider() {
         pos: player_state(&mut app).0 + Vec2::new(0.0, 10.0),
         radius: 40.0,
         damage: 20,
+        ..default()
     };
     app.world_mut().write_message(blast);
     run_for(&mut app, 0.2, PlayerInput::default());
@@ -843,6 +844,7 @@ fn the_satchel_stays_on_the_body_of_the_thrown_mook() {
         pos: at,
         radius: 12.0,
         damage: 9,
+        ..default()
     });
     step_app(&mut app, PlayerInput::default());
     assert!(app.world().get_entity(mook).is_err());

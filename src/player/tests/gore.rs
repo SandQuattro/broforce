@@ -455,6 +455,7 @@ fn blast(app: &mut App, dx: f32, damage: i32) {
         pos: SPOT + Vec2::new(-dx, 7.0),
         radius: 40.0,
         damage,
+        ..default()
     });
     step_app(app, PlayerInput::default());
 }

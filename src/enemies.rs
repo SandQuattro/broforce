@@ -29,8 +29,9 @@ use crate::mook_doors::spawn_mook_door;
 use crate::motorbike::spawn_motorbike;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
-    Bullet, EnemyExplosion, Explosion, MissileHit, Player, PlayerIntro, PlayerLife,
-    SPRITE_OFFSET_Y, StrikeBox, StrikeHits, emit_missile_hit, end_shot,
+    BODY, Bullet, EnemyExplosion, Explosion, GRENADE_FORCE, GRENADE_LIFT, HeroThrow, MissileHit,
+    Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox, StrikeHits, emit_missile_hit,
+    end_shot,
 };
 use crate::saw_blade::mount_blade;
 use crate::soul_turret::sink_soul_turret;
@@ -591,7 +592,7 @@ pub fn update_land_mines(
             }
         }
         if consumed {
-            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
+            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, bullet, bp);
         }
     }
 
@@ -636,6 +637,7 @@ pub fn update_land_mines(
                     pos: mpos,
                     radius: 26.0,
                     damage: 25,
+                    ..default()
                 });
                 io.enemy_booms.write(EnemyExplosion {
                     pos: mpos,
@@ -806,7 +808,7 @@ pub fn update_vehicles_and_bosses(
             }
         }
         if consumed {
-            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
+            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet, bp);
             continue;
         }
         for (mut boss, bpos_tf, _) in &mut bosses {
@@ -820,7 +822,7 @@ pub fn update_vehicles_and_bosses(
             }
         }
         if consumed {
-            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
+            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet, bp);
         }
     }
 
@@ -948,6 +950,7 @@ pub fn update_vehicles_and_bosses(
                     pos: tf.translation.truncate() + off,
                     radius: 36.0,
                     damage: 25,
+                    ..default()
                 });
                 emit_sfx(&mut io.sfx, Sfx::Explosion);
             }
@@ -1139,6 +1142,7 @@ pub fn update_vehicles_and_bosses(
                 pos: next,
                 radius: 26.0,
                 damage: 25,
+                throw: HeroThrow::new(39.0, GRENADE_FORCE, GRENADE_LIFT),
             });
             io.enemy_booms.write(EnemyExplosion {
                 pos: next,
@@ -1268,13 +1272,14 @@ pub fn update_rockets(
                 pos: next,
                 radius: 30.0,
                 damage: 25,
+                throw: HeroThrow::new(45.0, 400.0, 300.0),
             });
             if shot_down {
                 emit_missile_hit(&mut io.missile_hits, next, Vec2::splat(30.0), 25, 0.25);
             } else {
                 io.enemy_booms.write(EnemyExplosion {
                     pos: next,
-                    radius: 30.0,
+                    radius: 30.0 - BODY,
                     damage: 25,
                 });
             }
@@ -1503,6 +1508,7 @@ mod tests {
                 pos: Vec2::new(200.0, 56.0),
                 radius: 20.0,
                 damage: 13,
+                ..default()
             });
             app.update();
             let truck = app.world().get::<MookTruck>(truck_e).unwrap();

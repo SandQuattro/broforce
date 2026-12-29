@@ -1,5 +1,6 @@
 //! The lost soul of Hell (`HellLostSoul`, `LostSoulAI`).
 
+use super::blast_throws::last_throw;
 use super::hanging::{furnish, hall};
 use super::*;
 use crate::doodads::{
@@ -246,6 +247,8 @@ fn a_stunned_soul_goes_off_on_the_ground() {
     let (time, at) = blast(&mut app, 2.0).unwrap();
     assert!((0.5..0.8).contains(&time), "{time}");
     assert_eq!(at.y, FLOOR);
+    let throw = HeroThrow::new(55.2, 500.0, 300.0).raised(3.0);
+    assert_eq!(last_throw(&app), throw);
 }
 
 /// `Map.ExplodeUnits`: 36 px for the enemies, and 16.8 px for the hero.

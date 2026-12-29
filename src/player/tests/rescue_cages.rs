@@ -191,6 +191,7 @@ fn shots_and_blasts_open_a_cage() {
         pos: at,
         radius: 40.0,
         damage: 10,
+        ..default()
     });
     wait(&mut app, 0.1);
     assert_eq!(bars(&mut app), None);

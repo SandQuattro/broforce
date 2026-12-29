@@ -16,7 +16,9 @@ use crate::hanging::{cell_of, chance, is_frozen};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::damage_ground_range;
 use crate::player::bros::return_zone::{ReturnZone, Reversal};
-use crate::player::{EnemyExplosion, Explosion, Player, PlayerFeedback, raycast_solid_terrain};
+use crate::player::{
+    EnemyExplosion, Explosion, HeroThrow, Player, PlayerFeedback, raycast_solid_terrain,
+};
 use crate::spikes::Impaled;
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::triggers::view_half;
@@ -627,10 +629,13 @@ pub fn burst_souls(
     for (feet, spares_hero) in places {
         damage_ground_range(&mut grid, &mut fb, feet, DIG_RANGE, DIG_DAMAGE);
         if let Some(booms) = fb.booms.as_deref_mut() {
+            // This is the throw of the third `ExplodeUnits`. In the original no blast throws
+            // a hero from 22.3 to 36 px away (`knockFriendlies`); here there is no such gap.
             booms.write(Explosion {
                 pos: feet,
                 radius: NEAR_RADIUS,
                 damage: BLAST_DAMAGE,
+                throw: HeroThrow::new(55.2, 500.0, 300.0).raised(3.0),
             });
         }
         if let Some(booms) = enemy_booms.as_deref_mut()

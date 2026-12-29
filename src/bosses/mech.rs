@@ -8,7 +8,8 @@ use crate::boss_strikes::Bulk;
 use crate::doodads::{DoodadSprites, EnemyBullet, EnemyClock, Mook, Z_ENEMY, Z_ENEMY_BULLET};
 use crate::input::PlayerInput;
 use crate::player::{
-    Bullet, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox, end_shot,
+    Bullet, Explosion, HeroThrow, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
+    end_shot,
 };
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -134,7 +135,7 @@ pub fn update_pilotable_mechs(
             mech.hurt(b.def.damage.max(1));
             b.pierce_left -= 1;
             if b.pierce_left <= 0 {
-                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
+                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b, bp);
             }
         }
     }
@@ -383,6 +384,7 @@ pub fn update_pilotable_mechs(
                         pos,
                         radius: 72.0,
                         damage: 45,
+                        throw: HeroThrow::new(72.0, 200.0, 150.0).raised(-14.0),
                     });
                     emit_sfx(&mut io.sfx, Sfx::Explosion);
                     emit_vfx(&mut io.vfx, VfxEvent::Explosion { pos, radius: 72.0 });
@@ -536,12 +538,17 @@ mod tests {
         app.world_mut()
             .resource_mut::<PlayerInput>()
             .special_just_pressed = false;
+        let mut cursor = app.world().resource::<Messages<Explosion>>().get_cursor();
+        let mut throws = vec![];
         for _ in 0..85 {
             app.update();
+            let blasts = app.world().resource::<Messages<Explosion>>();
+            throws.extend(cursor.read(blasts).map(|blast| blast.throw));
         }
         assert!(
             app.world().get_entity(mech).is_err(),
             "self-destructing mech should detonate and despawn"
         );
+        assert_eq!(throws, [HeroThrow::new(72.0, 200.0, 150.0).raised(-14.0)]);
     }
 }

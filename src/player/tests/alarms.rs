@@ -207,6 +207,7 @@ fn only_the_loss_of_its_ground_brings_it_down() {
         pos: Vec2::new(TOWER_X, 30.0),
         radius: 12.0,
         damage: 25,
+        ..default()
     });
     wait(&mut app, 0.5);
     assert_eq!(count::<AlarmTower>(&mut app), 1);

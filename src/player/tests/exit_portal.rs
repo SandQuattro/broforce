@@ -120,6 +120,7 @@ fn blast(app: &mut App, pos: Vec2) {
         pos,
         radius: 20.0,
         damage: 5,
+        ..default()
     });
     wait(app, 0.1);
 }

@@ -143,6 +143,7 @@ fn an_explosive_egg_on_a_wall_throws_a_melter_aside() {
             pos: Vec2::new((COL + 3) as f32, 2.0) * TILE,
             radius: 1.0,
             damage: 1,
+            ..default()
         });
     wait_until(&mut app, "it hatches", |app| !aliens(app).is_empty());
     let (kind, _, mook) = aliens(&mut app).remove(0);

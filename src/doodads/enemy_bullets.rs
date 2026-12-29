@@ -1,6 +1,5 @@
 //! The bullets of the enemies.
 
-use bevy::ecs::message::MessageCursor;
 use bevy::prelude::*;
 
 use super::brutes::batter_mook;
@@ -15,8 +14,7 @@ use crate::player::bros::damage_single_cell;
 use crate::player::parachute::Parachute;
 use crate::player::rider::OnBack;
 use crate::player::{
-    Explosion, GrenadeBlast, Player, PlayerFeedback, PlayerIntro, SPRITE_OFFSET_Y, reset_to_spawn,
-    ring_at_wall,
+    Player, PlayerFeedback, PlayerIntro, SPRITE_OFFSET_Y, reset_to_spawn, ring_at_wall,
 };
 use crate::terrain::{TerrainGrid, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -65,8 +63,6 @@ pub fn update_enemy_bullets(
     >,
     sprites: Option<Res<DoodadSprites>>,
     mut enemy_booms: Option<MessageReader<crate::player::EnemyExplosion>>,
-    mut own_booms: Local<MessageCursor<Explosion>>,
-    mut grenades: Option<MessageReader<GrenadeBlast>>,
 ) {
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
@@ -239,41 +235,6 @@ pub fn update_enemy_bullets(
                 emit_vfx(&mut fb.vfx, pop);
             }
             commands.entity(entity).try_despawn();
-        }
-    }
-
-    // `Map.ExplodeUnits` (`Map.cs:3919-3926`): player's own rockets/
-    // dynamite do NOT deal friendly-fire damage in Campaign, but `knockSelf: true`
-    // launches the hero with the blast shockwave (enabling rocket-jumps & bomb knockback).
-    // A grenade does it in `throw_heroes_up`.
-    let grenades: Vec<Vec2> = (grenades.iter_mut())
-        .flat_map(|blasts| blasts.read().map(|blast| blast.pos))
-        .collect();
-    if let Some(booms) = fb.booms.as_deref() {
-        for boom in own_booms.read(booms) {
-            if grenades.contains(&boom.pos) {
-                continue;
-            }
-            if !boarded
-                && piloted_tank.is_none()
-                && let Ok((mut player, player_tf, intro, life, mut chute)) = player_q.single_mut()
-                && !intro.is_some_and(|i| i.pending)
-                && !life.as_deref().is_some_and(|l| l.dead)
-            {
-                let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
-                let center = feet + Vec2::new(0.0, 9.5);
-                let diff = center - boom.pos;
-                let dist = diff.length();
-                if dist < boom.radius * 1.15 {
-                    let denom = dist.max(65.0);
-                    let kx = (diff.x / denom) * 240.0;
-                    let ky = (diff.y / denom) * 240.0 + 220.0;
-                    player.vel.x = (player.vel.x + kx).clamp(-280.0, 280.0);
-                    player.vel.y = (player.vel.y + ky).clamp(-400.0, 340.0);
-                    player.grounded = false;
-                    chute.knock(ky, life.map(Mut::into_inner));
-                }
-            }
         }
     }
 }

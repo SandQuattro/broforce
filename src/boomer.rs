@@ -19,7 +19,7 @@ use crate::maggots::spawn_maggots;
 use crate::parallax::TILE;
 use crate::player::bros::seth_brondle::{SlimeEnv, slime_damage_cell};
 use crate::player::{
-    EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
+    EnemyExplosion, Explosion, HeroThrow, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
     raycast_solid_terrain, ring_at_wall,
 };
 use crate::slime::burst_drop;
@@ -77,6 +77,8 @@ struct Burst {
     /// `explosionRange` from his feet to the middle of the hero, without the
     /// half width of the hero.
     unit_radius: f32,
+    /// 1.25 x `explosionRange`.
+    throw_radius: f32,
     /// `mookSpawnPrefabs`.
     young: MookKind,
     /// `SpawnMooksOnDeath`: the places from his feet and the speeds.
@@ -88,6 +90,7 @@ const BOOMER: Burst = Burst {
     dig_range: 63.84,
     enemy_radius: 40.0,
     unit_radius: 38.5,
+    throw_radius: 57.5,
     young: MookKind::UndeadBomber,
     leaps: &[
         (-10.0, 3.0, Vec2::new(-200.0, 250.0)),
@@ -100,6 +103,7 @@ const SOUL_CATCHER: Burst = Burst {
     dig_range: 42.56,
     enemy_radius: 29.3,
     unit_radius: 24.5,
+    throw_radius: 40.0,
     young: MookKind::LostSoul,
     leaps: &[
         (-10.0, 3.0, Vec2::new(-200.0, 250.0)),
@@ -691,6 +695,7 @@ pub fn burst_boomers(
                 pos: center,
                 radius: burst.enemy_radius,
                 damage: BLAST_DAMAGE,
+                throw: HeroThrow::new(burst.throw_radius, 460.0, 200.0).raised(-8.0),
             });
         }
         if let Some(booms) = enemy_booms.as_deref_mut() {
