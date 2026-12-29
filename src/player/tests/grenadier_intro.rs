@@ -99,6 +99,10 @@ fn hong_kong_world_map_advances_from_city_intro_to_grenadier_intro_then_liberate
         .iter()
         .position(|m| m.id == "level_city_demo")
         .unwrap();
+    let city_ziplines = CAMPAIGN_MISSIONS
+        .iter()
+        .position(|m| m.id == "level_city_ziplines")
+        .unwrap();
     let mut progress = CampaignProgress::default();
     assert_eq!(next_mission(Territory::HongKong, &progress), Some(city1));
     progress.mark_completed(city1);
@@ -112,6 +116,11 @@ fn hong_kong_world_map_advances_from_city_intro_to_grenadier_intro_then_liberate
         Some(city_demo)
     );
     progress.mark_completed(city_demo);
+    assert_eq!(
+        next_mission(Territory::HongKong, &progress),
+        Some(city_ziplines)
+    );
+    progress.mark_completed(city_ziplines);
     assert_eq!(next_mission(Territory::HongKong, &progress), None);
 }
 
