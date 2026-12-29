@@ -20,7 +20,7 @@ use crate::lost_soul::LostSoul;
 use crate::parallax::ParallaxCamera;
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, Grenade, Player, PlayerFeedback, SPRITE_OFFSET_Y, StrikeBox,
-    TERRAIN_HALF, end_shot,
+    TERRAIN_HALF, end_shot, throw_of,
 };
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::triggers::view_half;
@@ -973,7 +973,7 @@ pub fn strike_bone_worms(
                 }
             } else {
                 let (sfx, vfx) = (&mut fb.sfx, &mut fb.vfx);
-                end_shot(&mut commands, sfx, vfx, entity, &shot.def, at);
+                end_shot(&mut commands, sfx, vfx, entity, shot, at);
             }
         }
         for blast in &blasts {
@@ -1055,6 +1055,7 @@ pub fn strike_bone_worms(
                 pos: at,
                 radius: meal.range,
                 damage: meal.damage,
+                throw: throw_of(meal.class, meal.range, 0.0),
             });
         }
     }

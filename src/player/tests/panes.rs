@@ -265,6 +265,7 @@ fn a_blast_does_nothing_to_a_window() {
         pos: Vec2::new(X + 10.0, FLOOR + 10.0),
         radius: 40.0,
         damage: 20,
+        ..default()
     });
     assert_eq!(wait(&mut app, 0.2), []);
     assert_eq!(looks(&mut app), [WHOLE]);

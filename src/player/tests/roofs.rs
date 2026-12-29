@@ -93,6 +93,7 @@ fn blast(app: &mut App, col: i32, row: i32) {
         pos: Vec2::new(col as f32, row as f32) * TILE,
         radius: 12.0,
         damage: 1,
+        ..default()
     });
 }
 
@@ -316,6 +317,7 @@ fn every_roof_breaks_into_its_own_pieces() {
             pos: Vec2::new(9.0, 4.0) * TILE,
             radius: 8.0,
             damage: 100,
+            ..default()
         });
         wait(&mut app, 1.0 / 60.0);
         assert_eq!(note(&mut app), (vec![bits], vec![sound]), "{raw}");

@@ -694,7 +694,7 @@ pub fn update_final_bosses(
                 );
                 b.pierce_left -= 1;
                 if b.pierce_left <= 0 {
-                    end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
+                    end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b, bp);
                 }
                 break;
             }
@@ -1197,6 +1197,7 @@ mod tests {
                     pos: bpos,
                     radius: 80.0,
                     damage: 100,
+                    ..default()
                 });
             for _ in 0..25 {
                 app.update();

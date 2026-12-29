@@ -20,7 +20,7 @@ use crate::hearing::{Whisper, emit_whisper};
 use crate::parallax::TILE;
 use crate::player::bros::flame_wall::HELL_FLAME;
 use crate::player::rider::OnBack;
-use crate::player::{KNIFE, Player, SPRITE_OFFSET_Y, StrikeBox, end_shot, knife_gap};
+use crate::player::{BOMBER_THROW, KNIFE, Player, SPRITE_OFFSET_Y, StrikeBox, end_shot, knife_gap};
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::undead::{Undead, is_silent};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -590,6 +590,7 @@ pub fn resolve_doodad_hits(
                                     pos: mpos,
                                     radius: 40.0,
                                     damage: SUICIDE_DAMAGE,
+                                    throw: BOMBER_THROW.raised(feet.y - mpos.y),
                                 });
                                 // `MookSuicide.MakeEffects` and `MookJetpack.Explode`.
                                 let heat = if kind == MookKind::Suicide {
@@ -851,7 +852,7 @@ pub fn resolve_doodad_hits(
                 &mut sfx,
                 &mut vfx,
                 bullet_entity,
-                &bullet.def,
+                &bullet,
                 hit_pos,
             );
         } else if any_hit {

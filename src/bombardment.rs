@@ -9,7 +9,7 @@ use crate::enemies::{EnemyRocket, MISSILE_SIZE};
 use crate::fireballs::{FireKind, Mark, mark_fall, throw};
 use crate::parallax::VIEW_HALF_WIDTH;
 use crate::player::bros::brodell::on_bombardment_impact;
-use crate::player::{EnemyExplosion, Explosion, raycast_solid_terrain};
+use crate::player::{BODY, EnemyExplosion, Explosion, raycast_solid_terrain, throw_of};
 use crate::terrain::TerrainGrid;
 use crate::vehicles::{Engine, is_near};
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
@@ -95,10 +95,11 @@ pub fn burst(
         pos,
         radius: RANGE,
         damage: DAMAGE,
+        throw: throw_of("RocketBombardment", RANGE, 0.0),
     });
     enemy_booms.write(EnemyExplosion {
         pos,
-        radius: KILLS,
+        radius: KILLS - BODY,
         damage: DAMAGE,
     });
     emit_vfx(vfx, VfxEvent::HotFlash { pos, strength: 1.0 });

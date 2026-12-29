@@ -59,7 +59,6 @@ pub struct ShotEnv<'w> {
     pub cutscene: Option<Res<'w, CutsceneState>>,
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
-    pub active_bro: Option<Res<'w, ActiveBroDef>>,
     pub shake: Option<ResMut<'w, CameraShake>>,
     pub panics: Option<ResMut<'w, Messages<PanicPulse>>>,
     pub grenades: Option<ResMut<'w, Messages<GrenadeBlast>>>,
@@ -86,7 +85,8 @@ pub(crate) fn emit_shot_end(vfx: &mut Option<ResMut<Messages<VfxEvent>>>, class:
 
 /// The blast of an explosive shot. A returned one hits harder than it blows up:
 /// `ReverseProjectile` doubles only `damageInternal`.
-fn blast_of(def: &bro_defs::ProjectileDef, pos: Vec2) -> Explosion {
+pub(crate) fn blast_of(shot: &Bullet, pos: Vec2) -> Explosion {
+    let def = &shot.def;
     let damage = match def.class {
         "FireBall" => crate::fireballs::BLAST_DAMAGE,
         "RocketSeeking" => 25 + 12,
@@ -96,7 +96,42 @@ fn blast_of(def: &bro_defs::ProjectileDef, pos: Vec2) -> Explosion {
         pos,
         radius: def.explode_range,
         damage,
+        throw: throw_of(def.class, def.explode_range, shot.anim_time),
     }
+}
+
+/// `Map.ExplodeUnits` in the end of a shot or of a grenade of the hero, `age` seconds
+/// after he has fired it, and of a shot that he has returned.
+pub(crate) fn throw_of(class: &str, range: f32, age: f32) -> HeroThrow {
+    let near = range * 0.7;
+    // Somebody else has fired it.
+    let far = range * 1.5;
+    // `forgetFiredByCounter`.
+    let farther = if age > 0.5 { far } else { range };
+    let (reach, force, lift) = match class {
+        "Rocket" if range >= super::bros::cherry::ROCKET_RANGE => (farther, 800.0, 300.0),
+        // `dontForgetFiredBy`.
+        "Rocket" | "DrunkRocket" => (range, 400.0, 300.0),
+        // The `Update` of these two leaves out that of `Rocket`.
+        "RemoteRocket" => (range, 500.0, 300.0),
+        // `ShellBombardment`.
+        "RocketBombardment" if range >= crate::bombardment::RANGE => (far, 20.0, 400.0),
+        "RocketBombardment" => (range, 400.0, 300.0),
+        // The tank has fired them.
+        "RocketMassive" => (far, 320.0, 220.0),
+        "HeavyShell" => (range, 350.0, 300.0),
+        "RocketSeeking" => (far, 400.0, 300.0),
+        "FireBall" => (range, 120.0, 300.0),
+        "NoisyCricket" | "SachelPack" => (near, 800.0, 300.0),
+        "SachelPackSmall" => (near, 320.0, 300.0),
+        "GrenadeStickyPrimary" => (near, 2000.0, 300.0),
+        "DemolitionBroBomb" => (near, 1600.0, 300.0),
+        "SachelPackTurkey" => return HeroThrow::new(range * 0.6, 1000.0, 300.0).raised(-32.0),
+        "PlasmaBullet" => return HeroThrow::default(),
+        "GrenadePrimaryFire" => (range, GRENADE_FORCE, 300.0),
+        _ => (range, GRENADE_FORCE, GRENADE_LIFT),
+    };
+    HeroThrow::new(reach, force, lift)
 }
 
 /// Ends a shot in something that stops it: the blast of an explosive one
@@ -105,11 +140,11 @@ pub(crate) fn end_shot(
     commands: &mut Commands,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
-    shot: Entity,
-    def: &bro_defs::ProjectileDef,
+    entity: Entity,
+    shot: &Bullet,
     pos: Vec2,
 ) {
-    let boom = blast_of(def, pos);
+    let (def, boom) = (&shot.def, blast_of(shot, pos));
     if def.class == "RocketTankbro" {
         super::bros::tank_bro::spawn_bazooka_blast(commands, pos, sfx, vfx, &mut None);
     } else if def.explode_range > 0.0 {
@@ -128,7 +163,7 @@ pub(crate) fn end_shot(
         );
     }
     emit_shot_end(vfx, def.class, pos);
-    commands.entity(shot).try_despawn();
+    commands.entity(entity).try_despawn();
 }
 
 /// `raycastHit.point + raycastHit.normal * 3f` for a shot that comes from
@@ -218,7 +253,6 @@ pub fn update_bullets(
         .next()
         .map(|tf| (tf.translation.truncate(), tf.scale.x))
         .or(player_feet.map(|feet| (feet, 1.0)));
-    let mut demolition_knocks: Vec<Vec2> = Vec::new();
     let mut newly_stuck_spears: Vec<(Entity, Vec2)> = Vec::new();
     let mut stuck_spears: Vec<(Entity, Vec2)> = Vec::new();
     for (
@@ -279,7 +313,7 @@ pub fn update_bullets(
             let detonate_now = env.buffs.as_deref().is_some_and(|b| {
                 b.demolition_bro.detonate && b.demolition_bro.bomb == Some(entity)
             });
-            let (outcome, exploded_at) = super::bros::demolition_bro::step_bomb(
+            let outcome = super::bros::demolition_bro::step_bomb(
                 &mut commands,
                 &mut bullet,
                 &mut transform,
@@ -298,9 +332,6 @@ pub fn update_bullets(
                 {
                     b.demolition_bro.bomb = None;
                     b.demolition_bro.detonate = false;
-                }
-                if let Some(boom_pos) = exploded_at {
-                    demolition_knocks.push(boom_pos);
                 }
                 commands.entity(entity).try_despawn();
             }
@@ -824,7 +855,7 @@ pub fn update_bullets(
                 );
             } else if def.explode_range > 0.0 && !out_of_bounds {
                 let impact = wall_hit_pos.unwrap_or(next);
-                let boom = blast_of(&def, impact);
+                let boom = blast_of(&bullet, impact);
                 if def.class == "NoisyCricket"
                     && let Some(nb) = noisy_booms.as_deref_mut()
                 {
@@ -880,30 +911,6 @@ pub fn update_bullets(
                             large: false,
                         },
                     );
-                }
-            }
-        }
-    }
-    if !demolition_knocks.is_empty()
-        && let Ok((mut player, ptf, life)) = set.p2().single_mut()
-        && !life.is_some_and(|l| l.dead)
-    {
-        let pcenter = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 8.0);
-        let is_demo = env.active_bro.as_deref().is_some_and(|a| a.0.id == 36);
-        for boom_pos in demolition_knocks {
-            let delta = pcenter - boom_pos;
-            if delta.length() <= super::bros::demolition_bro::BOMB_SELF_KNOCK_RADIUS {
-                let push_x = if delta.x.abs() > 1.0 {
-                    delta.x.signum() * super::bros::demolition_bro::BOMB_SELF_KNOCK_X
-                } else {
-                    0.0
-                };
-                let dv = Vec2::new(push_x, super::bros::demolition_bro::BOMB_SELF_KNOCK_Y);
-                if is_demo && let Some(b) = env.buffs.as_deref_mut() {
-                    super::bros::demolition_bro::apply_knock(&mut player, b, dv);
-                } else {
-                    player.vel += dv;
-                    player.grounded = false;
                 }
             }
         }

@@ -30,6 +30,7 @@ pub(super) fn bang(app: &mut App, pos: Vec2) {
         pos,
         radius: 1.0,
         damage: 0,
+        ..default()
     });
 }
 

@@ -3,9 +3,10 @@
 
 use bevy::prelude::*;
 
+use super::bros::{cherry, demolition_bro};
 use super::{
-    ActiveSpecialBuffs, GRAVITY, GunVisual, MAX_DT, Player, PlayerFeedback, PlayerLife,
-    SPRITE_OFFSET_Y, raycast_solid_terrain,
+    ActiveBroDef, ActiveSpecialBuffs, GRAVITY, GunVisual, MAX_DT, Player, PlayerFeedback,
+    PlayerLife, SPRITE_OFFSET_Y, raycast_solid_terrain,
 };
 use crate::doodads::{DoodadSprites, canopy_sprite};
 use crate::parallax::ParallaxCamera;
@@ -54,20 +55,29 @@ enum Stage {
     Open,
 }
 
-/// `TestVanDammeAnim.Knock`.
+/// `TestVanDammeAnim.Knock` and its overrides.
 pub(crate) fn knock_hero(
     hero: &mut Player,
     chute: &mut Parachute,
-    buffs: Option<&mut ActiveSpecialBuffs>,
+    bro: Option<&ActiveBroDef>,
+    mut buffs: Option<&mut ActiveSpecialBuffs>,
     life: Option<&mut PlayerLife>,
     force: Vec2,
 ) {
-    if let Some(buffs) = buffs {
+    let id = bro.map(|bro| bro.0.id);
+    if let (Some(22), Some(buffs)) = (id, buffs.as_deref_mut()) {
+        cherry::apply_knock(hero, buffs, force);
+        return;
+    }
+    if let Some(buffs) = buffs.as_deref_mut() {
         buffs.blast_x = (buffs.blast_x + force.x * 0.5).clamp(-200.0, 200.0);
     }
     hero.vel.x = (hero.vel.x + force.x * 0.5).clamp(-200.0, 200.0);
     hero.vel.y = (hero.vel.y + force.y).min(300.0);
     chute.knock(force.y, life);
+    if let (Some(36), Some(buffs)) = (id, buffs) {
+        demolition_bro::roll_over(hero, buffs);
+    }
 }
 
 impl Parachute {

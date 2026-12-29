@@ -232,6 +232,7 @@ fn blows_throw_the_skulls_off_a_pile() {
             pos: HEAP,
             radius: 1.0,
             damage: 1,
+            ..default()
         };
         app.world_mut().write_message(blast);
     };
@@ -309,6 +310,7 @@ fn the_wreck_of_a_helicopter_stays_as_it_is() {
         pos: before.0.truncate(),
         radius: 8.0,
         damage: 500,
+        ..default()
     };
     app.world_mut().write_message(blast);
     wait(&mut app, 0.5);

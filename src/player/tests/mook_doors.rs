@@ -114,6 +114,7 @@ fn a_blast_does_not_break_a_mook_door() {
         pos: Vec2::new(DOOR_X, TILE + 8.0),
         radius: 12.0,
         damage: 20,
+        ..default()
     });
     wait(&mut app, 4.0);
     let world = app.world_mut();

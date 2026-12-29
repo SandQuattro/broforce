@@ -192,7 +192,7 @@ pub fn update_sandworm(
         if hit {
             b.pierce_left -= 1;
             if b.pierce_left <= 0 {
-                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
+                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b, bp);
             }
         }
     }
@@ -446,6 +446,7 @@ mod tests {
                 pos: wpos,
                 radius: 40.0,
                 damage: 50,
+                ..default()
             });
         for _ in 0..40 {
             app.update();

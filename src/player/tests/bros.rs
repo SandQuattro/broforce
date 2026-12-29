@@ -2024,6 +2024,7 @@ fn dredd_remote_rocket_4way_steer_double_speed_boost_fire_detonate_and_camera_fo
     );
     assert_eq!(booms[0].damage, 30);
     assert_eq!(booms[0].radius, 44.0);
+    assert_eq!(booms[0].throw, HeroThrow::new(44.0, 500.0, 300.0));
     assert!(
         app.world()
             .resource::<ActiveSpecialBuffs>()

@@ -110,7 +110,7 @@ pub fn update_mammoth_tank(
             emit_vfx(&mut io.vfx, VfxEvent::BarrelSparks { pos: bp });
             b.pierce_left -= 1;
             if b.pierce_left <= 0 {
-                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
+                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b, bp);
             }
         }
     }

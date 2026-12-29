@@ -225,6 +225,7 @@ fn a_blast_does_nothing_to_a_door() {
         pos,
         radius,
         damage,
+        ..default()
     });
     app.world_mut().write_message(EnemyExplosion {
         pos,

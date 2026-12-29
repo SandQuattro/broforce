@@ -108,6 +108,7 @@ fn a_blast_ripples_the_blood() {
             pos,
             radius,
             damage: 0,
+            ..default()
         });
         wait(&mut app, 0.6);
         let tops = surface(&mut app);

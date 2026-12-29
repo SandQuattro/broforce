@@ -316,14 +316,7 @@ pub fn run_doors(
         }
         hits.push((door, Hit::Shot));
         if let Some(bullet) = bullet {
-            end_shot(
-                &mut commands,
-                &mut fb.sfx,
-                &mut fb.vfx,
-                shot,
-                &bullet.def,
-                at,
-            );
+            end_shot(&mut commands, &mut fb.sfx, &mut fb.vfx, shot, bullet, at);
         } else if let Some(mut rocket) = rocket {
             rocket.life = 0.0;
         } else {

@@ -1070,6 +1070,7 @@ pub fn update_extraction(
                     pos: extraction.checkpoint + Vec2::new(dx, dy),
                     radius,
                     damage: 25,
+                    ..default()
                 });
                 extraction.booms_fired += 1;
                 extraction.next_boom += 0.15;

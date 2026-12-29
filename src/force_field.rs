@@ -17,7 +17,9 @@ use crate::flame_worm::{enemy_step, strike_all};
 use crate::hanging::chance;
 use crate::player::bros::damage_ground;
 use crate::player::parachute::{Parachute, knock_hero};
-use crate::player::{EnemyExplosion, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y};
+use crate::player::{
+    ActiveBroDef, EnemyExplosion, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y,
+};
 use crate::terrain::TerrainGrid;
 use crate::vehicles::Engine;
 
@@ -197,6 +199,7 @@ pub fn grow_fields(
     time: Res<Time>,
     mut grid: ResMut<TerrainGrid>,
     mut fb: PlayerFeedback,
+    bro: Option<Res<ActiveBroDef>>,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     sprites: Option<Res<DoodadSprites>>,
     mut heroes: Query<(
@@ -270,7 +273,8 @@ pub fn grow_fields(
                 let force = way / way.length().max(65.0) * 150.0;
                 let force = force + Vec2::Y * 80.0;
                 let (buffs, life) = (fb.buffs.as_deref_mut(), life.map(Mut::into_inner));
-                knock_hero(&mut player, &mut chute, buffs, life, force);
+                let bro = bro.as_deref();
+                knock_hero(&mut player, &mut chute, bro, buffs, life, force);
             }
         } else if field.life > FADE_TIME {
             let reach = 30.0 * field.scale + 5.0;

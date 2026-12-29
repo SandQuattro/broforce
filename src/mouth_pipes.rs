@@ -531,7 +531,7 @@ pub fn strike_mouths(
                     continue;
                 }
                 let (sfx, vfx) = (&mut blows.fb.sfx, &mut blows.fb.vfx);
-                end_shot(&mut blows.commands, sfx, vfx, shot, &bullet.def, at);
+                end_shot(&mut blows.commands, sfx, vfx, shot, bullet, at);
             }
             mouth.flinch(&mut rng);
             is_dying |= mouth.wound(blow.damage);

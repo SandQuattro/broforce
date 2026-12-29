@@ -189,7 +189,7 @@ impl Blows<'_, '_> {
             } else if let Some((i, at)) = first(from, bullet.vel * dt, reach) {
                 struck.push((i, damage, at));
                 let (sfx, vfx) = (&mut self.fb.sfx, &mut self.fb.vfx);
-                end_shot(&mut self.commands, sfx, vfx, shot, &bullet.def, from);
+                end_shot(&mut self.commands, sfx, vfx, shot, bullet, from);
             }
         }
         let enemy_shots = self.enemy_shots.iter();

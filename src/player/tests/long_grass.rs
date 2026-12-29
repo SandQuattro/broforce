@@ -177,6 +177,7 @@ fn blast(app: &mut App, pos: Vec2, radius: f32, damage: i32) {
         pos,
         radius,
         damage,
+        ..default()
     });
 }
 

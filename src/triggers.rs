@@ -26,7 +26,9 @@ use crate::level::{LevelData, TriggerActionDef, TriggerDef, TriggerKind};
 use crate::menu::{GameScreen, is_playing};
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::pathing::Cell;
-use crate::player::{Explosion, Player, PlayerIntro, PlayerLife, PlayerLives, SPRITE_OFFSET_Y};
+use crate::player::{
+    Explosion, HeroThrow, Player, PlayerIntro, PlayerLife, PlayerLives, SPRITE_OFFSET_Y,
+};
 use crate::scenes::{Acting, Call, Role};
 use crate::tanks::MookTank;
 use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, crush_terrain_cell};
@@ -525,6 +527,8 @@ pub fn update_triggers(
                         pos: Vec2::new(col as f32 * TILE, row as f32 * TILE),
                         radius: 44.0,
                         damage: damage.max(30),
+                        // `HiddenExplosives.Explode`.
+                        throw: HeroThrow::new(69.6, 640.0, 300.0),
                     });
                 }
             }

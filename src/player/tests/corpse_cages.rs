@@ -241,6 +241,7 @@ fn enemy_bullets_and_blasts_hit_it_too() {
                 pos,
                 radius,
                 damage,
+                ..default()
             });
         }
     };

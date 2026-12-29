@@ -129,6 +129,7 @@ fn shots_do_not_hurt_a_web() {
             pos: at - Vec2::new(0.0, 24.0),
             radius: 30.0,
             damage: 1,
+            ..default()
         });
         run_for(&mut app, 0.1, PlayerInput::default());
         assert!(look(&mut app).is_some(), "{thing:?}");
@@ -152,6 +153,7 @@ fn a_trash_bag_bursts_when_it_is_hit_or_falls() {
         pos: Vec2::new(COL as f32 + 1.0, ROW as f32) * TILE,
         radius: 20.0,
         damage: 1,
+        ..default()
     });
     let mut flies = false;
     for _ in 0..3 {

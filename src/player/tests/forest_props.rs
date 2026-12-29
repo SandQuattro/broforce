@@ -161,6 +161,7 @@ fn a_blow_tears_cardboard_boxes() {
             pos: at.truncate(),
             radius: 12.0,
             damage: 1,
+            ..default()
         });
         step_app(&mut app, PlayerInput::default());
         assert_eq!(count::<Decor>(&mut app), 0);

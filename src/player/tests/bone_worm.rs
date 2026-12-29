@@ -254,6 +254,7 @@ fn it_dies_and_falls_into_its_hole() {
         pos: Vec2::new(192.0, 20.0),
         radius: 20.0,
         damage: 125,
+        ..default()
     });
     wait(&mut app, 1.5);
     assert_eq!(worm(&mut app).unwrap().hp(), 0);

@@ -420,14 +420,7 @@ pub fn leap_flame_worms(
     for (shot, bullet, tf) in &shots {
         let pos = tf.translation.truncate();
         if bodies.iter().any(|body| body.distance(pos) < THICKNESS) {
-            end_shot(
-                &mut commands,
-                &mut fb.sfx,
-                &mut fb.vfx,
-                shot,
-                &bullet.def,
-                pos,
-            );
+            end_shot(&mut commands, &mut fb.sfx, &mut fb.vfx, shot, bullet, pos);
         }
     }
 }

@@ -10,7 +10,7 @@ use crate::player::bros::rambro::RambroFragGrenade;
 use crate::player::specials::{ClusterChild, ClusterWaves};
 
 /// The middle of the hero above his feet.
-const MIDDLE: Vec2 = Vec2::new(0.0, 9.5);
+pub(super) const MIDDLE: Vec2 = Vec2::new(0.0, 9.5);
 
 /// The grenades of the heroes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,7 +103,7 @@ impl Kind {
 }
 
 /// How fast the hero flies, and how hard a blast has pushed him.
-fn flight(app: &mut App) -> (Vec2, f32) {
+pub(super) fn flight(app: &mut App) -> (Vec2, f32) {
     let world = app.world_mut();
     let vel = world.query::<&Player>().single(world).unwrap().vel;
     (vel, world.resource::<ActiveSpecialBuffs>().blast_x)

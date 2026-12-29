@@ -5,16 +5,15 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use super::corpses::{CORPSE_LIFE, MookCorpse};
-use super::{DoodadSprites, Z_ENEMY_BULLET, feet_of};
+use super::{DoodadSprites, Z_ENEMY_BULLET};
 use crate::assets::bro_defs::SpecialDef;
 use crate::audio::{Sfx, emit_sfx};
 use crate::flame_worm::enemy_step;
 use crate::hanging::{cell_of, chance};
 use crate::parallax::ParallaxCamera;
-use crate::player::parachute::{Parachute, knock_hero};
 use crate::player::{
-    EnemyExplosion, Explosion, GRENADE_FORCE, GRENADE_LIFT, Grenade, GrenadeBlast, Player,
-    PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, launch_out_of_wall, warn_of_grenade,
+    BODY, EnemyExplosion, Explosion, GRENADE_FORCE, GRENADE_LIFT, Grenade, GrenadeBlast, HeroThrow,
+    PlayerFeedback, launch_out_of_wall, warn_of_grenade,
 };
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vehicles::is_near;
@@ -30,8 +29,6 @@ const LOUD_BOUNCE: f32 = 33.0;
 const RANGE: f32 = 42.0;
 /// `SortOfFollow.IsItSortOfVisible`: farther outside of the picture it explodes.
 const LOST: f32 = 48.0;
-/// [`EnemyExplosion`] adds the half of a body to its radius.
-const BODY: f32 = 7.5;
 /// `CustomLineRenderer`.
 const TRAIL_TIME: f32 = 0.25;
 
@@ -248,6 +245,8 @@ pub fn run_evil_grenades(
                     pos: at,
                     radius,
                     damage,
+                    // The second one. The first one has killed whoever is nearer.
+                    throw: HeroThrow::new(radius * 1.5, GRENADE_FORCE, GRENADE_LIFT),
                 });
             }
             if let Some(blasts) = blasts.as_deref_mut() {
@@ -283,39 +282,5 @@ pub fn run_evil_grenades(
         // The later pieces lie in front of the earlier ones.
         let depth = tf.translation.z - 0.1 - g.life * 1e-3;
         trail(&mut commands, from, at, depth);
-    }
-}
-
-/// `Map.ExplodeUnits` of `Grenade.Death` that does not hurt a hero but throws him up:
-/// the only one of his own grenades, which spares him in the outer ring (`damageSender`),
-/// and the second one of an enemy's, whose first one has killed whoever is nearer.
-#[allow(clippy::type_complexity)]
-pub fn throw_heroes_up(
-    mut blasts: MessageReader<GrenadeBlast>,
-    mut fb: PlayerFeedback,
-    mut heroes: Query<(
-        &Transform,
-        &mut Player,
-        &mut Parachute,
-        Option<&PlayerIntro>,
-        Option<&mut PlayerLife>,
-    )>,
-) {
-    let is_away = fb.extraction.as_deref().is_some_and(|e| e.is_boarded())
-        || (fb.buffs.as_deref()).is_some_and(|b| b.tank_bro.piloting.is_some());
-    for blast in blasts.read() {
-        let reach = blast.radius * if blast.is_evil { 1.5 } else { 1.0 };
-        for (tf, mut hero, mut chute, intro, mut life) in &mut heroes {
-            let is_safe = life.as_deref().is_some_and(|l| l.dead || l.invuln > 0.0);
-            if is_away || is_safe || intro.is_some_and(|intro| intro.pending) {
-                continue;
-            }
-            let way = feet_of(tf, SPRITE_OFFSET_Y) + Vec2::new(0.0, 9.5) - blast.pos;
-            if way.length() < reach {
-                let force = way / way.length().max(65.0) * GRENADE_FORCE + Vec2::Y * blast.lift;
-                let buffs = fb.buffs.as_deref_mut();
-                knock_hero(&mut hero, &mut chute, buffs, life.as_deref_mut(), force);
-            }
-        }
     }
 }

@@ -18,6 +18,7 @@ mod beefy_satan;
 mod beehive;
 mod beheading;
 mod big_blocks;
+mod blast_throws;
 mod blimp;
 mod blood_falls;
 mod blood_pool;

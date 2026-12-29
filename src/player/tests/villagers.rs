@@ -180,6 +180,7 @@ fn the_hero_does_not_hurt_him_but_the_enemies_do() {
         pos: at + Vec2::new(0.0, 12.0),
         radius: 8.0,
         damage: 5,
+        ..default()
     };
     app.world_mut().write_message(blast);
     wait(&mut app, 0.5);

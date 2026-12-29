@@ -106,6 +106,7 @@ const SIDE_PUSH_NORMAL: f32 = 0.05;
 const SIDE_PUSH_DASH: f32 = 0.025;
 
 const KNOCK_BOOST_TIME: f32 = 1.0;
+pub(crate) const ROCKET_RANGE: f32 = 48.0;
 const KNOCK_BOOST_RATE_MULT: f32 = 1.2;
 
 const GROUND_FIRE_SPEED: f32 = 400.0;
@@ -233,22 +234,12 @@ fn rotate_towards(cur: Vec2, target: Vec2, max_rad: f32, max_mag: f32) -> Vec2 {
     Vec2::new(a_new.cos(), a_new.sin()) * len_new
 }
 
-/// Applies `CherryBroling.Knock` (`CherryBroling.cs:348-354`): clamps knock
-/// impulse and activates the 1 s `1.2x` fire-rate boost (`hoverTime = 1f`).
-#[allow(dead_code)]
-pub(crate) fn apply_knock(
-    player: &mut Player,
-    b: &mut ActiveSpecialBuffs,
-    dv: Vec2,
-    dashing: bool,
-) {
-    let blast_div = if dashing { 3.0 } else { 2.0 };
-    player.vel.x = (player.vel.x + dv.x / 2.0 + dv.x / blast_div).clamp(-200.0, 200.0);
-    player.vel.y = (player.vel.y + dv.y).clamp(-20_000.0, 400.0);
-    if dv.y > 0.0 {
-        player.grounded = false;
-        player.ducking = false;
-    }
+/// `CherryBroling.Knock`: it speeds up the gun, too (`hoverTime`).
+pub(crate) fn apply_knock(player: &mut Player, b: &mut ActiveSpecialBuffs, force: Vec2) {
+    let share = if b.sprint.active { 3.0 } else { 2.0 };
+    b.blast_x = (b.blast_x + force.x / share).clamp(-200.0, 200.0);
+    player.vel.x = (player.vel.x + force.x * 0.5).clamp(-200.0, 200.0);
+    player.vel.y = (player.vel.y + force.y).min(400.0);
     b.cherry.boost_time = KNOCK_BOOST_TIME;
 }
 
@@ -622,7 +613,7 @@ fn spawn_cherry_rocket(ctx: &mut BroCtx, origin: Vec2, vel: Vec2) {
         affect_scenery: true,
         wide: false,
         horizontal: false,
-        explode_range: sdef.range.max(48.0),
+        explode_range: sdef.range.max(ROCKET_RANGE),
         gravity: 0.0,
         bounce_x: 0.0,
         bounce_y: 0.0,

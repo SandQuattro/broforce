@@ -29,7 +29,8 @@ use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::apply_ground_friction;
-use super::super::specials::Explosion;
+use super::super::parachute::{Parachute, knock_hero};
+use super::super::specials::{BOMBER_THROW, Explosion, HeroThrow};
 use super::super::{
     BroEntityEnv, Bullet, GRAVITY, GunVisual, MAX_DT, Player, PlayerLife, SPRITE_OFFSET_Y,
     Z_BULLET, Z_PLAYER,
@@ -38,8 +39,8 @@ use super::bronan::SmashState;
 use super::burt_brommer::WallPierce;
 use super::ground_wave::{WaveKind, spawn_ground_wave};
 use super::tank_bro::{
-    BLAST_DAMAGE, BLAST_FORCE, BLAST_GROUND_DAMAGE, BLAST_GROW_STEP, BLAST_MAX_SIZE, BLAST_RATE,
-    BazookaBlast, EXTRA_TANK, EXTRA_TURRET, TankInput,
+    BLAST_DAMAGE, BLAST_FORCE, BLAST_GROUND_DAMAGE, BLAST_GROW_STEP, BLAST_MAX_SIZE,
+    BLAST_MIN_SIZE, BLAST_RATE, BazookaBlast, EXTRA_TANK, EXTRA_TURRET, TankInput,
 };
 use super::{damage_ground_range, spawn_strike};
 
@@ -489,6 +490,7 @@ fn damage_mooks_in_rect(
                         pos: mpos,
                         radius: 40.0,
                         damage: crate::doodads::SUICIDE_DAMAGE,
+                        throw: BOMBER_THROW.raised(-MookKind::Suicide.frame_dims().2),
                     });
                 }
             } else {
@@ -561,6 +563,7 @@ pub fn update_tankbro_tank(
                 &mut Sprite,
                 Option<&mut Visibility>,
                 Option<&mut PlayerLife>,
+                &mut Parachute,
             ),
             (
                 Without<TankBroTank>,
@@ -622,7 +625,7 @@ pub fn update_tankbro_tank(
             b.tank_bro.pilot_time = 0.0;
             b.tank_bro.drive = TankInput::default();
             b.tank_bro.eject = None;
-            if let Ok((_, _, mut body, vis, _)) = set.p2().single_mut() {
+            if let Ok((_, _, mut body, vis, ..)) = set.p2().single_mut() {
                 if let Some(mut v) = vis {
                     *v = Visibility::Inherited;
                 }
@@ -678,6 +681,22 @@ pub fn update_tankbro_tank(
             for (be, pos, size, mut hit_list, finish) in active_blasts {
                 let half = Vec2::new(size, size * 0.55);
                 damage_ground_range(&mut grid, &mut env.fb, pos, size, BLAST_GROUND_DAMAGE);
+                let is_piloting =
+                    (env.fb.buffs.as_deref()).is_some_and(|b| b.tank_bro.piloting.is_some());
+                if let Ok((mut hero, tf, .., mut life, mut chute)) = set.p2().single_mut()
+                    && !is_piloting
+                    && !life.as_deref().is_some_and(|l| l.dead || l.invuln > 0.0)
+                {
+                    let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
+                    // Nobody has fired the first one yet: both `ExplodeUnits` throw him.
+                    let times = if size == BLAST_MIN_SIZE { 2.0 } else { 1.0 };
+                    let throw = HeroThrow::new(size.min(50.0), BLAST_FORCE.x, BLAST_FORCE.y);
+                    if let Some(force) = throw.force_on(pos, feet) {
+                        let (fb, life) = (&mut env.fb, life.as_deref_mut());
+                        let (bro, buffs) = (env.active_bro.as_deref(), fb.buffs.as_deref_mut());
+                        knock_hero(&mut hero, &mut chute, bro, buffs, life, force * times);
+                    }
+                }
                 {
                     let mut mq = set.p5();
                     damage_mooks_in_rect(
@@ -735,7 +754,7 @@ pub fn update_tankbro_tank(
     }
 
     // 2) Snapshot hero state (feet, alive) & TankBroState.
-    let hero_info: Option<(Vec2, bool)> = set.p2().single().ok().map(|(_, tf, _, _, life)| {
+    let hero_info: Option<(Vec2, bool)> = set.p2().single().ok().map(|(_, tf, _, _, life, _)| {
         (
             tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
             life.is_none_or(|l| !l.dead),
@@ -794,7 +813,7 @@ pub fn update_tankbro_tank(
                 b.tank_bro.pilot_time = 0.0;
                 b.tank_bro.smash = SmashState::default();
             }
-            if let Ok((mut player, mut ptf, mut body, vis, _)) = set.p2().single_mut() {
+            if let Ok((mut player, mut ptf, mut body, vis, ..)) = set.p2().single_mut() {
                 player.vel = Vec2::ZERO;
                 player.facing = tank_facing;
                 player.grounded = true;
@@ -1442,7 +1461,7 @@ pub fn update_tankbro_tank(
             b.tank_bro.drive = TankInput::default();
             b.tank_bro.eject = None;
         }
-        if let Ok((mut player, mut ptf, mut body, vis, life)) = set.p2().single_mut() {
+        if let Ok((mut player, mut ptf, mut body, vis, life, _)) = set.p2().single_mut() {
             player.vel = eject_vel;
             player.grounded = false;
             ptf.translation.x = eject_feet.x;
@@ -1459,7 +1478,7 @@ pub fn update_tankbro_tank(
             *gv = Visibility::Inherited;
         }
     } else if let Some((tfeet, tfacing)) = sync_hero
-        && let Ok((mut player, mut ptf, mut body, vis, _)) = set.p2().single_mut()
+        && let Ok((mut player, mut ptf, mut body, vis, ..)) = set.p2().single_mut()
     {
         player.facing = tfacing;
         player.vel = Vec2::ZERO;
@@ -1479,6 +1498,7 @@ pub fn update_tankbro_tank(
                 pos: tfeet + Vec2::new(0.0, 12.0),
                 radius,
                 damage: 20,
+                throw: HeroThrow::new(radius, 200.0, 150.0).raised(-6.0),
             });
         }
         if let Some(sh) = env.fb.shake.as_deref_mut() {

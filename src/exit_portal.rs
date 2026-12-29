@@ -525,6 +525,7 @@ pub fn blow_up_hell(
             pos,
             radius: 58.0,
             damage: 20,
+            ..default()
         });
         let plumes = VfxEvent::Plumes {
             pos,

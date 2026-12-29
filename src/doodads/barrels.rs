@@ -18,7 +18,9 @@ use crate::gore;
 use crate::hanging::cell_of;
 use crate::mouth_pipes::MOUTH_PIPE;
 use crate::parallax::TILE;
-use crate::player::{Bullet, Player, PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
+use crate::player::{
+    BODY, Bullet, HeroThrow, Player, PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
+};
 use crate::terrain::{HEAVY, PIPE, SMALL_CAGE, TYRE, TerrainGrid, WideCrate};
 use crate::vehicles::Roofs;
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -341,12 +343,13 @@ pub fn update_propane_rockets(
                     pos,
                     radius: PROPANE_BLAST,
                     damage: crate::player::BARREL_DAMAGE,
+                    throw: HeroThrow::new(PROPANE_BLAST * 1.2, 200.0, 300.0),
                 });
             }
             if let Some(eb) = enemy_booms.as_deref_mut() {
                 eb.write(crate::player::EnemyExplosion {
                     pos,
-                    radius: PROPANE_BLAST,
+                    radius: PROPANE_BLAST - BODY,
                     damage: 1,
                 });
             }

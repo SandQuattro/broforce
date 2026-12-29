@@ -15,9 +15,14 @@ use crate::acid;
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::boomer::Bursting;
+use crate::extraction::ExtractionState;
 use crate::gore;
 use crate::parallax::TILE;
-use crate::player::{GRENADE_FORCE, GrenadeBlast};
+use crate::player::parachute::{Parachute, knock_hero};
+use crate::player::{
+    AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, Explosion, GRENADE_FORCE, GrenadeBlast,
+    HeroThrow, NoisyExplosion, PipeBlast, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
+};
 use crate::terrain::TerrainGrid;
 use crate::undead_bomber::Fuse;
 use crate::vfx::{BlockDebrisKind, VfxEvent, emit_vfx};
@@ -56,9 +61,9 @@ impl Blast {
 #[derive(SystemParam)]
 pub struct OtherBlasts<'w, 's> {
     time: Option<Res<'w, Time>>,
-    noisy: Option<ResMut<'w, Messages<crate::player::NoisyExplosion>>>,
-    acid: Option<MessageReader<'w, 's, crate::player::AcidExplosion>>,
-    pipes: Option<MessageReader<'w, 's, crate::player::PipeBlast>>,
+    noisy: Option<MessageReader<'w, 's, NoisyExplosion>>,
+    acid: Option<MessageReader<'w, 's, AcidExplosion>>,
+    pipes: Option<MessageReader<'w, 's, PipeBlast>>,
     grenades: Option<MessageReader<'w, 's, GrenadeBlast>>,
 }
 
@@ -105,10 +110,58 @@ pub(crate) fn show_debris(
     }
 }
 
+/// The two of `PipeBlock.Explode`, at once and from the same place.
+const PIPE_THROW: HeroThrow = HeroThrow::new(40.0, 400.0, 600.0);
+
+/// `Map.ExplodeUnits` and the heroes whom it does not hurt.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn throw_heroes_up(
+    mut booms: MessageReader<Explosion>,
+    mut noisy: Option<MessageReader<NoisyExplosion>>,
+    mut acid: Option<MessageReader<AcidExplosion>>,
+    mut pipes: Option<MessageReader<PipeBlast>>,
+    extraction: Option<Res<ExtractionState>>,
+    bro: Option<Res<ActiveBroDef>>,
+    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    mut heroes: Query<(
+        &Transform,
+        &mut Player,
+        &mut Parachute,
+        Option<&PlayerIntro>,
+        Option<&mut PlayerLife>,
+    )>,
+) {
+    let mut throws: Vec<_> = booms.read().map(|b| (b.pos, b.throw)).collect();
+    if let Some(noisy) = &mut noisy {
+        throws.extend(noisy.read().map(|b| (b.0.pos, b.0.throw)));
+    }
+    if let Some(acid) = &mut acid {
+        throws.extend(acid.read().map(|b| (b.blast.pos, b.blast.throw)));
+    }
+    if let Some(pipes) = &mut pipes {
+        let middle = |b: &PipeBlast| b.0 - Vec2::new(0.0, 4.0);
+        throws.extend(pipes.read().map(|b| (middle(b), PIPE_THROW)));
+    }
+    let is_away = extraction.is_some_and(|e| e.is_boarded())
+        || (buffs.as_deref()).is_some_and(|b| b.tank_bro.piloting.is_some());
+    for (pos, throw) in throws {
+        for (tf, mut hero, mut chute, intro, mut life) in &mut heroes {
+            let is_safe = life.as_deref().is_some_and(|l| l.dead || l.invuln > 0.0);
+            if is_away || is_safe || intro.is_some_and(|intro| intro.pending) {
+                continue;
+            }
+            if let Some(force) = throw.force_on(pos, feet_of(tf, SPRITE_OFFSET_Y)) {
+                let (buffs, life) = (buffs.as_deref_mut(), life.as_deref_mut());
+                knock_hero(&mut hero, &mut chute, bro.as_deref(), buffs, life, force);
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn apply_explosions(
     mut commands: Commands,
-    mut events: MessageReader<crate::player::Explosion>,
+    mut events: MessageReader<Explosion>,
     mut others: OtherBlasts,
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
@@ -135,7 +188,7 @@ pub fn apply_explosions(
         (Without<Mook>, Without<PureEvil>),
     >,
 ) {
-    let plain = |b: crate::player::Explosion, kind| {
+    let plain = |b: Explosion, kind| {
         let knock = (b.radius * KNOCK_RANGE, 200.0);
         (b, kind, (b.pos, b.radius, b.damage.max(LEAST_DIG)), knock)
     };
@@ -157,20 +210,21 @@ pub fn apply_explosions(
             )
         })
         .collect();
-    if let Some(nb) = others.noisy.as_deref_mut() {
-        all_booms.extend(nb.drain().map(|b| plain(b.0, BlastKind::Noisy)));
+    if let Some(nb) = others.noisy.as_mut() {
+        all_booms.extend(nb.read().map(|b| plain(b.0, BlastKind::Noisy)));
     }
     if let Some(blasts) = others.acid.as_mut() {
-        let acid = |b: &crate::player::AcidExplosion| (b.blast, BlastKind::Acid, b.ground, b.knock);
+        let acid = |b: &AcidExplosion| (b.blast, BlastKind::Acid, b.ground, b.knock);
         all_booms.extend(blasts.read().map(acid));
     }
     if let Some(blasts) = others.pipes.as_mut() {
         // `PipeBlock.Explode`.
-        all_booms.extend(blasts.read().map(|&crate::player::PipeBlast(at)| {
-            let blast = crate::player::Explosion {
+        all_booms.extend(blasts.read().map(|&PipeBlast(at)| {
+            let blast = Explosion {
                 pos: at - Vec2::new(0.0, 4.0),
                 radius: 30.0,
                 damage: 13,
+                ..default()
             };
             (blast, BlastKind::Plain, (at, 20.0, 5), (40.0, 200.0))
         }));

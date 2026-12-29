@@ -234,12 +234,13 @@ fn he_rises_under_the_canopy_against_a_third_of_the_gravity() {
 fn a_push_upwards_tears_the_canopy_off() {
     let blast = |app: &mut App, feet: Vec2| {
         app.add_message::<Explosion>();
-        app.add_systems(Update, crate::doodads::update_enemy_bullets);
+        app.add_systems(Update, crate::doodads::throw_heroes_up);
         let pos = feet - Vec2::new(0.0, 10.0);
         let blast = Explosion {
             pos,
             radius: 40.0,
             damage: 5,
+            throw: HeroThrow::new(40.0, 400.0, 300.0),
         };
         app.world_mut().write_message(blast);
     };

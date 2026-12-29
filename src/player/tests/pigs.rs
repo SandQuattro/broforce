@@ -100,6 +100,7 @@ fn blast(app: &mut App, pos: Vec2) {
         pos,
         radius: 1.0,
         damage: 0,
+        ..default()
     };
     app.world_mut().write_message(blast);
 }
@@ -348,6 +349,7 @@ fn a_blast_knocks_a_pig_up_without_a_somersault() {
         pos: at(19, 1),
         radius: 14.0,
         damage: 1,
+        ..default()
     };
     app.world_mut().write_message(blast);
     let flies = |app: &mut App| feet(app, pig).y > at(0, 1).y + 5.0;

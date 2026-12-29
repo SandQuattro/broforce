@@ -547,17 +547,12 @@ fn apply_cell_effect(
                 if (pcenter.x - center.x).abs() <= BLAST_BONUS_KNOCK_RADIUS
                     && (pcenter.y - center.y).abs() <= BLAST_BONUS_KNOCK_RADIUS
                 {
+                    player.vel.y += BLAST_BONUS_KNOCK_Y;
+                    player.grounded = false;
                     if active_bro_id == 36
                         && let Some(b) = fb.buffs.as_deref_mut()
                     {
-                        demolition_bro::apply_knock(
-                            &mut player,
-                            b,
-                            Vec2::new(0.0, BLAST_BONUS_KNOCK_Y),
-                        );
-                    } else {
-                        player.vel.y += BLAST_BONUS_KNOCK_Y;
-                        player.grounded = false;
+                        demolition_bro::roll_over(&player, b);
                     }
                 }
             }

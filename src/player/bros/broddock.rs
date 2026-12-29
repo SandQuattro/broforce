@@ -631,6 +631,7 @@ pub(crate) fn step_cooked_grenade(
                 pos: next,
                 radius: def.explode_range,
                 damage: def.damage.max(1),
+                ..default()
             };
             blow_up_grenade(booms, grenades, boom, PRIMARY_LIFT);
         }

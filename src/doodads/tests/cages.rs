@@ -197,6 +197,7 @@ fn a_cage_comes_down_whole_under_its_parachute() {
                     pos: Vec2::new(40.0, 220.0),
                     radius: 16.0,
                     damage: 5,
+                    ..default()
                 });
         }
         app
@@ -241,6 +242,7 @@ fn a_cage_comes_down_whole_under_its_parachute() {
         pos: at - Vec2::new(0.0, 20.0),
         radius: 10.0,
         damage: crate::terrain::CAGE_HEALTH,
+        ..default()
     };
     shot.world_mut().write_message(blast);
     frames(&mut shot, 2);
@@ -267,6 +269,7 @@ fn explosion_breaks_nearby_cage_and_frees_hobro() {
             pos: cage_pos + Vec2::new(20.0, 0.0),
             radius: 32.0,
             damage: 25,
+            ..default()
         });
     app.add_systems(Update, (apply_explosions, update_rescue_cages).chain());
     app.update();
