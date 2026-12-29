@@ -421,14 +421,19 @@ fn spawn_bounce_damage_hitbox(commands: &mut Commands, pos: Vec2, vx: f32) {
     ));
 }
 
-/// `Map.HitClosestUnit`: how far a unit is from the blow of a knife at `from`.
-/// `None` out of its reach, or behind the ground.
-pub fn knife_gap(grid: &TerrainGrid, from: Vec2, feet: Vec2, size: Vec2) -> Option<f32> {
+/// `Map.HitClosestUnit`: how far a unit is from a blow at `from`. `None` out of its
+/// `reach`, or behind the ground.
+pub fn blow_gap(
+    grid: &TerrainGrid,
+    (from, reach): (Vec2, Vec2),
+    feet: Vec2,
+    size: Vec2,
+) -> Option<f32> {
     let gap = (feet + Vec2::new(0.0, size.y * 0.5 + 3.0) - from).abs();
     let eye = from + Vec2::new(0.0, 5.0);
     let way = feet - eye;
-    let is_near = (gap - KNIFE_REACH).cmplt(size).all()
-        && gap.element_sum() < KNIFE_REACH.y
+    let is_near = (gap - reach).cmplt(size).all()
+        && gap.element_sum() < reach.y
         && raycast_solid_terrain(grid, eye, way, way.length() * 0.8).is_none();
     is_near.then(|| gap.element_sum())
 }

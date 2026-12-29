@@ -1,40 +1,15 @@
-//! Flashes, frost, and fright that reach every enemy around.
+//! Frost and fright that reach every enemy around.
 
 use bevy::prelude::*;
 
-use super::blindness::stun;
 use super::feet_of;
 use super::mook_kinds::MookKind;
-use super::mook_mind::Nature;
 use super::mooks::{Mook, MookExtra};
 use super::pure_evil::{PureEvil, SatanAi};
 use crate::audio::{Sfx, emit_sfx};
 use crate::hanging::Strung;
 use crate::player::SPRITE_OFFSET_Y;
 use crate::vfx::{VfxEvent, emit_vfx};
-
-/// Grenade `Grenade.Death` damage: 25 damage, 48 px range kills Mooks and
-/// damages PureEvil; friendly fire is off.
-pub fn apply_flash_stun(
-    mut events: MessageReader<crate::player::FlashStun>,
-    time: Res<Time>,
-    mut mooks: Query<(&mut Mook, &mut MookExtra, &Transform)>,
-) {
-    for ev in events.read() {
-        for (mut mook, mut ex, tf) in &mut mooks {
-            let at = tf.translation.truncate();
-            if mook.alive && at.distance(ev.pos) <= ev.radius {
-                let seed = time.elapsed_secs() + at.x;
-                stun(&mut mook, &mut ex, 3.0, seed);
-                if let Some(nature) = Nature::of(ex.kind, false) {
-                    // He forgets the hero.
-                    ex.mind.blind(&nature, seed);
-                    ex.mind.open_eyes();
-                }
-            }
-        }
-    }
-}
 
 /// Demolition Bro Freeze Bomb: freezes Mooks solid in icy blue tint for 4.5 s.
 pub fn apply_freeze_pulse(

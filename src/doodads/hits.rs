@@ -20,7 +20,9 @@ use crate::hearing::{Whisper, emit_whisper};
 use crate::parallax::TILE;
 use crate::player::bros::flame_wall::HELL_FLAME;
 use crate::player::rider::OnBack;
-use crate::player::{BOMBER_BLAST, KNIFE, Player, SPRITE_OFFSET_Y, StrikeBox, end_shot, knife_gap};
+use crate::player::{
+    BOMBER_BLAST, KNIFE, Player, SPRITE_OFFSET_Y, StrikeBox, TAZER, blow_gap, end_shot,
+};
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::undead::{Undead, is_silent};
 use crate::undead_bomber::Fuse;
@@ -298,11 +300,13 @@ pub fn resolve_doodad_hits(
         let blow = strike_box.map_or(bullet.vel, |sb| sb.force);
         let reach = bullet_reach(&def);
         let is_shot = |feet: Vec2, size: Vec2, at: Vec2| bullet_strikes(at, reach, feet, size);
-        // `Map.HitClosestUnit`: a knife takes one unit, and the living before
-        // the dead.
+        // `Map.HitClosestUnit`: a knife and a baton take one unit, and the living
+        // before the dead.
         let is_knife = strike_box.is_some_and(|sb| sb.tag == KNIFE);
-        let gap = |feet: Vec2, size: Vec2| knife_gap(grid.as_deref()?, p, feet, size);
-        let prey = is_knife.then(|| {
+        let baton = strike_box.filter(|sb| sb.tag == TAZER);
+        let takes_one = is_knife || baton.is_some();
+        let gap = |feet: Vec2, size: Vec2| blow_gap(grid.as_deref()?, (p, bhalf), feet, size);
+        let prey = takes_one.then(|| {
             let closest = |a: &(f32, Entity), b: &(f32, Entity)| a.0.total_cmp(&b.0);
             let living = mooks.iter().filter(|(_, mook, ..)| mook.alive);
             let living = living.filter_map(|(entity, _, tf, extra)| {
@@ -316,6 +320,14 @@ pub fn resolve_doodad_hits(
             let prey = living.min_by(closest).or_else(|| dead.min_by(closest));
             prey.map(|(_, entity)| entity)
         });
+        if let (Some(baton), Some(Some(prey))) = (baton, prey) {
+            // [`super::run_shocks`] does the rest.
+            if let Some(sh) = strikes.as_deref_mut() {
+                sh.hits.push(baton.hit(prey, p, 1));
+            }
+            end_shot(&mut commands, &mut sfx, &mut vfx, bullet_entity, &bullet, p);
+            continue;
+        }
         let is_acid = bullet.def.class == "SlimeDrop";
         let seconds = time.as_deref().map_or(0.0, |t| t.elapsed_secs());
         let mut consumed = false;
@@ -681,7 +693,7 @@ pub fn resolve_doodad_hits(
                 );
                 let size = MookKind::Regular.unit_size();
                 let is_near = || gap(feet_of(tf, SPRITE_OFFSET_Y), size).is_some();
-                if is_in_reach && (!is_knife || is_near()) {
+                if is_in_reach && (!takes_one || is_near()) {
                     hit_evils.push(entity);
                     let pre_hp = evil.health.max(3);
                     let dmg = if dragon_pellet.is_some()

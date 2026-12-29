@@ -113,6 +113,10 @@ pub struct VfxSprites {
     pub brobocop_targeting: Handle<Image>,
     pub revive_blast: Handle<Image>,
     pub demolition_freeze_puff: Handle<Image>,
+    pub electric_shocks: [Handle<Image>; 3],
+    pub white_flash: Handle<Image>,
+    /// The light one and the dark one.
+    pub tear_gas: [Handle<Image>; 2],
     pub targetting_wave: Handle<Image>,
     pub puff: Handle<Image>,
     pub puff_large: Handle<Image>,
@@ -241,6 +245,15 @@ impl VfxSprites {
                 &explosion_small,
             ),
             targetting_wave: load_opt("vfx/targetting_wave.rgba", images, &explosion_small),
+            electric_shocks: [
+                "vfx/electric_shock_1.rgba",
+                "vfx/electric_shock_2.rgba",
+                "vfx/electric_shock_3.rgba",
+            ]
+            .map(|path| load(path, images)),
+            white_flash: load("vfx/white_flash.rgba", images),
+            tear_gas: ["vfx/tear_gas_light.rgba", "vfx/tear_gas_dark.rgba"]
+                .map(|path| load(path, images)),
             puff: load("vfx/puff.rgba", images),
             puff_large: load("vfx/puff_large.rgba", images),
             muzzle_flash: load("vfx/muzzle_flash.rgba", images),
@@ -991,6 +1004,23 @@ pub enum VfxEvent {
         /// Of the brute of Hell.
         hellish: bool,
     },
+    /// `sparkParticleFloat` at the tip of the baton.
+    TazerSpark {
+        pos: Vec2,
+    },
+    /// `EffectsController.CreateElectricShock` before an enemy.
+    ElectricShock {
+        pos: Vec2,
+    },
+    /// `EffectsController.CreateWhiteFlashPop`.
+    WhiteFlash {
+        pos: Vec2,
+    },
+    /// `ExplosionTearGas` before the units or behind them.
+    TearGas {
+        pos: Vec2,
+        in_front: bool,
+    },
     /// `FreezeExplosion` cell puff (`DemolitionSpecialSpread`,
     /// 16×16, 8 frames @ `0.045 s`, `SpriteSM.offset.y = +8`).
     FreezeSpreadPuff {
@@ -1450,6 +1480,100 @@ pub fn spawn_vfx(
                         delay,
                         elapsed: 0.0,
                         vel: Vec2::new(dir as f32 * 66.0, 0.0),
+                    },
+                ));
+            }
+            VfxEvent::TazerSpark { pos } => {
+                let way = Vec2::new(next_unit(&mut rng), next_unit(&mut rng)) * 2.0 - 1.0;
+                let at = pos + way * 1.5;
+                let color = Color::srgb(next_unit(&mut rng), 1.0, 1.0);
+                let size = 1.0 + 0.5 * next_unit(&mut rng);
+                let energy = 0.5 + 0.5 * next_unit(&mut rng);
+                commands.spawn((
+                    Sprite::from_color(color, Vec2::splat(size)),
+                    Transform::from_xyz(at.x, at.y, next_z(&mut seq, 2.3)),
+                    AnimatedVfx {
+                        frame_w: 1.0,
+                        frame_h: 1.0,
+                        start_frame: 0,
+                        frames: 1,
+                        frame_time: energy * (0.1 + 0.3 * next_unit(&mut rng)),
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+            }
+            VfxEvent::ElectricShock { pos } => {
+                let which = (next_unit(&mut rng) * 3.0) as usize % 3;
+                let shift = Vec2::new(next_unit(&mut rng), next_unit(&mut rng)) * 2.0 - 1.0;
+                let at = pos + shift;
+                commands.spawn((
+                    Sprite {
+                        image: sprites.electric_shocks[which].clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        flip_x: next_unit(&mut rng) < 0.5,
+                        ..default()
+                    },
+                    Transform::from_xyz(at.x, at.y, next_z(&mut seq, 1.9)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 16,
+                        frame_time: 0.0225,
+                        delay: next_unit(&mut rng) * 0.02,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+            }
+            VfxEvent::WhiteFlash { pos } => {
+                commands.spawn((
+                    Sprite {
+                        image: sprites.white_flash.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 48.0, 48.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.65)),
+                    AnimatedVfx {
+                        frame_w: 48.0,
+                        frame_h: 48.0,
+                        start_frame: 0,
+                        frames: 10,
+                        frame_time: 0.02223,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+            }
+            VfxEvent::TearGas { pos, in_front } => {
+                let [light, dark] = &sprites.tear_gas;
+                let is_light = in_front || next_unit(&mut rng) < 0.5;
+                let (lift, z, color) = if in_front {
+                    (14.0, 2.65, Color::srgb(0.657, 0.777, 0.941))
+                } else {
+                    (8.0, Z_BACK_FLAME - Z_VFX, Color::srgb(0.292, 0.452, 0.64))
+                };
+                commands.spawn((
+                    Sprite {
+                        image: if is_light { light } else { dark }.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        flip_x: next_unit(&mut rng) < 0.5,
+                        color,
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + lift, next_z(&mut seq, z)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 27,
+                        frame_time: 0.02,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
                     },
                 ));
             }

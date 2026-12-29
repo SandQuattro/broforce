@@ -104,7 +104,6 @@ fn freed_hobro_rescue_animation_grants_life_and_queues_swap() {
     let hud = HudSprites::load(&root, &mut images, &crate::assets::bro_defs::BROS[0]);
     let mut app = App::new();
     app.add_message::<crate::player::Explosion>();
-    app.add_message::<crate::player::FlashStun>();
     app.insert_resource(crate::terrain::TerrainDirty::default());
     app.insert_resource(images);
     app.insert_resource(Time::<()>::default());

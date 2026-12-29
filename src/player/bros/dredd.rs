@@ -6,6 +6,7 @@
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
+use crate::doodads::plasma_after;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell, sweep_hit_solid_cell};
@@ -14,6 +15,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 use super::super::movement::raycast_solid_terrain;
 use super::super::weapons::blast_of;
 use super::super::*;
+use super::spawn_strike;
 
 // Serialized `BroDredd.prefab` & `BulletSeeking.prefab` overrides:
 // - `BroDredd.remoteProjectileSpeed = 120.0` (C# default 90)
@@ -35,6 +37,10 @@ pub(crate) const REMOTE_ROCKET_SPEED: f32 = 120.0;
 pub(crate) const REMOTE_ROCKET_LIFE: f32 = 6.0;
 pub(crate) const REMOTE_ROCKET_DAMAGE: i32 = 30;
 pub(crate) const REMOTE_ROCKET_RANGE: f32 = 44.0;
+/// The tag of the blows of the baton.
+pub const TAZER: &str = "tazer";
+const TAZER_REACH: Vec2 = Vec2::new(13.0, 24.0);
+const TAZER_DAMAGE: i32 = 1;
 const REMOTE_ROCKET_PANIC_REACH: f32 = 35.0;
 const REMOTE_ROCKET_PANIC_TIME: f32 = 0.1;
 pub(crate) const REMOTE_ROCKET_DETONATE_MIN_AGE: f32 = 0.56;
@@ -520,9 +526,8 @@ pub(crate) fn start_tazer_melee(player: &Player, b: &mut ActiveSpecialBuffs) {
 /// `BroDredd.AnimateCustomMelee` + `PerformTazerMeleeAttack` (`BroDredd.cs:90-224`):
 /// - Plays `cols 25..31` on `row 8` (standing) or `row 9` (airborne) of `7_body.rgba`.
 /// - Loops frames `5..6` while holding `Melee` (or for at least 6 shock cycles).
-/// - Emits cyan electric sparks at `(X + 10*dir, Y + 11)` from frame 3 onward.
-/// - Deals repeated shock damage (`1`, escalating to `6` lethal plasma after 12
-///   shocks) + stun + adjacent terrain/barrel chipping on odd frames (`3, 5`).
+/// - Emits a cyan or white spark at `(X + 10*dir, Y + 11)` in each frame from 3 onward.
+/// - Shocks the closest enemy and chips adjacent terrain/barrels on odd frames (`3, 5`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tick_tazer_melee(
     commands: &mut Commands,
@@ -545,9 +550,6 @@ pub(crate) fn tick_tazer_melee(
     }
     let sign = player.facing.signum();
     let spark_pos = new_pos + Vec2::new(sign * 10.0, 11.0);
-    if b.dredd_tazer_frame >= 3 {
-        emit_vfx(&mut fb.vfx, VfxEvent::PlasmaTrail { pos: spark_pos });
-    }
     b.dredd_tazer_counter += t;
     let step = 0.0334;
     let mut strike_now = false;
@@ -561,6 +563,9 @@ pub(crate) fn tick_tazer_melee(
             b.dredd_tazer_cycles += 1;
             b.dredd_tazer_frame = 5;
         }
+        if b.dredd_tazer_frame >= 3 {
+            emit_vfx(&mut fb.vfx, VfxEvent::TazerSpark { pos: spark_pos });
+        }
         if b.dredd_tazer_frame > 2 && b.dredd_tazer_frame % 2 == 1 {
             strike_now = true;
         }
@@ -572,62 +577,21 @@ pub(crate) fn tick_tazer_melee(
     }
 
     if strike_now {
-        b.dredd_tazer_hits += 1;
-        let dmg = if b.dredd_tazer_hits > 12 {
-            (b.dredd_tazer_hits / 12) as i32 + 5
-        } else {
-            1
-        };
-        let hit_pos = new_pos + Vec2::new(sign * 11.0, 8.0);
-        let shock_def = bro_defs::ProjectileDef {
-            class: "None",
-            sprite: None,
-            frame_w: 16.0,
-            frame_h: 16.0,
-            frames: 1,
-            draw_w: 16.0,
-            draw_h: 24.0,
-            damage: dmg,
-            life: 0.055,
-            size: 13.0,
-            affect_scenery: false,
-            wide: false,
-            horizontal: true,
-            explode_range: 0.0,
-            gravity: 0.0,
-            bounce_x: 0.0,
-            bounce_y: 0.0,
-            friction: 0.0,
-            max_penetrations: 1,
-        };
-        commands.spawn((
-            Bullet {
-                vel: Vec2::ZERO,
-                life: shock_def.life,
-                anim_time: 0.0,
-                def: shock_def,
-                pierce_left: 1,
-                hit_cooldown: 0.0,
-            },
-            Sprite {
-                color: Color::NONE,
-                ..default()
-            },
-            Transform::from_xyz(hit_pos.x, hit_pos.y, Z_BULLET),
-        ));
-        if let Some(stuns) = fb.stuns.as_deref_mut() {
-            stuns.write(FlashStun {
-                pos: hit_pos,
-                radius: 26.0,
-            });
-        }
-        emit_sfx(&mut fb.sfx, Sfx::Melee);
+        let hit_pos = new_pos + Vec2::new(sign * 4.0, 8.0);
+        // [`crate::doodads::run_shocks`] sees to the enemies, and the others take
+        // the damage at once.
+        let plasma = b
+            .dredd_tased
+            .map_or(0, |(_, count)| plasma_after(count + 1));
+        let damage = TAZER_DAMAGE + plasma;
+        spawn_strike(commands, TAZER, hit_pos, TAZER_REACH, damage, 1, Vec2::ZERO);
+        emit_sfx(&mut fb.sfx, Sfx::Tazer);
 
         // `TryMeleeTerrain`: shock baton chips adjacent terrain / ignites barrels.
         if let Some((tx, ty, cell_hit)) = sweep_hit_solid_cell(
             grid,
             new_pos + Vec2::new(0.0, 9.0),
-            hit_pos + Vec2::new(sign * 4.0, 0.0),
+            new_pos + Vec2::new(sign * 15.0, 8.0),
             Vec2::splat(3.5),
         ) && let Some(hp) = fb.terrain_hp.as_deref_mut()
         {

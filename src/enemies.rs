@@ -101,6 +101,8 @@ pub struct EnemyBomb {
 /// `projectileSize` and `health` of `Rocket Mook Bazooka` and `Rocket Tank Battery`.
 pub(crate) const MISSILE_SIZE: f32 = 8.0;
 const MISSILE_HEALTH: i32 = 4;
+/// The original counts from the corner of the first cell, and not from its middle.
+const MAP_ZERO: Vec2 = Vec2::splat(-TILE * 0.5);
 
 #[derive(Component, Debug, Clone)]
 pub struct EnemyRocket {
@@ -149,6 +151,7 @@ impl EnemyRocket {
                 angle: vel.to_angle(),
                 target_angle: vel.to_angle(),
                 target: None,
+                seeks_hero: true,
                 look: 0.0,
                 turn: 0.0,
                 phase: chance * 12.0,
@@ -156,6 +159,16 @@ impl EnemyRocket {
             }),
             ..Self::new(vel, 3.0)
         }
+    }
+
+    /// The same without a call of `Target`, if its shooter knows of no hero: it turns
+    /// to the zero point of the map.
+    pub fn unaimed(vel: Vec2, chance: f32) -> Self {
+        let mut missile = Self::seeking(vel, chance);
+        if let Some(seek) = &mut missile.seek {
+            (seek.target, seek.seeks_hero) = (Some(MAP_ZERO), false);
+        }
+        missile
     }
 
     pub(crate) fn launch(
@@ -193,6 +206,8 @@ pub struct Seeking {
     angle: f32,
     target_angle: f32,
     target: Option<Vec2>,
+    /// `targettingPlayerNum`.
+    seeks_hero: bool,
     /// Time since the last look at the hero (`seekCounter`).
     look: f32,
     /// `seekSpeedCurrent`.
@@ -207,7 +222,7 @@ impl Seeking {
         self.look += dt;
         if self.look > 0.2 {
             self.look -= 0.25;
-            self.target = hero.or(self.target);
+            self.target = hero.filter(|_| self.seeks_hero).or(self.target);
             if let Some(target) = self.target {
                 self.target_angle = (target - at).to_angle();
             }

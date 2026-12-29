@@ -86,6 +86,7 @@ impl StrikeBox {
         matches!(
             self.tag,
             "knife"
+                | "tazer"
                 | "broffy_knife"
                 | "desperabro_knife"
                 | "punch"

@@ -1,7 +1,6 @@
 //! `Map.ExplodeUnits` and a hero whom it does not hurt: `Unit.Knock`.
 
 use super::acrobatics::run;
-use super::barrels::count;
 use super::beefy_satan::place_hero;
 use super::climbers::{alien as enemy, at, cell, feet, idle, mook, sounds};
 use super::grenadier::{is_dead, range};
@@ -9,8 +8,8 @@ use super::own_grenades::{MIDDLE, flight};
 use super::soldiers::extra;
 use super::*;
 use crate::doodads::{
-    Mook, MookExtra, MookKind, PropaneRocket, ThrownMook, apply_flash_stun, burn_units,
-    update_enemy_bullets, update_propane_rockets, update_thrown_mooks,
+    Mook, MookExtra, MookKind, PropaneRocket, ThrownMook, burn_units, update_enemy_bullets,
+    update_propane_rockets, update_thrown_mooks,
 };
 use crate::enemies::{EnemyBomb, EnemyRocket, update_rockets, update_vehicles_and_bosses};
 use crate::land_mine::{LandMine, update_land_mines};
@@ -1000,33 +999,6 @@ fn an_explosion_of_a_level_kills_or_throws_the_hero() {
         }
         assert_eq!(extra(&app, soldier).hp, 5);
     }
-}
-
-/// `GrenadeTearGas.Death`.
-#[test]
-fn tear_gas_blinds_the_enemies_and_does_not_blow_up() {
-    let mut app = field(25);
-    app.add_message::<FlashStun>();
-    app.add_systems(Update, apply_flash_stun.after(update_grenades));
-    place_hero(&mut app, at(25, 1));
-    let soldier = enemy(&mut app, MookKind::Regular, at(26, 1), false);
-    let grenade = Grenade {
-        vel: Vec2::ZERO,
-        life: 0.0,
-        spin: 0.0,
-        def: bro_defs::SpecialDef {
-            class: "GrenadeTearGas",
-            range: 64.0,
-            ..bro_defs::by_id(25).unwrap().special
-        },
-        stuck: false,
-    };
-    put(&mut app, grenade, at(25, 1) + Vec2::Y * 4.0);
-    assert_eq!(thrown(&mut app), None);
-    assert_eq!(count::<Grenade>(&mut app), 0);
-    run_for(&mut app, 0.8, idle());
-    let mook = app.world().get::<Mook>(soldier).unwrap();
-    assert!(mook.alive && mook.stun > 1.5, "{}", mook.stun);
 }
 
 /// `CherryBroling.Knock`.

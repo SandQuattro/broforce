@@ -24,7 +24,7 @@ use crate::hanging::{cell_of, chance};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::damage_ground_range;
 use crate::player::bros::ground_wave::{WaveKind, spawn_ground_wave};
-use crate::player::{FlashStun, Player, PlayerFeedback};
+use crate::player::{Player, PlayerFeedback};
 use crate::save::GameSettings;
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::triggers::{LevelCue, TriggerRuntime, view_half};
@@ -378,7 +378,6 @@ pub fn fight_satan(
     art: Option<Res<FinalBossSprites>>,
     hero: HeroPlace,
     mut cues: Local<MessageCursor<LevelCue>>,
-    mut stuns: Local<MessageCursor<FlashStun>>,
     mut flashes: MessageReader<BlindPulse>,
     mut satans: Query<
         (&mut Satan, &mut Transform, &mut Sprite, &mut Engine),
@@ -388,12 +387,6 @@ pub fn fight_satan(
     // `Map.DamageUnit` with more than 1000.
     let news = cave.cues.as_deref().map(|all| cues.read(all));
     let is_primed = news.is_some_and(|mut news| news.any(|cue| cue.kind == 23));
-    let stuns = cave.fb.stuns.as_deref().map(|all| stuns.read(all));
-    let stuns: Vec<Vec3> = stuns
-        .into_iter()
-        .flatten()
-        .map(|stun| stun.pos.extend(stun.radius))
-        .collect();
     let flashes: Vec<BlindPulse> = flashes.read().copied().collect();
     if is_primed {
         for (mut satan, ..) in &mut satans {
@@ -411,12 +404,6 @@ pub fn fight_satan(
         satan.age += dt;
         satan.is_hard = is_hard;
         satan.watch(&mut cave, feet, hero);
-        if stuns
-            .iter()
-            .any(|stun| stun.truncate().distance(feet + MIDDLE) <= stun.z)
-        {
-            satan.go_blind(4.0);
-        }
         if flashes
             .iter()
             .any(|flash| unit_in_reach(flash.pos, Vec2::splat(flash.reach), feet, REACH))

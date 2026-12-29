@@ -397,6 +397,7 @@ fn a_thrown_body_breaks_the_window() {
         hp: 0,
         time: 0.0,
         is_hurt: false,
+        shock: default(),
     };
     let tf = Transform::from_xyz(X + 30.0, FLOOR + SPRITE_OFFSET_Y, 0.0);
     let body = app.world_mut().spawn((corpse, Sprite::default(), tf)).id();

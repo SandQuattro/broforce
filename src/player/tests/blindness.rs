@@ -2,21 +2,22 @@
 
 use super::barrels::{count, wait_until};
 use super::beefy_satan::place_hero;
-use super::climbers::{alien as enemy, at, cell, feet, idle, mook, sounds};
+use super::climbers::{alien as enemy, at, cave, cell, feet, idle, mook, sounds};
 use super::hearing::bang;
 use super::soldiers::{extra, has_gun, post};
 use super::*;
 use crate::boomer::vomit_at_hero;
 use crate::doodads::{
     BlindPulse, DoodadSprites, EnemyBullet, Mook, MookCorpse, MookExtra, MookKind, Stray,
-    apply_flash_stun, run_blindness, update_mooks,
+    run_blindness, update_mooks,
 };
+use crate::enemies::{EnemyRocket, update_rockets};
 use crate::player::bros::brohard::FlashBangCloud;
 use crate::player::bros::tank_bro_tank::{TANK_OFFSET_Y, TankBroTank};
 use crate::vfx::AnimatedVfx;
 
 /// A soldier who looks to the right in a long hall.
-fn watch(kind: MookKind, hero: i32, col: i32) -> (App, Entity) {
+pub(super) fn watch(kind: MookKind, hero: i32, col: i32) -> (App, Entity) {
     let (mut app, soldier) = post(kind, hero, col);
     app.init_resource::<DoodadSprites>();
     app.add_systems(
@@ -40,6 +41,12 @@ fn blinded(kind: MookKind, hero: i32, col: i32) -> (App, Entity) {
     flash(&mut app, at(col, 1), 24.0);
     assert!(extra(&app, soldier).blind > 8.9, "{kind:?}");
     (app, soldier)
+}
+
+fn blind_now(app: &mut App, soldier: Entity) {
+    let feet = feet(app, soldier);
+    flash(app, feet, 1.0);
+    assert!(extra(app, soldier).blind > 8.9);
 }
 
 fn body(app: &mut App, soldier: Entity) -> Mut<'_, MookExtra> {
@@ -84,6 +91,43 @@ fn a_blind_soldier_waits_and_then_shoots_at_nobody() {
     alert_soldier(&mut app, soldier);
     wait_until(&mut app, "he fires", |app| count::<EnemyBullet>(app) > 0);
     assert_eq!(count::<Stray>(&mut app), 0);
+}
+
+/// `MookBazooka.FireWeapon`: whoever sees no hero does not call `Target`, and the
+/// missile turns to the zero point of the map.
+#[test]
+fn the_missile_of_a_blind_one_does_not_seek_the_hero() {
+    for is_blind in [true, false] {
+        let (rock, air) = ("#".repeat(40), format!("#{}#", ".".repeat(38)));
+        let ledge = format!("#{}{}#", ".".repeat(32), "#".repeat(6));
+        let mut rows = vec![rock.as_str()];
+        rows.extend([air.as_str(); 10]);
+        rows.push(&ledge);
+        rows.extend([air.as_str(); 18]);
+        rows.push(&rock);
+        let mut app = cave(&rows, at(36, 20));
+        app.init_resource::<DoodadSprites>();
+        app.add_systems(Update, update_rockets.after(update_mooks));
+        let soldier = enemy(&mut app, MookKind::Bazooka, at(10, 1), false);
+        if is_blind {
+            blind_now(&mut app, soldier);
+        } else {
+            alert_soldier(&mut app, soldier);
+        }
+        wait_until(&mut app, "he fires", |app| count::<EnemyRocket>(app) > 0);
+        let mut missiles = app.world_mut().query::<(&EnemyRocket, &mut Transform)>();
+        let (_, mut tf) = missiles.single_mut(app.world_mut()).unwrap();
+        (tf.translation.x, tf.translation.y) = (320.0, 320.0);
+        run_for(&mut app, 2.5, idle());
+        let (missile, tf) = missiles.single(app.world()).unwrap();
+        let way = missile.vel.normalize();
+        let flies_to = |goal: Vec2| {
+            let goal = goal - tf.translation.truncate();
+            way.dot(goal.normalize()) > 0.4
+        };
+        assert_eq!(flies_to(Vec2::ZERO), is_blind, "{way}");
+        assert_eq!(flies_to(at(36, 20)), !is_blind, "{way}");
+    }
 }
 
 /// `RunBlindStars`: after 0.1 s and then every 0.5 s.
@@ -156,17 +200,18 @@ fn place_camera(app: &mut App, col: i32) {
     app.world_mut().spawn(view);
 }
 
+/// `StopBeingStunned`.
 #[test]
-fn a_stun_makes_him_forget_the_hero() {
+fn the_end_of_a_stun_calms_him_down() {
     for is_stunned in [false, true] {
         let (mut app, soldier) = watch(MookKind::Regular, 2, 20);
-        app.add_systems(Update, apply_flash_stun);
         alert_soldier(&mut app, soldier);
-        let (pos, radius) = (at(20, 1), if is_stunned { 24.0 } else { 0.0 });
-        app.world_mut().write_message(FlashStun { pos, radius });
-        step_app(&mut app, idle());
-        let mind = &extra(&app, soldier).mind;
-        assert_eq!(mind.knows_hero(), !is_stunned);
+        body(&mut app, soldier).dazed = if is_stunned { 0.1 } else { 0.0 };
+        app.world_mut().get_mut::<Mook>(soldier).unwrap().stun = 0.1;
+        run_for(&mut app, 0.08, idle());
+        assert!(extra(&app, soldier).mind.is_alert());
+        run_for(&mut app, 0.1, idle());
+        assert_eq!(extra(&app, soldier).mind.is_alert(), !is_stunned);
     }
 }
 
@@ -465,7 +510,6 @@ fn a_blind_soldier_turns_to_a_sound_behind_him() {
 #[test]
 fn the_flash_of_bro_hard_spreads_from_cell_to_cell() {
     let (mut app, _) = watch(MookKind::Regular, 2, 30);
-    app.add_message::<FlashStun>();
     let grid = app.world().resource::<TerrainGrid>().clone();
     let cloud = FlashBangCloud::new(at(12, 1) + Vec2::Y * 8.0, &grid);
     app.world_mut().spawn((cloud, Transform::default()));
@@ -480,5 +524,4 @@ fn the_flash_of_bro_hard_spreads_from_cell_to_cell() {
     assert!(pulses.len() > 5, "{pulses:?}");
     assert_eq!((pulses[0].pos, pulses[0].reach), (at(12, 1), 18.0));
     assert!(pulses.iter().all(|pulse| pulse.pos.y % TILE == 8.0));
-    assert_eq!(app.world().resource::<Messages<FlashStun>>().len(), 0);
 }

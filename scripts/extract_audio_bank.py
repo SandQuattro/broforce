@@ -764,6 +764,23 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_HELL_DOG_DIZZY": [f"UD Beast Stunned{i}" for i in range(1, 6)],
     "WORLD_LOST_SOUL_DIZZY": [f"Lost Soul Stun{i}" for i in range(1, 5)],
     "WORLD_WARLOCK_DIZZY": [f"Warlock Stun{i}" for i in (8, 7, 6, 5, 1)],
+    # `alternateMeleeHitSound` of Bro Dredd, and `zappedSounds` of the enemies.
+    "WORLD_TAZER": [
+        "Electricity_Hit1_Short",
+        "Electricity_Hit1",
+        "Electricity_Hit2",
+        "Electricity_Hit2_Short",
+    ],
+    "WORLD_ZAPPED": [
+        "Energy_Impact05_SuperShorter2",
+        "Energy_Impact05_SuperShorter",
+        "Energy_Impact05_SuperShorter4",
+        "Sparks2 Short2",
+        "Sparks2 Short3",
+    ],
+    # `chokeSounds` of the enemies, and `deathSounds` of the `TearGasExplosion`.
+    "WORLD_CHOKE": ["Bluuh1", "Bluuh2", "Pfft1", "Pfft2", "Spit1", "Spit2", "Spit4"],
+    "WORLD_TEAR_GAS": ["Firework02", "Firework03"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

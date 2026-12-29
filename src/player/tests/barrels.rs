@@ -312,6 +312,7 @@ fn spawn_corpse(app: &mut App, feet: Vec2) -> Entity {
         grounded: true,
         time: 0.0,
         is_hurt: false,
+        shock: default(),
     };
     let place = Transform::from_translation((feet + Vec2::Y * SPRITE_OFFSET_Y).extend(0.0));
     app.world_mut().spawn((corpse, place)).id()

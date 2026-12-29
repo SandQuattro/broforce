@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, batter_mook, feet_of};
+use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, Shock, batter_mook, feet_of};
 use crate::flame_worm::enemy_step;
 use crate::hanging::chance;
 use crate::player::{EnemyExplosion, PlayerFeedback, StrikeBox};
@@ -20,6 +20,8 @@ pub struct Victim {
     pub in_acid: bool,
     /// `ScoutMook.disarmedMaterial`.
     pub disarmed: bool,
+    /// It goes on after his death.
+    pub shock: Shock,
 }
 
 impl Victim {
@@ -29,6 +31,7 @@ impl Victim {
             headless: ex.headless.is_some(),
             in_acid: ex.acid.is_some(),
             disarmed: ex.disarmed,
+            shock: ex.shock,
         })
     }
 }

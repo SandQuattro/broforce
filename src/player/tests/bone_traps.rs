@@ -118,6 +118,7 @@ fn drop_body(app: &mut App, feet: Vec2, hp: i32) -> Entity {
         hp,
         time: 0.0,
         is_hurt: false,
+        shock: default(),
     };
     let sprite = Sprite {
         rect: Some(Rect::new(160.0, 0.0, 192.0, 32.0)),

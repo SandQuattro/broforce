@@ -1,6 +1,5 @@
 //! `AlarmWaveExplosion`: the howl of an `Alarm Tower` that runs through the level.
 
-use std::collections::HashSet;
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use bevy::mesh::MeshVertexBufferLayoutRef;
@@ -17,8 +16,8 @@ use bevy::sprite_render::{
 use crate::alarms::Alert;
 use crate::assets::{local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::decor::{Cell, center};
-use crate::doors::door_on_way;
 use crate::flame_worm::enemy_step;
+use crate::flood::{Flood, Spread};
 use crate::parallax::TILE;
 use crate::player::PlayerFeedback;
 use crate::terrain::TerrainGrid;
@@ -29,74 +28,20 @@ use crate::vfx::{Z_VFX, next_unit};
 #[derive(Component)]
 pub struct AlarmWave {
     pub at: Vec2,
-    points: Vec<Point>,
-    used: HashSet<Cell>,
-    clock: f32,
-    age: f32,
-}
-
-/// `FlashBangPoint`: a cell, and the way into it.
-#[derive(Clone, Copy)]
-struct Point {
-    cell: Cell,
-    way: Cell,
+    flood: Flood,
 }
 
 impl AlarmWave {
-    /// `totalExplosions` and `explosionRate`.
-    const CELLS: usize = 52;
-    const STEP: f32 = 0.16;
-    /// `randomExtraGrow`.
-    const LEAPS: f32 = 0.2;
-
     pub fn from(cell: Cell) -> Self {
+        let spread = Spread {
+            cells: 52,
+            step: 0.16,
+            needs_ground: false,
+        };
         Self {
             at: center(cell),
-            points: vec![Point { cell, way: (0, 0) }],
-            used: HashSet::new(),
-            clock: Self::STEP,
-            age: 0.0,
+            flood: Flood::from(cell, spread),
         }
-    }
-
-    /// `RunPoints`: the cells that it takes now.
-    fn spread(&mut self, grid: &TerrainGrid, roll: &mut impl FnMut() -> f32) -> &[Point] {
-        let is_inside = |(col, row): Cell| {
-            (0..grid.width as i32).contains(&col) && (0..grid.height as i32).contains(&row)
-        };
-        let is_free = |cell: Cell| is_inside(cell) && !grid.is_solid(cell.0, cell.1);
-        let has_door = |cell: Cell| {
-            let middle = center(cell);
-            let reach = Vec2::X * 7.0;
-            door_on_way(grid, middle - reach, middle + reach).is_some()
-        };
-        let mut taken = vec![];
-        for Point { cell, way } in std::mem::take(&mut self.points) {
-            let ways = [
-                ((-1, 0), way.0 <= 0),
-                ((1, 0), way.0 >= 0),
-                ((0, -1), way.1 <= 0),
-                ((0, 1), way.1 >= 0),
-            ];
-            for (side, _) in ways.into_iter().filter(|(_, may)| *may) {
-                let next = |by: i32| (cell.0 + side.0 * by, cell.1 + side.1 * by);
-                if has_door(next(1)) || !is_free(next(1)) || !self.used.insert(next(1)) {
-                    continue;
-                }
-                taken.push(Point {
-                    cell: next(1),
-                    way: side,
-                });
-                if roll() < Self::LEAPS && is_free(next(2)) && self.used.insert(next(2)) {
-                    taken.push(Point {
-                        cell: next(2),
-                        way: side,
-                    });
-                }
-            }
-        }
-        self.points = taken;
-        &self.points
     }
 }
 
@@ -233,33 +178,26 @@ pub fn run_alarm_waves(
     }
     let rng = &mut *rng;
     for (entity, mut wave) in &mut waves {
-        wave.clock += dt;
-        wave.age += dt;
-        if wave.clock >= AlarmWave::STEP {
-            wave.clock -= AlarmWave::STEP;
-            for point in wave.spread(&grid, &mut || next_unit(rng)) {
-                let middle = center(point.cell);
-                alerts.write(Alert {
-                    at: middle - Vec2::Y * TILE * 0.5,
-                    reach: Vec2::splat(18.0),
-                    hero: None,
-                });
-                let turn = match point.way {
-                    (_, -1) => PI,
-                    (1, _) => -FRAC_PI_2,
-                    (-1, _) => FRAC_PI_2,
-                    _ => 0.0,
-                };
-                let look = (Mesh2d(art.mesh.clone()), MeshMaterial2d(art.look(0)));
-                let z = Z_VFX - 0.5 + middle.x.rem_euclid(97.0) * 1e-3 + middle.y * 1e-5;
-                let place = Transform::from_translation(middle.extend(z))
-                    .with_rotation(Quat::from_rotation_z(turn));
-                commands.spawn((Ripple(0.0), look, place));
-            }
+        for point in wave.flood.run(&grid, &mut || next_unit(rng), dt) {
+            let middle = center(point.cell);
+            alerts.write(Alert {
+                at: middle - Vec2::Y * TILE * 0.5,
+                reach: Vec2::splat(18.0),
+                hero: None,
+            });
+            let turn = match point.way {
+                (_, -1) => PI,
+                (1, _) => -FRAC_PI_2,
+                (-1, _) => FRAC_PI_2,
+                _ => 0.0,
+            };
+            let look = (Mesh2d(art.mesh.clone()), MeshMaterial2d(art.look(0)));
+            let z = Z_VFX - 0.5 + middle.x.rem_euclid(97.0) * 1e-3 + middle.y * 1e-5;
+            let place = Transform::from_translation(middle.extend(z))
+                .with_rotation(Quat::from_rotation_z(turn));
+            commands.spawn((Ripple(0.0), look, place));
         }
-        let is_over = wave.used.len() >= AlarmWave::CELLS
-            || wave.age > AlarmWave::CELLS as f32 * AlarmWave::STEP;
-        if is_over {
+        if wave.flood.is_over() {
             commands.entity(entity).try_despawn();
         }
     }

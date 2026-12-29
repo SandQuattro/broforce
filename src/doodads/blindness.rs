@@ -122,7 +122,14 @@ pub fn run_blindness(
                 commands.entity(entity).with_child(star);
             }
         }
-        ex.dazed = (ex.dazed - dt).max(0.0);
+        if ex.dazed > 0.0 {
+            ex.dazed = (ex.dazed - dt).max(0.0);
+            if ex.dazed <= 0.0 {
+                // `StopBeingStunned`.
+                ex.choke = None;
+                ex.mind.open_eyes();
+            }
+        }
         if ex.blind > 0.0 {
             ex.blind = (ex.blind - dt).max(0.0);
             if ex.blind <= 0.0 {

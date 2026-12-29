@@ -274,7 +274,6 @@ pub struct RestartState<'w> {
     pub explosions: ResMut<'w, Messages<crate::player::Explosion>>,
     pub enemy_explosions: Option<ResMut<'w, Messages<crate::player::EnemyExplosion>>>,
     pub barrel_push: Option<ResMut<'w, crate::terrain::BarrelPushState>>,
-    pub stuns: ResMut<'w, Messages<crate::player::FlashStun>>,
     pub flashes: ResMut<'w, Messages<crate::doodads::BlindPulse>>,
     pub panics: ResMut<'w, Messages<crate::player::PanicPulse>>,
     pub sfx: ResMut<'w, Messages<Sfx>>,
@@ -314,7 +313,6 @@ pub fn restart_level(
     if let Some(bp) = state.barrel_push.as_deref_mut() {
         *bp = crate::terrain::BarrelPushState::default();
     }
-    state.stuns.clear();
     state.flashes.clear();
     state.panics.clear();
     state.sfx.clear();

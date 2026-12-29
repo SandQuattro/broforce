@@ -52,6 +52,7 @@ mod final_bosses;
 mod fireballs;
 mod flame_worm;
 mod flight;
+mod flood;
 mod flow;
 mod footsteps;
 mod force_field;
@@ -164,9 +165,9 @@ use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_
 use decor::{crumble, drop_pieces, lay_ledges, slide_impaled, strike_decor};
 use dogs::{feed_dogs, grow_dogs, lead_dogs, update_hell_dog_eggs};
 use doodads::{
-    BlindPulse, DoodadSprites, apply_blind_pulses, apply_explosions, apply_flash_stun,
-    apply_freeze_pulse, apply_panic_pulses, burn_units, flash_lit_barrels, push_off_tanks,
-    resolve_doodad_hits, run_blindness, run_evil_grenades, spawn_doodads, strike_canopies,
+    BlindPulse, DoodadSprites, apply_blind_pulses, apply_explosions, apply_freeze_pulse,
+    apply_panic_pulses, burn_units, flash_lit_barrels, push_off_tanks, resolve_doodad_hits,
+    run_blindness, run_evil_grenades, run_shocks, run_tear_gas, spawn_doodads, strike_canopies,
     throw_heroes_up, update_brute_charges, update_checkpoint_flags, update_checkpoints,
     update_enemy_bullets, update_falling_blocks, update_lit_barrels, update_mook_corpses,
     update_mooks, update_propane_rockets, update_pure_evil, update_remains, update_rescue,
@@ -239,15 +240,15 @@ use pigs::{fall_on_others, lay_backs, scare_pigs};
 use player::bros::return_zone::{run_return_zones, turn_shots};
 use player::parachute::run_parachute;
 use player::{
-    AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun,
-    FreezePulse, GrenadeBlast, MissileHit, NoisyExplosion, PanicPulse, PendingBroSwitch, PipeBlast,
-    PlayerLives, StrikeHits, TimeSlow, UnitBlast, WreckBlast, apply_bro_switch, cycle_bro,
-    follow_camera, lower_hanging_body, spawn_player, update_barrel_explosions,
-    update_boondock_companions, update_brobocop_targeting, update_brochete_machetes,
-    update_brodator_targeting, update_broveheart_sword, update_bullets, update_delay_explosions,
-    update_desperabro_band, update_electric_zaps, update_flame_walls, update_grenades,
-    update_ground_waves, update_hologram_decoys, update_player, update_player_bubble,
-    update_player_life, update_rc_cars, update_revived_allies, update_rider, update_special_buffs,
+    AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FreezePulse,
+    GrenadeBlast, MissileHit, NoisyExplosion, PanicPulse, PendingBroSwitch, PipeBlast, PlayerLives,
+    StrikeHits, TimeSlow, UnitBlast, WreckBlast, apply_bro_switch, cycle_bro, follow_camera,
+    lower_hanging_body, spawn_player, update_barrel_explosions, update_boondock_companions,
+    update_brobocop_targeting, update_brochete_machetes, update_brodator_targeting,
+    update_broveheart_sword, update_bullets, update_delay_explosions, update_desperabro_band,
+    update_electric_zaps, update_flame_walls, update_grenades, update_ground_waves,
+    update_hologram_decoys, update_player, update_player_bubble, update_player_life,
+    update_rc_cars, update_revived_allies, update_rider, update_special_buffs,
     update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
 use rain::fall_rain;
@@ -349,7 +350,6 @@ fn main() {
         ))
         .add_message::<NoisyExplosion>()
         .add_message::<BlindPulse>()
-        .add_message::<FlashStun>()
         .add_message::<FreezePulse>()
         .add_message::<PanicPulse>()
         .add_message::<MissileHit>()
@@ -407,7 +407,7 @@ fn main() {
                         update_hud_rescue_indicator,
                         update_letterbox,
                         update_brochete_machetes,
-                        (run_doors, resolve_doodad_hits).chain(),
+                        (run_doors, run_shocks, resolve_doodad_hits).chain(),
                         hang_victims,
                         strike_cages,
                         (update_checkpoints, blow_to_exit_portal).chain(),
@@ -630,7 +630,7 @@ fn main() {
                         )
                             .chain(),
                         update_barrel_explosions,
-                        (apply_flash_stun, apply_blind_pulses).chain(),
+                        (run_tear_gas, apply_blind_pulses).chain(),
                         apply_freeze_pulse,
                         apply_panic_pulses,
                         (apply_explosions, splash_heroes).chain(),

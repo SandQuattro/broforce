@@ -98,6 +98,7 @@ mod sandbags;
 mod saw_blades;
 mod scenes;
 mod scout;
+mod shocks;
 mod skulls;
 mod slime;
 mod small_cages;
@@ -107,6 +108,7 @@ mod spikes;
 mod sprint;
 mod stains;
 mod tanks;
+mod tear_gas;
 mod transformer;
 mod trucks;
 mod undead;
@@ -254,7 +256,6 @@ fn grenade_specials_split_and_linger() {
     }
     let mut app = App::new();
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.insert_resource(grid);
     app.insert_resource(Time::<()>::default());
     app.add_systems(
@@ -322,29 +323,6 @@ fn grenade_specials_split_and_linger() {
             .all(|&spd| (205.0..=265.0).contains(&spd)),
         "molotov children must launch at 210..260 px/s, got {molotov_children:?}"
     );
-
-    // FlashBang stuns.
-    let flashbang = bro_defs::BROS[4].special;
-    assert_eq!(flashbang.class, "FlashBang");
-    app.world_mut().spawn((
-        Grenade {
-            vel: Vec2::ZERO,
-            life: 0.01,
-            spin: 0.0,
-            def: flashbang,
-            stuck: false,
-        },
-        Sprite::default(),
-        Transform::from_xyz(72.0, 60.0, 0.0),
-    ));
-    app.update();
-    let stuns: Vec<_> = app
-        .world_mut()
-        .resource_mut::<Messages<FlashStun>>()
-        .drain()
-        .collect();
-    assert_eq!(stuns.len(), 1, "FlashBang emits a stun pulse");
-    assert_eq!(stuns[0].radius, 48.0);
 
     // Hologram grenade spawns a temporary decoy of the active bro.
     let hologram = bro_defs::BROS[9].special;
@@ -962,7 +940,6 @@ fn bro_app(id: usize) -> App {
     app.add_plugins(crate::vfx::keep_blasts::<WreckBlast>);
     app.add_message::<NoisyExplosion>();
     app.add_message::<crate::doodads::BlindPulse>();
-    app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
     app.add_message::<PanicPulse>();
     app.add_message::<MissileHit>();
@@ -1026,7 +1003,6 @@ fn bro_app(id: usize) -> App {
                 .chain(),
             (
                 update_barrel_explosions,
-                crate::doodads::apply_flash_stun,
                 crate::doodads::apply_blind_pulses,
                 crate::doodads::apply_freeze_pulse,
                 crate::doodads::apply_panic_pulses,
@@ -1473,7 +1449,6 @@ fn grenade_wall_bounce_preserves_y_velocity_and_spins_continuously() {
     }
     let mut app = App::new();
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.insert_resource(grid);
     app.insert_resource(Time::<()>::default());
     app.add_systems(
