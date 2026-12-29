@@ -9,6 +9,7 @@ use super::mooks::{MOOK_GRAVITY, MOOK_MAX_FALL, Mook, MookExtra, MookGun, unit_i
 use super::pulses::disarm_shield;
 use super::{DoodadSprites, feet_of, frame_rect};
 use crate::audio::{Sfx, emit_sfx};
+use crate::beheading::Victim;
 use crate::footsteps::Walker;
 use crate::gore;
 use crate::parallax::TILE;
@@ -19,14 +20,16 @@ use crate::vfx::{DustKind, HARD_LANDING, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx,
 /// `Mook.FallOnFace`: how long he lies, and then the six steps to his feet.
 const LYING_TIME: f32 = 1.0;
 /// `Mook.fallDeathThreshold`.
-const DEADLY_FALL_SPEED: f32 = 350.0;
+pub(super) const DEADLY_FALL_SPEED: f32 = 350.0;
 
 const FALLEN_FRAME_TIME: f32 = 0.045;
 const SOMERSAULT_FRAME_TIME: f32 = 0.0225;
 
 /// The time in which a bomber lies on his face before he explodes
-/// (`MookSuicideUndead.RunFallen`), and the time up to his groan.
-const BOMBER_LYING_TIME: f32 = 1.75;
+/// (`MookSuicide.RunFallen` and `MookSuicideUndead.RunFallen`), and the time up
+/// to the groan of an undead one.
+const BOMBER_LYING_TIME: f32 = 0.1;
+const UNDEAD_LYING_TIME: f32 = 1.75;
 const BOMBER_GROAN: f32 = 1.4;
 
 /// An enemy whom the hero has thrown (`Mook.ThrowMook`), up to the moment when
@@ -278,12 +281,19 @@ pub fn update_thrown_mooks(
             if groans && *time >= BOMBER_GROAN {
                 emit_sfx(&mut fb.sfx, Sfx::BomberDizzy);
             }
-            if is_undead_bomber {
-                if *time > BOMBER_LYING_TIME {
+            if ex.kind.is_bomber() {
+                let lying_time = if is_undead_bomber {
+                    UNDEAD_LYING_TIME
+                } else {
+                    BOMBER_LYING_TIME
+                };
+                if *time > lying_time {
                     mook.alive = false;
                     commands.entity(entity).try_despawn();
                     commands.entity(mook.gun).try_despawn();
-                    blow_up(&mut commands, ex.kind, feet, false);
+                    // An ordinary one ends with `Gib`.
+                    let who = Victim::of(Some(&ex));
+                    blow_up(&mut commands, who, feet, !is_undead_bomber);
                     continue;
                 }
             } else if *time > LYING_TIME + 6.0 * FALLEN_FRAME_TIME {

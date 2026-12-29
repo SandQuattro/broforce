@@ -43,6 +43,7 @@ use crate::gore;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell};
+use crate::undead_bomber::Fuse;
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
 use super::super::{
@@ -736,7 +737,7 @@ pub fn update_brochete_machetes(
                 let feet = pos - Vec2::new(0.0, kind.frame_dims().2);
                 gore::cut(&mut env.vfx, kind, feet, imp.unimpale_damage, blow);
                 gore::bleed(&mut env.vfx, kind, feet, gore::thrown_by(blow));
-                fell_mook(
+                let body = fell_mook(
                     &mut commands,
                     env.sprites.as_deref(),
                     pos,
@@ -745,6 +746,10 @@ pub fn update_brochete_machetes(
                     Victim::of(extra.as_deref()),
                     Some(hp),
                 );
+                if let Some(body) = body.filter(|_| kind.is_bomber()) {
+                    let mut body = commands.entity(body);
+                    body.entry::<Fuse>().and_modify(|mut fuse| fuse.set_off());
+                }
             }
         }
     }

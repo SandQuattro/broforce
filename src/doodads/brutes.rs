@@ -255,7 +255,7 @@ pub(crate) fn batter_mook(
     }
     commands.entity(victim).try_despawn();
     commands.entity(mook.gun).try_despawn();
-    if ex.kind == MookKind::Suicide || who.headless && ex.kind == MookKind::Jetpack {
+    if who.headless && ex.kind == MookKind::Jetpack {
         trigger_suicide_detonation(
             commands,
             who,

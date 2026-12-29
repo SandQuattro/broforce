@@ -9,6 +9,7 @@ use crate::doodads::{
 };
 use crate::gore::{BloodDrop, FlyingPart, burst_bodies, fly_drops, fly_parts, spawn_gore};
 use crate::player::bros::spawn_strike;
+use crate::undead_bomber::burn_fuses;
 use crate::vfx::{AnimatedVfx, VfxEvent, VfxSprites};
 
 const FLOOR: f32 = 8.0;
@@ -566,13 +567,18 @@ fn a_burnt_enemy_leaves_a_body() {
 /// `MookSuicide.MakeEffects` ends with `Gib`.
 #[test]
 fn a_bomber_flies_apart_in_his_own_blast() {
-    let shot: fn(&mut App, Entity) = |app, _| shoot(app, SPOT + BREAST, 3, 1);
+    let shot: fn(&mut App, Entity) = |app, _| {
+        shoot(app, SPOT + BREAST, 3, 1);
+        assert!(corpse(app).is_some());
+        wait(app, 0.72);
+    };
     let burnt: fn(&mut App, Entity) = |app, mook| {
         app.world_mut().get_mut::<MookExtra>(mook).unwrap().burning = 0.01;
         step_app(app, PlayerInput::default());
     };
     for end in [shot, burnt] {
         let mut app = slaughterhouse();
+        app.add_systems(Update, burn_fuses.before(spawn_gore));
         let mook = enemy(&mut app, 3);
         app.world_mut().get_mut::<MookExtra>(mook).unwrap().kind = MookKind::Suicide;
         end(&mut app, mook);

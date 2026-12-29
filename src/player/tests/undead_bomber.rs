@@ -14,7 +14,7 @@ use crate::vfx::VfxEvent;
 const HELL: u8 = 4;
 const FLOOR: f32 = 8.0;
 
-fn crypt() -> App {
+pub(super) fn crypt() -> App {
     let mut app = hall(0, None);
     app.add_systems(
         Update,
@@ -87,7 +87,7 @@ fn state(app: &App, mook: Entity) -> (f32, (usize, usize), bool) {
     )
 }
 
-fn hero_x(app: &mut App) -> f32 {
+pub(super) fn hero_x(app: &mut App) -> f32 {
     player_state(app).0.x
 }
 
@@ -261,15 +261,17 @@ fn a_headless_body_does_not_flash() {
     for headless in [false, true] {
         let mut app = crypt();
         let x = hero_x(&mut app) + 150.0;
-        idle_bomber(&mut app, x);
+        let bomber = idle_bomber(&mut app, x);
+        let mut extra = app.world_mut().get_mut::<MookExtra>(bomber).unwrap();
+        extra.headless = headless.then_some(9.0);
         blow(&mut app, 3);
         step_app(&mut app, PlayerInput::default());
         let mut flashes = false;
         for _ in 0..40 {
             let world = app.world_mut();
-            let mut bodies = world.query::<(&mut MookCorpse, &Sprite)>();
-            let (mut body, sprite) = bodies.single_mut(world).unwrap();
-            body.headless = headless;
+            let mut bodies = world.query::<(&MookCorpse, &Sprite)>();
+            let (body, sprite) = bodies.single(world).unwrap();
+            assert_eq!(body.headless, headless);
             flashes |= sprite.color != Color::WHITE;
             step_app(&mut app, PlayerInput::default());
         }
@@ -277,23 +279,38 @@ fn a_headless_body_does_not_flash() {
     }
 }
 
-/// `MookSuicideUndead.Gib`.
+/// `MookSuicideUndead.Gib` and `MookSuicide.Gib`.
 #[test]
 fn a_bomber_hit_hard_explodes_at_once() {
+    for (kind, units) in [
+        (
+            MookKind::UndeadBomber,
+            UnitBlast::new(40.0, 40.0, 440.0, 165.0),
+        ),
+        (MookKind::Suicide, BOMBER_BLAST),
+    ] {
+        explodes_at_once(kind, units);
+    }
+}
+
+fn explodes_at_once(kind: MookKind, units: UnitBlast) {
     let mut app = crypt();
     let x = hero_x(&mut app) + 150.0;
-    idle_bomber(&mut app, x);
+    let bomber = idle_bomber(&mut app, x);
+    app.world_mut().get_mut::<MookExtra>(bomber).unwrap().kind = kind;
     blow(&mut app, 14);
     let blast = (0..3).find_map(|_| {
         step_app(&mut app, PlayerInput::default());
         let blasts = app.world().resource::<Messages<Explosion>>();
         blasts.iter_current_update_messages().next().copied()
     });
-    let units = UnitBlast::new(40.0, 40.0, 440.0, 165.0);
     assert_eq!(blast.unwrap().units, units);
     // `playerNum` of 10: he does not hurt the hero.
     let kills = app.world().resource::<Messages<EnemyExplosion>>();
     assert_eq!(kills.len(), 0);
+    if kind == MookKind::Suicide {
+        return;
+    }
     // `CreateSlimeExplosion` of red blood.
     let mut events = app.world_mut().resource_mut::<Messages<VfxEvent>>();
     let is_flood = |event: &VfxEvent| matches!(event, VfxEvent::BloodBlast { .. });

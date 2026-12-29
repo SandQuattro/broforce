@@ -24,7 +24,6 @@ use crate::player::{
     PipeBlast, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, UnitBlast, WreckBlast,
 };
 use crate::terrain::TerrainGrid;
-use crate::undead_bomber::Fuse;
 use crate::vfx::{BlockDebrisKind, VfxEvent, emit_vfx};
 
 /// `Map.ExplodeUnits` and the enemies.
@@ -211,13 +210,7 @@ pub fn apply_explosions(
         (Without<Mook>, Without<MookCorpse>),
     >,
     mut corpses: Query<
-        (
-            Entity,
-            &mut MookCorpse,
-            &Transform,
-            Option<&mut Fuse>,
-            Option<&mut Bursting>,
-        ),
+        (Entity, &mut MookCorpse, &Transform, Option<&mut Bursting>),
         (Without<Mook>, Without<PureEvil>),
     >,
 ) {
@@ -395,7 +388,7 @@ pub fn apply_explosions(
                 }
             }
         }
-        for (body, mut corpse, ctf, fuse, bursting) in &mut corpses {
+        for (body, mut corpse, ctf, bursting) in &mut corpses {
             let feet = corpse.feet(ctf);
             let (dist, force) = blast.strike(feet, corpse.kind);
             if dist >= units.range {
@@ -414,11 +407,7 @@ pub fn apply_explosions(
                 }
             }
             if hits {
-                corpse.hp -= damage_at(dist);
-                if let Some(mut fuse) = fuse {
-                    fuse.cut();
-                    continue;
-                }
+                corpse.hurt(damage_at(dist));
                 if let Some(mut bursting) = bursting {
                     bursting.hurt(damage_at(dist));
                     continue;

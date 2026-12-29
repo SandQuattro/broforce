@@ -17,7 +17,7 @@ use crate::boss_cutscene;
 use crate::bosses::Elevator;
 use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
-use crate::doodads::{DoodadSprites, MookKind, spawn_mook_entity, spawn_parachuted_cage};
+use crate::doodads::{Blaze, DoodadSprites, MookKind, spawn_mook_entity, spawn_parachuted_cage};
 use crate::enemies::ground_top_at;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
@@ -528,6 +528,7 @@ pub fn update_triggers(
             } => {
                 let pos = Vec2::new(col as f32, row as f32) * TILE;
                 let radius = HIDDEN_EXPLOSIVES.kill;
+                commands.spawn(Blaze::of_mooks(HIDDEN_EXPLOSIVES.kill * 4.0).at(pos));
                 if let Some(booms) = world.booms.as_deref_mut() {
                     booms.write(Explosion {
                         pos,

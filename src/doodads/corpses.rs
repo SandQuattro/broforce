@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use super::evil_grenades::{Dropped, drop_grenade};
 use super::mook_kinds::MookKind;
 use super::mooks::{MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL};
+use super::thrown_mooks::DEADLY_FALL_SPEED;
 use super::{DoodadSprites, EnemyClock, Z_ENEMY, feet_of, frame_rect};
 use crate::acid;
 use crate::beheading::Victim;
@@ -44,11 +45,19 @@ pub struct MookCorpse {
     pub grounded: bool,
     /// Time since he was thrown or lay down.
     pub time: f32,
+    /// He was hurt after his death. [`crate::undead_bomber::burn_fuses`] looks at it.
+    pub is_hurt: bool,
 }
 
 impl MookCorpse {
     pub fn feet(&self, tf: &Transform) -> Vec2 {
         feet_of(tf, self.kind.frame_dims().2)
+    }
+
+    /// `Damage`.
+    pub fn hurt(&mut self, damage: i32) {
+        self.hp -= damage;
+        self.is_hurt = true;
     }
 
     /// `AnimateFallingDeath` and `AnimateActualDeath`.
@@ -109,6 +118,7 @@ pub(crate) fn spawn_mook_corpse(
         },
         grounded: false,
         time: 0.0,
+        is_hurt: false,
     };
     let rect = body.cell(false);
     let mut corpse = commands.spawn((
@@ -126,7 +136,7 @@ pub(crate) fn spawn_mook_corpse(
         corpse.insert(Undead::default());
     }
     if kind.is_bomber() || kind == MookKind::AlienMelter {
-        corpse.insert(Fuse::new(kind, rises.unwrap_or(0)));
+        corpse.insert(Fuse::new(who, rises.unwrap_or(0)));
     }
     if kind == MookKind::LostSoul {
         corpse.insert(DeadSoul::default());
@@ -155,13 +165,14 @@ pub(crate) fn fell_mook(
     facing: f32,
     who: impl Into<Victim>,
     rises: Option<i32>,
-) {
+) -> Option<Entity> {
     let vel = gore::thrown_by(blow);
-    if let Some(body) = spawn_mook_corpse(commands, sprites, pos, vel, facing, who, rises) {
-        let mut body = commands.entity(body);
-        body.entry::<MookCorpse>()
-            .and_modify(move |mut body| body.blow = blow);
-    }
+    let body = spawn_mook_corpse(commands, sprites, pos, vel, facing, who, rises)?;
+    commands
+        .entity(body)
+        .entry::<MookCorpse>()
+        .and_modify(move |mut body| body.blow = blow);
+    Some(body)
 }
 
 /// Despawns a `MookCorpse` and spawns a friendly zombie [`crate::player::RevivedAlly`]
@@ -293,6 +304,9 @@ pub fn update_mook_corpses(
                     c.vel.x = -c.vel.x * 0.45;
                 }
                 if hit_y && c.vel.y < 0.0 {
+                    if -c.vel.y > DEADLY_FALL_SPEED {
+                        c.hurt(0);
+                    }
                     c.grounded = true;
                     c.time = 0.0;
                     c.vel.y = 0.0;

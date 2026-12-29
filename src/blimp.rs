@@ -325,7 +325,7 @@ pub fn fly_blimps(
                     sprite.rect = Some(gondola_rect(BURNT_LEFT, top));
                 }
             }
-            blow_up(&mut fb, wreck_at(blimp.feet).giving_grace());
+            blow_up(&mut commands, &mut fb, wreck_at(blimp.feet).giving_grace());
         }
 
         let mut shake = 0.0;

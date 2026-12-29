@@ -7,6 +7,7 @@ use crate::doodads::{
     Blaze, FirePatch, Mook, MookCorpse, MookExtra, MookKind, burn_units, update_fire_patches,
 };
 use crate::player::bros::spawn_strike;
+use crate::undead_bomber::burn_fuses;
 use crate::warlock::Lifted;
 
 const FLOOR: f32 = 8.0;
@@ -305,6 +306,7 @@ fn blasts_do_not_burn() {
 fn a_bomber_sets_fire_to_the_others() {
     for is_shot in [false, true] {
         let mut app = yard();
+        app.add_systems(Update, burn_fuses.before(burn_units));
         let bomber = enemy(&mut app, MookKind::Suicide, SPOT, 3);
         let others = [72.0, -84.0].map(|dx| {
             let mook = enemy(&mut app, MookKind::Regular, SPOT + Vec2::X * dx, 3);
@@ -316,7 +318,7 @@ fn a_bomber_sets_fire_to_the_others() {
             let (at, half) = (SPOT + Vec2::Y * 8.0, Vec2::splat(4.0));
             let commands = &mut app.world_mut().commands();
             spawn_strike(commands, "", at, half, 3, 1, Vec2::ZERO);
-            wait(&mut app, 0.05);
+            wait(&mut app, 0.75);
         } else {
             scorch(&mut app, 1);
             wait(&mut app, BURNS + 0.05);

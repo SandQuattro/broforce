@@ -27,11 +27,6 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
         Transform::from_translation(AT.extend(0.0)),
     ));
     match name {
-        "mine" => e.insert(LandMine {
-            detonating: false,
-            exploded: false,
-            fuse: 9.0,
-        }),
         "truck" => {
             let mut truck = MookTruck::default();
             truck.hp = 90;
@@ -127,7 +122,6 @@ fn range(name: &str) -> (App, Entity) {
         Update,
         (
             update_hitstop,
-            update_land_mines,
             update_vehicles_and_bosses,
             strike_tanks,
             update_walls_of_guns,
@@ -178,7 +172,6 @@ fn blasts(name: &str, radius: f32) -> Vec<Explosion> {
 #[test]
 fn an_explosive_shot_explodes_on_everything_that_stops_it() {
     for name in [
-        "mine",
         "truck",
         "terrorcopter",
         "tank",

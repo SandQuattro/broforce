@@ -329,7 +329,7 @@ pub fn ride_motorbikes(
             let vel = Vec2::new(-66.0, JUMP_SPEED * 0.8);
             let kind = MookKind::Regular;
             throw_off(&mut commands, sprites, bike.driver, kind, feet, vel);
-            blow_up(&mut fb, wreck_at(feet));
+            blow_up(&mut commands, &mut fb, wreck_at(feet));
         } else if matches!(bike.state, State::Rides(_))
             && meets_hero
             && let Some(bomber) = bike.bomber.take()

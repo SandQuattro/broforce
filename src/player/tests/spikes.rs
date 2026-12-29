@@ -5,8 +5,9 @@ use super::*;
 use crate::doodads::{
     DoodadSprites, Mook, MookCorpse, MookExtra, MookKind, spawn_mook_corpse, update_mook_corpses,
 };
-use crate::enemies::{LandMine, spawn_world_hazards_and_bosses};
+use crate::enemies::spawn_world_hazards_and_bosses;
 use crate::hanging::Strung;
+use crate::land_mine::LandMine;
 use crate::level::{Doodad, LevelData};
 use crate::spikes::{Impaled, Spikes, impale};
 use crate::undead::raise_undead;

@@ -283,7 +283,7 @@ pub fn run_exit_portal(
         );
         for (mut corpse, tf) in &mut corpses {
             if unit_in_reach(at, CRUSH_REACH, corpse.feet(tf), corpse.kind.unit_size()) {
-                corpse.hp -= CRUSH_DAMAGE;
+                corpse.hurt(CRUSH_DAMAGE);
             }
         }
 

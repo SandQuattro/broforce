@@ -23,14 +23,14 @@ use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::ProjectileDef;
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
-use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, spawn_mook_corpse};
+use crate::doodads::{DoodadSprites, Mook, MookExtra, spawn_mook_corpse};
 use crate::parallax::{TILE, VIEW_HALF_WIDTH};
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::apply_ground_friction;
 use super::super::parachute::{Parachute, knock_hero};
-use super::super::specials::{BOMBER_BLAST, Explosion, UnitBlast};
+use super::super::specials::{Explosion, UnitBlast};
 use super::super::{
     BroEntityEnv, Bullet, GRAVITY, GunVisual, MAX_DT, Player, PlayerLife, SPRITE_OFFSET_Y,
     Z_BULLET, Z_PLAYER,
@@ -429,7 +429,6 @@ fn damage_mooks_in_rect(
     doodad_sprites: Option<&DoodadSprites>,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
-    booms: &mut Option<ResMut<Messages<Explosion>>>,
     center: Vec2,
     half: Vec2,
     damage: i32,
@@ -456,16 +455,12 @@ fn damage_mooks_in_rect(
         }
         let mpos = mtf.translation.truncate();
         let mut survived = false;
-        let mut is_suicide = false;
         let health_left = extra.as_deref().map_or(1, |e| e.hp) - damage;
-        if let Some(ex) = extra.as_deref_mut() {
-            is_suicide = ex.kind == MookKind::Suicide;
-            if ex.hp > 1 {
-                ex.hp -= damage;
-                if ex.hp > 0 {
-                    survived = true;
-                }
-            }
+        if let Some(ex) = extra.as_deref_mut()
+            && ex.hp > 1
+        {
+            ex.hp -= damage;
+            survived = ex.hp > 0;
         }
         if survived {
             emit_sfx(sfx, Sfx::GibSplat);
@@ -484,37 +479,22 @@ fn damage_mooks_in_rect(
                 },
                 force.y,
             );
-            if is_suicide {
-                if let Some(bm) = booms.as_deref_mut() {
-                    bm.write(Explosion {
-                        pos: mpos - Vec2::Y * MookKind::Suicide.frame_dims().2,
-                        radius: 40.0,
-                        damage: crate::doodads::SUICIDE_DAMAGE,
-                        units: BOMBER_BLAST,
-                    });
-                }
-            } else {
-                spawn_mook_corpse(
-                    commands,
-                    doodad_sprites,
-                    mpos,
-                    impulse,
-                    mook.facing,
-                    who,
-                    Some(health_left),
-                );
-            }
+            spawn_mook_corpse(
+                commands,
+                doodad_sprites,
+                mpos,
+                impulse,
+                mook.facing,
+                who,
+                Some(health_left),
+            );
             commands.entity(me).try_despawn();
             commands.entity(mook.gun).try_despawn();
             let kind = who.kind;
             emit_sfx(sfx, kind.voice(Sfx::MookDeath));
             emit_sfx(sfx, Sfx::GibSplat);
             let feet = mpos - Vec2::new(0.0, kind.frame_dims().2);
-            if is_suicide {
-                crate::gore::blow_apart(vfx, who, feet);
-            } else {
-                crate::gore::bleed(vfx, kind, feet, impulse);
-            }
+            crate::gore::bleed(vfx, kind, feet, impulse);
         }
     }
     hit_any
@@ -706,7 +686,6 @@ pub fn update_tankbro_tank(
                         doodad_sprites.as_deref(),
                         &mut env.fb.sfx,
                         &mut env.fb.vfx,
-                        &mut env.fb.booms,
                         pos,
                         half,
                         BLAST_DAMAGE,
@@ -1430,7 +1409,6 @@ pub fn update_tankbro_tank(
                 doodad_sprites.as_deref(),
                 &mut env.fb.sfx,
                 &mut env.fb.vfx,
-                &mut env.fb.booms,
                 cw.unit_center,
                 Vec2::splat(cw.unit_radius),
                 cw.unit_dmg,

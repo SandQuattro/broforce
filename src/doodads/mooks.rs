@@ -227,7 +227,9 @@ pub(super) fn crush(
 ) {
     let Victim { kind, headless, .. } = who;
     match kind {
-        MookKind::UndeadBomber | MookKind::AlienMelter => blow_up(commands, kind, feet, true),
+        MookKind::Suicide | MookKind::UndeadBomber | MookKind::AlienMelter => {
+            blow_up(commands, who, feet, true);
+        }
         MookKind::LostSoul => lost_soul::go_off(commands, feet, true),
         _ if kind.is_boomer() => boomer::squash(commands, kind, feet),
         _ => {
@@ -1318,7 +1320,7 @@ pub fn update_mooks(
             }
             commands.entity(entity).try_despawn();
             commands.entity(mook.gun).try_despawn();
-            if kind == MookKind::Suicide || ends_charge {
+            if ends_charge {
                 trigger_suicide_detonation(
                     &mut commands,
                     who,

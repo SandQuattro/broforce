@@ -364,7 +364,7 @@ pub fn run_bones(
             }
             let box_ = body(Some(corpse.kind), 1.0, corpse.feet(&tf));
             if bone.pierces(is_out, box_, corpse.vel) {
-                corpse.hp -= BODY_DAMAGE;
+                corpse.hurt(BODY_DAMAGE);
                 corpse.blow = force;
                 stain = Stain::of(corpse.kind);
             }

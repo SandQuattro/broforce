@@ -9,6 +9,7 @@ use crate::doodads::{
 };
 use crate::gore::{FlyingPart, burst_bodies, spawn_gore};
 use crate::player::bros::spawn_strike;
+use crate::undead_bomber::burn_fuses;
 use crate::vfx::VfxSprites;
 
 const SPOT: Vec2 = Vec2::new(150.0, 8.0);
@@ -367,11 +368,12 @@ fn a_skinless_one_seldom_runs_on() {
     assert!((24..=38).contains(&fell), "{fell} fell, {ran} ran");
 }
 
-/// `MookSuicide` explodes when he dies, and the jet pack with its owner.
+/// `MookSuicide.Gib` when he dies, and the jet pack with its owner.
 #[test]
 fn a_headless_bomber_explodes() {
     for kind in [MookKind::Suicide, MookKind::Jetpack] {
         let (mut app, mook) = range(kind);
+        app.add_systems(Update, burn_fuses.after(update_bullets));
         shoot(&mut app, "BulletRambro", 1, 14.0);
         assert!(runs_headless(&app, mook), "{kind:?}");
         assert!(!app.world().get::<MookExtra>(mook).unwrap().suicide_armed);
@@ -379,6 +381,8 @@ fn a_headless_bomber_explodes() {
         lifetime(&mut app, mook);
         let booms = app.world().resource::<Messages<Explosion>>();
         assert_eq!(booms.len(), 1, "{kind:?}");
+        let kills = app.world().resource::<Messages<EnemyExplosion>>();
+        assert_eq!(kills.is_empty(), kind == MookKind::Suicide, "{kind:?}");
         let gibs = app.world().resource::<Messages<VfxEvent>>();
         let mut gibs = gibs.iter_current_update_messages();
         assert!(gibs.any(|e| matches!(e, VfxEvent::Gibs { headless: true, .. })));
