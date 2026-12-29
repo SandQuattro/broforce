@@ -136,6 +136,9 @@ pub fn update_falling_blocks(
         if let Some(mut wide) = wide {
             let is_flat = wide.is_flat();
             if landed.is_some() && !is_flat && block.vel_y < -BOULDER_BOUNCE {
+                if wide.is_explosive() {
+                    grid.ignite_explosive_crate(wide.doodad);
+                }
                 emit_sfx(&mut fb.sfx, Sfx::SlabHit);
                 bounce(&mut block, &mut fb);
                 continue;

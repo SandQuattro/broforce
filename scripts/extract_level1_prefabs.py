@@ -678,6 +678,14 @@ def main() -> None:
             root = R.resolve(holder, arr[i])
             name = f"{'hell_' * (theme == THEMEHOLDER_HELL)}{fld.lower()}_{i}"
             add("CRATE_DOODADS", collect_prefab(root), name, prefab_parallax(root))
+    # `Doodad Small Crate 3 Explosives` flashing frame (`ammoCrateLowerLeftY = 64`).
+    root = R.resolve(th, tt["crateDoodads"][3])
+    add(
+        "CRATE_DOODADS",
+        collect_prefab(root, lower_left_y=64),
+        "cratedoodads_explosive_flash",
+        prefab_parallax(root),
+    )
 
     # --- Checkpoint pole + flag animation frames ---
     flag_tex = None

@@ -405,7 +405,56 @@ pub struct FallingBlock {
 pub const AMMO_CRATE: usize = 1;
 /// `Doodad Small Crate 1` among the prefabs, and its look with ammo in it.
 const SMALL_CRATE: usize = 1;
+/// `Doodad Small Crate 3 Explosives` and its flashing frame (`ammoCrateLowerLeftY = 64`).
+pub const EXPLOSIVE_CRATE: usize = 3;
+pub const EXPLOSIVE_CRATE_FLASH: usize = 13;
 pub const WIDE_AMMO_CRATE: usize = 4;
+
+/// `DoodadCrate`: cooking state of a `Doodad Small Crate 3 Explosives` once
+/// shot, burned, or bounced (`explosiveAmmunitionTotal = 26`).
+#[derive(Clone, Debug)]
+pub struct ExplosiveCook {
+    pub counter: f32,
+    pub flash_counter: f32,
+    pub flash_count: u32,
+    pub shots_fired: usize,
+    pub directions: Vec<Vec2>,
+}
+
+impl ExplosiveCook {
+    pub const TOTAL_SHOTS: usize = 26;
+
+    pub fn new(seed: usize) -> Self {
+        use std::f32::consts::PI;
+        // `DoodadCrate.SetupBlockAtStart`: 26 angles across `[-PI/2, +PI/2)`
+        // (`Math.Point2OnCircle(angle, 1)` = `(sin(a), cos(a))`), shuffled.
+        let mut dirs: Vec<Vec2> = (0..Self::TOTAL_SHOTS)
+            .map(|i| {
+                let a = -PI * 0.5 + (PI / Self::TOTAL_SHOTS as f32) * i as f32;
+                Vec2::new(a.sin(), a.cos())
+            })
+            .collect();
+        let mut s = (seed as u64)
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        for i in (1..dirs.len()).rev() {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let j = ((s >> 33) as usize) % (i + 1);
+            dirs.swap(i, j);
+        }
+        Self {
+            counter: 0.0,
+            flash_counter: 0.0,
+            flash_count: 0,
+            shots_fired: 0,
+            directions: dirs,
+        }
+    }
+
+    pub fn is_flashing(&self) -> bool {
+        self.flash_count % 2 == 1
+    }
+}
 
 /// Looks of a [`WideCrate`] among the crate prefabs: first the wooden ones, then the
 /// containers of the City, the boulders, and those of Hell.
@@ -434,6 +483,7 @@ impl WideCrate {
     pub fn new(doodad: usize, look: usize, (col, row): (usize, usize)) -> Self {
         let hp = match look {
             0 => 6,
+            EXPLOSIVE_CRATE => 13,
             1..CONTAINERS => 2,
             7 | 9 | 10 => 12,
             _ => 15,
@@ -451,6 +501,10 @@ impl WideCrate {
     /// The block that a doodad of a level is.
     fn of(doodad: usize, d: &Doodad, theme: BiomeTheme) -> Option<Self> {
         let look = match (d.dtype, d.variation, theme) {
+            (46, .., BiomeTheme::City) => {
+                [0, 1, 2, CONTAINERS, CONTAINERS + 1, EXPLOSIVE_CRATE][d.variant_index(6)]
+            }
+            (46, .., BiomeTheme::Hell) => d.variant_index(3),
             (46, ..) => d.variant_index(4),
             (11, 1, BiomeTheme::Forest) => 0,
             (11, 4, BiomeTheme::Forest) => 2,
@@ -464,14 +518,24 @@ impl WideCrate {
         Some(Self::new(doodad, look, cell))
     }
 
+    /// `DoodadCrate.fullOfExplosiveAmmunition`.
+    pub fn is_explosive(self) -> bool {
+        self.look == EXPLOSIVE_CRATE
+    }
+
+    /// Remaining health down to `collapseHealthPoint`.
+    pub fn hp(self) -> i32 {
+        self.hp
+    }
+
     /// The raw value of its cells.
     pub fn raw(self) -> u8 {
         if self.look < CONTAINERS { 18 } else { HEAVY }
     }
 
-    /// `collapseOnLand` and `breakOnHitUnit` of the flat crates.
+    /// `collapseOnLand` and `breakOnHitUnit` of the flat non-explosive crates.
     pub fn is_flat(self) -> bool {
-        (1..CONTAINERS).contains(&self.look)
+        (1..CONTAINERS).contains(&self.look) && !self.is_explosive()
     }
 
     /// `collumnWidth`.
@@ -480,7 +544,7 @@ impl WideCrate {
     }
 
     fn rows(self) -> usize {
-        if self.is_flat() || self.is_small() {
+        if (1..CONTAINERS).contains(&self.look) || self.is_small() {
             1
         } else {
             2
@@ -508,7 +572,16 @@ impl WideCrate {
 
     /// Its picture around the center of the lower left cell.
     fn sprite(self, art: Option<&L1TerrainSprites>) -> (Sprite, Anchor) {
-        let piece = art.and_then(|art| art.crate_doodads.get(self.look));
+        self.sprite_for(art, false)
+    }
+
+    fn sprite_for(self, art: Option<&L1TerrainSprites>, flashing: bool) -> (Sprite, Anchor) {
+        let idx = if self.is_explosive() && flashing {
+            EXPLOSIVE_CRATE_FLASH
+        } else {
+            self.look
+        };
+        let piece = art.and_then(|art| art.crate_doodads.get(idx));
         let sprite = Sprite {
             image: piece.map(|p| p.image.clone()).unwrap_or_default(),
             custom_size: piece.map(|p| p.size),
@@ -1121,6 +1194,10 @@ pub struct TerrainGrid {
     pub collapsed_doodads: HashSet<usize>,
     /// Where the crates have just gone to pieces, and their looks.
     pub crate_debris: Vec<(Vec2, usize)>,
+    /// Cooking explosive ammunition crates keyed by `WideCrate::doodad`.
+    pub cooking_crates: HashMap<usize, ExplosiveCook>,
+    /// World centers of cells belonging to explosive crates that just detonated.
+    pub explosive_crate_blasts: Vec<Vec2>,
     /// The small boulders that a blow rolls away, and to which side.
     pub shoved: Vec<((usize, usize), i32)>,
     /// All barrels and roofs, and the other blocks with a look or a turn of their
@@ -1490,15 +1567,39 @@ impl TerrainGrid {
         true
     }
 
+    /// Starts the `Doodad Small Crate 3 Explosives` cook-off if not already burning.
+    pub fn ignite_explosive_crate(&mut self, doodad: usize) {
+        self.cooking_crates
+            .entry(doodad)
+            .or_insert_with(|| ExplosiveCook::new(doodad));
+    }
+
+    pub fn is_explosive_crate_flashing(&self, doodad: usize) -> bool {
+        self.cooking_crates
+            .get(&doodad)
+            .is_some_and(ExplosiveCook::is_flashing)
+    }
+
     fn damage_crate(&mut self, index: usize, damage: i32) -> CellDamageResult {
-        let wide = &mut self.crates[index];
-        wide.hp -= damage;
-        let raw = wide.raw();
-        if wide.hp > 0 {
+        let (doodad, is_explosive, raw, col, row, hp) = {
+            let wide = &mut self.crates[index];
+            wide.hp -= damage;
+            (
+                wide.doodad,
+                wide.is_explosive(),
+                wide.raw(),
+                wide.col,
+                wide.row,
+                wide.hp,
+            )
+        };
+        if is_explosive {
+            self.ignite_explosive_crate(doodad);
+        }
+        if hp > 0 {
             return CellDamageResult::Chipped(raw);
         }
-        let (x, y) = (wide.col, wide.row);
-        self.collapse_cell(x, y);
+        self.collapse_cell(col, row);
         if raw == HEAVY {
             return CellDamageResult::IgnitedBarrel;
         }
@@ -1522,6 +1623,13 @@ impl TerrainGrid {
             .cells()
             .map(|(x, y)| (Vec2::new(x as f32, y as f32) * TILE, wide.look));
         self.crate_debris.extend(debris);
+        if wide.is_explosive() {
+            self.cooking_crates.remove(&wide.doodad);
+            for (x, y) in wide.cells() {
+                self.explosive_crate_blasts
+                    .push(Vec2::new(x as f32, y as f32) * TILE);
+            }
+        }
         if wide.look == WIDE_AMMO_CRATE {
             // `ammoXOffset`: half a cell.
             let middle = Vec2::new(wide.col as f32 + 0.5, wide.row as f32);
@@ -3858,8 +3966,9 @@ pub fn spawn_terrain(
         let at = Vec2::new(wide.col as f32, wide.row as f32) * TILE;
         let z = Z_WIDE_CRATE + seq as f32 * Z_UNIQUE_STEP;
         seq += 1;
+        let flashing = grid.is_explosive_crate_flashing(wide.doodad);
         commands.spawn((
-            wide.sprite(Some(art)),
+            wide.sprite_for(Some(art), flashing),
             Transform::from_translation(at.extend(z)).with_rotation(quarter_turns(wide.turns)),
             TerrainPiece,
             Loose {

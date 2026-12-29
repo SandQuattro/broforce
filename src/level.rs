@@ -220,6 +220,12 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         file: "levels/level_grenadier.full",
         territory: Territory::HongKong,
     },
+    CampaignMission {
+        id: "level_city_demo",
+        display_name: "27. CITY DEMO",
+        file: "levels/level_city_demo.full",
+        territory: Territory::HongKong,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

@@ -36,6 +36,7 @@ mod bros;
 mod cars;
 mod ceiling_hang;
 mod checkpoints;
+mod city_demo;
 mod city_props;
 mod climbers;
 mod corpse_cages;
