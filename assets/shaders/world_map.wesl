@@ -17,6 +17,8 @@ struct Look {
     rim: vec4<f32>,
     // `_SpecCol`, `_SpecPow`.
     shine: vec4<f32>,
+    // `_CastCol`.
+    dim: vec4<f32>,
     // `_MainTex_ST`; for the scrolling dust the speed and `_DistortStr`; `w` is
     // `_Progress` of a land that changes.
     tiles: vec4<f32>,
@@ -32,10 +34,18 @@ struct Look {
 @group(2) @binding(5) var bumps_1: texture_2d<f32>;
 @group(2) @binding(6) var bumps_2: texture_2d<f32>;
 @group(2) @binding(7) var sky: texture_cube<f32>;
+@group(2) @binding(8) var shadows: texture_2d<f32>;
 
 // `WorldCamera.lightTransform`: the direction to the light in the space of the
 // camera, which looks along -z here.
 const TO_LIGHT = vec3(0.1681, 0.6465, 0.7441);
+// `src/world_map/shadows.rs`: the picture of the shadows has its middle there
+// before the camera, its half width, and its camera so far from the middle.
+const SHADOWS_MIDDLE = vec3(0.0, 0.0, -9.8);
+const SHADOWS_HALF = 9.5;
+const LIGHT_DISTANCE = 20.0;
+// `m_Bias` of the light.
+const BIAS = 0.02;
 
 struct Vertex {
     @builtin(instance_index) instance: u32,
@@ -118,6 +128,31 @@ fn to_eye(place: vec3<f32>) -> vec3<f32> {
     return normalize(view.world_position - place);
 }
 
+// The share of the light that nothing holds back, the mean of the four nearest
+// pixels.
+fn sunlit(place: vec3<f32>) -> f32 {
+    let p = (view.view_from_world * vec4(place, 1.0)).xyz - SHADOWS_MIDDLE;
+    let right = normalize(cross(vec3(0.0, 1.0, 0.0), TO_LIGHT));
+    let at = vec2(dot(p, right), dot(p, cross(TO_LIGHT, right))) / SHADOWS_HALF;
+    let near = dot(p, TO_LIGHT) + BIAS;
+    let pixel = flip(at * 0.5 + 0.5) * vec2<f32>(textureDimensions(shadows)) - 0.5;
+    let corner = vec2<i32>(floor(pixel));
+    let row = vec2(sunlit_at(corner, near), sunlit_at(corner + vec2(0, 1), near));
+    let next = vec2(sunlit_at(corner + vec2(1, 0), near), sunlit_at(corner + 1, near));
+    let part = fract(pixel);
+    let across = mix(row, next, part.x);
+    return mix(across.x, across.y, part.y);
+}
+
+fn sunlit_at(pixel: vec2<i32>, near: f32) -> f32 {
+    return step(textureLoad(shadows, pixel, 0).r, near);
+}
+
+// What a shadow leaves of a colour.
+fn in_shadow(colour: vec3<f32>, place: vec3<f32>) -> vec4<f32> {
+    return vec4(saturate(colour) * saturate(sunlit(place) + look.dim.rgb), 1.0);
+}
+
 fn lightmap(uv: vec2<f32>) -> vec3<f32> {
     // Sampled for all, for the derivatives.
     let c = textureSample(light, smooth_tiles, flip(uv));
@@ -137,7 +172,7 @@ fn lit(in: Point) -> @location(0) vec4<f32> {
     var c = saturate(rim * in.shade + 2.0 * texel.rgb * in.shade) * baked;
     let half_way = normalize(eye + to_light());
     c += pow(saturate(dot(n, half_way)), look.shine.a) * look.shine.rgb * texel.a;
-    return vec4(saturate(c), 1.0);
+    return in_shadow(c, in.place);
 }
 
 // `Custom/Fake3DTransition`: spots of the new land grow over the old one.
@@ -150,7 +185,7 @@ fn changing(in: Point) -> @location(0) vec4<f32> {
     let baked = lightmap(in.light_uv);
     let rim = pow(1.0 - saturate(dot(normalize(in.normal), to_eye(in.place))), look.rim.a);
     let c = saturate(rim * look.rim.rgb * in.shade + 2.0 * texel * in.shade) * baked;
-    return vec4(saturate(c), 1.0);
+    return in_shadow(c, in.place);
 }
 
 // Two components of a normal; `x` is packed as in DXT5.
@@ -184,7 +219,7 @@ fn water(in: Point) -> @location(0) vec4<f32> {
     let shade = mix(look.shadow.rgb, look.colour.rgb, saturate(dot(n, to_light())));
     var c = texel * 2.0 * shade + seen * rim * look.rim.rgb;
     c = c * baked + rim * look.rim.rgb + spark * look.shine.rgb;
-    return vec4(saturate(c), 1.0);
+    return in_shadow(c, in.place);
 }
 
 // A texture that runs, times the colour: the borders, the flag, the glows.
@@ -212,10 +247,54 @@ fn dust(in: Point) -> @location(0) vec4<f32> {
     return textureSample(picture, picture_tiles, flip(uv)) * look.colour * in.extra;
 }
 
+// How near to the light it is, for the picture of the shadows.
+@fragment
+fn nearness(in: Point) -> @location(0) vec4<f32> {
+    return vec4((view.view_from_world * vec4(in.place, 1.0)).z + LIGHT_DISTANCE);
+}
+
 // The particles have their colours in the vertices.
 @fragment
 fn specks(in: Point) -> @location(0) vec4<f32> {
     return textureSample(picture, picture_tiles, flip(in.uv)) * in.extra;
+}
+
+// `Custom/ScrollingTendrils`: black arms that are sucked into the portal.
+@fragment
+fn tendrils(in: Point) -> @location(0) vec4<f32> {
+    let t = globals.time;
+    let drift = flip(in.uv * 4.0 + fract(t * vec2(-0.2, 0.1)));
+    let bend = (textureSample(light, smooth_tiles, drift).xy * 2.0 - 1.0) * 0.03;
+    let arms = flip(in.uv + fract(t * vec2(-0.01, -0.3)) + bend);
+    let mask = flip(vec2(in.light_uv.x * 3.0 + fract(t * -0.6) + bend.x, in.light_uv.y));
+    let a = textureSample(picture, picture_tiles, arms).x;
+    return vec4(0.0, 0.0, 0.0, a * textureSample(bumps_1, picture_tiles, mask).a);
+}
+
+// `Particles/Multiply`: darkens what is behind it.
+@fragment
+fn shade(in: Point) -> @location(0) vec4<f32> {
+    let c = textureSample(picture, picture_tiles, flip(in.uv));
+    return vec4(mix(vec3(1.0), c.rgb, c.a), 1.0);
+}
+
+// `Custom/PortalGlow`: a half ball, the brightest in its middle.
+@fragment
+fn halo(in: Point) -> @location(0) vec4<f32> {
+    let x = pow(saturate(dot(normalize(in.normal), to_eye(in.place))), 1.72);
+    return textureSample(picture, picture_tiles, vec2(x, 0.5));
+}
+
+// `Custom/BurningMasked`: two noises in the shape of a pentagram.
+@fragment
+fn pentagram(in: Point) -> @location(0) vec4<f32> {
+    let t = globals.time;
+    let up_1 = flip(in.uv * 2.0 + fract(t * vec2(0.1, -0.2)));
+    let up_2 = flip(in.uv * 3.0 + fract(t * vec2(-0.1, -0.23)));
+    let noise = textureSample(bumps_1, smooth_tiles, up_1).a
+        * textureSample(bumps_2, smooth_tiles, up_2).a;
+    let heat = 2.0 * noise * textureSample(light, smooth_tiles, flip(in.light_uv)).a;
+    return textureSample(picture, picture_tiles, vec2(saturate(heat), 0.5)) * 1.1843;
 }
 
 // `Custom/GeneralUI`: a part of a sheet with dark lines that run down.

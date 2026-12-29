@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use super::art::Art;
 use super::clips::{Dance, Limb, Take};
 use super::helicopter::{Helicopter, look_rotation};
-use super::{Globe, OnMap, Speaker, thing};
+use super::{Globe, OnMap, Speaker, solid};
 use crate::assets::world_map::TERRITORIES;
 use crate::flow::LONGEST_STEP;
 use crate::vfx::next_unit;
@@ -87,7 +87,7 @@ pub fn spawn_enemies(commands: &mut Commands, art: &mut Art, seed: &mut u32) {
                 fright: 0.0,
             };
             let mut part = |name: &str, part: usize| {
-                let look = thing(art.mesh(name), art.material(material));
+                let look = solid(art.mesh(name), art.material(material));
                 (Limb(part), look, Transform::default())
             };
             let body = part(mesh, 0);

@@ -37,7 +37,7 @@ from UnityPy.helpers.MeshHelper import MeshHandler
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import extract_level1_prefabs as E  # noqa: E402
 import world_particles  # noqa: E402
-from world_particles import floats  # noqa: E402
+from world_particles import floats, number  # noqa: E402
 
 R = E.R
 OUT = E.OUT / "map"
@@ -88,6 +88,15 @@ CRIES = {
     "gull_wings": ("seagull1", "effortSounds"),
     "gull_squawk": ("seagull1", "squawkSounds"),
     "gull_splat": ("seagull1", "splatSounds"),
+    "zap": ("HellPortal", "zapClips"),
+}
+# The parts of `HellPortal` that have meshes.
+PORTAL = {
+    "absorbTendrils": "tendrils",
+    "portalBackground": "background",
+    "hemisphere": "glow",
+    "absorbPenta": "pentagram",
+    "shockwave": "ring",
 }
 LIMBS = {"xenoTail": "tail", "seagullWingL": "wing_l", "seagullWingR": "wing_r"}
 
@@ -509,12 +518,12 @@ def main() -> None:
         print(f"{group:>20} {material:<28} {len(merged.vertices):6} vertices")
 
     # What is moved by code: one mesh in the space of its object.
-    def single(name: str, holder: Node, sub: int = 0) -> None:
+    def single(name: str, holder: Node, sub: int = 0, uv: dict | None = None) -> None:
         f, r = holder.of("MeshFilter"), holder.of("MeshRenderer")
         handler, triangles = mesh_of(f, f.read_typetree()["m_Mesh"])
         materials.add(r, r.read_typetree()["m_Materials"][sub])
         merged = Merged()
-        merged.add(handler, triangles[sub], IDENTITY, None)
+        merged.add(handler, triangles[sub], IDENTITY, uv)
         merged.save(OUT / f"{name}.mesh")
         print(f"{name:>20} {len(merged.vertices):35} vertices")
 
@@ -538,6 +547,14 @@ def main() -> None:
         for pptr in animation.read_typetree()["m_Animations"]:
             clip = R.resolve(animation, pptr)
             save_clip(clip, parts, moving, OUT / f"{mesh}_{takes[clip.peek_name()]}.clip")
+    # The second coordinates of the parts of the portal are not for a lightmap.
+    portal = find("HellPortal")
+    for node in portal.children:
+        if node.name in PORTAL:
+            single(
+                f"portal_{PORTAL[node.name]}", node,
+                uv={"x": 1.0, "y": 1.0, "z": 0.0, "w": 0.0},
+            )
     for name in ("Blue Glow", "backGlow", "General"):
         r = find(name).of("MeshRenderer")
         materials.add(r, r.read_typetree()["m_Materials"][0])
@@ -627,7 +644,8 @@ def save_sounds(nodes: list[Node]) -> dict[str, int]:
                 for i, voice in enumerate(voices):
                     clips[f"general_{i}"] = (holder, voice)
         for name, file in (
-            ("flagDropSound", "flag_drop"), ("fireworksSound", "fireworks")
+            ("flagDropSound", "flag_drop"), ("fireworksSound", "fireworks"),
+            ("buildupAudio", "portal_opens"), ("ambientAudio", "portal"),
         ):
             if node.name == name:
                 source = node.of("AudioSource")
@@ -639,6 +657,9 @@ def save_sounds(nodes: list[Node]) -> dict[str, int]:
             if c.type.name == "MonoBehaviour" and key in c.read_typetree()
         )
         cries = owner.read_typetree()[key]
+        if name == "zap":
+            # `PlayElectricity` never takes the last one.
+            cries = cries[:-1]
         counts[name] = len(cries)
         for i, cry in enumerate(cries):
             clips[f"{name}_{i}"] = (owner, cry)
@@ -896,7 +917,32 @@ def write_table(
         "pub const VARIANTS: &[(&str, u32)] = &[",
     ]
     lines += [f"    ({rust_str(name)}, {n})," for name, n in sounds.items()]
-    lines += ["];", "", *world_particles.table(particles)]
+    portal = next(n for n in nodes if n.name == "HellPortal")
+    turn, scale = rotation(portal.world)
+    parts = {n.name: n.transform.read_typetree() for n in portal.children}
+    lines += [
+        "];",
+        "",
+        "/// `HellPortal`: its place, rotation, and scale on the globe, and the places and",
+        "/// rotations of its parts. The last one is the quad that bends the picture.",
+        "pub struct PortalDef {",
+        "    pub place: [f32; 3],",
+        "    pub turn: [f32; 4],",
+        "    pub scale: f32,",
+        "    pub parts: &'static [(&'static str, [f32; 3], [f32; 4])],",
+        "}",
+        "",
+        "pub const PORTAL: PortalDef = PortalDef {",
+        f"    place: {floats(portal.place())},",
+        f"    turn: {floats(turn)},",
+        f"    scale: {number(scale)},",
+        "    parts: &[",
+    ]
+    for name, part in (*PORTAL.items(), ("distort", "swirl")):
+        t = parts[name]
+        place, turn = t["m_LocalPosition"].values(), t["m_LocalRotation"].values()
+        lines.append(f"        ({rust_str(part)}, {floats(place)}, {floats(turn)}),")
+    lines += ["    ],", "};", "", *world_particles.table(particles)]
     RS_OUT.write_text("\n".join(lines))
     print(f"wrote {RS_OUT}")
 

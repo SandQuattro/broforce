@@ -14,13 +14,16 @@ mod helicopter;
 mod meter;
 mod panel;
 mod particles;
+mod portal;
 pub mod progress;
+mod shadows;
 
 use std::f32::consts::TAU;
 
 use bevy::audio::Volume;
 use bevy::camera::visibility::{NoFrustumCulling, RenderLayers};
 use bevy::camera::{CompositingSpace, RenderTarget, ScalingMode};
+use bevy::core_pipeline::fullscreen_material::FullscreenMaterialPlugin;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::sprite_render::Material2dPlugin;
@@ -47,6 +50,7 @@ use helicopter::{Helicopter, Phase, Watcher, feels, look_rotation};
 use meter::{Kind, Meter, draw_meter, spawn_meter};
 use panel::{General, HALF_HEIGHT, Icon, Spot, View};
 use particles::{Cloud, move_clouds, sources, spawn_cloud};
+use portal::{Swirl, bend_picture, open_portal};
 use progress::{Journey, State, States, music, next_mission, seen_before, start, states, turn};
 
 /// The layers after those of [`crate::layers::Layer`].
@@ -70,6 +74,7 @@ pub struct WorldMapPlugin;
 impl Plugin for WorldMapPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(Material2dPlugin::<MapMaterial>::default())
+            .add_plugins(FullscreenMaterialPlugin::<Swirl>::default())
             .init_resource::<Shelf>()
             .init_resource::<Journey>()
             .add_systems(
@@ -82,8 +87,9 @@ impl Plugin for WorldMapPlugin {
                         fly,
                         arrive,
                         (drop_flags, change_lands, move_enemies, move_gulls),
-                        (move_limbs, stir_up),
+                        (open_portal, move_limbs, stir_up),
                         (draw_globe, draw_icons, draw_general, draw_meter),
+                        bend_picture,
                         (move_clouds, speak, play_music),
                     )
                         .chain()
@@ -190,6 +196,18 @@ impl Speaker<'_, '_> {
         self.commands
             .spawn((OnMap, AudioPlayer::new(clip), once))
             .id()
+    }
+
+    /// How a sound that has just begun is played.
+    fn change(
+        &mut self,
+        sound: Entity,
+        how: impl FnOnce(&mut PlaybackSettings) + Send + Sync + 'static,
+    ) {
+        let mut sound = self.commands.entity(sound);
+        sound
+            .entry::<PlaybackSettings>()
+            .and_modify(move |mut settings| how(&mut settings));
     }
 
     /// One of the variants of a sound.
@@ -331,6 +349,7 @@ fn spawn_cameras(
     ));
     // The glow around the globe and that over it, before the camera, which
     // looks along -z.
+    let light = shadows::light(art.shadows());
     let mut glow = |name: &str, size: f32, distance: f32| {
         (
             thing(art.quad(Vec2::splat(size)), art.material(name)),
@@ -340,6 +359,7 @@ fn spawn_cameras(
     globe.with_children(|camera| {
         camera.spawn(glow("backgroundglow", 12.5, 16.62));
         camera.spawn(glow("worldglow", 30.0 * 0.288, 10.74));
+        camera.spawn(light);
     });
     if let Some(target) = target {
         globe.insert(target.clone());
@@ -357,6 +377,22 @@ fn spawn_cameras(
     if let Some(target) = target {
         interface.insert(target.clone());
     }
+}
+
+/// The layers of what casts a shadow.
+fn casters() -> RenderLayers {
+    RenderLayers::from_layers(&[GLOBE, shadows::CASTERS])
+}
+
+/// A mesh of the globe that casts a shadow.
+fn solid(mesh: Handle<Mesh>, material: Handle<MapMaterial>) -> impl Bundle {
+    (
+        Mesh2d(mesh),
+        MeshMaterial2d(material),
+        NoFrustumCulling,
+        OffStage,
+        casters(),
+    )
 }
 
 /// A mesh of the globe.
@@ -377,12 +413,13 @@ fn spawn_globe(commands: &mut Commands, art: &mut Art, seen: &States) {
             Some((index, kind))
         });
         let mesh = art.mesh(&format!("{group}__{material}"));
-        let piece = (
-            thing(mesh, art.material(material)),
-            Transform::default(),
-            OnMap,
-        );
+        let material = art.material(material);
+        let casts = art.casts(&material);
+        let piece = (thing(mesh, material), Transform::default(), OnMap);
         let mut piece = commands.spawn(piece);
+        if casts {
+            piece.insert(casters());
+        }
         // What is seen of them follows from the state.
         match owner {
             Some((index, "outline")) => piece.insert((Border(index), Visibility::Hidden)),
@@ -430,8 +467,8 @@ fn spawn_flag(commands: &mut Commands, art: &mut Art, def: &TerritoryDef, place:
                 scale: Vec3::splat(scale),
             },
             children![
-                thing(art.mesh("flag_pole"), pole),
-                thing(art.mesh("flag"), art.material("wavingflag")),
+                solid(art.mesh("flag_pole"), pole),
+                solid(art.mesh("flag"), art.material("wavingflag")),
             ],
         ))
         .id()
@@ -440,7 +477,7 @@ fn spawn_flag(commands: &mut Commands, art: &mut Art, def: &TerritoryDef, place:
 /// The prefab `Helicopter` with the places and the turns of its parts.
 fn spawn_helicopter(commands: &mut Commands, art: &mut Art, helicopter: Helicopter) {
     let metal = art.material("helicopter");
-    let mut part = |name: &str| thing(art.mesh(name), metal.clone());
+    let mut part = |name: &str| solid(art.mesh(name), metal.clone());
     let side = Quat::from_xyzw(0.491, 0.509, -0.491, 0.509);
     let quarter = std::f32::consts::FRAC_PI_2;
     let rotor = Transform::from_scale(Vec3::splat(3.333));
@@ -898,15 +935,21 @@ fn close(
 #[cfg(test)]
 mod tests {
     use bevy::app::TaskPoolPlugin;
+    use bevy::audio::PlaybackMode;
     use bevy::ecs::system::RunSystemOnce;
+    use bevy::sprite_render::Material2d;
 
     use super::art::Paint;
     use super::clips::Limb;
     use super::events::FallingFlag;
     use super::figures::Enemy;
     use super::gulls::Gull;
+    use super::portal::{Piece, Portal};
     use super::*;
-    use crate::assets::world_map::{BLOOD, DOWNWASH, Emitter, FIREWORKS, LANDING, LEAVES, RIPPLES};
+    use crate::assets::world_map::{
+        BLOOD, CHARGE, DOWNWASH, Emitter, FIREWORKS, FLASH, LANDING, LEAVES, ORBS, PORTAL, RIPPLES,
+        SPECKS,
+    };
     use crate::audio::MusicState;
     use crate::extraction::ExtractionState;
     use crate::level::{BiomeTheme, CAMPAIGN_MISSIONS, LevelMeta, Territory};
@@ -996,6 +1039,18 @@ mod tests {
             }
         }
         panic!("the news do not end");
+    }
+
+    /// `BF_MAP=america`: the gate to Hell is the news.
+    fn map_with_the_gate_to_hell() -> App {
+        let mut app = map_after_liberation_of(Territory::Amazon);
+        for _ in 0..1200 {
+            frames(&mut app, FRAME);
+            if count::<Portal>(&mut app) > 0 {
+                return app;
+            }
+        }
+        panic!("the gate stays closed");
     }
 
     /// Whether the camera looks down on the territory.
@@ -1116,12 +1171,89 @@ mod tests {
         let mut cameras = world.query_filtered::<(&Transform, &Children), With<Watcher>>();
         let (camera, glows) = cameras.single(world).unwrap();
         let eye = camera.translation;
+        let glows: Vec<Entity> = glows.iter().collect();
+        let glows = glows
+            .into_iter()
+            .filter(|glow| world.get::<Mesh2d>(*glow).is_some());
+        let glows: Vec<Transform> = glows.map(|glow| *world.get(glow).unwrap()).collect();
         assert_eq!(glows.len(), 2);
         for glow in glows {
-            let glow = camera.mul_transform(*world.get(*glow).unwrap());
+            let glow = camera.mul_transform(glow);
             let height = glow.translation.dot(eye.normalize());
             assert!(height < 6.0, "{height} of {}", eye.length());
         }
+    }
+
+    #[test]
+    fn what_is_solid_casts_a_shadow() {
+        let mut app = map_after_liberation_of(Territory::Indonesia);
+        let world = app.world_mut();
+        let mut things = world.query::<(&RenderLayers, &MeshMaterial2d<MapMaterial>)>();
+        let materials = world.resource::<Assets<MapMaterial>>();
+        let light = RenderLayers::layer(shadows::CASTERS);
+        let (mut casters, mut flags, mut rest) = (0, 0, vec![]);
+        for (layers, material) in things.iter(world) {
+            let material = materials.get(&material.0).unwrap();
+            let is_shaded = [Paint::Lit, Paint::Tree, Paint::Water].contains(&material.paint);
+            assert_eq!(material.shadows.is_some(), is_shaded);
+            let is_flag = material.paint == Paint::Cloth;
+            match (is_shaded || is_flag, layers.intersects(&light)) {
+                (true, true) if is_flag => flags += 1,
+                (true, true) => casters += 1,
+                (false, false) => {}
+                (_, casts) => rest.push((material.look.shadow.w, casts)),
+            }
+        }
+        assert!(casters > 100 && flags > 0, "{casters} and {flags}");
+        // The flat grass is cut out of its texture.
+        assert!(matches!(rest[..], [(cut, false)] if cut > 0.0), "{rest:?}");
+    }
+
+    /// Whatever the camera sees of the globe is in the picture of the shadows,
+    /// the nearer to the light the higher.
+    #[test]
+    fn the_light_sees_what_the_camera_sees() {
+        let mut app = map_after([]);
+        frames(&mut app, FRAME);
+        let world = app.world_mut();
+        let mut orders = world.query::<(&Camera, &RenderLayers)>();
+        let mut order_of = |layer: usize| {
+            let is_it = |camera: &(&Camera, &RenderLayers)| *camera.1 == RenderLayers::layer(layer);
+            orders.iter(world).find(is_it).unwrap().0.order
+        };
+        assert!(order_of(shadows::CASTERS) < order_of(GLOBE), "it is first");
+        let mut cameras = world.query::<(&Transform, &Projection, Option<&RenderTarget>)>();
+        let mut seen_from = cameras.iter(world).filter(|camera| {
+            let target = camera.2;
+            matches!(target, Some(RenderTarget::Image(image)) if image.handle != Handle::default())
+        });
+        let (light, lens, _) = seen_from.next().unwrap();
+        let (light, mut lens) = (*light, lens.clone());
+        lens.update(2048.0, 2048.0);
+        let mut eyes = world.query_filtered::<&Transform, With<Watcher>>();
+        let eye = *eyes.single(world).unwrap();
+        let light = eye.to_matrix() * light.to_matrix();
+        let clip = lens.get_clip_from_view() * light.inverse();
+        let up = eye.translation.normalize();
+        let mut count = 0;
+        for i in 0..2000 {
+            let height = 1.0 - (i as f32 + 0.5) / 1000.0;
+            let around = Vec2::from_angle(i as f32 * 2.4) * (1.0 - height * height).sqrt();
+            let point = around.extend(height) * 5.5;
+            if (eye.translation - point).dot(point) < 0.0 {
+                continue;
+            }
+            let seen = clip.project_point3(point);
+            assert!(seen.abs().max_element() < 1.0 && seen.z > 0.0, "{seen}");
+            let above = clip.project_point3(point + light.z_axis.truncate() * 0.1);
+            assert!(above.xy().distance(seen.xy()) < 1e-4 && above.z > seen.z);
+            count += 1;
+        }
+        assert!(count > 500);
+        // It comes from above and from behind the camera.
+        assert!(light.z_axis.truncate().dot(up) > 0.7);
+        let to_light = light.z_axis.truncate();
+        assert!(to_light.dot(eye.rotation * Vec3::Y) > 0.6);
     }
 
     #[test]
@@ -1315,6 +1447,100 @@ mod tests {
             path.is_some_and(|path| path.to_string().contains(name))
         };
         players.iter(app.world()).filter(is_it).count()
+    }
+
+    #[test]
+    fn the_gate_to_hell_bursts_open() {
+        let mut app = map_with_the_gate_to_hell();
+        let seen = |app: &mut App| {
+            let mut pieces = app.world_mut().query::<(&Piece, &Visibility)>();
+            let seen = pieces.iter(app.world());
+            let seen = seen.filter(|piece| *piece.1 != Visibility::Hidden);
+            seen.count()
+        };
+        let is_bent = |app: &mut App| count::<Swirl>(app) == 1;
+        frames(&mut app, 0.5);
+        assert_eq!(sounds(&mut app, "zap"), 1);
+        assert_eq!(clouds(&mut app, &CHARGE).len(), 1);
+        assert!(clouds(&mut app, &ORBS).is_empty());
+        frames(&mut app, 3.4);
+        assert_eq!(sounds(&mut app, "zap"), 11);
+        assert_eq!(seen(&mut app), 0);
+        assert_eq!(clouds(&mut app, &ORBS).len(), 1);
+        assert_eq!(clouds(&mut app, &SPECKS).len(), 1);
+        assert_eq!(clouds(&mut app, &FLASH)[0].0, 1);
+        assert!(clouds(&mut app, &CHARGE)[0].0 > 0);
+        assert_eq!(sounds(&mut app, "portal"), 0);
+        assert!(!is_bent(&mut app) && watcher(&mut app).jolt() == Vec3::ZERO);
+
+        frames(&mut app, 0.15);
+        assert_eq!(sounds(&mut app, "zap"), 12);
+        assert_eq!(sounds(&mut app, "portal_opens"), 1);
+        assert_eq!(sounds(&mut app, "portal.wav"), 1);
+        assert!(is_bent(&mut app) && watcher(&mut app).jolt() != Vec3::ZERO);
+        assert_eq!(seen(&mut app), 2);
+        let mut sounds = app.world_mut().query::<&PlaybackSettings>();
+        let speeds = sounds.iter(app.world()).map(|sound| sound.speed);
+        assert!(speeds.fold(0f32, f32::max) > 1.8, "the crackle rises");
+
+        frames(&mut app, 1.1);
+        assert!(!is_bent(&mut app));
+        assert_eq!(seen(&mut app), 4, "the ring is gone");
+        let mut looks =
+            app.world_mut()
+                .query::<(&MeshMaterial2d<MapMaterial>, Option<&Cloud>, Option<&Piece>)>();
+        let materials = app.world().resource::<Assets<MapMaterial>>();
+        let mut order_of = |is_it: &dyn Fn(Option<&Cloud>, Option<&Piece>) -> bool| {
+            let mut looks = looks.iter(app.world());
+            let look = looks.find(|look| is_it(look.1, look.2)).unwrap();
+            materials.get(look.0).unwrap().depth_bias()
+        };
+        let mut cloud = |kind: &'static Emitter| {
+            order_of(&|cloud, _| cloud.is_some_and(|cloud| std::ptr::eq(cloud.kind, kind)))
+        };
+        let (flash, orbs) = (cloud(&FLASH), cloud(&ORBS));
+        let halo = order_of(&|_, piece| piece.is_some_and(|piece| piece.0 == "glow"));
+        assert!(flash < halo && halo < orbs, "{flash}, {halo}, {orbs}");
+        let place = Vec3::from(PORTAL.place);
+        for (kind, count, middle) in [(&ORBS, 6, -0.03), (&SPECKS, 15, 0.34)] {
+            let [cloud] = clouds(&mut app, kind)[..] else {
+                panic!("one cloud of each kind");
+            };
+            assert!(cloud.0.abs_diff(count) < 3, "{} of {count}", cloud.0);
+            let height = cloud.1.length() - place.length();
+            assert!((height - middle).abs() < 0.12, "{height}");
+            assert!(cloud.1.distance(place) < 0.6);
+        }
+        let hum = app.world().resource::<AssetServer>();
+        let hum = hum.get_handle::<AudioSource>("local/map/portal.wav");
+        let mut sounds = app.world_mut().query::<(&AudioPlayer, &PlaybackSettings)>();
+        let mut sounds = sounds.iter(app.world());
+        let hum = sounds.find(|sound| Some(&sound.0.0) == hum.as_ref());
+        assert!(matches!(hum.unwrap().1.mode, PlaybackMode::Loop));
+    }
+
+    /// Where the picture is bent: between the edges of the quad.
+    #[test]
+    fn the_picture_is_bent_around_the_portal() {
+        let mut app = map_with_the_gate_to_hell();
+        frames(&mut app, 4.1);
+        let world = app.world_mut();
+        let mut eyes = world.query::<(&Swirl, &Transform, &Projection)>();
+        let (swirl, view, lens) = eyes.single(world).unwrap();
+        let clip = lens.get_clip_from_view() * view.to_matrix().inverse();
+        let place = Transform::from_translation(PORTAL.place.into())
+            .with_rotation(Quat::from_array(PORTAL.turn));
+        // Its width in the scene of the original.
+        let half = 3.1705 / 2.0 * PORTAL.scale;
+        let depth = -0.379 * PORTAL.scale;
+        for (x, y) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (-0.5, -1.0)] {
+            // The quad is turned upside down.
+            let corner = Vec3::new(x * half, -y * half, depth);
+            let seen = clip.project_point3(place.transform_point(corner));
+            let quad = swirl.into_quad * seen.with_z(1.0);
+            let quad = quad.xy() / quad.z;
+            assert!(quad.distance(Vec2::new(x, y)) < 1e-3, "{quad}");
+        }
     }
 
     #[test]

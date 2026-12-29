@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use super::art::{Art, CORNERS, nothing, quads};
 use super::helicopter::{Watcher, look_rotation};
 use super::{OnMap, any_direction, thing};
-use crate::assets::world_map::{Blend, Emitter, Form, SIZES, Shape};
+use crate::assets::world_map::{Blend, Emitter, Form, Shape};
 use crate::flow::LONGEST_STEP;
 use crate::vfx::next_unit;
 
@@ -24,14 +24,30 @@ fn vector(pairs: [[f32; 2]; 3], seed: &mut u32) -> Vec3 {
     pairs.map(|pair| between(pair, seed)).into()
 }
 
+/// The value of a curve that is given at even steps.
+fn value_at(steps: &[f32], share: f32) -> f32 {
+    let step = share * (steps.len() - 1) as f32;
+    let at = |step: usize| steps[step.min(steps.len() - 1)];
+    at(step as usize).lerp(at(step as usize + 1), step.fract())
+}
+
 /// A place in the shape and the direction from there.
 fn throw(shape: Shape, seed: &mut u32) -> (Vec3, Vec3) {
     let (angle, radius, reach) = match shape {
         Shape::Cone(angle, radius) => (angle, radius, next_unit(seed).sqrt()),
         Shape::Rim(angle, radius) => (angle, radius, 1.0),
+        Shape::Volume(angle, radius, length) => {
+            let (place, direction) = throw(Shape::Cone(angle, radius), seed);
+            return (place + direction * length * next_unit(seed), direction);
+        }
         Shape::Ball(radius) => {
             let direction = any_direction(seed);
             return (direction * radius * next_unit(seed).cbrt(), direction);
+        }
+        Shape::Dome(radius) => {
+            let (place, direction) = throw(Shape::Ball(radius), seed);
+            let front = |v: Vec3| v.with_z(v.z.abs());
+            return (front(place), front(direction));
         }
     };
     let spot = Vec2::from_angle(next_unit(seed) * TAU) * reach;
@@ -101,9 +117,7 @@ impl Particle {
     }
 
     fn width(&self) -> f32 {
-        let step = self.share() * (SIZES - 1) as f32;
-        let at = |step: usize| self.kind.sizes[step.min(SIZES - 1)];
-        self.size * at(step as usize).lerp(at(step as usize + 1), step.fract())
+        self.size * value_at(&self.kind.sizes, self.share())
     }
 
     fn colour(&self) -> Vec4 {
@@ -171,6 +185,8 @@ pub struct Cloud {
     pub sparks: Option<&'static Emitter>,
     pub source: Transform,
     pub emits: bool,
+    /// See [`super::art::MapMaterial::order`].
+    pub order: f32,
     age: f32,
     /// Particles that are still to come.
     due: f32,
@@ -184,7 +200,8 @@ impl Cloud {
             sparks: None,
             source,
             emits: true,
-            age: 0.0,
+            order: 10.0,
+            age: -kind.delay,
             due: 0.0,
             particles: vec![],
         }
@@ -216,6 +233,16 @@ impl Cloud {
         }
     }
 
+    /// Particles in a second at this moment.
+    fn rate(&self) -> f32 {
+        let Emitter { length, rates, .. } = *self.kind;
+        match rates {
+            _ if self.age < 0.0 || !self.kind.loops && self.age > length => 0.0,
+            [rate] => *rate,
+            rates => value_at(rates, self.age / length % 1.0),
+        }
+    }
+
     fn step(&mut self, dt: f32, seed: &mut u32) {
         for particle in &mut self.particles {
             particle.step(self.source.rotation, dt, seed);
@@ -234,7 +261,7 @@ impl Cloud {
             let bursts = self.kind.bursts.iter();
             let bursts = bursts.filter(|burst| now.contains(&burst.0));
             let count: usize = bursts.map(|burst| burst.1).sum();
-            self.due += self.kind.rate * dt;
+            self.due += self.rate() * dt;
             self.add(self.kind, self.source, count + self.due as usize, seed);
             self.due = self.due.fract();
         }
@@ -263,7 +290,7 @@ impl Cloud {
 }
 
 pub fn spawn_cloud(commands: &mut Commands, art: &mut Art, cloud: Cloud) -> Entity {
-    let look = thing(art.quad(Vec2::ZERO), art.specks(cloud.kind));
+    let look = thing(art.quad(Vec2::ZERO), art.specks(cloud.kind, cloud.order));
     commands
         .spawn((OnMap, look, Transform::default(), cloud))
         .id()
@@ -294,6 +321,7 @@ pub fn move_clouds(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::world_map::SIZES;
 
     const DT: f32 = 1.0 / 64.0;
 
@@ -301,7 +329,8 @@ mod tests {
         places: &[],
         length: 1.0,
         loops: false,
-        rate: 0.0,
+        delay: 0.0,
+        rates: &[0.0],
         bursts: &[],
         shape: Shape::Ball(0.0),
         life: [1.0, 1.0],
@@ -343,7 +372,7 @@ mod tests {
     #[test]
     fn a_cloud_gives_bursts_and_so_many_particles_in_a_second() {
         static KIND: Emitter = Emitter {
-            rate: 8.0,
+            rates: &[8.0],
             bursts: &[(0.0, 5), (0.5, 3)],
             life: [10.0, 10.0],
             ..PLAIN
@@ -358,6 +387,34 @@ mod tests {
         cloud.emits = false;
         run(&mut cloud, 1.0);
         assert_eq!(cloud.particles.len(), 16);
+    }
+
+    #[test]
+    fn the_stream_waits_and_follows_its_curve() {
+        static ONCE: Emitter = Emitter {
+            delay: 0.5,
+            length: 2.0,
+            rates: &[0.0, 16.0],
+            life: [10.0, 10.0],
+            ..PLAIN
+        };
+        static AGAIN: Emitter = Emitter {
+            delay: 0.0,
+            loops: true,
+            ..ONCE
+        };
+        let [mut once, mut again] = [&ONCE, &AGAIN].map(cloud);
+        run(&mut once, 0.5);
+        assert!(once.particles.is_empty() && !once.is_over());
+        // A quarter comes in the first half of the time.
+        for (seconds, [first, second]) in [(1.0, [3, 3]), (1.0, [15, 15]), (2.0, [15, 31])] {
+            run(&mut once, seconds);
+            run(&mut again, seconds);
+            for (cloud, count) in [(&once, first), (&again, second)] {
+                let come = cloud.particles.len();
+                assert!((count..count + 2).contains(&come), "{come} of {count}");
+            }
+        }
     }
 
     #[test]
@@ -441,6 +498,23 @@ mod tests {
             inner[1] += usize::from(place.length() < 1.0);
         }
         assert!(widest > 25.0);
+        let (mut farthest, mut lowest) = (0f32, f32::MAX);
+        for _ in 0..200 {
+            let (place, way) = throw(Shape::Volume(30.0, 2.0, 5.0), seed);
+            // Back along its way it is in the disc.
+            let start = place - way * place.z / way.z;
+            assert!(start.length() <= 2.001 && place.distance(start) <= 5.001);
+            assert!(
+                (way.angle_between(Vec3::Z).tan() - start.length() / 2.0 * 0.5774).abs() < 0.01
+            );
+            farthest = farthest.max(place.distance(start));
+
+            let (place, way) = throw(Shape::Dome(2.0), seed);
+            assert!(place.z >= 0.0 && place.length() <= 2.0);
+            assert!(place.normalize().distance(way) < 1e-3);
+            lowest = lowest.min(way.z);
+        }
+        assert!(farthest > 4.5 && lowest < 0.1);
         // They fill it evenly: a quarter and an eighth.
         assert!((35..65).contains(&inner[0]), "{inner:?}");
         assert!((12..38).contains(&inner[1]), "{inner:?}");
