@@ -9,18 +9,20 @@ use crate::doodads::{
     BlindPulse, DoodadSprites, EnemyBullet, Mook, MookExtra, MookKind, PureEvil, Rescue,
     spawn_doodads, spawn_mook_entity,
 };
-use crate::dump_truck::{MookDumpTruck, drive_dump_trucks, spawn_dump_truck, strike_dump_trucks};
 use crate::enemies::spawn_world_hazards_and_bosses;
 use crate::extraction::ExtractionState;
-use crate::gun_placement::{
-    MookGunplacement, run_gun_placements, spawn_gun_placement, strike_gun_placements,
-};
 use crate::level::{BiomeTheme, CAMPAIGN_MISSIONS, LevelData, Territory, load_mission_level};
 use crate::menu::MissionStats;
 use crate::parallax::ParallaxCamera;
 use crate::player::bros::StrikeBox;
 use crate::save::CampaignProgress;
 use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth};
+use crate::vehicles::dump_truck::{
+    MookDumpTruck, drive_dump_trucks, spawn_dump_truck, strike_dump_trucks,
+};
+use crate::vehicles::gun_placement::{
+    MookGunplacement, run_gun_placements, spawn_gun_placement, strike_gun_placements,
+};
 use crate::world_map::progress::next_mission;
 
 fn grenadier_index() -> usize {
@@ -181,7 +183,7 @@ fn dump_truck_digger_shreds_mook_and_turns_bloody() {
         &mut app.world_mut().commands(),
         &sprites,
         Vec2::new(320.0, 8.0),
-        crate::trucks::Z_TRUCK,
+        crate::vehicles::trucks::Z_TRUCK,
     );
     app.world_mut().flush();
 

@@ -1,0 +1,394 @@
+//! Lossless parser & campaign catalog for Broforce `.full` level files.
+//!
+//! Files are written by `scripts/extract_level1_prefabs.py` (`level1a.full`)
+//! and `scripts/extract_campaigns.py` (`level1.full`, `level2b.full`,
+//! `level2.full`) from `WM_Intro(mouse)` in `/Applications/Broforce.app`:
+//! ASCII grids, raw `TerrainType` hex grids (`RAWFG` / `RAWBG`), `DoodadList`,
+//! plus optional `META` and `TRIGGER` / `ACTION` records.
+
+mod catalog;
+mod parse;
+#[cfg(test)]
+mod tests;
+
+pub use catalog::{BiomeTheme, CAMPAIGN_MISSIONS, Territory};
+pub use parse::parse_level;
+
+use std::path::Path;
+
+use bevy::prelude::{Resource, Vec2};
+
+use crate::ambush::Ambush;
+use crate::bombardment::Bomb;
+use crate::parallax::{TILE, VIEW_HALF_WIDTH};
+use crate::scenes::{Call, Order};
+
+/// Active campaign mission index (`0..CAMPAIGN_MISSIONS.len()`).
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct CampaignState {
+    pub index: usize,
+}
+
+impl CampaignState {
+    pub fn territory(self) -> Territory {
+        CAMPAIGN_MISSIONS[self.index % CAMPAIGN_MISSIONS.len()].territory
+    }
+
+    pub fn advance(&mut self) {
+        self.index = (self.index + 1) % CAMPAIGN_MISSIONS.len();
+    }
+}
+
+/// Startup mission index from `BF_LEVEL` (`0..3` or slug like `level1`, `level2b`, `level2`).
+pub fn initial_campaign_state() -> CampaignState {
+    let idx = std::env::var("BF_LEVEL")
+        .ok()
+        .and_then(|v| {
+            let low = v.trim().to_ascii_lowercase();
+            if let Ok(n) = low.parse::<usize>() {
+                return Some(n % CAMPAIGN_MISSIONS.len());
+            }
+            CAMPAIGN_MISSIONS
+                .iter()
+                .position(|m| m.id == low || m.display_name.to_ascii_lowercase().contains(&low))
+        })
+        .unwrap_or(0);
+    CampaignState { index: idx }
+}
+
+/// `Map.superCheckpointStartPos`: the cell of the tower where the mission starts
+/// again after a failure.
+#[derive(Resource, Default)]
+pub struct RestartPoint(pub Option<(i32, i32)>);
+
+pub fn load_mission_level(root: &Path, index: usize) -> LevelData {
+    let mission = CAMPAIGN_MISSIONS[index % CAMPAIGN_MISSIONS.len()];
+    let path = root.join(mission.file);
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
+}
+
+/// `HeroSpawnMode.Portal`.
+pub const PORTAL: u8 = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LevelMeta {
+    pub theme: u8,
+    pub spawn_mode: u8,
+    pub suicide_mook_prob: f32,
+    pub big_mook_prob: f32,
+    pub oil_barrel_prob: f32,
+    pub propane_prob: f32,
+    pub acid_barrel_prob: f32,
+    /// `spawnAmmoCrates`.
+    pub ammo_crates: bool,
+    /// `WeatherType`, `AmbienceType`, and `MusicType` (`9` = `Silence`).
+    pub weather: u8,
+    pub ambience: u8,
+    pub music: u8,
+    /// `bloomEffectM` and `bloomThresholdM`; `None` without `bloomEffect`.
+    pub bloom: Option<(f32, f32)>,
+}
+
+impl Default for LevelMeta {
+    fn default() -> Self {
+        Self {
+            theme: 0,
+            spawn_mode: 0,
+            suicide_mook_prob: 0.0,
+            big_mook_prob: 0.0,
+            oil_barrel_prob: 0.5,
+            propane_prob: 0.0,
+            acid_barrel_prob: 0.0,
+            ammo_crates: false,
+            weather: 0,
+            ambience: 0,
+            music: 0,
+            bloom: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TriggerKind {
+    Area,
+    OnScreen,
+    Time,
+    /// The end of the unit in the cell.
+    Entity,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TriggerActionDef {
+    Collapse {
+        delay: f32,
+        col: i32,
+        row: i32,
+    },
+    Explosion {
+        delay: f32,
+        col: i32,
+        row: i32,
+        damage: i32,
+    },
+    SpawnMooks {
+        delay: f32,
+        col: i32,
+        row: i32,
+        mooks: u32,
+        suicide_mooks: u32,
+        parachute: bool,
+        x_range: f32,
+        y_range: f32,
+        /// They know where the hero is.
+        alert: bool,
+        /// A truck comes instead of them.
+        truck: bool,
+    },
+    Ambush(Ambush),
+    Bombardment {
+        delay: f32,
+        col: i32,
+        row: i32,
+        /// It falls again and again.
+        repeat: bool,
+        bomb: Bomb,
+    },
+    CameraMove {
+        delay: f32,
+        /// `holdPlayersInCutscene`: the heroes neither move nor get hurt.
+        hold: bool,
+        /// Height of the black bars, 0 removes them; `None` leaves them alone.
+        letterbox: Option<f32>,
+        /// `lockZoomLevel`: the last zoom stays after the move.
+        lock_zoom: bool,
+        /// `lockXPosition`: the camera then follows the hero only up and down.
+        lock_x: bool,
+        legs: Vec<CameraLeg>,
+    },
+    /// `LevelEventActionType.SetCameraZoom`.
+    CameraZoom {
+        delay: f32,
+        zoom: f32,
+        seconds: f32,
+    },
+    LevelEvent {
+        delay: f32,
+        action_type: i32,
+        /// `CutsceneName`, or the index of the trigger to deactivate.
+        cutscene: i32,
+    },
+    /// `WeatherAction`: numbers of `WeatherType`, `RainType`, `AmbienceType`.
+    Weather {
+        delay: f32,
+        weather: u8,
+        rain: u8,
+        ambience: u8,
+    },
+    /// `LevelEventActionType.ChangeImageEffectsIntensity`.
+    Bloom {
+        delay: f32,
+        intensity: f32,
+        threshold: f32,
+    },
+    /// `SpawnBlockAction` of a cage: it comes on a parachute.
+    Cage {
+        delay: f32,
+        col: i32,
+        row: i32,
+    },
+    /// `CharacterAction`: the hero goes there by himself, `seconds` at most.
+    Walk {
+        delay: f32,
+        col: i32,
+        row: i32,
+        seconds: f32,
+    },
+    /// `BroChangeAction`: lives added to the hero.
+    Lives {
+        delay: f32,
+        count: u32,
+    },
+    /// `CharacterAction`: what the unit of the cell does in a scene.
+    Orders {
+        delay: f32,
+        cell: (i32, i32),
+        orders: Vec<Order>,
+    },
+    /// `ExecuteFunctionAction` for the object of the cell.
+    Call {
+        delay: f32,
+        cell: (i32, i32),
+        function: Call,
+    },
+}
+
+/// One target of a `CameraMove`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CameraLeg {
+    pub col: i32,
+    pub row: i32,
+    pub seconds: f32,
+    /// Size of the view at the target, 1 = normal, smaller = closer.
+    pub zoom: f32,
+}
+
+impl TriggerActionDef {
+    pub fn delay(&self) -> f32 {
+        match *self {
+            Self::Collapse { delay, .. }
+            | Self::Explosion { delay, .. }
+            | Self::SpawnMooks { delay, .. }
+            | Self::Bombardment { delay, .. }
+            | Self::CameraMove { delay, .. }
+            | Self::CameraZoom { delay, .. }
+            | Self::LevelEvent { delay, .. }
+            | Self::Weather { delay, .. }
+            | Self::Bloom { delay, .. }
+            | Self::Cage { delay, .. }
+            | Self::Walk { delay, .. }
+            | Self::Lives { delay, .. }
+            | Self::Orders { delay, .. }
+            | Self::Call { delay, .. } => delay,
+            Self::Ambush(_) => 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TriggerDef {
+    pub kind: TriggerKind,
+    pub bottom_left: (i32, i32),
+    pub upper_right: (i32, i32),
+    pub only_once: bool,
+    /// `useDefaultBrotality`: enemies come only to a brutal hero.
+    pub needs_brotality: bool,
+    pub actions: Vec<TriggerActionDef>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Doodad {
+    pub x: i32,
+    pub y: i32,
+    pub dtype: u16,
+    pub variation: i32,
+}
+
+impl Doodad {
+    /// Picks a prefab variant like `Map.PlaceDoodad`: an explicit variation is
+    /// used when in range, otherwise a deterministic per-cell stand-in for the
+    /// original's `UnityEngine.Random.Range` is chosen.
+    pub fn variant_index(&self, len: usize) -> usize {
+        if len <= 1 {
+            return 0;
+        }
+        if self.variation >= 0 && (self.variation as usize) < len {
+            return self.variation as usize;
+        }
+        let mut h = (self.x as u32).wrapping_mul(374_761_393)
+            ^ (self.y as u32).wrapping_mul(668_265_263)
+            ^ (self.dtype as u32).wrapping_mul(2_246_822_519);
+        h ^= h >> 13;
+        h = h.wrapping_mul(1_274_126_177);
+        h ^= h >> 16;
+        (h as usize) % len
+    }
+}
+
+#[derive(Debug, Clone, Default, Resource)]
+#[allow(dead_code)] // ASCII grids and backwall types are used by later terrain steps
+pub struct LevelData {
+    pub width: usize,
+    pub height: usize,
+    pub spawn_tile: (usize, usize),
+    pub meta: LevelMeta,
+    pub fg_lines: Vec<String>,
+    pub bg_lines: Vec<String>,
+    /// Raw `TerrainType` foreground grid, indexed `[y][x]` with `y = 0` at the bottom.
+    pub raw_terrain: Vec<Vec<u8>>,
+    /// Raw `TerrainType` background grid, indexed `[y][x]` with `y = 0` at the bottom.
+    pub raw_back: Vec<Vec<u8>>,
+    pub doodads: Vec<Doodad>,
+    pub triggers: Vec<TriggerDef>,
+    /// `Map.superCheckpointStartPos`, and the first column that is there then.
+    pub start: Option<(i32, i32)>,
+    pub first_col: usize,
+}
+
+impl LevelData {
+    /// `Map.SetStartFromHorizontalSuperCheckPoint` and `Map.PlaceDoodad`.
+    pub fn start_from(&mut self, tower: (i32, i32)) {
+        const HELICOPTER: u8 = 2;
+        /// `DoodadType` of the pictures behind the level and of the ziplines.
+        const EVERYWHERE: [u16; 17] = [
+            15, 16, 17, 18, 41, 43, 60, 61, 62, 79, 80, 81, 83, 87, 91, 95, 96,
+        ];
+        let first = (tower.0 - 6).max(0);
+        self.first_col = first as usize;
+        self.start = Some(tower);
+        self.meta.spawn_mode = HELICOPTER;
+        for row in self.raw_terrain.iter_mut().chain(&mut self.raw_back) {
+            row[..first as usize].fill(0);
+        }
+        self.doodads
+            .retain(|d| d.x >= first || EVERYWHERE.contains(&d.dtype));
+    }
+
+    pub fn biome_theme(&self) -> BiomeTheme {
+        BiomeTheme::from_raw(self.meta.theme)
+    }
+
+    pub fn has_alien_content(&self) -> bool {
+        self.doodads.iter().any(|d| matches!(d.dtype, 6 | 44 | 45))
+            || self
+                .raw_terrain
+                .iter()
+                .any(|row| row.iter().any(|&v| matches!(v, 14 | 26 | 36 | 37 | 42)))
+    }
+
+    /// The first of `Map.spawnPoints`.
+    pub fn spawn_point(&self) -> Option<Vec2> {
+        const SPAWN_POINT: u16 = 35;
+        let point = self.doodads.iter().find(|d| d.dtype == SPAWN_POINT)?;
+        Some(Vec2::new(point.x as f32, point.y as f32) * TILE)
+    }
+
+    /// `Map.FindStartLocation`, or the spawn point if nobody brings the hero
+    /// (`Player.WorkOutSpawnScenario`). The truck stops at `x = 80` at the height of
+    /// the first column: the top of its highest block with air above it.
+    pub fn start_location(&self) -> Vec2 {
+        const AUTO: u8 = 0;
+        const HELICOPTER: u8 = 2;
+        if let Some((col, row)) = self.start {
+            return Vec2::new(col as f32, row as f32) * TILE;
+        }
+        if matches!(self.meta.spawn_mode, AUTO | HELICOPTER | PORTAL)
+            && let Some(point) = self.spawn_point()
+        {
+            return point;
+        }
+        let mut saw_air = false;
+        let ground = (0..self.height).rev().find(|&row| {
+            let is_air = self.raw_terrain[row][0] == 0;
+            saw_air |= is_air;
+            saw_air && !is_air
+        });
+        Vec2::new(80.0, ground.unwrap_or(0) as f32 * TILE + TILE * 0.5)
+    }
+
+    /// Initial camera center derived from the level's start location & world bounds.
+    pub fn initial_camera(&self) -> Vec2 {
+        let world_w = self.width as f32 * TILE;
+        let world_h = self.height as f32 * TILE;
+        let start = self.start_location();
+        let min_x = VIEW_HALF_WIDTH.min(world_w * 0.5) + self.first_col as f32 * TILE;
+        let max_x = (world_w - VIEW_HALF_WIDTH).max(min_x);
+        let cx = start.x.clamp(min_x, max_x);
+        let min_y = 130.0_f32.min(world_h * 0.5);
+        let max_y = (world_h - 130.0).max(min_y);
+        Vec2::new(cx, start.y.clamp(min_y, max_y))
+    }
+}
+
+const DEFAULT_SPAWN: (usize, usize) = (6, 11);

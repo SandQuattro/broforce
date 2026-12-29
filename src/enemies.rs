@@ -13,19 +13,15 @@ use bevy::text::FontSize;
 use crate::alien_war::Sides;
 use crate::assets::HudSprites;
 use crate::audio::{Sfx, emit_sfx};
-use crate::blimp::spawn_blimp;
 use crate::bombardment;
 use crate::boss_strikes::Bulk;
 use crate::decor::is_wire;
 use crate::doodads::{DoodadSprites, EnemyBullet, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET};
 use crate::doors::hang_door;
-use crate::drill_carrier::{Z_DRILL_CARRIER, spawn_drill_carrier};
-use crate::dump_truck::spawn_dump_truck;
 use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::land_mine::lay_mine;
 use crate::level::{LevelData, TriggerKind};
 use crate::mook_doors::spawn_mook_door;
-use crate::motorbike::spawn_motorbike;
 use crate::parallax::{Lcg, ParallaxCamera, TILE};
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, GRENADE_FORCE, GRENADE_LIFT, MissileHit, Player,
@@ -35,9 +31,13 @@ use crate::player::{
 use crate::saw_blade::mount_blade;
 use crate::soul_turret::sink_soul_turret;
 use crate::spikes::{SHORT, SWORDS, WIRE, plant_spikes};
-use crate::tanks::{MookTank, TankKind, spawn_tank};
 use crate::terrain::{TerrainGrid, move_and_collide};
-use crate::trucks::{MookTruck, Z_TRUCK, spawn_truck};
+use crate::vehicles::blimp::spawn_blimp;
+use crate::vehicles::drill_carrier::{Z_DRILL_CARRIER, spawn_drill_carrier};
+use crate::vehicles::dump_truck::spawn_dump_truck;
+use crate::vehicles::motorbike::spawn_motorbike;
+use crate::vehicles::tanks::{MookTank, TankKind, spawn_tank};
+use crate::vehicles::trucks::{MookTruck, Z_TRUCK, spawn_truck};
 use crate::vehicles::{Engine, WRECK_FIRE, wreck_at};
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -1279,7 +1279,7 @@ mod tests {
             (
                 |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
                 update_vehicles_and_bosses,
-                crate::trucks::drive_trucks,
+                crate::vehicles::trucks::drive_trucks,
             )
                 .chain(),
         );

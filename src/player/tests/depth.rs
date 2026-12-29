@@ -8,7 +8,7 @@ use crate::doodads::{DoodadSprites, Z_ENEMY, spawn_doodads};
 use crate::enemies::spawn_world_hazards_and_bosses;
 use crate::level::load_mission_level;
 use crate::terrain::{Z_TERRAIN, spawn_terrain};
-use crate::trucks::MookTruck;
+use crate::vehicles::trucks::MookTruck;
 
 /// The blocks and the doodads of a level.
 fn place(index: usize) -> (World, L1TerrainSprites) {

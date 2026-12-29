@@ -3,11 +3,11 @@
 use super::trucks::empty_road;
 use super::*;
 use crate::doodads::{DoodadSprites, Mook, MookKind, spawn_mook_entity, update_enemy_bullets};
-use crate::hero_truck::{HeroTruck, drive_hero_truck, spawn_hero_truck, truck_platforms};
 use crate::intro::update_intro;
 use crate::level::{CampaignState, parse_level};
 use crate::save::CampaignProgress;
 use crate::terrain::{OneWayPlatform, OneWayPlatforms};
+use crate::vehicles::hero_truck::{HeroTruck, drive_hero_truck, spawn_hero_truck, truck_platforms};
 
 /// Where the truck stops, and the top of the earth.
 const STOP: f32 = 80.0;

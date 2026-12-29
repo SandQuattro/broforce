@@ -15,7 +15,7 @@ use crate::bosses::{
 use crate::enemies::Terrorcopter;
 use crate::final_bosses::{FinalBoss, FinalBossKind};
 use crate::player::{Bullet, PlayerFeedback, StrikeBox};
-use crate::trucks::MookTruck;
+use crate::vehicles::trucks::MookTruck;
 use crate::vfx::{VfxEvent, emit_vfx};
 
 /// An enemy that is too big for a [`crate::doodads::Mook`].

@@ -12,10 +12,10 @@ use crate::doodads::{DoodadSprites, EnemyBullet, Z_DOODAD};
 use crate::flame_worm::enemy_step;
 use crate::hanging::{cell_of, chance};
 use crate::hearing::Whisper;
-use crate::hero_truck::HeroTruck;
 use crate::parallax::TILE;
 use crate::player::{AcidExplosion, Bullet, Explosion, PlayerFeedback, StrikeBox};
 use crate::terrain::{TerrainGrid, Z_BACKWALL};
+use crate::vehicles::hero_truck::HeroTruck;
 use crate::vfx::{Breakable, VfxEvent, emit_vfx};
 use crate::villagers::{Captive, crucify};
 

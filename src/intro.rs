@@ -14,7 +14,6 @@ use crate::cars::throw_ashes_car;
 use crate::doodads::DoodadSprites;
 use crate::enter_portal::EnterPortal;
 use crate::extraction::{ExtractionSprites, ExtractionState, Z_HELI};
-use crate::hero_truck::{HeroTruck, spawn_hero_truck, truck_platforms};
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
@@ -22,6 +21,7 @@ use crate::player::{
     START_SAFE,
 };
 use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid};
+use crate::vehicles::hero_truck::{HeroTruck, spawn_hero_truck, truck_platforms};
 use crate::vfx::next_unit;
 use crate::weather::Weather;
 
@@ -605,9 +605,9 @@ pub fn update_heli_and_portal_intro(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hero_truck::Z_HERO_TRUCK;
     use crate::level::load_mission_level;
     use crate::player::{Player, PlayerIntro};
+    use crate::vehicles::hero_truck::Z_HERO_TRUCK;
 
     #[test]
     fn hero_can_stand_on_truck_tailgate_and_roof_and_drop_through() {

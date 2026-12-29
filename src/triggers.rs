@@ -31,9 +31,9 @@ use crate::player::{
     UnitBlast,
 };
 use crate::scenes::{Acting, Call, Role};
-use crate::tanks::MookTank;
 use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, crush_terrain_cell};
-use crate::trucks::{Z_TRUCK, spawn_truck};
+use crate::vehicles::tanks::MookTank;
+use crate::vehicles::trucks::{Z_TRUCK, spawn_truck};
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
 use crate::weather::Weather;
 
@@ -901,7 +901,7 @@ mod tests {
     use crate::enemies::EnemyRocket;
     use crate::level::{BiomeTheme, CameraLeg, LevelMeta, TriggerDef};
     use crate::player::follow_camera;
-    use crate::trucks::MookTruck;
+    use crate::vehicles::trucks::MookTruck;
     use crate::weather::{Ambience, Sky};
     use std::time::Duration;
 

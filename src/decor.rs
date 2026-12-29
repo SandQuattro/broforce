@@ -28,7 +28,6 @@ use crate::doodads::{
     unit_in_reach,
 };
 use crate::doors::Pane;
-use crate::drill_carrier::ground_below;
 use crate::flame_worm::enemy_step;
 use crate::grass::plant;
 use crate::hanging::{chance, is_frozen};
@@ -43,6 +42,7 @@ use crate::terrain::{
     quarter_turns,
 };
 use crate::vehicles::Roofs;
+use crate::vehicles::drill_carrier::ground_below;
 use crate::vfx::{VfxEvent, emit_vfx};
 
 pub type Cell = (i32, i32);
