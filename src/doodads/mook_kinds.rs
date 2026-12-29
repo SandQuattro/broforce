@@ -387,6 +387,28 @@ impl MookKind {
         }
     }
 
+    /// `dizzieSounds`.
+    pub(super) fn moan(self) -> Option<Sfx> {
+        match self {
+            Self::Regular
+            | Self::Bazooka
+            | Self::Grenadier
+            | Self::Jetpack
+            | Self::RiotShield
+            | Self::Suicide
+            | Self::Scout
+            | Self::Skinless => Some(Sfx::MookDizzy),
+            Self::Undead | Self::UndeadBomber => Some(Sfx::UndeadDizzy),
+            Self::BigGuy => Some(Sfx::BigGuyDizzy),
+            Self::HellBigGuy => Some(Sfx::HellBruteDizzy),
+            Self::HellBoomer | Self::SoulCatcher => Some(Sfx::BoomerDizzy),
+            Self::HellDog => Some(Sfx::HellDogDizzy),
+            Self::LostSoul => Some(Sfx::LostSoulDizzy),
+            Self::Warlock => Some(Sfx::WarlockDizzy),
+            _ => None,
+        }
+    }
+
     /// `jumpForce` of a dog.
     pub(super) fn pounce(self) -> f32 {
         if self == Self::MegaDog { 184.0 } else { 160.0 }

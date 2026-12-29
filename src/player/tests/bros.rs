@@ -1,4 +1,5 @@
 use super::*;
+use crate::doodads::{BlindPulse, MookExtra, apply_blind_pulses};
 
 #[test]
 fn early_roster_audit_parity_brommando_broracus_macbrover_dredd_indiana_ash_bronan() {
@@ -573,14 +574,13 @@ fn chasm_fall_kills_hero_and_special_blocks_fire() {
         0
     );
     // BroInBlack (`Brononymous`, id=8): primary is Noisy Cricket (explosive + recoil!),
-    // and special is Neuralyzer (wide stun).
+    // and special is Neuralyzer (a blinding beam).
     app.world_mut()
         .entity_mut(pe)
         .get_mut::<Player>()
         .unwrap()
         .using_special = false;
     app.insert_resource(ActiveBroDef(bro_defs::BROS[8]));
-    app.add_message::<FlashStun>();
     for i in 0..3 {
         step_app(
             &mut app,
@@ -610,17 +610,9 @@ fn chasm_fall_kills_hero_and_special_blocks_fire() {
         },
     );
     assert!(app.world().get::<Player>(pe).unwrap().using_special);
-    let mut neural_stuns = Vec::new();
-    for _ in 0..16 {
-        step_app(&mut app, PlayerInput::default());
-        neural_stuns.extend(
-            app.world_mut()
-                .resource_mut::<Messages<FlashStun>>()
-                .drain(),
-        );
-    }
-    assert_eq!(neural_stuns.len(), 1, "Neuralyzer emits a stun pulse");
-    assert!(neural_stuns[0].radius >= 120.0);
+    run_for(&mut app, 0.2, PlayerInput::default());
+    let mut beams = app.world_mut().query::<&NeuraliserBeam>();
+    assert_eq!(beams.iter(app.world()).count(), 1);
     // Falling into a bottomless chasm kills the hero via PlayerLife.
     app.world_mut()
         .entity_mut(pe)
@@ -3528,14 +3520,13 @@ fn broinblack_neuraliser_beam_grows_strobes_stops_at_walls_and_blinds_9s() {
     app.insert_resource(ActiveBroDef(bro_defs::BROS[8]));
     app.insert_resource(ActiveSpecialBuffs::default());
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
-    app.add_message::<NeuraliserPulse>();
+    app.add_message::<BlindPulse>();
     app.add_message::<crate::vfx::VfxEvent>();
     app.add_systems(
         Update,
         (
             update_special_buffs.after(update_player),
-            crate::doodads::apply_flash_stun.after(update_special_buffs),
+            apply_blind_pulses.after(update_special_buffs),
         ),
     );
 
@@ -3579,6 +3570,7 @@ fn broinblack_neuraliser_beam_grows_strobes_stops_at_walls_and_blinds_9s() {
                 gun: gun1,
                 stun: 0.0,
             },
+            MookExtra::default(),
             Sprite::default(),
             Transform::from_xyz(6.0 * TILE, 8.0 + SPRITE_OFFSET_Y, 0.0),
         ))
@@ -3599,6 +3591,7 @@ fn broinblack_neuraliser_beam_grows_strobes_stops_at_walls_and_blinds_9s() {
                 gun: gun2,
                 stun: 0.0,
             },
+            MookExtra::default(),
             Sprite::default(),
             Transform::from_xyz(11.0 * TILE, 8.0 + SPRITE_OFFSET_Y, 0.0),
         ))
@@ -3653,22 +3646,9 @@ fn broinblack_neuraliser_beam_grows_strobes_stops_at_walls_and_blinds_9s() {
         0,
         "NeuraliserBeam despawns cleanly after flashing phase"
     );
-    assert!(
-        app.world()
-            .get::<crate::doodads::Mook>(front_mook)
-            .unwrap()
-            .stun
-            >= 8.5,
-        "Mook in front of wall is blinded for 9.0 s by Neuraliser"
-    );
-    assert_eq!(
-        app.world()
-            .get::<crate::doodads::Mook>(behind_wall_mook)
-            .unwrap()
-            .stun,
-        0.0,
-        "Mook behind solid wall is protected from Neuraliser beam"
-    );
+    let blind = |mook| app.world().get::<MookExtra>(mook).unwrap().blind;
+    assert_eq!(blind(front_mook), 9.0);
+    assert_eq!(blind(behind_wall_mook), 0.0, "the wall is in the way");
 }
 
 #[test]
@@ -5251,10 +5231,16 @@ fn brohard_flashbang_bfs_cloud_blinds_mooks_around_corners_without_destroying_te
     app.insert_resource(ActiveSpecialBuffs::default());
     app.add_message::<Explosion>();
     app.add_message::<FlashStun>();
+    app.add_message::<BlindPulse>();
     app.add_message::<FreezePulse>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
-    app.add_systems(Update, update_grenades.after(update_player));
+    app.add_systems(
+        Update,
+        (update_grenades, apply_blind_pulses)
+            .chain()
+            .after(update_player),
+    );
 
     // Place a half-height solid wall at col 8 (row 1 only) so the BFS FlashBangCloud
     // has to wrap up and over the cover to blind a Mook at col 9, row 1!
@@ -5339,15 +5325,8 @@ fn brohard_flashbang_bfs_cloud_blinds_mooks_around_corners_without_destroying_te
         white_puffs >= 15,
         "BFS FlashBangCloud emits WhiteBallsExplosion puffs across open cells (got {white_puffs})"
     );
-    let mook_stun = app
-        .world()
-        .get::<crate::doodads::Mook>(mook_ent)
-        .unwrap()
-        .stun;
-    assert!(
-        mook_stun >= 8.5,
-        "FlashBangCloud wraps around cover to blind Mook for 9.0 s (got stun={mook_stun})"
-    );
+    let blind = app.world().get::<MookExtra>(mook_ent).unwrap().blind;
+    assert_eq!(blind, 9.0, "the cloud wraps around the cover");
 }
 
 #[test]
@@ -10064,6 +10043,7 @@ fn desperabro_fire_ends_serenade_with_musical_wave() {
     );
     let p = player_full(&mut app).1;
     let mook = spawn_mook(&mut app, Vec2::new(p.x + 150.0, 8.0), 40);
+    let near = spawn_mook(&mut app, Vec2::new(p.x + 40.0, 8.0), 40);
 
     step_app(
         &mut app,
@@ -10095,6 +10075,12 @@ fn desperabro_fire_ends_serenade_with_musical_wave() {
         !buffs(&app).desperabro.serenading,
         "Fire must end serenade early (Desperabro.cs:248-252)"
     );
+    let feet = player_state(&mut app).0;
+    let flashes = app.world().resource::<Messages<BlindPulse>>();
+    let flashes = flashes.iter_current_update_messages();
+    let flashes = flashes.map(|flash| (flash.pos.x, flash.reach));
+    assert_eq!(Vec::from_iter(flashes), [(feet.x, 200.0)]);
+    assert_eq!(app.world().get::<MookExtra>(mook).unwrap().blind, 9.0);
     let mut wq = app.world_mut().query::<&ExplosionGroundWave>();
     let musical_waves = wq
         .iter(app.world())
@@ -10107,6 +10093,8 @@ fn desperabro_fire_ends_serenade_with_musical_wave() {
 
     // After > 0.2 s, Mook dance timer must decay to 0 and not be renewed.
     run_for(&mut app, 0.35, PlayerInput::default());
+    let dazed = |who| app.world().get::<MookExtra>(who).unwrap().dazed;
+    assert_eq!((dazed(near), dazed(mook)), (1.2, 0.0));
     let dance_after = app
         .world()
         .get::<crate::doodads::MookExtra>(mook)

@@ -8,7 +8,7 @@ use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
     Checkpoint, DoodadSprites, EnemyBullet, HeroPlace, MOOK_CANOPY, Mook, MookExtra, MookKind,
-    PureEvil, Z_DOODAD, Z_ENEMY, canopy_sprite, feet_of, fell_mook, frame_rect,
+    PureEvil, Stray, Z_DOODAD, Z_ENEMY, canopy_sprite, feet_of, fell_mook, frame_rect,
 };
 use crate::flame_worm::enemy_step;
 use crate::footsteps::{Move, Walker, emit_tread};
@@ -38,6 +38,8 @@ const CELL: f32 = 32.0;
 const CHUTE_FALL: f32 = -48.0;
 /// The cell of a `Head`.
 const HEAD: f32 = 8.0;
+/// `height`.
+const HEIGHT: f32 = 8.0;
 
 /// `HitUnits`: the middle and the half size of his body.
 const BODY: Vec2 = Vec2::new(0.0, 6.0);
@@ -760,7 +762,7 @@ pub fn strike_villagers(
     mut fb: PlayerFeedback,
     sprites: Option<Res<DoodadSprites>>,
     mut blasts: MessageReader<EnemyExplosion>,
-    bullets: Query<(Entity, &EnemyBullet, &Transform)>,
+    bullets: Query<(Entity, &EnemyBullet, &Transform), Without<Stray>>,
     villagers: Query<(Entity, &Villager, &Transform)>,
     captives: Query<(Entity, &Captive, &Transform)>,
 ) {
@@ -1052,7 +1054,7 @@ pub fn run_villagers(
             villager.star_clock += dt;
             if villager.star_clock > 0.1 {
                 villager.star_clock -= 0.5;
-                let star = star(&sprites, [roll(), roll()]);
+                let star = star(&sprites, [roll(), roll()], HEIGHT, SPRITE_OFFSET_Y);
                 commands.entity(entity).with_child(star);
             }
             villager.panic -= dt;
@@ -1122,11 +1124,15 @@ pub fn run_villagers(
     }
 }
 
-/// `EffectsController.CreateShrapnelBlindStar` over the head of its owner.
-fn star(sprites: &DoodadSprites, [kind, side]: [f32; 2]) -> impl Bundle {
-    /// `height` of a unit and the middle of the star over its feet.
-    const HEIGHT: f32 = 8.0;
-    const OVER_FEET: f32 = 6.0 + HEIGHT * 1.4;
+/// `EffectsController.CreateShrapnelBlindStar` over the head of its owner with this
+/// `height`. His picture is `offset_y` over his feet.
+pub(crate) fn star(
+    sprites: &DoodadSprites,
+    [kind, side]: [f32; 2],
+    height: f32,
+    offset_y: f32,
+) -> impl Bundle + use<> {
+    let over_feet = 6.0 + height * 1.4;
     let kind = ((kind * STAR_FRAMES.len() as f32) as usize).min(STAR_FRAMES.len() - 1);
     let sprite = Sprite {
         image: sprites.villagers.stars[kind].clone(),
@@ -1143,7 +1149,7 @@ fn star(sprites: &DoodadSprites, [kind, side]: [f32; 2]) -> impl Bundle {
         elapsed: 0.0,
         vel: Vec2::new(0.0, 20.0),
     };
-    let place = Vec2::new(side * 2.0 - 1.0, OVER_FEET - SPRITE_OFFSET_Y);
+    let place = Vec2::new(side * 2.0 - 1.0, over_feet - offset_y);
     let place = Transform::from_translation(place.extend(0.01));
     (puff, PuffDrag, sprite, place)
 }

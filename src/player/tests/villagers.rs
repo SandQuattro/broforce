@@ -3,7 +3,7 @@
 use super::hanging::{furnish, hall};
 use super::*;
 use crate::doodads::{
-    Checkpoint, EnemyBullet, Foe, Mook, MookCorpse, MookExtra, MookKind, Nature,
+    Checkpoint, EnemyBullet, Foe, Mook, MookCorpse, MookExtra, MookKind, Nature, Stray,
     update_enemy_bullets,
 };
 use crate::level::Doodad;
@@ -372,6 +372,14 @@ fn a_shot_of_an_enemy_unties_a_citizen() {
         ..default()
     };
     run_for(&mut app, 0.5, fire);
+    assert_eq!(count::<Captive>(&mut app), 1);
+    // `firingPlayerNum` of a blind one.
+    shoot_from_afar(&mut app, Vec2::new(64.0, 16.0));
+    let world = app.world_mut();
+    let mut shots = world.query_filtered::<Entity, With<EnemyBullet>>();
+    let shot = shots.single(world).unwrap();
+    world.entity_mut(shot).insert(Stray(shot));
+    wait(&mut app, 0.2);
     assert_eq!(count::<Captive>(&mut app), 1);
     shoot_from_afar(&mut app, Vec2::new(64.0, 16.0));
     wait(&mut app, 0.2);

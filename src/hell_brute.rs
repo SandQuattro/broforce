@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::boomer::sees;
-use crate::doodads::{EnemyClock, HeroPlace, Mook, MookExtra, MookKind, ThrownMook, feet_of};
+use crate::doodads::{EnemyClock, HeroPlace, Mook, MookExtra, MookKind, ThrownMook, feet_of, stun};
 use crate::hanging::{chance, is_frozen};
 use crate::player::SPRITE_OFFSET_Y;
 use crate::player::bros::flame_wall::{HELL_WALL, WallDir, spawn_flame_wall};
@@ -69,7 +69,12 @@ pub fn raise_flames(
             continue;
         }
         if brute.hp - ex.hp > STUNNED_ABOVE {
-            mook.stun = STUN;
+            stun(
+                &mut mook,
+                &mut ex,
+                STUN,
+                time.elapsed_secs() + tf.translation.x,
+            );
         }
         brute.hp = ex.hp;
         let feet = feet_of(tf, SPRITE_OFFSET_Y);

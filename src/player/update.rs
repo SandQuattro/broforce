@@ -2002,7 +2002,6 @@ pub fn update_player(
             &mut player,
             &def,
             &sprites,
-            &grid,
             &mut fb,
             &input,
             life.as_deref_mut(),

@@ -24,7 +24,8 @@ use crate::cars::Car;
 use crate::corpse_cages::Fly;
 use crate::cross::perch_gull;
 use crate::doodads::{
-    DoodadSprites, EnemyClock, Mook, MookExtra, Z_DOODAD, batter_mook, feet_of, unit_in_reach,
+    DoodadSprites, EnemyClock, Mook, MookExtra, Z_DOODAD, batter_mook, blind, feet_of,
+    unit_in_reach,
 };
 use crate::doors::Pane;
 use crate::drill_carrier::ground_below;
@@ -1133,7 +1134,7 @@ pub fn drop_pieces(
                         DAMAGE,
                         force,
                     );
-                    mook.stun = mook.stun.max(BLIND_TIME);
+                    blind(&mut mook, &mut ex, BLIND_TIME, time.elapsed_secs());
                     is_broken = true;
                 }
             }

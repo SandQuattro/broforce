@@ -239,6 +239,9 @@ fn a_hanging_egg_falls_when_it_is_hit() {
             assert_eq!(*kind, MookKind::AlienFaceHugger);
             assert!(feet.y < 24.0, "{feet}");
             assert!(mook.stun > 1.5);
+            let mut bodies = app.world_mut().query::<&MookExtra>();
+            let body = bodies.single(app.world()).unwrap();
+            assert_eq!(body.dazed, 2.0);
         }
     }
 }

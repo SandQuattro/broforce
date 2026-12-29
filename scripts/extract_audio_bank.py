@@ -756,6 +756,14 @@ EXTRA_BANKS: dict[str, list[str]] = {
         f"Medium Mook Attack Grenade Throw{i}" for i in ("", 2, 3, 4, 5)
     ],
     "WORLD_GRENADE_BLAST": ["Explo_Grenade1", "Explo_Grenade2"],
+    # `dizzieSounds`. The undead have those of the bomber.
+    "WORLD_MOOK_DIZZY": [f"Normal Mook Stun{i}" for i in range(5, 10)],
+    "WORLD_BIG_GUY_DIZZY": [f"Heavy Mook Stun{i}" for i in range(1, 5)],
+    "WORLD_HELL_BRUTE_DIZZY": [f"Undead Heavy Mook Stun{i}" for i in (1, 3, 4, 5)],
+    "WORLD_BOOMER_DIZZY": [f"Boomer Stun{i}" for i in (2, 5, 4, 3)],
+    "WORLD_HELL_DOG_DIZZY": [f"UD Beast Stunned{i}" for i in range(1, 6)],
+    "WORLD_LOST_SOUL_DIZZY": [f"Lost Soul Stun{i}" for i in range(1, 5)],
+    "WORLD_WARLOCK_DIZZY": [f"Warlock Stun{i}" for i in (8, 7, 6, 5, 1)],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

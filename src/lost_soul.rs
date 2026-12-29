@@ -8,8 +8,8 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
-    EnemyClock, HeroPlace, MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, Mook, MookCorpse, MookExtra,
-    MookKind, ThrownMook, feet_of, frame_rect, unit_in_reach,
+    BLIND_TIME, EnemyClock, HeroPlace, MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, Mook, MookCorpse,
+    MookExtra, MookKind, ThrownMook, blind, feet_of, frame_rect, unit_in_reach,
 };
 use crate::gore;
 use crate::hanging::{cell_of, chance, is_frozen};
@@ -350,7 +350,7 @@ pub fn fly_souls(
             Entity,
             &mut LostSoul,
             &mut Mook,
-            &MookExtra,
+            &mut MookExtra,
             &mut Transform,
             &mut Sprite,
             Has<ThrownMook>,
@@ -367,7 +367,7 @@ pub fn fly_souls(
     let zones = zones.map_or(&[][..], |b| &b.return_zones);
     let hero = hero.feet();
     let camera = cameras.single().ok();
-    for (entity, mut soul, mut mook, ex, mut tf, mut sprite, is_thrown) in &mut souls {
+    for (entity, mut soul, mut mook, mut ex, mut tf, mut sprite, is_thrown) in &mut souls {
         if !mook.alive {
             continue;
         }
@@ -517,7 +517,7 @@ pub fn fly_souls(
                     }
                     if *left < 0.0 {
                         // `Blind`: it falls from the next frame on.
-                        mook.stun = 9.0;
+                        blind(&mut mook, &mut ex, BLIND_TIME, seed);
                     }
                 } else {
                     mook.vel = dive.fly(feet, hero, dt);

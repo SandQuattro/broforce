@@ -167,7 +167,9 @@ fn more_than_7_damage_stuns_a_brute() {
         run_for(&mut app, 0.1, PlayerInput::default());
         strike(&mut app, damage);
         run_for(&mut app, 0.1, PlayerInput::default());
-        assert_eq!(app.world().get::<MookExtra>(brute).unwrap().hp, 40 - damage);
+        let body = app.world().get::<MookExtra>(brute).unwrap();
+        assert_eq!(body.hp, 40 - damage);
+        assert_eq!(body.dazed > 0.0, stuns, "stars");
         let wall = new_wall(&mut app, &[], 2.8);
         assert_eq!(wall.is_none(), stuns, "{damage}");
     }

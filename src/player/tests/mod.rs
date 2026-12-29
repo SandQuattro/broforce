@@ -20,6 +20,7 @@ mod beheading;
 mod big_blocks;
 mod blast_throws;
 mod blimp;
+mod blindness;
 mod block_fires;
 mod blood_falls;
 mod blood_pool;
@@ -960,7 +961,7 @@ fn bro_app(id: usize) -> App {
     app.add_plugins(crate::vfx::keep_blasts::<GrenadeBlast>);
     app.add_plugins(crate::vfx::keep_blasts::<WreckBlast>);
     app.add_message::<NoisyExplosion>();
-    app.add_message::<NeuraliserPulse>();
+    app.add_message::<crate::doodads::BlindPulse>();
     app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
     app.add_message::<PanicPulse>();
@@ -1026,6 +1027,7 @@ fn bro_app(id: usize) -> App {
             (
                 update_barrel_explosions,
                 crate::doodads::apply_flash_stun,
+                crate::doodads::apply_blind_pulses,
                 crate::doodads::apply_freeze_pulse,
                 crate::doodads::apply_panic_pulses,
                 crate::doodads::apply_explosions,

@@ -203,6 +203,15 @@ fn a_diving_soul_is_turned_back_by_the_zone() {
     let way = vel(&app, soul);
     assert!(way.x > 100.0 && way.y > 0.0, "{way}");
     assert!(feet(&app, soul).x > start.x + 30.0);
+    let blind = |app: &App| {
+        let body = app.world().get::<MookExtra>(soul);
+        body.is_some_and(|ex| ex.blind == 9.0)
+    };
+    let is_blinded = (0..60).any(|_| {
+        step_app(&mut app, PlayerInput::default());
+        blind(&app)
+    });
+    assert!(is_blinded);
     let (_, at) = blast(&mut app, 3.0).unwrap();
     assert!(at.x > start.x + 100.0 && at.y == FLOOR, "{at}");
     assert!(!is_dead(&mut app));

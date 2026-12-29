@@ -316,7 +316,7 @@ pub fn update_brute_charges(
             for (col, row) in walls {
                 blows.push((col, row, 15));
                 if grid.raw(col, row) == STEEL {
-                    daze_brute(&mut mook, &mut ex.brute);
+                    daze_brute(&mut mook, &mut ex);
                 }
             }
         }
@@ -362,8 +362,8 @@ pub fn update_brute_charges(
         };
         if ex.kind == MookKind::AlienBrute {
             if mook.facing != side {
-                daze_brute(&mut brute, &mut hunt.brute);
-                daze_brute(&mut mook, &mut ex.brute);
+                daze_brute(&mut brute, &mut hunt);
+                daze_brute(&mut mook, &mut ex);
             }
             continue;
         }
@@ -380,9 +380,10 @@ pub fn update_brute_charges(
 }
 
 /// `AlienBrute.HeadCollision`: `blindTime` 1.2 s and a wait of 1.6 s.
-fn daze_brute(brute: &mut Mook, hunt: &mut BruteHunt) {
-    hunt.on = true;
-    hunt.halt(1.6);
+fn daze_brute(brute: &mut Mook, ex: &mut MookExtra) {
+    ex.brute.on = true;
+    ex.brute.halt(1.6);
+    ex.dazed = ex.dazed.max(1.2);
     brute.stun = brute.stun.max(1.2);
     brute.vel = Vec2::new(-70.0 * brute.facing, 50.0);
     brute.grounded = false;

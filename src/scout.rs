@@ -385,7 +385,7 @@ pub fn is_distracted(ex: &MookExtra) -> bool {
 }
 
 /// `DisableWhenOffCamera`.
-fn is_asleep(view: Option<&Transform>, mook: &Mook, feet: Vec2) -> bool {
+pub(crate) fn is_asleep(view: Option<&Transform>, mook: &Mook, feet: Vec2) -> bool {
     mook.grounded && view.is_some_and(|view| !is_near(view, feet, ACTIVE_MARGIN))
 }
 

@@ -34,7 +34,7 @@ use std::collections::HashSet;
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef, SpecialDef};
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{Mook, MookExtra};
+use crate::doodads::{BlindPulse, Mook, MookExtra};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
@@ -43,7 +43,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, VfxSprites, emit_vfx};
 
-use super::super::specials::{FlashStun, Grenade};
+use super::super::specials::Grenade;
 use super::super::weapons::spawn_primary_shot;
 use super::super::*;
 
@@ -59,7 +59,7 @@ pub(crate) const FLASHBANG_GRAVITY: f32 = 500.0;
 pub(crate) const FLASHBANG_FRICTION_M: f32 = 0.7;
 pub(crate) const FLASH_WAVE_TOTAL_CELLS: usize = 40;
 pub(crate) const FLASH_WAVE_RATE: f32 = 0.04;
-pub(crate) const FLASH_BLIND_TIME: f32 = 9.0;
+const FLASH_REACH: f32 = 18.0;
 pub(crate) const FLASH_WAVE_MAX_TIME: f32 = 2.0;
 
 /// `PistolWhipBro.cs` (`meleeType = 12`) constants.
@@ -352,17 +352,13 @@ pub(crate) fn step_flashbang_grenade(
 /// Steps one BFS-flooding `FlashBangCloud`: expands through open non-solid air
 /// cells at `0.04 s` intervals (40 cells total), emitting `WhiteBallsExplosion`
 /// puffs and blinding every Mook in the flooded cells for `9.0 s`.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn step_flashbang_cloud(
     commands: &mut Commands,
     entity: Entity,
     cloud: &mut FlashBangCloud,
     grid: &TerrainGrid,
-    mooks: &mut Query<
-        (Entity, &mut Mook, Option<&mut MookExtra>, &Transform),
-        (Without<Grenade>, Without<super::broracus::FlameWaveCloud>),
-    >,
-    stuns: &mut MessageWriter<FlashStun>,
+    blinds: &mut Option<ResMut<Messages<BlindPulse>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
     dt: f32,
 ) {
@@ -390,27 +386,11 @@ pub(crate) fn step_flashbang_cloud(
         cloud.cells_flashed += 1;
         let center = Vec2::new(col as f32 * TILE, row as f32 * TILE + 4.0);
         emit_vfx(vfx, VfxEvent::FlashBangPuff { pos: center });
-        stuns.write(FlashStun {
-            pos: center,
-            radius: 22.0,
-        });
-        for (_, mut mook, _extra, mtf) in mooks.iter_mut() {
-            if !mook.alive {
-                continue;
-            }
-            let mpos = mtf.translation.truncate() - Vec2::new(0.0, 5.5);
-            if mpos.distance(center) <= 22.0 {
-                let newly_blinded = mook.stun < FLASH_BLIND_TIME * 0.5;
-                mook.stun = mook.stun.max(FLASH_BLIND_TIME);
-                if newly_blinded {
-                    emit_vfx(
-                        vfx,
-                        VfxEvent::AlertBubble {
-                            pos: mtf.translation.truncate() + Vec2::new(0.0, 14.0),
-                        },
-                    );
-                }
-            }
+        if let Some(blinds) = blinds.as_deref_mut() {
+            // At the lower edge of the cell.
+            let pos = Vec2::new(center.x, row as f32 * TILE - TILE * 0.5);
+            let reach = FLASH_REACH;
+            blinds.write(BlindPulse { pos, reach });
         }
 
         // Exact `FlashBangExplosion.RunPoints` directional BFS across open air cells.

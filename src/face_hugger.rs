@@ -331,7 +331,9 @@ pub fn leap_face_huggers(
         let mouth = feet + Vec2::new(0.0, 4.0);
         let gun = mook.gun;
         let mut hugger = commands.entity(entity);
-        if let (Some((player, hero_tf, _, life)), Some(buffs)) = (hero, fb.buffs.as_deref_mut())
+        // A blind one takes only its own (`firingPlayerNum`).
+        let sees = hero.filter(|_| ex.blind <= 0.0);
+        if let (Some((player, hero_tf, _, life)), Some(buffs)) = (sees, fb.buffs.as_deref_mut())
             && !safe(buffs)
             && !life.is_some_and(|l| l.invuln > 0.0)
             && !fends_off(id, buffs, player, fires, mook.vel.x)

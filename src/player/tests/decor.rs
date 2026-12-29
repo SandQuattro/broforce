@@ -8,7 +8,7 @@ use crate::decor::{
     Decor, FallingPiece, crumble, drop_pieces, perch_gulls, slide_impaled, spawn_decor,
     strike_decor,
 };
-use crate::doodads::{DoodadSprites, Mook};
+use crate::doodads::{DoodadSprites, Mook, MookExtra};
 use crate::level::{BiomeTheme, Doodad};
 use crate::vfx::VfxEvent;
 
@@ -198,8 +198,9 @@ fn a_falling_pot_strikes_the_enemy_below() {
     dig(&mut app, 12, 3);
     wait(&mut app, 0.6);
     assert_eq!(bits(&mut app), [Bits::Pot]);
-    let mook = app.world().get::<Mook>(mook).unwrap();
-    assert!(mook.alive && mook.stun > 3.0, "{}", mook.stun);
+    assert!(app.world().get::<Mook>(mook).unwrap().alive);
+    let blind = app.world().get::<MookExtra>(mook).unwrap().blind;
+    assert_eq!(blind, 4.0);
 }
 
 /// `DoodadScaffolding.Collapse`: 0.25 s from one to the next, and then the

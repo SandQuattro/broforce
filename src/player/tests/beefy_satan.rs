@@ -292,6 +292,27 @@ fn he_leaps_at_the_hero_and_smashes_the_ground() {
     assert!(!app.world().resource::<TerrainGrid>().is_solid(6, 4));
 }
 
+/// `SatanMiniboss.Blind` halves the 9 s.
+#[test]
+fn a_flash_keeps_him_from_his_leaps() {
+    let leaps_after = |reach: Option<f32>| {
+        let mut app = fight(248.0, Plan::Jumping);
+        if let Some(reach) = reach {
+            let pos = Vec2::new(248.0 + 40.0, GROUND + 13.0);
+            app.world_mut()
+                .write_message(crate::doodads::BlindPulse { pos, reach });
+        }
+        let sounds = listen(&mut app, 6.5);
+        let leap = sounds.iter().find(|sound| sound.1 == Sfx::SatanJump);
+        leap.unwrap().0
+    };
+    let usual = leaps_after(None);
+    assert_eq!(leaps_after(Some(31.0)), usual, "he is 8 px wide");
+    let late = leaps_after(Some(33.0)) - usual;
+    // The first wait is dropped with the rest of his plans.
+    assert!((40..=45).contains(&late), "{late}");
+}
+
 /// `SatanBossPattern.Blasting`: two balls at a time, twice, and then the field.
 #[test]
 fn he_breathes_balls_of_fire() {

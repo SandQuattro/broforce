@@ -298,6 +298,9 @@ impl Egg {
             let mut alien = commands.entity(alien);
             if in_place {
                 alien.entry::<Mook>().and_modify(|mut mook| mook.stun = 2.0);
+                alien
+                    .entry::<MookExtra>()
+                    .and_modify(|mut ex| ex.dazed = 2.0);
             } else if kind == MookKind::AlienFaceHugger {
                 alien.insert(Leap::launched());
             }

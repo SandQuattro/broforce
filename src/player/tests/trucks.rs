@@ -190,7 +190,8 @@ fn an_alerted_bomber_charges() {
         let (mut app, _) = road(100.0, 560.0);
         app.add_systems(Update, update_mooks.before(update_bullets));
         let world = app.world_mut();
-        let at = Vec2::new(400.0, FLOOR);
+        // Even one who patrols the road does not come in sight of the hero.
+        let at = Vec2::new(450.0, FLOOR);
         let sprites = DoodadSprites::default();
         let kind = MookKind::Suicide;
         let bomber = spawn_mook_entity(&mut world.commands(), &sprites, at, kind, false, alerted);
@@ -199,7 +200,7 @@ fn an_alerted_bomber_charges() {
         let mind = &app.world().get::<MookExtra>(bomber).unwrap().mind;
         assert_eq!(mind.has_screamed(), alerted);
         let x = app.world().get::<Transform>(bomber).unwrap().translation.x;
-        assert_eq!(x < 370.0, alerted, "{x}");
+        assert_eq!(x < 420.0, alerted, "{x}");
     }
 }
 
