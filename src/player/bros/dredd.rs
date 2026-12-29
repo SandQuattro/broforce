@@ -6,7 +6,6 @@
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
-use crate::blows::DoodadBlow;
 use crate::doodads::{plasma_after, unit_in_reach};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
@@ -17,7 +16,7 @@ use super::super::movement::raycast_solid_terrain;
 use super::super::weapons::blast_of;
 use super::super::*;
 use super::rambro::RambroKnifeStance;
-use super::{StrikeHits, spawn_strike};
+use super::{StrikeHits, blow_doodads, spawn_strike};
 
 // Serialized `BroDredd.prefab` & `BulletSeeking.prefab` overrides:
 // - `BroDredd.remoteProjectileSpeed = 120.0` (C# default 90)
@@ -669,9 +668,7 @@ pub(crate) fn tick_tazer_melee(
             .map_or(0, |(_, count)| plasma_after(count + 1));
         let damage = TAZER_DAMAGE + plasma;
         spawn_strike(commands, TAZER, hit_pos, TAZER_REACH, damage, 1, Vec2::ZERO);
-        if let Some(blows) = fb.doodad_blows.as_deref_mut() {
-            blows.write(DoodadBlow(new_pos + Vec2::X * sign * 4.0));
-        }
+        blow_doodads(fb, new_pos + Vec2::X * sign * 4.0);
         emit_sfx(&mut fb.sfx, Sfx::Tazer);
 
         // `TryMeleeTerrain`: shock baton chips adjacent terrain / ignites barrels.

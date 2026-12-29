@@ -46,6 +46,7 @@ use crate::vfx::{VfxEvent, VfxSprites, emit_vfx};
 use super::super::specials::Grenade;
 use super::super::weapons::spawn_primary_shot;
 use super::super::*;
+use super::blow_doodads;
 
 /// `BroHard.UseFire` & `FireWeapon` constants.
 pub(crate) const FRONT_MUZZLE_X: f32 = 12.5;
@@ -535,6 +536,7 @@ pub(crate) fn tick_pistol_whip(
         emit_sfx(&mut fb.sfx, Sfx::Melee);
         let dir = player.facing;
         let hit_pos = pos + Vec2::new(dir * 11.0, 8.0);
+        blow_doodads(fb, hit_pos);
         let whip_def = bro_defs::ProjectileDef {
             class: "PistolWhip",
             sprite: None,

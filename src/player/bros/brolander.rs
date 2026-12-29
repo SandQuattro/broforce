@@ -63,7 +63,9 @@ use super::super::{
 use super::brade::{HERO_FADER, fader_trail};
 use super::electric_zap::{BROLANDER_ZAP, spawn_zap};
 use super::punch::{self, PunchParams};
-use super::{BodyLook, BroCtx, GunLook, Motion, damage_single_cell, spawn_strike, strike_wall};
+use super::{
+    BodyLook, BroCtx, GunLook, Motion, blow_doodads, damage_single_cell, spawn_strike, strike_wall,
+};
 
 pub const ID: usize = 31;
 const MAX_SPECIAL_AMMO: u8 = 5;
@@ -157,12 +159,14 @@ fn punch_params(ammo: u8) -> PunchParams {
             damage: 5,
             force: Vec2::new(120.0, 100.0),
             jetpack: false,
+            blow_offset: Vec2::new(8.0, 0.0),
         }
     } else {
         PunchParams {
             damage: 15,
             force: Vec2::new(250.0, 250.0),
             jetpack: false,
+            blow_offset: Vec2::new(8.0, 0.0),
         }
     }
 }
@@ -512,6 +516,9 @@ fn fire_weapon(ctx: &mut BroCtx) {
         b.brolander.has_hit_with_wall = false;
     }
 
+    // `TheBrolander.FireWeapon` -> `Blade.FireWeapon(X + 15*dir, Y + 6.5)`
+    // (`TheBrolander.cs:524, 676`, `Blade.cs:108`).
+    blow_doodads(ctx.fb, ctx.pos + Vec2::new(19.0 * dir, 6.5));
     // `SwingSwordGround` delegates to `SwingSwordEnemies` (`TheBrolander.cs:552-555, 611-627`):
     // 1 base decapitation pass + 1 extra each above 5, 12, and 25 kills.
     let kills = ctx

@@ -62,7 +62,7 @@ use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, GRAVITY, GUN_ANIM_STEP, Player, PlayerLife,
     TERRAIN_HALF, Z_BULLET, Z_PLAYER,
 };
-use super::{BodyLook, BroCtx, GunLook, Motion, brochete, spawn_strike, strike_wall};
+use super::{BodyLook, BroCtx, GunLook, Motion, blow_doodads, brochete, spawn_strike, strike_wall};
 
 /// Index into `PlayerSprites.extra` for Broffy (`id = 39`):
 /// `BroffyHalo` (`96×8`, 12 frames of `8×8` @ `0.0667 s`, `BroHalo.cs:5-42`).
@@ -500,6 +500,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     }
 
     let dir = ctx.player.facing;
+    blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
     let center = Vec2::new(ctx.pos.x + dir * 8.0, ctx.pos.y + 8.0);
     let force = if dashing {
         Vec2::new(KNIFE_DASH_FORCE.x * dir, KNIFE_DASH_FORCE.y)

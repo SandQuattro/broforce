@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
+use crate::blows::DoodadBlow;
 use crate::doodads::GAS_GRENADE;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
@@ -101,9 +102,39 @@ impl StrikeBox {
         )
     }
 
-    /// The baton of Dredd: his [`DoodadBlow`] strikes the doodads, and he does not call
-    /// `KickDoors`. A grenade that falls on an enemy strikes nobody but him.
+    /// Melees and blade swings whose doodad hits come from [`DoodadBlow`] (or
+    /// which do not call `Map.DamageDoodads`), plus a falling gas grenade.
     pub fn spares_doodads(&self) -> bool {
+        matches!(
+            self.tag,
+            rambro::KNIFE
+                | dredd::TAZER
+                | GAS_GRENADE
+                | "punch"
+                | "brolander_shock_punch"
+                | "broffy_knife"
+                | "desperabro_knife"
+                | "brofessional_stab"
+                | "cherry_kick"
+                | "van_damme_kick"
+                | "broden_uppercut"
+                | "bronan_uppercut"
+                | "bronan_air_smash"
+                | "bronan_ground_swing"
+                | "brolander_sword"
+                | "broheart_sword"
+                | "broheart_fist"
+                | "xebro_sword"
+                | "broc_neutral"
+                | "broc_forward"
+                | "broc_up"
+                | "broc_down"
+                | "pickaxe"
+        )
+    }
+
+    /// Attacks that do not call `KickDoors` or `ConstrainToFragileBarriers`.
+    pub fn spares_doors(&self) -> bool {
         matches!(self.tag, dredd::TAZER | GAS_GRENADE)
     }
 
@@ -116,6 +147,40 @@ impl StrikeBox {
             killed: false,
             max_hp,
         }
+    }
+}
+
+/// Whether a shot or strike skips direct doodad hits because [`DoodadBlow`]
+/// handles `Map.DamageDoodads` (or the original never calls it).
+pub fn spares_doodads(def: &bro_defs::ProjectileDef, strike: Option<&StrikeBox>) -> bool {
+    if let Some(strike) = strike {
+        return strike.spares_doodads();
+    }
+    def.sprite.is_none()
+        && matches!(
+            def.class,
+            "BroracusPunch"
+                | "BrobocopPunch"
+                | "ChuckRoundhouseKick"
+                | "PistolWhip"
+                | "SnakeBaseballBat"
+                | "BrominatorUppercut"
+                | "BrominatorSmash"
+                | "BrocheteDisembowel"
+                | "AshChainsaw"
+                | "BradeSword"
+        )
+}
+
+/// `Map.DamageDoodads(3, ..., at, 0, 0, 6f)` of a melee or blade strike.
+pub(crate) fn blow_doodads(fb: &mut PlayerFeedback, at: Vec2) {
+    blow_doodads_at(&mut fb.doodad_blows, at);
+}
+
+/// Split-borrow variant of [`blow_doodads`] when `fb.buffs` is already borrowed.
+pub(crate) fn blow_doodads_at(blows: &mut Option<ResMut<Messages<DoodadBlow>>>, at: Vec2) {
+    if let Some(blows) = blows.as_deref_mut() {
+        blows.write(DoodadBlow(at));
     }
 }
 

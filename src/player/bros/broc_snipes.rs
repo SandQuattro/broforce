@@ -57,7 +57,9 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::{Action, ActiveSpecialBuffs, BODY_SIZE, Player, SPRITE_OFFSET_Y, TERRAIN_HALF};
 use super::brade::{HERO_FADER, fader_trail};
-use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range, spawn_strike, strike_wall};
+use super::{
+    BodyLook, BroCtx, GunLook, Motion, blow_doodads, damage_ground_range, spawn_strike, strike_wall,
+};
 
 /// Directional combo attack mode (`BrocSnipes.cs:25-33`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -280,6 +282,7 @@ pub(crate) fn fire_neutral(ctx: &mut BroCtx, c: &mut BrocCombo, p: &ComboParams)
     c.deflect_counter = c.deflect_energy;
     c.deflect_energy = 0.0;
     arm_deflect(ctx, c.deflect_counter.max(0.06));
+    blow_doodads(ctx.fb, ctx.pos + Vec2::new(14.0 * dir, 6.5));
     emit_sfx(&mut ctx.fb.sfx, Sfx::SwordSlash);
 
     // `BrocSnipes.FireWeapon` (`BrocSnipes.cs:96-112`): dual 19 px horizontal
@@ -630,6 +633,7 @@ pub(crate) fn run_combo(ctx: &mut BroCtx, c: &mut BrocCombo, p: &ComboParams) {
     }
 
     let cur_dir = ctx.player.facing;
+    blow_doodads(ctx.fb, ctx.pos + Vec2::X * cur_dir * 4.0);
     let raw_center = ctx.pos + Vec2::new(p.hit_center[idx].x * cur_dir, p.hit_center[idx].y);
     let (center, half) = unity_strike_rect(raw_center, ENEMY_HIT_RADIUS);
     let force = Vec2::new(p.hit_force[idx].x * cur_dir, p.hit_force[idx].y);
@@ -862,6 +866,7 @@ pub(crate) fn tick_impale_dash(ctx: &mut BroCtx, c: &mut BrocCombo) -> bool {
     c.dash.tick += ctx.t;
     while c.dash.tick >= DASH_TICK_STEP {
         c.dash.tick -= DASH_TICK_STEP;
+        blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
         damage_ground_range(
             ctx.grid,
             ctx.fb,

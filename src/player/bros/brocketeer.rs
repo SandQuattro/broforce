@@ -101,6 +101,7 @@ pub const JETPACK_PUNCH: PunchParams = PunchParams {
     damage: 10,
     force: Vec2::new(600.0, 250.0),
     jetpack: true,
+    blow_offset: Vec2::new(13.0, 8.0),
 };
 
 /// Active phase of Brocketeer's downward dive-bomb special (`TheBrocketeer.cs:367-477`).

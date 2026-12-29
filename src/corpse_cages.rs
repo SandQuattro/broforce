@@ -17,7 +17,7 @@ use crate::level::{BiomeTheme, Doodad, LevelData};
 use crate::parallax::TILE;
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
-    bros::spawn_strike,
+    bros::spawn_strike, spares_doodads,
 };
 use crate::soul_turret::pit_cells;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
@@ -345,9 +345,12 @@ pub fn strike_cages(
         hit(&[*at], Vec2::splat(DoodadBlow::REACH), DoodadBlow::DAMAGE);
     }
     for (mut shot, tf, strike) in &mut shots {
+        if spares_doodads(&shot.def, strike) {
+            continue;
+        }
         let from = tf.translation.truncate();
         if let Some(strike) = strike {
-            if strike.tag != CRUSH && !strike.spares_doodads() {
+            if strike.tag != CRUSH {
                 hit(&[from], strike.half, shot.def.damage.min(MELEE_DAMAGE));
             }
         } else if shot.def.sprite.is_none() {

@@ -78,7 +78,7 @@ use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, GUN_ANIM_STEP, Player, TERRAIN_HALF, Z_BULLET,
 };
 use super::brommando::BrommandoRocket;
-use super::{BodyLook, BroCtx, GunLook, Motion, spawn_strike, strike_wall};
+use super::{BodyLook, BroCtx, GunLook, Motion, blow_doodads, spawn_strike, strike_wall};
 
 /// Prefab `CherryBroling` aim vectors (`CherryBroling.cs:5-18`, serialized prefab values).
 const FIRE_DOWN_DIR: Vec2 = Vec2::new(0.0, -370.0);
@@ -864,6 +864,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
 
     if should_strike {
         let dir = ctx.player.facing;
+        blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
         if let Some(b) = ctx.fb.buffs.as_deref_mut() {
             b.cherry.kick_target_x = None;
         }

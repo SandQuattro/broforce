@@ -61,7 +61,8 @@ use crate::vfx::{VfxEvent, emit_vfx};
 use super::super::{Action, ActiveSpecialBuffs, Bullet, Player, TERRAIN_HALF, Z_BULLET};
 use super::punch;
 use super::{
-    BodyLook, BroCtx, GunLook, Motion, ShotOutcome, damage_ground, spawn_strike, strike_wall,
+    BodyLook, BroCtx, GunLook, Motion, ShotOutcome, blow_doodads, damage_ground, spawn_strike,
+    strike_wall,
 };
 
 const GUN_SIZE: Vec2 = Vec2::splat(48.0);
@@ -539,6 +540,7 @@ fn deal_sword_damage(ctx: &mut BroCtx) {
     ];
 
     let mut hit_pos: Option<Vec2> = None;
+    blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
     for (from, to) in rays {
         if let Some((_, _, p)) = sweep_hit_solid_cell(ctx.grid, from, to, Vec2::splat(3.0))
             && strike_wall(ctx.grid, ctx.fb, from, to, GROUND_SWORD_DAMAGE)

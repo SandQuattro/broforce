@@ -19,6 +19,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::weapons::{spawn_primary_shot, spread_next};
 use super::super::*;
+use super::blow_doodads;
 
 pub(crate) const BOOMSTICK_SPEED: f32 = 300.0;
 pub(crate) const BOOMSTICK_RELOAD_TIME: f32 = 0.50;
@@ -290,9 +291,10 @@ pub(crate) fn tick_rampage(
     }
 
     let sign = player.facing.signum();
+    blow_doodads(fb, new_pos + Vec2::X * sign * 4.0);
     let saw_pos = new_pos + Vec2::new(sign * 10.0, 9.0);
     let saw_def = bro_defs::ProjectileDef {
-        class: "None",
+        class: "AshChainsaw",
         sprite: None,
         frame_w: 16.0,
         frame_h: 16.0,
@@ -462,9 +464,10 @@ pub(crate) fn tick_chainsaw_melee(
 
     let sign = player.facing.signum();
     if strike_ground {
+        blow_doodads(fb, new_pos + Vec2::X * sign * 6.0);
         let hit_pos = new_pos + Vec2::new(sign * 14.0, 8.0);
         let impale_def = bro_defs::ProjectileDef {
-            class: "None",
+            class: "AshChainsaw",
             sprite: None,
             frame_w: 16.0,
             frame_h: 16.0,
@@ -521,9 +524,10 @@ pub(crate) fn tick_chainsaw_melee(
             damage_cell_with_chainsaw(grid, fb, tx, ty, cell_hit, CHAINSAW_MELEE_TERRAIN_DAMAGE);
         }
     } else if strike_air {
+        blow_doodads(fb, new_pos + Vec2::new(sign * 12.0, -4.0));
         let hit_pos = new_pos + Vec2::new(sign * 12.0, 2.0);
         let slam_def = bro_defs::ProjectileDef {
-            class: "None",
+            class: "AshChainsaw",
             sprite: None,
             frame_w: 16.0,
             frame_h: 16.0,

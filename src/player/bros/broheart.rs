@@ -40,7 +40,9 @@ use super::super::{
     SPRITE_OFFSET_Y, Z_BULLET, emit_panic,
 };
 use super::punch;
-use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range, spawn_strike, strike_wall};
+use super::{
+    BodyLook, BroCtx, GunLook, Motion, blow_doodads, damage_ground_range, spawn_strike, strike_wall,
+};
 
 /// Index of `BROVEHEART_gun_anim_disarmed` in `PlayerSprites.extra` (C5).
 pub(crate) const EXTRA_DISARMED: usize = 0;
@@ -355,6 +357,7 @@ fn start_firing_armed(ctx: &mut BroCtx) {
     if let Some(b) = ctx.fb.buffs.as_deref_mut() {
         b.deflect_timer = b.deflect_timer.max(0.12);
     }
+    blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
 
     // Three 36 px wall rays (`BroveHeart.cs:144`):
     // 1. (X - 12*dir, Y + 5.5) -> +36*dir

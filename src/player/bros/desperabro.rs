@@ -66,7 +66,7 @@ use super::super::{
     IDLE_FRAME_RATE, MAX_DT, Player, PlayerLife, SPRITE_OFFSET_Y, TERRAIN_HALF, Z_BULLET, Z_PLAYER,
 };
 use super::ground_wave::{WaveKind, spawn_ground_wave};
-use super::{BodyLook, BroCtx, GunLook, Motion, spawn_strike, strike_wall};
+use super::{BodyLook, BroCtx, GunLook, Motion, blow_doodads, spawn_strike, strike_wall};
 
 /// Indices into `PlayerSprites.extra` for Desperabro (`id = 40`).
 /// Must match `EXTRA_SHEETS[40]` in `scripts/extract_bro_defs.py` and
@@ -881,6 +881,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     }
 
     if strike_unit {
+        blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
         spawn_strike(
             ctx.commands,
             "desperabro_knife",

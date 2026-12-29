@@ -65,7 +65,7 @@ use super::broc_snipes::{
     AttackDir, BROC_COMBO, BrocCombo, ComboParams, ENEMY_HIT_RADIUS, UP_PRE_STRIKE_STEP,
     arm_deflect, clear_hit_flags, fire_neutral, run_gun, unity_strike_rect, wall_ray,
 };
-use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range, spawn_strike};
+use super::{BodyLook, BroCtx, GunLook, Motion, blow_doodads, damage_ground_range, spawn_strike};
 
 /// 4-way air-dash runtime state (`BroLee.cs:109-143, 581-614, 864-898`,
 /// `TestVanDammeAnim.cs:5797-5898, 7138-7260`).
@@ -1009,6 +1009,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         }
 
         let cur_dir = ctx.player.facing;
+        blow_doodads(ctx.fb, ctx.pos + Vec2::X * cur_dir * 4.0);
         let raw_center = ctx.pos
             + Vec2::new(
                 LEE_COMBO.hit_center[idx].x * cur_dir,
