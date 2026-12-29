@@ -22,10 +22,12 @@ use crate::enemies::spawn_world_hazards_and_bosses;
 use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::hud::spawn_hud;
 use crate::intro::spawn_intro_for_level;
-use crate::level::{CampaignState, LevelData, RestartPoint, load_mission_level};
+use crate::level::{
+    BiomeTheme, CampaignState, LevelData, LevelMeta, RestartPoint, load_mission_level,
+};
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, spawn_background};
 use crate::player::{ActiveBroDef, BroUnlocks, PendingBroSwitch, PlayerLives, spawn_player};
-use crate::vfx::{CameraShake, VfxEvent, next_unit};
+use crate::vfx::{CameraShake, DistortionWaves, VfxEvent, next_unit};
 use crate::weather::Weather;
 
 use crate::terrain::{TerrainGrid, TerrainHealth, spawn_terrain};
@@ -164,6 +166,31 @@ impl Stage<'_, '_> {
         for entity in self.things.iter().chain(&self.sounds) {
             commands.entity(entity).try_despawn();
         }
+    }
+}
+
+/// What is left of a level when a scene that is no level takes its place.
+#[derive(SystemParam)]
+pub struct Remains<'w, 's> {
+    fail: ResMut<'w, MissionFail>,
+    extraction: ResMut<'w, ExtractionState>,
+    music: ResMut<'w, MusicState>,
+    weather: ResMut<'w, Weather>,
+    wind: ResMut<'w, ParallaxXOffset>,
+    waves: ResMut<'w, DistortionWaves>,
+    stage: Stage<'w, 's>,
+}
+
+impl Remains<'_, '_> {
+    pub fn clear(&mut self, commands: &mut Commands) {
+        *self.fail = MissionFail::default();
+        self.extraction.reset();
+        *self.music = MusicState::default();
+        // No colours, no glow, and no sounds of a place.
+        *self.weather = Weather::new(BiomeTheme::Jungle, &LevelMeta::default());
+        *self.wind = ParallaxXOffset::default();
+        self.waves.waves.clear();
+        self.stage.clear(commands);
     }
 }
 

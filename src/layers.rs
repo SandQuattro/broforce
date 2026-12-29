@@ -74,6 +74,10 @@ pub struct WorldCamera;
 #[derive(Component)]
 pub struct OverlayCamera;
 
+/// A picture of the world map, which has cameras and layers of its own.
+#[derive(Component)]
+pub struct OffStage;
+
 /// The cameras around `front`, the one of the effects.
 pub fn spawn_other_cameras(
     commands: &mut Commands,
@@ -117,6 +121,7 @@ fn sort_into_layers(
         (
             Or<(With<Sprite>, With<Mesh2d>, With<Text2d>)>,
             Changed<GlobalTransform>,
+            Without<OffStage>,
         ),
     >,
 ) {
