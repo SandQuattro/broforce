@@ -8,6 +8,10 @@ pub struct CampaignMission {
     pub display_name: &'static str,
     pub file: &'static str,
     pub territory: Territory,
+    /// Zero-based index inside the original territory campaign TextAsset so
+    /// World Map progression always plays missions in original order regardless
+    /// of array position in [`CAMPAIGN_MISSIONS`].
+    pub stage: u8,
 }
 
 /// `WorldTerritory3D`: a campaign on the map of the world.
@@ -48,175 +52,211 @@ impl Territory {
     }
 }
 
-/// Ordered Jungle campaign missions (`WM_Intro(mouse)` + `WM_Mission1(mouse)`).
+/// Campaign missions (`CAMPAIGN_MISSIONS` indices are persisted in `progress.json`;
+/// append new missions at the end and set `stage` to their original campaign index).
 pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
     CampaignMission {
         id: "level1a",
         display_name: "1. JUNGLE INSERTION",
         file: "levels/level1a.full",
         territory: Territory::Vietnam,
+        stage: 0,
     },
     CampaignMission {
         id: "level1",
         display_name: "2. BURNING BRIDGE",
         file: "levels/level1.full",
         territory: Territory::Vietnam,
+        stage: 1,
     },
     CampaignMission {
         id: "level2b",
         display_name: "3. HIGHLAND AMBUSH",
         file: "levels/level2b.full",
         territory: Territory::Vietnam,
+        stage: 2,
     },
     CampaignMission {
         id: "level2",
         display_name: "4. FORTRESS SUMMIT",
         file: "levels/level2.full",
         territory: Territory::Vietnam,
+        stage: 3,
     },
     CampaignMission {
         id: "level3b",
         display_name: "5. OUTPOST ASSAULT",
         file: "levels/level3b.full",
         territory: Territory::Cambodia,
+        stage: 0,
     },
     CampaignMission {
         id: "level_suicide",
         display_name: "6. BOMBER VALLEY",
         file: "levels/level_suicide.full",
         territory: Territory::Cambodia,
+        stage: 1,
     },
     CampaignMission {
         id: "level_trucks",
         display_name: "7. CONVOY RUN",
         file: "levels/level_trucks.full",
         territory: Territory::Cambodia,
+        stage: 2,
     },
     CampaignMission {
         id: "level_kopterboss",
         display_name: "8. TERRORCOPTER BOSS",
         file: "levels/level_kopterboss.full",
         territory: Territory::Cambodia,
+        stage: 3,
     },
     CampaignMission {
         id: "level_dogs",
         display_name: "9. DOG KENNELS",
         file: "levels/level_dogs.full",
         territory: Territory::Indonesia,
+        stage: 0,
     },
     CampaignMission {
         id: "level_propane",
         display_name: "10. PROPANE GAUNTLET",
         file: "levels/level_propane.full",
         territory: Territory::Indonesia,
+        stage: 1,
     },
     CampaignMission {
         id: "level_scout",
         display_name: "11. SCOUT & TANK",
         file: "levels/level_scout.full",
         territory: Territory::Indonesia,
+        stage: 2,
     },
     CampaignMission {
         id: "level_mooklauncher",
         display_name: "12. MOOK LAUNCHER",
         file: "levels/level_mooklauncher.full",
         territory: Territory::Indonesia,
+        stage: 3,
     },
     CampaignMission {
         id: "level_city1",
         display_name: "13. CITY ASSAULT",
         file: "levels/level_city1.full",
         territory: Territory::HongKong,
+        stage: 0,
     },
     CampaignMission {
         id: "level_burning1",
         display_name: "14. BURNING JUNGLE",
         file: "levels/level_burning1.full",
         territory: Territory::India,
+        stage: 0,
     },
     CampaignMission {
         id: "level_hell1",
         display_name: "15. GATES OF HELL",
         file: "levels/level_hell1.full",
         territory: Territory::America,
+        stage: 2,
     },
     CampaignMission {
         id: "level_alien1",
         display_name: "16. ALIEN HIVE",
         file: "levels/level_alien1.full",
         territory: Territory::Amazon,
+        stage: 1,
     },
     CampaignMission {
         id: "level_hell_portal",
         display_name: "17. HELL PORTAL",
         file: "levels/level_hell_portal.full",
         territory: Territory::America,
+        stage: 7,
     },
     CampaignMission {
         id: "level_sandworm",
         display_name: "18. SANDWORM BOSS",
         file: "levels/level_sandworm.full",
         territory: Territory::Panama,
+        stage: 5,
     },
     CampaignMission {
         id: "level_mammoth",
         display_name: "19. MECH & MAMMOTH",
         file: "levels/level_mammoth.full",
         territory: Territory::India,
+        stage: 2,
     },
     CampaignMission {
         id: "level_turrets",
         display_name: "20. TURRET FORTRESS",
         file: "levels/level_turrets.full",
         territory: Territory::Ukraine,
+        stage: 2,
     },
     CampaignMission {
         id: "level_skyfortress",
         display_name: "21. SKY FORTRESS BOSS",
         file: "levels/level_skyfortress.full",
         territory: Territory::SouthKorea,
+        stage: 4,
     },
     CampaignMission {
         id: "level_alienqueen",
         display_name: "22. ALIEN QUEEN BOSS",
         file: "levels/level_alienqueen.full",
         territory: Territory::Congo,
+        stage: 4,
     },
     CampaignMission {
         id: "level_beefysatan",
         display_name: "23. SATAN TRUE FORM",
         file: "levels/level_beefysatan.full",
         territory: Territory::America,
+        stage: 11,
     },
     CampaignMission {
         id: "level_megasatan",
         display_name: "24. MEGA SATAN FINAL",
         file: "levels/level_megasatan.full",
         territory: Territory::America,
+        stage: 13,
     },
     CampaignMission {
         id: "level_goliath",
         display_name: "25. GOLIATH TERRORBOT",
         file: "levels/level_goliath.full",
         territory: Territory::Ukraine,
+        stage: 3,
     },
     CampaignMission {
         id: "level_grenadier",
         display_name: "26. GRENADIER INTRO",
         file: "levels/level_grenadier.full",
         territory: Territory::HongKong,
+        stage: 1,
     },
     CampaignMission {
         id: "level_city_demo",
         display_name: "27. CITY DEMO",
         file: "levels/level_city_demo.full",
         territory: Territory::HongKong,
+        stage: 2,
     },
     CampaignMission {
         id: "level_city_ziplines",
         display_name: "28. CITY ZIPLINES",
         file: "levels/level_city_ziplines.full",
         territory: Territory::HongKong,
+        stage: 3,
+    },
+    CampaignMission {
+        id: "level_drills_bombardment",
+        display_name: "29. DRILL BOMBARDMENT",
+        file: "levels/level_drills_bombardment.full",
+        territory: Territory::India,
+        stage: 1,
     },
 ];
 

@@ -53,9 +53,11 @@ pub fn start(journey: Journey, progress: &CampaignProgress) -> Option<&'static T
 
 /// The first mission of the territory that is not completed.
 pub fn next_mission(territory: Territory, progress: &CampaignProgress) -> Option<usize> {
-    let mut missions = CAMPAIGN_MISSIONS.iter().enumerate();
-    missions
-        .find(|&(index, m)| m.territory == territory && !progress.is_completed(index))
+    CAMPAIGN_MISSIONS
+        .iter()
+        .enumerate()
+        .filter(|&(index, m)| m.territory == territory && !progress.is_completed(index))
+        .min_by_key(|&(_, m)| m.stage)
         .map(|(index, _)| index)
 }
 
