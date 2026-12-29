@@ -20,7 +20,7 @@ use bevy::shader::ShaderRef;
 use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dKey, Material2dPipeline};
 
 use super::clips::Clip;
-use crate::assets::world_map::{LIT, Lit};
+use crate::assets::world_map::{Blend, Emitter, LIT, Lit};
 use crate::assets::{load_image, local_assets_dir};
 
 /// The numbers of the shaders; which ones count follows from the paint.
@@ -64,12 +64,21 @@ pub enum Paint {
     Glow,
     /// `Custom/GeneralUI`.
     Scanned,
+    /// The shaders of the particles.
+    Specks(Blend),
 }
 
 impl Paint {
-    /// `Blend One One` or `Blend SrcAlpha One`.
-    fn is_added(self) -> bool {
-        matches!(self, Self::Border | Self::Waves | Self::Glow)
+    /// What the picture and what is behind it are multiplied by, unless it is
+    /// `Blend SrcAlpha OneMinusSrcAlpha`.
+    fn factors(self) -> Option<(BlendFactor, BlendFactor)> {
+        use BlendFactor::{One, OneMinusSrcAlpha, SrcAlpha};
+        match self {
+            Self::Border | Self::Waves => Some((One, One)),
+            Self::Glow | Self::Specks(Blend::Added) => Some((SrcAlpha, One)),
+            Self::Specks(Blend::Premultiplied) => Some((One, OneMinusSrcAlpha)),
+            _ => None,
+        }
     }
 
     fn is_solid(self) -> bool {
@@ -90,6 +99,7 @@ impl Paint {
             Self::Cloth => ("cloth", "plain"),
             Self::Backdrop => ("backdrop", "plain"),
             Self::Scanned => ("solid", "scanned"),
+            Self::Specks(_) => ("solid", "specks"),
         }
     }
 
@@ -99,6 +109,9 @@ impl Paint {
             Self::Backdrop => -20.0,
             Self::Dust => -15.0,
             Self::Border => -10.0,
+            Self::Specks(_) => 10.0,
+            // The closest to the camera.
+            Self::Glow => 50.0,
             _ => 0.0,
         }
     }
@@ -187,17 +200,13 @@ impl Material2d for MapMaterial {
         }
         if let Some(part) = &mut descriptor.fragment {
             part.entry_point = Some(fragment.into());
-            if paint.is_added()
+            if let Some((src_factor, dst_factor)) = paint.factors()
                 && let Some(Some(target)) = part.targets.first_mut()
             {
-                let source = match paint {
-                    Paint::Glow => BlendFactor::SrcAlpha,
-                    _ => BlendFactor::One,
-                };
                 target.blend = Some(BlendState {
                     color: BlendComponent {
-                        src_factor: source,
-                        dst_factor: BlendFactor::One,
+                        src_factor,
+                        dst_factor,
                         operation: BlendOperation::Add,
                     },
                     alpha: BlendComponent::OVER,
@@ -240,20 +249,33 @@ fn read_mesh(bytes: &[u8]) -> Option<Mesh> {
     Some(mesh)
 }
 
-/// A rectangle in the plane of the screen, with its middle in the origin.
-fn quad(size: Vec2) -> Mesh {
-    let half = size / 2.0;
-    let corners = [(-1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (1.0, -1.0)];
-    let place = corners.map(|(x, y)| [x * half.x, y * half.y, 0.0]);
-    let uv = corners.map(|(x, y)| [(x + 1.0) / 2.0, (y + 1.0) / 2.0]);
+/// The corners of a quad in the order of [`quads`], from its lower left one.
+pub const CORNERS: [Vec2; 4] = [Vec2::ZERO, Vec2::Y, Vec2::ONE, Vec2::X];
+
+/// Quads of four vertices each.
+pub fn quads(places: Vec<Vec3>, uv: Vec<Vec2>, colours: Vec<Vec4>) -> Mesh {
+    let count = places.len();
+    let first = (0..count as u32).step_by(4);
+    let faces = first.flat_map(|i| [i, i + 1, i + 2, i, i + 2, i + 3]);
     let usage = RenderAssetUsages::RENDER_WORLD;
     Mesh::new(PrimitiveTopology::TriangleList, usage)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, place.to_vec())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, -1.0]; 4])
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv.to_vec())
-        .with_inserted_attribute(LIGHT_UV, vec![[-1.0; 2]; 4])
-        .with_inserted_attribute(EXTRA, vec![[1.0; 4]; 4])
-        .with_inserted_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]))
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, places)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, -1.0]; count])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_attribute(LIGHT_UV, vec![[-1.0; 2]; count])
+        .with_inserted_attribute(EXTRA, colours)
+        .with_inserted_indices(Indices::U32(faces.collect()))
+}
+
+/// A mesh that is not seen: it may not be without vertices.
+pub fn nothing() -> Mesh {
+    quad(Vec2::ZERO)
+}
+
+/// A rectangle in the plane of the screen, with its middle in the origin.
+fn quad(size: Vec2) -> Mesh {
+    let places = CORNERS.map(|corner| ((corner - 0.5) * size).extend(0.0));
+    quads(places.to_vec(), CORNERS.to_vec(), vec![WHITE; 4])
 }
 
 fn map_dir() -> PathBuf {
@@ -322,7 +344,7 @@ impl Art<'_> {
         let load = || {
             let mesh = load_mesh(name).unwrap_or_else(|err| {
                 error!(%err, "a piece of the globe is missing");
-                quad(Vec2::ZERO)
+                nothing()
             });
             self.meshes.add(mesh)
         };
@@ -413,6 +435,13 @@ impl Art<'_> {
         let sheet = self.picture("general");
         self.materials
             .add(MapMaterial::new(Paint::Scanned, look, sheet))
+    }
+
+    pub fn specks(&mut self, kind: &Emitter) -> Handle<MapMaterial> {
+        let picture = self.picture(kind.picture);
+        let paint = Paint::Specks(kind.blend);
+        self.materials
+            .add(MapMaterial::new(paint, Look::default(), picture))
     }
 
     /// `continentsAlienTransition` and `continentsBurningTransition`, one for

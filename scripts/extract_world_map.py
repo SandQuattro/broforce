@@ -24,6 +24,7 @@ Usage:
 from __future__ import annotations
 
 import io
+import itertools
 import re
 import struct
 import sys
@@ -35,6 +36,8 @@ from UnityPy.helpers.MeshHelper import MeshHandler
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import extract_level1_prefabs as E  # noqa: E402
+import world_particles  # noqa: E402
+from world_particles import floats  # noqa: E402
 
 R = E.R
 OUT = E.OUT / "map"
@@ -281,6 +284,60 @@ def save_clip(clip, parts: list[str], nodes: list[Node], path: Path) -> None:
     print(f"{path.stem:>20} {frames:6} frames")
 
 
+def surface(node: Node) -> list[tuple[float, float, float]]:
+    """The corners of the triangles of a collider."""
+    if holder := node.of("MeshCollider"):
+        handler, parts = mesh_of(holder, holder.read_typetree()["m_Mesh"])
+        faces = [i for part in parts for face in part for i in face]
+        return [point(node.world, handler.m_Vertices[i][:3]) for i in faces]
+    box = node.of("BoxCollider").read_typetree()
+    centre, size = box["m_Center"], box["m_Size"]
+    corners = [
+        point(node.world, [centre[k] + s * size[k] / 2 for k, s in zip("xyz", signs)])
+        for signs in itertools.product((-1, 1), repeat=3)
+    ]
+    return [corners[i] for face in ConvexHull(corners).simplices for i in face]
+
+
+def emitters(nodes: list[Node], materials: Materials) -> list[str]:
+    """The emitters of the particles of the map."""
+
+    def line(node: Node | None) -> list[Node]:
+        return [node, *line(node.parent)] if node else []
+
+    def placed(node: Node) -> tuple:
+        """Its place, rotation, and scale, seen from its holder or the globe."""
+        holder = next((n for n in line(node) if n.name in world_particles.HOLDERS), None)
+        turn, scale = rotation(node.world)
+        if holder is None:
+            return node, node.place(), turn, scale
+        size = rotation(holder.world)[1]
+        way = [a - b for a, b in zip(node.place(), holder.place())]
+        # The axes of the holder, without its scale.
+        axes = [[holder.world[i][j] / size for i in range(3)] + [0.0] for j in range(3)]
+        return node, point(axes, way), rotation(mul(axes, node.world))[0], scale
+
+    rows = []
+    for name, (own, *owners) in world_particles.SYSTEMS.items():
+        found = [
+            node for node in nodes
+            if re.sub(r" \(\d\)$", "", node.name) == own
+            and node.of("ParticleSystem")
+            and set(owners) <= {n.name for n in line(node)}
+        ]
+        rows.append(world_particles.system(name, list(map(placed, found)), materials))
+    spawner = next(n for n in nodes if n.script("SpriteSpawner"))
+    prefab = R.resolve(
+        spawner.of("MonoBehaviour"), spawner.script("SpriteSpawner")["spritePrefab"]
+    )
+    root = next(c for c in E.go_components(prefab) if c.type.name == "Transform")
+    sprite = next(n for n in Node(root, None).walk() if n.script("SpriteSM"))
+    rows.append(world_particles.ripples(sprite, "AnimatedTexture", materials))
+    blood = next(n for n in nodes if n.name == "BloodParticles")
+    rows.append(world_particles.blood(blood, materials))
+    return rows
+
+
 def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
@@ -348,15 +405,6 @@ def strings() -> dict[str, str]:
 
 def rust_str(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def floats(values) -> str:
-    def one(v: float) -> str:
-        text = f"{v:.5f}".rstrip("0")
-        text = text + "0" if text.endswith(".") else text
-        return "0.0" if text == "-0.0" else text
-
-    return "[" + ", ".join(one(v) for v in values) + "]"
 
 
 def lit(m: dict) -> str:
@@ -508,22 +556,36 @@ def main() -> None:
             if t[key]["m_PathID"]:
                 materials.add(owner, t[key])
 
-    # Triangles of the colliders under the helicopter, which are all convex.
-    def collision(name: str, node: Node) -> None:
-        collider = node.of("MeshCollider").read_typetree()
-        if not collider["m_Convex"]:
-            raise SystemExit(f"the collider of {name} is not convex")
-        handler, _ = mesh_of(node.of("MeshCollider"), collider["m_Mesh"])
-        corners = [point(node.world, v[:3]) for v in handler.m_Vertices]
-        points = [corners[i] for face in ConvexHull(corners).simplices for i in face]
+    particles = emitters(nodes, materials)
+
+    # Triangles of the colliders under the helicopter.
+    def save_hit(name: str, points: list) -> None:
         (OUT / f"{name}.hit").write_bytes(
             struct.pack("<I", len(points) // 3)
             + b"".join(struct.pack("<3f", *p) for p in points)
         )
         print(f"{name:>20} {len(points) // 3:35} triangles")
 
+    # Those of the territories are all convex.
+    def collision(name: str, node: Node) -> None:
+        collider = node.of("MeshCollider").read_typetree()
+        if not collider["m_Convex"]:
+            raise SystemExit(f"the collider of {name} is not convex")
+        handler, _ = mesh_of(node.of("MeshCollider"), collider["m_Mesh"])
+        corners = [point(node.world, v[:3]) for v in handler.m_Vertices]
+        save_hit(
+            name, [corners[i] for face in ConvexHull(corners).simplices for i in face]
+        )
+
     for node, _, ref in territories:
         collision(slug(story[node.name]), ref("territoryCollision"))
+    # Where the helicopter stirs up leaves or dust.
+    script = find("Helicopter").script("Helicopter3D")
+    for name, key in (("trees", "TreeCollisions"), ("ground", "GroundCollisions")):
+        save_hit(
+            name,
+            [p for pptr in script[key] for p in surface(by_go[pptr["m_PathID"]])],
+        )
 
     lightmaps = next(o for o in SCENE.values() if o.type.name == "LightmapSettings")
     light = R.resolve(
@@ -538,7 +600,7 @@ def main() -> None:
 
     sounds = save_sounds(nodes)
     save_words(territories, story)
-    write_table(materials, pieces, territories, story, nodes, sounds)
+    write_table(materials, pieces, territories, story, nodes, sounds, particles)
 
 
 def save_sounds(nodes: list[Node]) -> dict[str, int]:
@@ -717,7 +779,9 @@ def save_cube(obj, path: Path) -> None:
     save_image(faces, path)
 
 
-def write_table(materials, pieces, territories, story, nodes, sounds) -> None:
+def write_table(
+    materials, pieces, territories, story, nodes, sounds, particles
+) -> None:
     lines = [
         "// Generated by scripts/extract_world_map.py from the user's locally",
         "// installed Broforce.app. Do not edit by hand.",
@@ -832,7 +896,7 @@ def write_table(materials, pieces, territories, story, nodes, sounds) -> None:
         "pub const VARIANTS: &[(&str, u32)] = &[",
     ]
     lines += [f"    ({rust_str(name)}, {n})," for name, n in sounds.items()]
-    lines += ["];", ""]
+    lines += ["];", "", *world_particles.table(particles)]
     RS_OUT.write_text("\n".join(lines))
     print(f"wrote {RS_OUT}")
 

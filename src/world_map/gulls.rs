@@ -1,12 +1,16 @@
 //! `WorldMapFlockOfSeagulls` and `WorldMapBird`: seagulls above the globe, which
 //! flee from the helicopter.
 
+use std::f32::consts::TAU;
+
 use bevy::prelude::*;
 
 use super::art::Art;
 use super::clips::{Dance, Limb, Take};
 use super::helicopter::{Helicopter, Watcher, along_surface, look_rotation, turned_to};
+use super::particles::{Cloud, spawn_cloud};
 use super::{ENGINE_VOLUME, OnMap, Speaker, any_direction, thing};
+use crate::assets::world_map::BLOOD;
 use crate::flow::LONGEST_STEP;
 use crate::vfx::next_unit;
 
@@ -32,6 +36,7 @@ const ROTOR: f32 = 0.2;
 const PANIC: f32 = 3.0;
 const CROSS_FADE: f32 = 0.1;
 const JOLT: f32 = 0.3;
+const DROPS: usize = 26;
 const VOLUME: f32 = 0.202;
 const WINGS: [&str; 2] = ["gull_wing_l", "gull_wing_r"];
 
@@ -155,6 +160,19 @@ impl Gull {
     }
 }
 
+/// `Gib`: the drops fly along the axes of the globe, not away from it.
+fn blood(place: Vec3, helicopter: Vec3, seed: &mut u32) -> Cloud {
+    let mut cloud = Cloud::new(&BLOOD, Transform::default());
+    let away = (place - helicopter).normalize_or_zero() * 0.5;
+    for _ in 0..DROPS {
+        let around = Vec2::from_angle(next_unit(seed) * TAU) * next_unit(seed).sqrt();
+        let around = around.extend(0.0);
+        let velocity = around * 2.0 + Vec3::new(away.x, 1.0, away.z);
+        cloud.put(place + around * 0.05, velocity, seed);
+    }
+    cloud
+}
+
 /// `WorldMapBirdController.Start`; half of the birds are missing.
 pub fn spawn_gulls(commands: &mut Commands, art: &mut Art, seed: &mut u32) {
     let feathers = art.material("worldprops_no_lightmap");
@@ -194,6 +212,7 @@ pub fn move_gulls(
     time: Res<Time>,
     helicopter: Single<&Helicopter>,
     mut watcher: Single<&mut Watcher>,
+    mut art: Art,
     mut speaker: Speaker,
     mut flocks: Query<&mut Flock>,
     mut gulls: Query<(Entity, &mut Gull, &mut Dance, &mut Transform)>,
@@ -214,6 +233,8 @@ pub fn move_gulls(
         if noise.dies {
             speaker.one_of("gull_splat", ENGINE_VOLUME, &mut seed);
             watcher.shake(any_direction(&mut seed), JOLT);
+            let blood = blood(gull.place, helicopter.place, &mut seed);
+            spawn_cloud(&mut speaker.commands, &mut art, blood);
             speaker.commands.entity(entity).despawn();
             continue;
         }
@@ -241,6 +262,7 @@ mod tests {
 
     use bevy::app::TaskPoolPlugin;
 
+    use super::super::art::{MapMaterial, Shelf};
     use super::super::clips::Clip;
     use super::*;
     use crate::save::GameSettings;
@@ -366,6 +388,10 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
             .init_asset::<AudioSource>()
+            .init_asset::<Image>()
+            .init_asset::<Mesh>()
+            .init_asset::<MapMaterial>()
+            .init_resource::<Shelf>()
             .init_resource::<Time>()
             .init_resource::<GameSettings>()
             .add_systems(Update, move_gulls);
