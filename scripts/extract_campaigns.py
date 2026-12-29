@@ -786,7 +786,10 @@ def main() -> None:
             },
         ),
         ("WM_City2(mouse)", {4: "level_skyfortress"}),
-        ("WM_Bombardment(mouse)", {0: "level_burning1", 2: "level_mammoth"}),
+        (
+            "WM_Bombardment(mouse)",
+            {0: "level_burning1", 1: "level_drills_bombardment", 2: "level_mammoth"},
+        ),
         (
             "WM_Hell",
             {

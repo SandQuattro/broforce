@@ -2,7 +2,7 @@
 
 **Broforce rebuilt from scratch in Rust + Bevy `0.20.1` for Apple Silicon.**
 
-Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the full campaign boss roster — **Terrorcopter**, **Alien Sandworm**, **Mammoth Tank**, **Mammoth Kopter**, **Alien Queen**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **twenty-eight full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
+Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the full campaign boss roster — **Terrorcopter**, **Alien Sandworm**, **Mammoth Tank**, **Mammoth Kopter**, **Alien Queen**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **twenty-nine full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
 
 Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model). No original game files live in this repository.
 
@@ -57,6 +57,7 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 26 | **Grenadier Intro** | `25` / `level_grenadier` | Hong Kong Mission 2 (`WM_City1(mouse)[1]`): `195×92` City push introducing **MookGrenadiers**, the terrain-digging **`MookDumpTruck`** (`MookVehicleDigger`), and the mounted **`MookGunplacement`** chaingun turret |
 | 27 | **City Demo** | `26` / `level_city_demo` | Hong Kong Mission 3 (`WM_City1(mouse)[2]`): `232×44` City gauntlet with washing-line ziplines, sewer slime webs & water drips, Rocket Tank & MotorBikes, `MookGunplacement`, and cooking **`Doodad Small Crate 3 Explosives`** ammo crates |
 | 28 | **City Ziplines** | `27` / `level_city_ziplines` | Hong Kong Mission 4 (`WM_City1(mouse)[3]`): `212×118` vertical City rooftop descent with long ziplines, `MusicType.Silence` opening into `BossPulseType.Mech` ominous music & `Burning` sky shift, 2 pilotable **MookMechs**, and 3 `MookGunplacement` turrets |
+| 29 | **Drill Bombardment** | `28` / `level_drills_bombardment` | India Mission 2 (`WM_Bombardment(mouse)[1]`): `189×44` Burning Jungle gauntlet with 4 emerging **DrillCarriers**, 3 pilotable **MookMechs**, 3 `MookDoor` bunkers, heat haze & embers, and 10 bombardment/paradrop zones |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -106,7 +107,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 2574 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 2576 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
@@ -128,7 +129,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads/`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling crates and slabs, wood and fuel that burn and pass the fire on, blast-swaying foliage, gore ballistics, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 2574 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 2576 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

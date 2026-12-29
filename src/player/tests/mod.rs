@@ -49,6 +49,7 @@ mod dogs;
 mod doodad_blows;
 mod doors;
 mod drill_carrier;
+mod drills_bombardment;
 mod drips;
 mod eggs;
 mod elevators;
