@@ -32,15 +32,14 @@ use crate::hanging::{Strung, cell_of};
 use crate::layers::Z_FRONT;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
-    EnemyExplosion, Explosion, GunVisual, Player, PlayerBubble, PlayerFeedback, PlayerIntro,
-    PlayerLife, SPRITE_OFFSET_Y, raycast_solid_terrain,
+    EnemyExplosion, GunVisual, Player, PlayerBubble, PlayerFeedback, PlayerIntro, PlayerLife,
+    SPRITE_OFFSET_Y, raycast_solid_terrain,
 };
 use crate::spikes::Impaled;
 use crate::terrain::TerrainGrid;
-use crate::triggers::{HIDDEN_EXPLOSIVES, view_half};
 use crate::undead::Rising;
 use crate::vehicles::{Engine, is_near};
-use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx, next_unit};
+use crate::vfx::{DistortionWaves, next_unit};
 use crate::warlock::{Lifted, open_portal};
 use crate::weather::{Sky, Weather};
 
@@ -481,59 +480,6 @@ pub fn enter_exit_portal(
                 delay: 0.25,
             });
         }
-    }
-}
-
-/// `Map.DoLevelEndExplosions` with its `HiddenExplosives`.
-#[allow(clippy::too_many_arguments)]
-pub fn blow_up_hell(
-    time: Res<Time>,
-    grid: Res<TerrainGrid>,
-    end: Res<ExtractionState>,
-    cameras: Query<&Transform, With<ParallaxCamera>>,
-    mut booms: MessageWriter<Explosion>,
-    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut wait: Local<f32>,
-    mut rng: Local<u32>,
-) {
-    let Some(view) = cameras.iter().next().filter(|_| end.is_in_portal()) else {
-        return;
-    };
-    *wait -= time.delta_secs();
-    if *wait > 0.0 {
-        return;
-    }
-    *wait = 0.1 + 0.3 * next_unit(&mut rng);
-    let mut any = || {
-        let share = Vec2::new(next_unit(&mut rng), next_unit(&mut rng)) * 2.8 - 1.4;
-        view.translation.truncate() + share * view_half(view)
-    };
-    let burns = |at: &Vec2| {
-        let (col, row) = (cell_of(at.x), cell_of(at.y));
-        let is_inside = grid.cells.get(row as usize).is_some_and(|cells| {
-            // A negative number becomes a great one.
-            (col as usize) < cells.len()
-        });
-        is_inside
-            && (grid.is_solid(col, row)
-                || grid.is_solid(col, row - 2)
-                || grid.is_ladder(col, row)
-                || grid.back_raw(col, row) != 0)
-    };
-    if let Some(pos) = (0..50).map(|_| any()).find(burns) {
-        booms.write(Explosion {
-            pos,
-            radius: 58.0,
-            damage: 20,
-            units: HIDDEN_EXPLOSIVES,
-            ..default()
-        });
-        let plumes = VfxEvent::Plumes {
-            pos,
-            count: 3 + (next_unit(&mut rng) * 2.0) as u8,
-            speed: 450.0,
-        };
-        emit_vfx(&mut vfx, plumes);
     }
 }
 

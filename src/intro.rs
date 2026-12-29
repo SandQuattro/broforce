@@ -13,7 +13,7 @@ use crate::audio::Sfx;
 use crate::cars::throw_ashes_car;
 use crate::doodads::DoodadSprites;
 use crate::enter_portal::EnterPortal;
-use crate::extraction::{ExtractionSprites, Z_HELI};
+use crate::extraction::{ExtractionSprites, ExtractionState, Z_HELI};
 use crate::hero_truck::{HeroTruck, spawn_hero_truck, truck_platforms};
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
@@ -392,6 +392,7 @@ pub struct IntroFx<'w> {
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub bro: Option<Res<'w, ActiveBroDef>>,
     pub sprites: Option<Res<'w, DoodadSprites>>,
+    pub end: Option<ResMut<'w, ExtractionState>>,
 }
 
 /// Steps `HeroSpawnMode::Helicopter` (`IntroHeli`) and `HeroSpawnMode::Portal`
@@ -439,6 +440,9 @@ pub fn update_heli_and_portal_intro(
         if !heli.fx_spawned {
             heli.fx_spawned = true;
             spawn_fx = true;
+            if let Some(end) = fx.end.as_deref_mut() {
+                end.flights += 1;
+            }
         }
         heli.rotor_time += t;
         let rotor_frame = ((heli.rotor_time / HELI_ROTOR_TIME) as usize) % 4;
@@ -901,6 +905,7 @@ mod tests {
         use std::time::Duration;
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());
+        app.init_resource::<ExtractionState>();
         app.add_systems(
             Update,
             (
@@ -925,7 +930,7 @@ mod tests {
                     timer: 0.0,
                     rotor_time: 0.0,
                     released: false,
-                    fx_spawned: true,
+                    fx_spawned: false,
                 },
             ))
             .id();
@@ -951,6 +956,8 @@ mod tests {
             app.world().get_entity(heli).is_err(),
             "helicopter should fly off-screen and despawn cleanly after drop-off"
         );
+        let end = app.world().resource::<ExtractionState>();
+        assert_eq!(end.flights, 1, "it counts for the one that takes him away");
     }
 
     /// `Player.WorkOutSpawnScenario`, `Map.FindStartLocation` and

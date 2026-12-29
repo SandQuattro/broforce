@@ -63,6 +63,7 @@ mod hanging;
 mod health_bar;
 mod hearing;
 mod heat_haze;
+mod helicopter;
 mod hell_air;
 mod hell_brute;
 mod hell_sky;
@@ -180,12 +181,12 @@ use enemies::{
 };
 use enter_portal::draw_enter_portal;
 use exit_portal::{
-    PortalPlugin, blow_to_exit_portal, blow_up_hell, draw_exit_portal, draw_portals, dress_portals,
+    PortalPlugin, blow_to_exit_portal, draw_exit_portal, draw_portals, dress_portals,
     enter_exit_portal, run_exit_portal, strike_exit_portal,
 };
 use extraction::{
-    ExtractionSprites, ExtractionState, animate_victory_overlay, debug_trigger_extraction,
-    leave_level, update_extraction,
+    ExtractionSprites, ExtractionState, animate_victory_overlay, blow_up_level,
+    debug_trigger_extraction, leave_level, update_extraction,
 };
 use face_hugger::{hug_heroes, hug_soldiers, leap_face_huggers};
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
@@ -203,6 +204,9 @@ use hanging::{hang_victims, update_ropes};
 use health_bar::update_health_bar;
 use hearing::{Whisper, hear_sounds};
 use heat_haze::{HeatHazePlugin, update_heat_haze};
+use helicopter::{
+    board_helicopters, carry_hero, dress_helicopters, fly_helicopters, strike_helicopters,
+};
 use hell_air::{break_torches, drift_motes, run_emitters, sway_lanterns};
 use hell_brute::raise_flames;
 use hell_sky::rain_denizens;
@@ -478,6 +482,7 @@ fn main() {
                                 strike_satan,
                                 strike_fields,
                                 strike_exit_portal,
+                                strike_helicopters,
                             )
                                 .chain(),
                             strike_soul_turrets,
@@ -604,7 +609,14 @@ fn main() {
                         debug_trigger_extraction,
                         (
                             enter_exit_portal,
-                            blow_up_hell,
+                            blow_up_level,
+                            (
+                                board_helicopters,
+                                fly_helicopters,
+                                carry_hero,
+                                dress_helicopters,
+                            )
+                                .chain(),
                             update_extraction,
                             leave_level,
                         )

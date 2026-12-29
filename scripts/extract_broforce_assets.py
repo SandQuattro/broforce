@@ -198,7 +198,6 @@ AUDIO_FROM_SHAREDSOUNDS: dict[str, str] = {
     "audio/tile_break_stone.wav": "BrounceStone3_Metal2_Short",
     "audio/satan_laugh.wav": "Beefy Satan Laugh2",
     "audio/satan_death.wav": "Beefy Satan Death1",
-    "audio/heli_loop.wav": "Helicopter_Loop04_fat",
     "audio/music_action.wav": "Blue Sky Level Music (High Intensity)",
     "audio/music_boss.wav": "ExpendaBros - Level Music (High Intensity)",
 }

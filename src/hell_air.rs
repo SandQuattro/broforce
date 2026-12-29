@@ -117,6 +117,28 @@ pub struct Mote {
     life: f32,
     /// It ends in the ground.
     lands: bool,
+    /// So many of its frames lie side by side in its square sheet.
+    frames: usize,
+}
+
+/// `CreateSparkParticles`: from yellow to red.
+fn spark(red: f32, size: f32) -> Sprite {
+    let color = Color::srgb(1.0, 1.0 - red, 0.3 * (1.0 - red));
+    Sprite::from_color(color, Vec2::splat(size))
+}
+
+/// `sparkParticleFire`.
+fn ember(vel: Vec2, life: f32) -> Mote {
+    Mote {
+        vel,
+        lift: 40.0,
+        drag: 0.4,
+        jitter: 100.0,
+        age: 0.0,
+        life: 1.0 + life,
+        lands: false,
+        frames: 0,
+    }
 }
 
 /// `BoneTorch1`.
@@ -348,25 +370,12 @@ pub fn run_emitters(
             emitter.due -= emitter.fire.pause();
             let aside = Vec2::new(roll(), roll()) * 2.0 - 1.0;
             let push = Vec2::from_angle(roll() * PI * 2.0) * roll().sqrt();
-            // `CreateFireSparks`: from yellow to red.
-            let spark = |red: f32, size: f32| {
-                let color = Color::srgb(1.0, 1.0 - red, 0.3 * (1.0 - red));
-                Sprite::from_color(color, Vec2::splat(size))
-            };
             let (sprite, at, z, mote) = match emitter.fire {
                 Fire::Embers { half, .. } => (
                     spark(0.6 * roll(), 1.0),
                     at + aside * Vec2::new(half, 4.0),
                     Z_EMBER,
-                    Mote {
-                        vel: Vec2::splat(30.0) + push * 5.0,
-                        lift: 40.0,
-                        drag: 0.4,
-                        jitter: 100.0,
-                        age: 0.0,
-                        life: 1.0 + roll(),
-                        lands: false,
-                    },
+                    ember(Vec2::splat(30.0) + push * 5.0, roll()),
                 ),
                 Fire::Smoke { wobble, z, .. } => {
                     // `smokeXI`, `smokeYI` and `baseLifetime`.
@@ -386,6 +395,7 @@ pub fn run_emitters(
                         age: 0.0,
                         life: (0.35 + 0.2 * roll()) * (14.0 + 3.0 * roll()),
                         lands: false,
+                        frames: 8,
                     };
                     (puff, at + aside * 6.0, z, mote)
                 }
@@ -403,6 +413,7 @@ pub fn run_emitters(
                         age: 0.0,
                         life: 0.25 + 0.25 * roll(),
                         lands: true,
+                        frames: 0,
                     };
                     let red = (0.4 + 0.3 * roll()) * roll();
                     let size = 1.0 + 0.5 * roll();
@@ -415,6 +426,50 @@ pub fn run_emitters(
             *layer = (*layer + 1) % LAYERS;
             commands.spawn((mote, sprite, Transform::from_translation(at.extend(z))));
         }
+    }
+}
+
+/// `Helicopter.Update` of a falling one: `CreateBlackPlumeParticle` over it and
+/// `CreateFireSparks`, two of each.
+pub fn smoulder(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    at: Vec2,
+    rng: &mut u32,
+    order: &mut u32,
+) {
+    let mut roll = || next_unit(rng);
+    let mut puffs = vec![];
+    for left in [-5.0, 1.0] {
+        let push = Vec2::from_angle(roll() * PI * 2.0) * roll().sqrt();
+        let puff = Sprite {
+            image: sprites.black_smoke[usize::from(roll() < 0.5)].clone(),
+            rect: Some(frame_rect(0, 0, 16.0)),
+            ..default()
+        };
+        let mote = Mote {
+            vel: Vec2::Y * 45.0 + push * 16.0,
+            lift: 15.0,
+            drag: 0.1,
+            jitter: 0.0,
+            age: 0.0,
+            life: (0.35 + 0.2 * roll()) * 1.5,
+            lands: false,
+            frames: 4,
+        };
+        let place = at + Vec2::new(left + 8.0 * roll(), 24.0);
+        puffs.push((mote, puff, place, layer(0.0)));
+    }
+    for left in [-5.0, -1.0] {
+        let push = Vec2::from_angle(roll() * PI * 2.0) * roll().sqrt();
+        let mote = ember(Vec2::Y * 15.0 + push * 7.0, roll());
+        let place = at + Vec2::X * (left + 10.0 * roll()) + push * 10.0;
+        puffs.push((mote, spark(0.65 * roll(), 1.0), place, layer(1.0)));
+    }
+    for (mote, sprite, at, z) in puffs {
+        let place = at.extend(z + *order as f32 * 1e-4);
+        *order = (*order + 1) % 1000;
+        commands.spawn((mote, sprite, Transform::from_translation(place)));
     }
 }
 
@@ -441,9 +496,10 @@ pub fn drift_motes(
         let cell = (cell_of(tf.translation.x), cell_of(tf.translation.y));
         if mote.age >= mote.life || (mote.lands && grid.is_solid(cell.0, cell.1)) {
             commands.entity(entity).try_despawn();
-        } else if sprite.rect.is_some() {
-            let frame = (mote.age / mote.life * 64.0) as usize;
-            sprite.rect = Some(frame_rect(frame % 8, frame / 8, 16.0));
+        } else if mote.frames > 0 {
+            let side = mote.frames;
+            let frame = (mote.age / mote.life * (side * side) as f32) as usize;
+            sprite.rect = Some(frame_rect(frame % side, frame / side, 16.0));
         }
     }
 }

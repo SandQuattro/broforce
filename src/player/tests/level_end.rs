@@ -1,6 +1,5 @@
 //! `GameModeController.LevelFinish` and what calls it.
 
-use super::barrels::count;
 use super::beefy_satan::place_hero;
 use super::spikes::count_lives;
 use super::*;
@@ -10,7 +9,7 @@ use crate::bosses::{
 };
 use crate::doodads::DoodadSprites;
 use crate::enemies::spawn_world_hazards_and_bosses;
-use crate::extraction::{ExtractionHeli, ExtractionState, update_extraction};
+use crate::extraction::{ExtractionPhase, ExtractionState, update_extraction};
 use crate::flow::MissionFail;
 use crate::level::{CAMPAIGN_MISSIONS, CampaignState, LevelData, load_mission_level};
 use crate::save::CampaignProgress;
@@ -69,12 +68,12 @@ fn the_victory_screen_comes_two_seconds_after_the_end_and_without_a_helicopter()
     assert!(!end(&app).is_over());
     wait(&mut app, 0.2);
     assert!(end(&app).is_over());
-    assert!(!end(&app).is_boarded() && !end(&app).heli_active());
+    assert!(end(&app).phase == ExtractionPhase::Won && !end(&app).is_boarded());
     wait(&mut app, 1.8);
     assert!(!is_completed(&app));
     wait(&mut app, 0.2);
     assert!(is_completed(&app) && end(&app).overlay_spawned);
-    assert_eq!(count::<ExtractionHeli>(&mut app), 0);
+    assert_eq!(end(&app).order, None);
 }
 
 #[test]
@@ -240,7 +239,7 @@ fn the_swamp_of_hell_ends_at_its_far_end() {
         assert!(!end(&app).is_over());
         wait(&mut app, 0.3);
         assert_eq!(end(&app).is_over(), ends);
-        assert!(!end(&app).heli_active());
+        assert!(end(&app).order.is_none());
     }
 }
 
@@ -328,7 +327,7 @@ fn the_elevator_of_the_aliens_takes_the_hero_out_of_the_level() {
     wait(&mut app, 0.7);
     assert!(!end(&app).is_over());
     wait(&mut app, 0.1);
-    assert!(end(&app).is_over() && !end(&app).heli_active());
+    assert!(end(&app).is_over() && end(&app).order.is_none());
     wait(&mut app, 2.2);
     let way = lift_at(&mut app) - place;
     // It gathers speed for 0.05 s.

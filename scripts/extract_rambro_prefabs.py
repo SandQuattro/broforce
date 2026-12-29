@@ -34,6 +34,7 @@ TEXTURES = {
     # Extraction helicopter prefab sheets and Area Liberated victory screen UI.
     "Helicopter_spin": "props/heli_spin_sheet.rgba",
     "Helicopter_Rotor_Spin": "props/heli_rotor_sheet.rgba",
+    "Helicopter_Rotor_Spin_Bloody": "props/heli_rotor_bloody.rgba",
     "Mookcopter_SideBlade": "props/heli_tail_blade.rgba",
     "helicopter_ropeladder": "props/heli_ladder_rung.rgba",
     "areaLiberated": "props/area_liberated.rgba",

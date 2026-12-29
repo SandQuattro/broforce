@@ -1,8 +1,7 @@
 //! Original Broforce audio playback: per-bro `SoundHolder` + `SoundHolderVoice`
 //! multi-variant SFX banks, `SoundHolderAnnouncer` voiceovers for all 48 bros
 //! and mission events, pitch variation, debounce, and dynamic background music
-//! (`music_menu`, `music_action`, `music_boss`, `victory`, plus looping
-//! `heli_loop` during extraction).
+//! (`music_menu`, `music_action`, `music_boss`, `victory`).
 
 use std::time::Duration;
 
@@ -153,6 +152,8 @@ pub enum Sfx {
     Melt,
     SawCut,
     SawLooseCut,
+    /// `Helicopter.hitEffect`.
+    RotorCut,
     SawDetach,
     SawBounce,
     SawGrind,
@@ -388,7 +389,6 @@ pub struct SoundBank {
     pub music_hell_chase: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
     pub music_flight: Handle<AudioSource>,
-    pub heli_loop: Handle<AudioSource>,
     pub flight_engine: Handle<AudioSource>,
 }
 
@@ -445,7 +445,6 @@ impl SoundBank {
             music_hell_chase: clip("music_hell_chase"),
             music_victory: clip("victory"),
             music_flight: clip("music_flight"),
-            heli_loop: clip("heli_loop"),
             flight_engine: clip("flight_engine"),
         }
     }
@@ -589,6 +588,7 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::Melt => bro_audio::WORLD_MELT,
         Sfx::SawCut => bro_audio::WORLD_SAW_CUT,
         Sfx::SawLooseCut => bro_audio::WORLD_SAW_LOOSE_CUT,
+        Sfx::RotorCut => bro_audio::WORLD_ROTOR_CUT,
         Sfx::SawDetach => bro_audio::WORLD_SAW_DETACH,
         Sfx::SawBounce => bro_audio::WORLD_SAW_BOUNCE,
         Sfx::SawGrind => bro_audio::WORLD_SAW_GRIND,
@@ -819,6 +819,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::HuggerPanic | Sfx::MelterPanic => 0.33,
         Sfx::MookLaugh => 0.35,
         Sfx::EggDeath | Sfx::HuggerGrab | Sfx::HuggerDeath | Sfx::ExitPortalSpawn => 0.4,
+        Sfx::RotorCut => 0.4,
         Sfx::ScoutCry | Sfx::AlarmSwitch => 0.4,
         Sfx::GrenadierThrow => 0.25,
         Sfx::GrenadeBlast => 0.7,
@@ -1164,7 +1165,6 @@ pub enum MusicTrack {
 #[derive(Resource, Default)]
 pub struct MusicState {
     pub current: MusicTrack,
-    pub heli_playing: bool,
     /// The track of the last event of the level.
     ordered: Option<MusicTrack>,
     /// How much of the volume is gone, and how fast it goes.
@@ -1175,6 +1175,7 @@ pub struct MusicState {
 #[derive(Component)]
 pub struct MusicPlayer;
 
+/// Of the helicopter on the mission screen.
 #[derive(Component)]
 pub struct HeliLoopAudio;
 
@@ -1203,8 +1204,7 @@ impl MusicState {
     }
 }
 
-/// Manages looping level/boss music, one-shot victory fanfare, and looping
-/// extraction helicopter rotor audio.
+/// Manages looping level/boss music and the one-shot victory fanfare.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_music(
     time: Res<Time>,
@@ -1221,10 +1221,6 @@ pub fn update_music(
     evil_q: Query<(&PureEvil, &Transform)>,
     kopter_q: Query<&Terrorcopter>,
     mut music_q: Query<(Entity, Option<&mut AudioSink>), With<MusicPlayer>>,
-    mut heli_q: Query<
-        (Entity, Option<&mut AudioSink>),
-        (With<HeliLoopAudio>, Without<MusicPlayer>),
-    >,
 ) {
     let Some(bank) = bank else {
         return;
@@ -1313,28 +1309,6 @@ pub fn update_music(
             }
         }
     }
-
-    let want_heli = extraction.heli_active() && !fail.active;
-    if want_heli && !state.heli_playing {
-        state.heli_playing = true;
-        commands.spawn((
-            AudioPlayer::new(bank.heli_loop.clone()),
-            PlaybackSettings::LOOP.with_volume(Volume::Linear(0.35 * vol_scale)),
-            HeliLoopAudio,
-        ));
-    } else if !want_heli && state.heli_playing {
-        state.heli_playing = false;
-        for (e, _) in &heli_q {
-            commands.entity(e).try_despawn();
-        }
-    } else if want_heli && settings.as_ref().is_some_and(|s| s.is_changed()) {
-        let v = Volume::Linear(0.35 * vol_scale);
-        for (_, sink) in &mut heli_q {
-            if let Some(mut s) = sink {
-                s.set_volume(v);
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -1354,7 +1328,6 @@ pub(crate) mod tests {
             music_hell_chase: Handle::default(),
             music_victory: Handle::default(),
             music_flight: Handle::default(),
-            heli_loop: Handle::default(),
             flight_engine: Handle::default(),
         }
     }
@@ -1517,20 +1490,18 @@ pub(crate) mod tests {
             MusicTrack::Boss
         );
 
-        // Boarding extraction chopper -> victory fanfare + heli loop.
+        // Boarding the helicopter -> victory fanfare.
         app.world_mut().resource_mut::<ExtractionState>().phase =
             crate::extraction::ExtractionPhase::Leaving;
         app.update();
         let st = app.world().resource::<MusicState>();
         assert_eq!(st.current, MusicTrack::Victory);
-        assert!(st.heli_playing);
 
-        // Mission fail -> silent music, heli stops.
+        // Mission fail -> silent music.
         app.world_mut().resource_mut::<MissionFail>().active = true;
         app.update();
         let st = app.world().resource::<MusicState>();
         assert_eq!(st.current, MusicTrack::Silent);
-        assert!(!st.heli_playing);
 
         // The map and the flight to the next territory have their own music.
         app.insert_resource(MissionFail::default());

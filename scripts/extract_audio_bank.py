@@ -590,6 +590,9 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_ELEVATOR_START": ["Lift_LargePlatformStart01", "Lift_LargePlatformStart02"],
     "WORLD_ELEVATOR_STOP": ["Lift_LargePlatformStop08", "Lift_LargePlatformStop06_v2"],
     "WORLD_ELEVATOR_LOOP": ["Lift_SmallPlatformLoop02_Low"],
+    # `Helicopter`: `helicopterSound` and `hitEffect`.
+    "WORLD_HELICOPTER_LOOP": ["Helicopter_Loop03"],
+    "WORLD_ROTOR_CUT": ["Blood_Splat_Gib04"],
     "SIG_NEURALISER": ["Neuraliser"],
     "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],
     "SIG_HOLO_TELEPORT": ["BF_Snake_Holo_Teleport"],

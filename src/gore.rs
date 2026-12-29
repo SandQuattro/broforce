@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use crate::assets::gib_prefabs::{
     BEEHIVE_GIBS, BIG_HEAD, BONE_GIBS, CROSS_GIBS, DOOR_LEAF_GIBS, EGG_GIBS, FACE_HUGGER_GIBS,
-    GRENADIER_HEAD, GibPart, HEAVY_GIBS, MEGA_DOG_GIBS, MOUTH_GIBS, OPEN_EGG_GIBS,
+    GRENADIER_HEAD, GibPart, HEAVY_GIBS, HELICOPTER_GIBS, MEGA_DOG_GIBS, MOUTH_GIBS, OPEN_EGG_GIBS,
     OPEN_EGG_LEFT_GIBS, OPEN_EGG_RIGHT_GIBS, SAW_BLADE_GIBS, SOLDIER_GIBS, SOLDIER_HEAD,
     WORM_HEAD_GIBS, XENOMORPH_GIBS,
 };
@@ -558,6 +558,7 @@ pub fn spawn_gore(
                     Breakable::OpenEgg(_) => (&bodies.egg, &OPEN_EGG_GIBS),
                     Breakable::Mouth => (&bodies.mouth_gibs, &MOUTH_GIBS),
                     Breakable::Bone(stain) => (&bodies.bone_gibs[stain as usize], &BONE_GIBS),
+                    Breakable::Helicopter => (&bodies.helicopter_gibs, &HELICOPTER_GIBS),
                 };
                 let kind = match doodad {
                     Breakable::Egg | Breakable::OpenEgg(_) | Breakable::Mouth => {

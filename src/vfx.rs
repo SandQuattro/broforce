@@ -674,6 +674,7 @@ pub enum Breakable {
     Mouth,
     /// Of a `ProctolSpike`.
     Bone(crate::bone_trap::Stain),
+    Helicopter,
 }
 
 /// Combat visual effect requests dispatched from gameplay systems.

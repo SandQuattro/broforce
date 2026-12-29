@@ -39,6 +39,7 @@ HOLDERS = {
     "Torture cross X": ("CROSS_GIBS", "The cross of Hell."),
     "AssMouth Gib Holder": ("MOUTH_GIBS", "`AssMouthOrifice`."),
     "GibHolderSpikes": ("BONE_GIBS", "`ProctolSpike`."),
+    "GibHolderHelicopter": ("HELICOPTER_GIBS", "`Helicopter`."),
 }
 # Its head holds a mirrored `GibHolder`.
 WORM = "Hell MiniBoss BoneWorm"
@@ -71,6 +72,10 @@ SHEETS = {
     "SpikeGibs": "bone_gibs",
     "SpikeGibsRed": "bone_gibs_red",
     "SpikeGibGreen": "bone_gibs_green",
+    "helicoptergibs": "helicopter_gibs",
+    # `plumePuffParticleBlack1` and 2.
+    "BlackSmokePuff3": "black_smoke_1",
+    "BlackSmokePuff2": "black_smoke_2",
 }
 
 
