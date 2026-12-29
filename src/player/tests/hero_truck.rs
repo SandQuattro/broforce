@@ -5,7 +5,8 @@ use super::*;
 use crate::doodads::{DoodadSprites, Mook, MookKind, spawn_mook_entity, update_enemy_bullets};
 use crate::hero_truck::{HeroTruck, drive_hero_truck, spawn_hero_truck, truck_platforms};
 use crate::intro::update_intro;
-use crate::level::parse_level;
+use crate::level::{CampaignState, parse_level};
+use crate::save::CampaignProgress;
 use crate::terrain::{OneWayPlatform, OneWayPlatforms};
 
 /// Where the truck stops, and the top of the earth.
@@ -209,4 +210,104 @@ fn the_truck_leaves_the_platforms_of_others_alone() {
     let platforms = &app.world().resource::<OneWayPlatforms>().0;
     assert_eq!(platforms.len(), 4, "{platforms:?}");
     assert!(expected.iter().all(|platform| platforms.contains(platform)));
+}
+
+/// Heroes who already had `amount` missions in which the truck ran somebody
+/// over play the mission `index`.
+fn play_mission(app: &mut App, index: usize, amount: u32) {
+    let mut progress = CampaignProgress::default();
+    progress.truck.amount = amount;
+    app.insert_resource(progress);
+    app.insert_resource(CampaignState { index });
+}
+
+fn bloody_missions(app: &App) -> u32 {
+    app.world().resource::<CampaignProgress>().truck.amount
+}
+
+/// `lastMissionThatBloodiedTheTruck`: two victims of one mission are one step.
+#[test]
+fn the_truck_gets_bloodier_when_it_runs_somebody_over() {
+    let column = |app: &App, truck| {
+        let sprite = app.world().get::<Sprite>(truck).unwrap();
+        sprite.rect.unwrap().min.x / 96.0
+    };
+    let (mut app, truck) = earth();
+    play_mission(&mut app, 3, 0);
+    wait(&mut app, 0.1);
+    assert_eq!((bloody_missions(&app), column(&app, truck)), (0, 10.0));
+    for x in [60.0, 100.0] {
+        soldier(&mut app, Vec2::new(x, GROUND));
+    }
+    wait(&mut app, 1.5);
+    assert_eq!((bloody_missions(&app), column(&app, truck)), (1, 9.0));
+    // `HitUnits` of a falling truck does not count.
+    app.world_mut().resource_mut::<CampaignState>().index = 4;
+    fill(&mut app, 2..10, 1..4, 0);
+    let below = soldier(&mut app, Vec2::new(STOP, 8.0));
+    wait(&mut app, 1.0);
+    assert!(!is_alive(&app, below));
+    assert_eq!(bloody_missions(&app), 1);
+}
+
+/// `bloodDrip1` and `bloodDrip2`.
+#[test]
+fn blood_drips_from_a_truck_after_ten_bloody_missions() {
+    // The places and the times of the drops after the truck has stopped.
+    let drops = |amount| {
+        let (mut app, truck) = earth();
+        play_mission(&mut app, 0, amount);
+        wait(&mut app, 1.5);
+        let feet = feet(&app, truck);
+        let mut drops = [vec![], vec![]];
+        for step in 0..12 * 60 {
+            wait(&mut app, 1.0 / 60.0);
+            let mut looks = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+            for look in looks.drain() {
+                let VfxEvent::BloodDrip { kind, pos } = look else {
+                    continue;
+                };
+                assert!(!kind.has_green_blood());
+                let at = pos - feet;
+                assert!((at.y - 18.47).abs() < 0.01, "{at}");
+                let side = usize::from(at.x > 38.0);
+                let aside = at.x - [32.94, 44.19][side];
+                assert!(aside.abs() <= 3.0, "{at}");
+                drops[side].push((aside, step as f32 / 60.0));
+            }
+        }
+        drops
+    };
+    assert_eq!(drops(9), [vec![], vec![]]);
+    for amount in [10, 25] {
+        for drops in drops(amount) {
+            assert_eq!(drops.len(), 4, "{drops:?}");
+            for pair in drops.windows(2) {
+                let [(aside, start), (other, end)] = [pair[0], pair[1]];
+                assert!((end - start - 3.0).abs() < 0.04, "{drops:?}");
+                assert_ne!(aside, other);
+            }
+        }
+    }
+}
+
+/// `ParticleSpawner.Start`: the first drops fall while the truck drives in.
+#[test]
+fn the_first_drops_fall_within_the_first_second_or_so() {
+    let (mut app, _) = earth();
+    play_mission(&mut app, 0, 10);
+    let mut times = vec![];
+    for step in 0..90 {
+        wait(&mut app, 1.0 / 60.0);
+        let mut looks = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+        let is_drip = |look: &VfxEvent| matches!(look, VfxEvent::BloodDrip { .. });
+        let count = looks.drain().filter(is_drip).count();
+        times.extend(vec![step as f32 / 60.0; count]);
+    }
+    assert_eq!(times.len(), 2, "{times:?}");
+    assert!(
+        times.iter().all(|time| (0.18..1.25).contains(time)),
+        "{times:?}"
+    );
+    assert_ne!(times[0], times[1]);
 }
