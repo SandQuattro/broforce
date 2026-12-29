@@ -1,13 +1,18 @@
 //! Embers, smoke, torches and lanterns of the burning jungle and of Hell.
 
+use super::beefy_satan::place_hero;
+use super::block_fires;
+use super::grenadier::is_dead;
 use super::hanging::{furnish, hall};
 use super::*;
-use crate::doodads::FirePatch;
+use crate::block_fires::burn_blocks;
+use crate::doodads::{Mook, MookExtra, burn_units, update_enemy_bullets};
 use crate::hell_air::{
     Lantern, Link, Mote, Torch, break_torches, drift_motes, run_emitters, sway_lanterns,
 };
 use crate::level::Doodad;
 use crate::parallax::ParallaxCamera;
+use crate::player::bros::spawn_strike;
 use crate::terrain::Z_TERRAIN;
 
 const BURNING: u8 = 2;
@@ -26,6 +31,8 @@ fn furnished(theme: u8, variation: i32, row: i32, camera_x: f32) -> App {
     let systems = (run_emitters, drift_motes, break_torches, sway_lanterns);
     let systems = systems.chain().after(crate::doodads::resolve_doodad_hits);
     app.add_systems(Update, systems.before(update_bullets));
+    let fires = (burn_blocks, burn_units).chain().after(update_bullets);
+    app.add_systems(Update, fires);
     let doodad = Doodad {
         x: 10,
         y: row,
@@ -137,7 +144,6 @@ fn a_shot_torch_breaks_and_the_bullet_flies_on() {
     };
     run_for(&mut app, 0.6, fire);
     assert_eq!(count::<Torch>(&mut app), 0);
-    assert_eq!(count::<FirePatch>(&mut app), 1);
     let world = app.world_mut();
     let mut shots = world.query_filtered::<&Transform, With<Bullet>>();
     let farthest = shots.iter(world).map(|tf| tf.translation.x);
@@ -156,7 +162,52 @@ fn a_torch_falls_with_its_floor() {
     assert!(!burning.is_empty() && burning.iter().all(|at| at.y < 80.0 + 14.0));
     wait(&mut app, 0.6);
     assert_eq!(count::<Torch>(&mut app), 0);
-    assert_eq!(count::<FirePatch>(&mut app), 1);
+    // `BurnGround_Local` at the place where it breaks.
+    assert_eq!(block_fires::flames(&mut app, 0.3), [9, 10, 11].into());
+}
+
+fn shoot_torch(app: &mut App) {
+    let (at, half) = (Vec2::new(SPOT, 24.0), Vec2::splat(3.0));
+    spawn_strike(
+        &mut app.world_mut().commands(),
+        "",
+        at,
+        half,
+        1,
+        1,
+        Vec2::ZERO,
+    );
+    wait(app, 0.05);
+    assert_eq!(count::<Torch>(app), 0);
+}
+
+/// `DoodadPieceFirey.Death`: the piece is 17 px lower than its picture, so that it breaks
+/// in its floor.
+#[test]
+fn a_shot_torch_burns_the_ground_beside_it_and_those_who_are_near() {
+    let mut app = furnished(HELL, 14, 1, SPOT);
+    let near_and_far = [18.0, -24.0].map(|dx| {
+        let mook = spawn_mook(&mut app, Vec2::new(SPOT + dx, 8.0), 9);
+        app.world_mut().get_mut::<Mook>(mook).unwrap().stun = 9.0;
+        mook
+    });
+    shoot_torch(&mut app);
+    let burns = near_and_far.map(|mook| app.world().get::<MookExtra>(mook).unwrap().burning > 0.0);
+    assert_eq!(burns, [true, false]);
+    assert_eq!(block_fires::flames(&mut app, 0.3), [9, 11].into());
+}
+
+/// `HitLivingUnits` with nobody to spare.
+#[test]
+fn a_breaking_torch_kills_the_hero_beside_it() {
+    for (dx, lives) in [(-18.0, false), (-24.0, true)] {
+        let mut app = furnished(HELL, 14, 1, SPOT);
+        app.add_systems(Update, update_enemy_bullets);
+        place_hero(&mut app, Vec2::new(SPOT + dx, 8.0));
+        shoot_torch(&mut app);
+        wait(&mut app, 0.1);
+        assert_eq!(!is_dead(&mut app), lives, "{dx}");
+    }
 }
 
 /// `JigglyBit`: the swing dies out in two seconds; whoever passes renews it.

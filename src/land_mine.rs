@@ -205,6 +205,7 @@ pub fn update_land_mines(
             radius: RADIUS,
             damage: DAMAGE,
             units: UNITS,
+            ..default()
         });
         if is_buried {
             enemy_booms.write(EnemyExplosion {

@@ -6,7 +6,7 @@ use super::brutes::{BruteHunt, brute_strikes};
 use super::corpses::spawn_mook_corpse;
 use super::enemy_bullets::{ENEMY_BULLET_LIFE, ENEMY_BULLET_SPEED, EnemyBullet};
 use super::evil_grenades::{self, drop_grenade};
-use super::fire::{Blaze, FirePatch};
+use super::fire::Blaze;
 use super::mook_kinds::MookKind;
 use super::mook_mind::{Foe, Mind, Nature, Senses, Word};
 use super::mook_spawn::MOOK_CANOPY;
@@ -268,6 +268,7 @@ pub(crate) fn trigger_suicide_detonation(
             radius: 40.0,
             damage: SUICIDE_DAMAGE,
             units: BOMBER_BLAST,
+            ..default()
         });
     }
     if let Some(eb) = enemy_booms.as_deref_mut() {
@@ -277,11 +278,7 @@ pub(crate) fn trigger_suicide_detonation(
             damage: SUICIDE_DAMAGE,
         });
     }
-    commands.spawn(Blaze::new(70.0, 1).at(pos));
-    commands.spawn((
-        FirePatch::new(3.0, 2),
-        Transform::from_xyz(pos.x, pos.y, 0.0),
-    ));
+    commands.spawn(Blaze::new(70.0, 1).lighting_blocks().at(pos));
     emit_vfx(
         vfx,
         VfxEvent::Explosion {

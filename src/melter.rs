@@ -65,6 +65,7 @@ pub fn burst(
                 radius: 30.0,
                 damage: 9,
                 units: UnitBlast::new(46.0, 30.0, 500.0, 300.0),
+                ..default()
             },
             heroes: if is_harmless { 0.0 } else { 33.6 },
             ground: (feet, 20.0, 15),

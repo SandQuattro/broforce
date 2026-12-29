@@ -457,6 +457,7 @@ fn blast(app: &mut App, dx: f32, damage: i32) {
         radius: 40.0,
         damage,
         units: UnitBlast::new(52.0, 40.0, 200.0, 300.0),
+        ..default()
     });
     step_app(app, PlayerInput::default());
 }

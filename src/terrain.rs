@@ -22,7 +22,7 @@ use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, BrickSet, ForegroundSet, PipeSet};
 use crate::assets::{BridgeSprites, L1Piece, L1TerrainSprites};
 use crate::big_blocks::{self, BIG_BRICK, STATUE};
-use crate::block_fires::BlockFires;
+use crate::block_fires::{BlockFires, kindle};
 use crate::decor::{TOWER, TREE_DEPTH, is_wire, layer};
 use crate::doodads::ALIEN_CAGE;
 use crate::eggs;
@@ -1368,6 +1368,17 @@ impl TerrainGrid {
             self.lit_barrels.entry((x, y)).or_insert(fuse);
         }
         fuse.is_some()
+    }
+
+    /// `BarrelBlock.Burn` and `ForceBurn`: its fuse burns anew.
+    pub fn relight_barrel(&mut self, (x, y): (usize, usize)) -> bool {
+        let raw = self.cells[y][x];
+        let fuse = explosive_fuse(raw, barrel_variant_at(self, x, y));
+        let Some(fuse) = fuse.filter(|_| matches!(raw, 16 | 17)) else {
+            return false;
+        };
+        self.lit_barrels.insert((x, y), fuse);
+        true
     }
 
     /// Puts special ammo into some of the crates (`Map.PlaceGround`,
@@ -3319,13 +3330,39 @@ pub fn blast_ground(
     range: f32,
     damage: i32,
 ) -> Vec<((usize, usize), u8)> {
+    wear_ground(center, range, grid, |grid, cell| {
+        crush_terrain_cell(grid, health, cell.0, cell.1, damage)
+    })
+}
+
+/// The same by `DamageType.Fire`.
+pub fn scorch_ground(
+    grid: &mut TerrainGrid,
+    health: &mut TerrainHealth,
+    center: Vec2,
+    range: f32,
+    damage: i32,
+) -> Vec<((usize, usize), u8)> {
+    wear_ground(center, range, grid, |grid, cell| {
+        match kindle(grid, health, cell, damage) {
+            0 => CellDamageResult::None,
+            left => crush_terrain_cell(grid, health, cell.0, cell.1, left),
+        }
+    })
+}
+
+fn wear_ground(
+    center: Vec2,
+    range: f32,
+    grid: &mut TerrainGrid,
+    mut wear: impl FnMut(&mut TerrainGrid, (usize, usize)) -> CellDamageResult,
+) -> Vec<((usize, usize), u8)> {
     let mut struck: HashSet<(usize, usize)> = HashSet::new();
     let mut destroyed = Vec::new();
     for cell in cells_in_circle(grid, center, range * 0.5) {
         let whole = grid.whole_block(cell);
         if struck.insert(whole) {
-            let hit = crush_terrain_cell(grid, health, cell.0, cell.1, damage);
-            if let CellDamageResult::Destroyed(raw) = hit {
+            if let CellDamageResult::Destroyed(raw) = wear(grid, cell) {
                 destroyed.push((whole, raw));
             }
             grid.shove(whole, center.x);

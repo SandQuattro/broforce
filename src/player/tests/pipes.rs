@@ -1,10 +1,10 @@
 //! Pipes that blow up (`PipeBlock`).
 
-use super::barrels::{count, grid, wait_until};
+use super::barrels::{grid, wait_until};
 use super::beefy_satan::place_hero;
 use super::hanging::hall;
 use super::*;
-use crate::doodads::{FirePatch, Mook, update_enemy_bullets, update_lit_barrels};
+use crate::doodads::{Mook, update_enemy_bullets, update_lit_barrels};
 use crate::terrain::{CellDamageResult, TerrainHealth, damage_terrain_cell, update_block_collapse};
 
 const EARTH: u8 = 1;
@@ -123,7 +123,6 @@ fn the_blast_of_a_pipe_kills_the_enemies_near_it() {
     run_for(&mut app, 0.05, PlayerInput::default());
     let lives = |mook| app.world().get::<Mook>(mook).is_some_and(|m| m.alive);
     assert_eq!([near, strong, far].map(lives), [false, true, true]);
-    assert_eq!(count::<FirePatch>(&mut app), 1);
 }
 
 #[test]

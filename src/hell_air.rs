@@ -7,19 +7,22 @@ use bevy::prelude::*;
 
 use crate::assets::decor_prefabs::{HELICOPTER_WRECK, WRECK_SMOKE};
 use crate::audio::{Sfx, emit_sfx};
+use crate::block_fires::Ignition;
 use crate::blood_pool::{Fluid, fill_pit};
 use crate::blows::{Blows, Shell};
 use crate::cross::raise_cross;
 use crate::decor::layer;
 use crate::doodads::{
-    DoodadSprites, EnemyBullet, EnemyClock, FirePatch, Mook, Z_DOODAD, feet_of, frame_rect,
+    Blaze, DoodadSprites, EnemyBullet, EnemyClock, HeroPlace, Mook, MookKind, Z_DOODAD, feet_of,
+    frame_rect, unit_in_reach,
 };
+use crate::flame_worm::strike_hero;
 use crate::hanging::{cell_of, chance};
 use crate::heat_haze::Haze;
 use crate::level::BiomeTheme;
 use crate::maggots::place_maggot;
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::{Bullet, Player, SPRITE_OFFSET_Y};
+use crate::player::{Bullet, EnemyExplosion, Player, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
 use crate::triggers::view_half;
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
@@ -162,7 +165,7 @@ const LAMP_FOOT: f32 = -14.97;
 const LANTERN_HALF: Vec2 = Vec2::new(8.0, 20.0);
 const LANTERN_MIDDLE: Vec2 = Vec2::new(0.0, 1.5);
 
-type NoShot = (Without<Bullet>, Without<EnemyBullet>);
+type NoShot = (Without<Bullet>, Without<EnemyBullet>, Without<Player>);
 
 /// Everything that `ThemeHolder.hellDecorations` places: the air of Hell, its
 /// torches and lanterns, and the maggots, pools and crosses of other modules.
@@ -446,11 +449,13 @@ pub fn drift_motes(
 }
 
 /// A shot breaks a torch at once; without its floor it breaks where it falls
-/// down. Both set the ground on fire (`DoodadPieceFirey.Death`).
+/// down. Both set the ground and those near it alight (`DoodadPieceFirey.Death`).
 pub fn break_torches(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     mut blows: Blows,
+    hero: HeroPlace,
+    mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     mut torches: Query<(Entity, &mut Torch, &mut Emitter, &mut Transform), NoShot>,
 ) {
     /// `DoodadPiece`: the gravity and half of `size`.
@@ -511,8 +516,15 @@ pub fn break_torches(
                 count: 28,
             };
             emit_vfx(&mut fb.vfx, paper);
-            let place = Transform::from_translation((pos + Vec2::Y * TILE).extend(0.0));
-            blows.commands.spawn((FirePatch::new(2.4, 1), place));
+            blows.commands.spawn(Ignition::Rays(24.0).at(pos));
+            // `HitLivingUnits`, which does not spare the hero.
+            blows.commands.spawn(Blaze::new(12.0, 3).at(pos));
+            let size = MookKind::Regular.unit_size();
+            if let Some(feet) = hero.feet()
+                && unit_in_reach(pos, Vec2::splat(12.0), feet, size)
+            {
+                strike_hero(&mut enemy_booms, feet, 3);
+            }
         }
     }
 }

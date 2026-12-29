@@ -9,7 +9,7 @@
 //!   - Emits two billowing `32×32×10` flame streams every shot:
 //!     - Stream 1: `(X + 11*dir, Y + 6)` at `(120*dir + xI, rand(-30..+30))`, `life = 0.35 s`
 //!     - Stream 2: `(X + 11*dir, Y + 7)` at `(150*dir + xI, rand(-35..+35))`, `life = 0.36 s`
-//!   - Ignites Mooks into burning panic (`BurnOthers`) and sets soft terrain alight (`FirePatch`).
+//!   - Ignites Mooks into burning panic (`BurnOthers`) and sets wood alight.
 //! - **Special (`GrenadeFlameWave` -> `flameWaveExplosion`):**
 //!   - Throws the `GrenadeFlameWave` incendiary canister (`life = 1.6 s`,
 //!     `range = 35 px`, `damage = 25`).
@@ -17,7 +17,7 @@
 //!     (`totalExplosions = 55`, `explosionRate = 0.15 s`, `damageAmount = 3`,
 //!     `burnGround = true`) that pours through open corridors and tunnels around
 //!     solid walls, emitting billowing `FlamePuff`s, igniting enemies, and
-//!     lighting ground `FirePatch`es on every floor tile it washes over.
+//!     lighting the wood beside its way.
 //! - **Custom Melee (`meleeType = 5` — Mr. T Heavy Dash-Punch):**
 //!   - `row 8 cols 25..=31` ground (`row 9` airborne), starts on `frame = 1`,
 //!     combo follow-up chaining (`meleeFollowUp`), forward dash lunge
@@ -31,10 +31,13 @@ use std::collections::HashSet;
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef, SpecialDef};
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::FirePatch;
+use crate::block_fires::Ignition;
+use crate::hanging::chance;
 use crate::parallax::TILE;
 use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
+
+use super::flame_wall::FORCE_DAMAGE_GROUND_CHANCE;
 
 use super::super::specials::Grenade;
 use super::super::weapons::{spawn_primary_shot, spread_next};
@@ -311,10 +314,10 @@ pub(crate) fn step_flame_wave_cloud(
                     },
                     Transform::from_xyz(wx, wy, Z_BULLET),
                 ));
-                // `burnGround`: ignite ground `FirePatch` on floor-supported cells!
-                if nr > 0 && grid.is_solid(nc, nr - 1) {
-                    commands.spawn((FirePatch::new(2.4, 1), Transform::from_xyz(wx, wy, 0.0)));
-                }
+                // `burnGround`: around the cell that the flame comes from.
+                let from = Vec2::new(c as f32, r as f32) * TILE;
+                let is_forced = chance(wx + wy * 0.7 + wave.elapsed) < FORCE_DAMAGE_GROUND_CHANCE;
+                commands.spawn(Ignition::Beside { is_forced }.at(from));
             }
         }
 

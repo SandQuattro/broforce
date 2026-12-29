@@ -163,6 +163,7 @@ fn the_acid_reaches_the_middle_of_the_hero() {
                 radius: 0.0,
                 damage: 0,
                 units: UnitBlast::default(),
+                ..default()
             },
             heroes: 20.0,
             ground: (Vec2::ZERO, 0.0, 0),

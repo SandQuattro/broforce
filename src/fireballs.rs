@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs::{BROS, ProjectileDef};
 use crate::audio::{Sfx, emit_sfx};
+use crate::block_fires::Ignition;
 use crate::doodads::{
     Blaze, DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, Z_ENEMY_BULLET, frame_rect,
     unit_in_reach,
@@ -257,7 +258,8 @@ pub fn fly_fireballs(
         // `MakeEffects`.
         let (burn_range, burns_at) = look.burns;
         if chance(at.x + fire.age) <= burns_at {
-            commands.spawn(Blaze::new(burn_range, 1).at(at));
+            commands.spawn(Blaze::new(burn_range, 1).lighting_blocks().at(at));
+            commands.spawn(Ignition::Rays(burn_range).at(at));
         }
         if !look.blasts {
             emit_vfx(&mut fb.vfx, VfxEvent::FlamePuff { pos: at });

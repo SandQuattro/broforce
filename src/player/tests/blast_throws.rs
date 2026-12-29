@@ -24,7 +24,7 @@ use crate::player::bros::tank_bro_tank::{TANK_OFFSET_Y, TankBroTank};
 use crate::triggers::{TriggerRuntime, update_triggers};
 use crate::vehicles::Roofs;
 
-type Blow = Box<dyn Fn(&mut App, Vec2)>;
+pub(super) type Blow = Box<dyn Fn(&mut App, Vec2)>;
 
 /// What goes off, and what the original does to the units then.
 struct Case {
@@ -79,7 +79,7 @@ impl Case {
     }
 }
 
-fn put(app: &mut App, what: impl Bundle, place: Vec2) -> Entity {
+pub(super) fn put(app: &mut App, what: impl Bundle, place: Vec2) -> Entity {
     let looks = (
         Sprite::default(),
         Transform::from_translation(place.extend(Z_BULLET)),
@@ -87,7 +87,7 @@ fn put(app: &mut App, what: impl Bundle, place: Vec2) -> Entity {
     app.world_mut().spawn((what, looks)).id()
 }
 
-fn shot_of(class: &'static str, range: f32, age: f32) -> Bullet {
+pub(super) fn shot_of(class: &'static str, range: f32, age: f32) -> Bullet {
     Bullet {
         vel: Vec2::ZERO,
         life: 0.0,
@@ -104,27 +104,27 @@ fn shot_of(class: &'static str, range: f32, age: f32) -> Bullet {
 }
 
 /// The end of a shot `age` seconds after it was fired.
-fn shot(class: &'static str, range: f32, age: f32) -> Blow {
+pub(super) fn shot(class: &'static str, range: f32, age: f32) -> Blow {
     Box::new(move |app, place| {
         put(app, shot_of(class, range, age), place);
     })
 }
 
-fn satchel(class: &'static str, range: f32) -> Blow {
+pub(super) fn satchel(class: &'static str, range: f32) -> Blow {
     Box::new(move |app, place| {
         let pack = SachelPackSticky::free(SpawnStick::default());
         put(app, (shot_of(class, range, 1.0), pack), place);
     })
 }
 
-fn barrel(variant: usize) -> Blow {
+pub(super) fn barrel(variant: usize) -> Blow {
     Box::new(move |app, place| {
         put(app, BarrelExplosion { variant }, place);
     })
 }
 
 /// A missile of an enemy that ends in the air.
-fn missile(health: i32, is_shell: bool) -> Blow {
+pub(super) fn missile(health: i32, is_shell: bool) -> Blow {
     Box::new(move |app, place| {
         let mut rocket = EnemyRocket::new(Vec2::ZERO, 0.0);
         (rocket.health, rocket.is_shell) = (health, is_shell);
@@ -141,7 +141,7 @@ fn enemy_bomb(app: &mut App, place: Vec2) {
     put(app, bomb, place);
 }
 
-fn sticky_grenade(app: &mut App, place: Vec2) {
+pub(super) fn sticky_grenade(app: &mut App, place: Vec2) {
     let pack = SachelPackSticky::free(SpawnStick::default());
     let sticky = StickyPrimaryGrenade {
         rot_vel_deg: 0.0,
@@ -153,12 +153,12 @@ fn sticky_grenade(app: &mut App, place: Vec2) {
     put(app, (shot, pack, sticky), place);
 }
 
-fn bomb(app: &mut App, place: Vec2) {
+pub(super) fn bomb(app: &mut App, place: Vec2) {
     let shot = shot_of("DemolitionBroBomb", 16.0, 1.0);
     put(app, (shot, DemolitionBomb), place);
 }
 
-fn turkey(app: &mut App, place: Vec2) {
+pub(super) fn turkey(app: &mut App, place: Vec2) {
     let grenade = Grenade {
         vel: Vec2::ZERO,
         life: 0.0,
@@ -177,7 +177,7 @@ fn turkey(app: &mut App, place: Vec2) {
 }
 
 /// The middle of the car is 6 px above its wheels.
-fn toy_car(app: &mut App, place: Vec2) {
+pub(super) fn toy_car(app: &mut App, place: Vec2) {
     let car = RemoteControlCar {
         vel: Vec2::ZERO,
         dir: 1.0,
@@ -196,7 +196,7 @@ fn toy_car(app: &mut App, place: Vec2) {
 }
 
 /// It blows up 8 px before its middle.
-fn flying_tank(app: &mut App, place: Vec2) {
+pub(super) fn flying_tank(app: &mut App, place: Vec2) {
     let tank = PropaneRocket {
         speed: 0.0,
         timer: 0.0,
@@ -236,7 +236,7 @@ fn wreck(app: &mut App, place: Vec2) {
 }
 
 /// One who burns to death.
-fn bomber(app: &mut App, place: Vec2) {
+pub(super) fn bomber(app: &mut App, place: Vec2) {
     let bomber = enemy(app, MookKind::Suicide, place, false);
     let mut ex = app.world_mut().get_mut::<MookExtra>(bomber).unwrap();
     (ex.burning, ex.burn_damage) = (0.001, 4);
@@ -553,9 +553,11 @@ fn a_blast_hurts_or_throws_the_enemies() {
                 });
                 let is_hurt = away < case.kill_range;
                 // Acid leaves one point to those within its whole range.
-                let hp = extra(&app, soldier).hp;
-                let is_covered = hp == 1 && away < case.range;
-                assert!(is_covered || (hp < HEALTH) == is_hurt, "{what}: {hp}");
+                let ex = extra(&app, soldier);
+                let is_covered = ex.hp == 1 && away < case.range;
+                // Fire takes its time.
+                let hurts = ex.hp < HEALTH || ex.burn_damage > 0;
+                assert!(is_covered || hurts == is_hurt, "{what}: {}", ex.hp);
                 let force = side * case.force * away / away.max(65.0) + Vec2::Y * case.lift;
                 let flies = !is_hurt && away < case.range && force.length() > 5.0;
                 let speed = flies.then_some(force);
@@ -596,6 +598,7 @@ fn knock(kind: MookKind, facing: f32, lift: f32, times: usize) -> (Vec2, Flight)
             radius: 0.0,
             damage: 0,
             units: UnitBlast::new(60.0, 10.0, 400.0, lift),
+            ..default()
         });
     }
     step_app(&mut app, idle());
@@ -679,6 +682,7 @@ fn a_victim_near_the_middle_lifts_the_next_one() {
             radius: 0.0,
             damage: 5,
             units: UnitBlast::new(60.0, 30.0, 400.0, 200.0),
+            ..default()
         });
         step_app(&mut app, idle());
         assert_eq!(extra(&app, victim).hp, 195);

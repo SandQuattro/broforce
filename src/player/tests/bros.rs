@@ -3122,7 +3122,7 @@ fn macbrover_dynamite_arcs_duck_lobs_sticks_to_wall_and_unsticks_when_wall_break
         "destroying wall unsticks SachelPack and lets it fall ({s_after:?}, y {stuck_y} -> {y_after})"
     );
 
-    // 5) Fuse expiry detonates in 28 px / 25 dmg blast + spawns ground FirePatch.
+    // 5) Fuse expiry detonates in 28 px / 25 dmg blast.
     for _ in 0..70 {
         step_app(&mut app, PlayerInput::default());
     }
@@ -3133,14 +3133,6 @@ fn macbrover_dynamite_arcs_duck_lobs_sticks_to_wall_and_unsticks_when_wall_break
             .count(),
         0,
         "dynamite detonated after 1.0 s fuse"
-    );
-    assert!(
-        app.world_mut()
-            .query::<&crate::doodads::FirePatch>()
-            .iter(app.world())
-            .count()
-            >= 1,
-        "SachelPack detonation sets ground alight with FirePatch"
     );
 }
 
@@ -3436,14 +3428,6 @@ fn macbrover_turkey_special_throws_instantly_lures_mooks_and_detonates_at_zero_a
         "2nd Special detonates SachelPackTurkey immediately even at 0 special ammo"
     );
     assert_eq!(app.world().get::<Player>(pe).unwrap().special_ammo, 0);
-    assert!(
-        app.world_mut()
-            .query::<&crate::doodads::FirePatch>()
-            .iter(app.world())
-            .count()
-            >= 3,
-        "SachelPackTurkey massive blast ignites ground FirePatches"
-    );
 }
 
 #[test]
@@ -3535,14 +3519,6 @@ fn broinblack_noisy_cricket_progressive_beam_recoil_and_ground_fire_burn() {
     assert!(
         saw_noisy_vfx,
         "NoisyCricket detonates with VfxEvent::NoisyExplosion"
-    );
-    assert!(
-        app.world_mut()
-            .query::<&crate::doodads::FirePatch>()
-            .iter(app.world())
-            .count()
-            >= 1,
-        "NoisyCricket.MakeEffects sets ground alight with FirePatch"
     );
 }
 
@@ -4245,14 +4221,6 @@ fn broracus_flamethrower_dual_stream_and_flame_wave_grenade_bfs_flood() {
     assert!(
         puff_count >= 12,
         "FlameWaveCloud emits billowing FlamePuff sprites ({puff_count})"
-    );
-    assert!(
-        app.world_mut()
-            .query::<&crate::doodads::FirePatch>()
-            .iter(app.world())
-            .count()
-            >= 2,
-        "FlameWaveCloud lights ground FirePatches along floor cells"
     );
 }
 
@@ -5084,8 +5052,7 @@ fn brodell_airstrike_beacon_summons_5_diagonal_red_white_blue_missiles_and_burns
     );
 
     // Step ~3.5 s so the diagonal missiles descend from offscreen upper-left,
-    // impact the floor (without being prematurely culled!), explode (`28 px` / `10 dmg`),
-    // and ignite `FirePatch` ground flames (`BurnGround_Local`)!
+    // impact the floor (without being prematurely culled!), and explode (`28 px` / `10 dmg`)!
     let mut impacts = 0usize;
     for _ in 0..220 {
         step_app(&mut app, PlayerInput::default());
@@ -5099,14 +5066,6 @@ fn brodell_airstrike_beacon_summons_5_diagonal_red_white_blue_missiles_and_burns
     assert!(
         impacts >= 3,
         "diagonal RocketBombardment missiles survive offscreen descent and impact floor (got {impacts})"
-    );
-    assert!(
-        app.world_mut()
-            .query::<&crate::doodads::FirePatch>()
-            .iter(app.world())
-            .count()
-            >= 3,
-        "RocketBombardment.MakeEffects scorches craters with FirePatch flames"
     );
 }
 
@@ -11094,7 +11053,6 @@ fn dirty_brory_molotov_splits_into_four_fires() {
 
     let mut seen: HashSet<Entity> = HashSet::new();
     let mut children: Vec<(Vec2, &'static str)> = Vec::new();
-    let mut saw_fire_patches = 0usize;
 
     for _ in 0..120 {
         step_app(&mut app, PlayerInput::default());
@@ -11106,12 +11064,6 @@ fn dirty_brory_molotov_splits_into_four_fires() {
                 children.push((g.vel, g.def.class));
             }
         }
-        let patches = app
-            .world_mut()
-            .query::<&crate::doodads::FirePatch>()
-            .iter(app.world())
-            .count();
-        saw_fire_patches = saw_fire_patches.max(patches);
     }
 
     assert_eq!(
@@ -11136,10 +11088,6 @@ fn dirty_brory_molotov_splits_into_four_fires() {
             "child {i} speed must be in 210..=260 (GrenadeMolotov.cs:55-64), got {speed:.2}"
         );
     }
-    assert!(
-        saw_fire_patches >= 3,
-        "GrenadeMolotov must burn ground across radius 64 (GrenadeMolotov.cs:50), got {saw_fire_patches}"
-    );
 
     // Part 2: Molotov also detonates on any living enemy unit within 24 px
     // (`GrenadeMolotov.RunMovement`, `GrenadeMolotov.cs:70-79`).

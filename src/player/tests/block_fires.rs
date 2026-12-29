@@ -5,30 +5,31 @@ use super::climbers::{alien as enemy, at, idle};
 use super::hanging::hall;
 use super::soldiers::extra;
 use super::*;
-use crate::block_fires::burn_blocks;
+use crate::block_fires::{Ignition, burn_blocks, kindle};
 use crate::cutscene::CutsceneState;
 use crate::doodads::{Blaze, Mook, MookKind, burn_units};
+use crate::eggs::{ACID_EGG, EGG};
 use crate::level::BiomeTheme;
 use crate::terrain::{HEAVY, Rolled, SANDBAG, SMALL_CAGE, TYRE, WideCrate};
 use crate::vehicles::{blow_up, wreck_at};
 use std::collections::BTreeSet;
 
-const EARTH: u8 = 1;
-const BRICK: u8 = 2;
-const BRIDGE: u8 = 4;
+pub(super) const EARTH: u8 = 1;
+pub(super) const BRICK: u8 = 2;
+pub(super) const BRIDGE: u8 = 4;
 const GIRDERS: u8 = 5;
 const SLAB: u8 = 12;
-const BARREL: u8 = 16;
+pub(super) const BARREL: u8 = 16;
 const TANK: u8 = 17;
-const CRATE: u8 = 18;
+pub(super) const CRATE: u8 = 18;
 const ROOF: u8 = 20;
 const THATCH: u8 = 32;
 const METAL_BRIDGE: u8 = 61;
 
-type Cell = (usize, usize);
+pub(super) type Cell = (usize, usize);
 
 /// Blocks above the ground in row 0. The hero is far from them.
-fn yard(blocks: &[(Cell, u8)]) -> App {
+pub(super) fn yard(blocks: &[(Cell, u8)]) -> App {
     let mut app = hall(0, None);
     app.add_systems(
         Update,
@@ -65,6 +66,12 @@ fn light(app: &mut App, (x, y): Cell) {
     step_app(app, idle());
 }
 
+/// `at` in blocks.
+fn ignite(app: &mut App, fire: Ignition, (x, y): (f32, f32)) {
+    app.world_mut().spawn(fire.at(Vec2::new(x, y) * TILE));
+    step_app(app, idle());
+}
+
 fn wreck(app: &mut App, at: Vec2) {
     let blast = move |mut commands: Commands, mut fb: PlayerFeedback| {
         blow_up(&mut commands, &mut fb, wreck_at(at));
@@ -74,7 +81,7 @@ fn wreck(app: &mut App, at: Vec2) {
 }
 
 /// The columns above which flames rise within `seconds`.
-fn flames(app: &mut App, seconds: f32) -> BTreeSet<usize> {
+pub(super) fn flames(app: &mut App, seconds: f32) -> BTreeSet<usize> {
     let mut cols = BTreeSet::new();
     for _ in 0..(seconds * 60.0).round() as usize {
         app.world_mut().resource_mut::<Messages<VfxEvent>>().clear();
@@ -90,11 +97,11 @@ fn flames(app: &mut App, seconds: f32) -> BTreeSet<usize> {
     cols
 }
 
-fn grid(app: &App) -> &TerrainGrid {
+pub(super) fn grid(app: &App) -> &TerrainGrid {
     app.world().resource::<TerrainGrid>()
 }
 
-fn hp(app: &mut App, (x, y): Cell) -> &mut i32 {
+pub(super) fn hp(app: &mut App, (x, y): Cell) -> &mut i32 {
     &mut app
         .world_mut()
         .resource_mut::<TerrainHealth>()
@@ -425,4 +432,216 @@ fn a_fire_waits_for_the_end_of_a_cutscene() {
     assert_eq!(set(true, 5.0), 0);
     assert_eq!(set(false, 3.8), 1);
     assert_eq!(*hp(&mut app, (20, 1)), 2);
+}
+
+/// `BurnGround_Local`: 24 rays from the middle of a cell, and each finds one block.
+#[test]
+fn rays_of_fire_end_in_the_first_block() {
+    for (range, cols, burning) in [
+        (57.0, vec![24], vec![24]),
+        (55.0, vec![24], vec![]),
+        (64.0, vec![23, 24], vec![23]),
+        (15.0, vec![19, 21], vec![19, 21]),
+        // It does not see the block that it begins in.
+        (15.0, vec![20], vec![]),
+        (15.0, vec![20, 21, 22], vec![21]),
+    ] {
+        // Far above the ground.
+        let blocks: Vec<_> = cols.iter().map(|&x| ((x, 5), CRATE)).collect();
+        let mut app = yard(&blocks);
+        ignite(&mut app, Ignition::Rays(range), (20.3, 4.6));
+        let cols: Vec<_> = flames(&mut app, 0.5).into_iter().collect();
+        assert_eq!(cols, burning, "{range}");
+    }
+}
+
+/// `ForceBurn` of a block that is hit by many rays.
+#[test]
+fn rays_of_fire_light_a_block_once() {
+    let mut app = yard(&[((21, 5), CRATE)]);
+    ignite(&mut app, Ignition::Rays(15.0), (20.0, 5.0));
+    // `burnTime` of 6 to 10 s.
+    assert_eq!(flames(&mut app, 5.9).len(), 1);
+    assert_eq!(*hp(&mut app, (21, 5)), 2);
+    flames(&mut app, 4.2);
+    assert_eq!(*hp(&mut app, (21, 5)), 1);
+    assert_eq!(flames(&mut app, 0.5).len(), 0);
+}
+
+/// `RunBurnLogic` of what is not `flamable`.
+#[test]
+fn stone_burns_by_force_and_stays_whole() {
+    for block in [EARTH, BRICK, METAL_BRIDGE] {
+        let mut app = yard(&[((20, 5), block), ((21, 5), CRATE)]);
+        let health = *hp(&mut app, (20, 5));
+        let unit = enemy(&mut app, MookKind::Regular, at(20, 6), false);
+        app.world_mut().get_mut::<Mook>(unit).unwrap().stun = 9.0;
+        ignite(&mut app, Ignition::Rays(15.0), (19.0, 5.0));
+        assert_eq!(flames(&mut app, 0.5), [20].into(), "{block}");
+        assert!(extra(&app, unit).burning > 0.0, "{block}");
+        // It passes the fire on.
+        assert_eq!(flames(&mut app, 0.7), [20, 21].into(), "{block}");
+        flames(&mut app, 10.0);
+        assert!(!flames(&mut app, 0.5).contains(&20), "{block}");
+        assert_eq!(grid(&app).cells[5][20], block);
+        assert_eq!(*hp(&mut app, (20, 5)), health, "{block}");
+    }
+}
+
+/// `burnTime += 6f + random.value * 4f`, and `BurnCollapsePoint`.
+#[test]
+fn more_and_more_fire_breaks_even_stone() {
+    let mut app = yard(&[((20, 5), EARTH)]);
+    for _ in 0..15 {
+        ignite(&mut app, Ignition::Rays(15.0), (19.0, 5.0));
+    }
+    assert_eq!(grid(&app).cells[5][20], EARTH);
+    ignite(&mut app, Ignition::Rays(15.0), (19.0, 5.0));
+    assert_eq!(grid(&app).cells[5][20], 0);
+    let mut app = yard(&[((20, 5), EARTH)]);
+    for _ in 0..3 {
+        ignite(&mut app, Ignition::Rays(15.0), (19.0, 5.0));
+    }
+    flames(&mut app, 17.8);
+    assert_eq!(flames(&mut app, 0.1).len(), 1);
+    flames(&mut app, 12.0);
+    assert_eq!(flames(&mut app, 0.5).len(), 0);
+}
+
+/// `BurnLargeObjects`: `DamageType.Fire` within 7 px.
+#[test]
+fn fire_wears_down_stone_and_lights_wood() {
+    let mut app = yard(&[((20, 5), EARTH)]);
+    ignite(&mut app, Ignition::Lick(4), (20.0, 5.0));
+    assert_eq!(*hp(&mut app, (20, 5)), 1);
+    assert_eq!(flames(&mut app, 0.5).len(), 0);
+    ignite(&mut app, Ignition::Lick(4), (20.0, 5.0));
+    assert_eq!(grid(&app).cells[5][20], 0);
+
+    // `burnTime` of 8 s, and `burnDamage` of 4.
+    let mut app = yard(&[((20, 5), CRATE)]);
+    ignite(&mut app, Ignition::Lick(4), (20.0, 5.0));
+    assert_eq!(flames(&mut app, 0.9).len(), 1);
+    assert_eq!(*hp(&mut app, (20, 5)), 2);
+    // `BurnCollapsePoint() - 2` is 4.
+    flames(&mut app, 6.9);
+    assert_eq!(grid(&app).cells[5][20], CRATE);
+    flames(&mut app, 0.3);
+    assert_eq!(grid(&app).cells[5][20], 0);
+    // `BurnCollapsePoint` is 6.
+    let mut app = yard(&[((20, 5), CRATE)]);
+    ignite(&mut app, Ignition::Lick(7), (20.0, 5.0));
+    assert_eq!(grid(&app).cells[5][20], 0);
+
+    for (gap, burns) in [(6.5, true), (7.5, false)] {
+        let mut app = yard(&[((20, 5), CRATE)]);
+        ignite(&mut app, Ignition::Lick(1), (20.5 + gap / TILE, 5.0));
+        assert_eq!(flames(&mut app, 0.5).len(), usize::from(burns), "{gap}");
+    }
+}
+
+/// `BurnBlocksAround`: rays of 9 px.
+#[test]
+fn fire_in_a_cell_lights_the_blocks_at_its_sides() {
+    for is_forced in [false, true] {
+        for (dx, dy) in [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (-1, 1),
+            (1, -1),
+            (0, 0),
+        ] {
+            let cell = ((20 + dx) as usize, (5 + dy) as usize);
+            let mut app = yard(&[(cell, CRATE)]);
+            ignite(&mut app, Ignition::Beside { is_forced }, (20.0, 5.0));
+            let is_side = (dx == 0) != (dy == 0);
+            assert_eq!(!flames(&mut app, 0.5).is_empty(), is_side, "{dx} {dy}");
+        }
+        let mut app = yard(&[((21, 5), EARTH)]);
+        ignite(&mut app, Ignition::Beside { is_forced }, (20.0, 5.0));
+        let cols = flames(&mut app, 0.5);
+        assert_eq!(cols.contains(&21), is_forced);
+        assert_eq!(*hp(&mut app, (21, 5)), 5);
+    }
+}
+
+/// `BurnDamageBlock`.
+#[test]
+fn fire_in_a_block_wears_it_down_and_lights_it() {
+    let mut app = yard(&[((20, 5), EARTH), ((21, 5), EARTH)]);
+    ignite(&mut app, Ignition::Block(2), (20.0, 5.0));
+    assert_eq!(*hp(&mut app, (20, 5)), 3);
+    assert_eq!(*hp(&mut app, (21, 5)), 5);
+    assert_eq!(flames(&mut app, 0.5), [20].into());
+    // What it has broken does not burn.
+    let mut app = yard(&[((20, 5), EARTH)]);
+    ignite(&mut app, Ignition::Block(5), (20.0, 5.0));
+    assert_eq!(flames(&mut app, 0.5).len(), 0);
+}
+
+/// `AlienEggExplosive.SetAlight_Local`.
+#[test]
+fn a_blaze_starts_the_fuse_of_an_acid_egg() {
+    for (raw, starts) in [(ACID_EGG, true), (EGG, false)] {
+        let mut app = yard(&[((20, 1), raw)]);
+        light(&mut app, (20, 1));
+        assert_eq!(!grid(&app).lit_barrels.is_empty(), starts, "{raw}");
+    }
+}
+
+/// `BarrelBlock.Burn` and `ForceBurn`: `explosionCounter = delayExplosionTime`.
+#[test]
+fn fire_sets_the_fuse_of_a_barrel_back() {
+    const OIL: usize = 1;
+    for (variant, fire, left) in [
+        (OIL, Ignition::Rays(15.0), 1.0),
+        (OIL, Ignition::Beside { is_forced: false }, 1.0),
+        (OIL, Ignition::Lick(1), 1.0),
+        (0, Ignition::Rays(15.0), 0.12),
+        (0, Ignition::Beside { is_forced: false }, 0.12),
+        // The red one is not `flamable`: that is an ordinary blow.
+        (0, Ignition::Lick(1), 0.05),
+    ] {
+        let mut app = yard(&[((21, 5), BARREL)]);
+        let mut terrain = app.world_mut().resource_mut::<TerrainGrid>();
+        let rolled = Rolled { variant, turns: 0 };
+        terrain.rolled.insert((21, 5), rolled);
+        terrain.lit_barrels.insert((21, 5), 0.05);
+        let x = match fire {
+            Ignition::Lick(_) => 21.0,
+            _ => 20.0,
+        };
+        ignite(&mut app, fire, (x, 5.0));
+        assert_eq!(grid(&app).lit_barrels[&(21, 5)], left, "{variant} {fire:?}");
+        assert_eq!(flames(&mut app, 0.5).len(), 0, "{variant} {fire:?}");
+    }
+}
+
+/// `Block.Damage` by `DamageType.Fire`: how much of it is left for the ordinary way.
+#[test]
+fn only_what_cannot_burn_takes_the_damage_of_fire() {
+    let mut app = yard(&[((20, 5), CRATE), ((21, 5), EARTH)]);
+    let world = app.world_mut();
+    world.resource_scope(|world, health: Mut<TerrainHealth>| {
+        let mut terrain = world.resource_mut::<TerrainGrid>();
+        assert_eq!(kindle(&mut terrain, &health, (21, 5), 3), 3);
+        assert_eq!(kindle(&mut terrain, &health, (20, 5), 3), 0);
+        assert_eq!(kindle(&mut terrain, &health, (20, 5), 3), 0);
+        // All that it has gathered.
+        assert_eq!(kindle(&mut terrain, &health, (20, 5), 3), 9);
+    });
+}
+
+#[test]
+fn new_fires_wait_for_the_end_of_a_cutscene_too() {
+    let mut app = yard(&crates(20..21));
+    app.init_resource::<CutsceneState>();
+    app.world_mut().resource_mut::<CutsceneState>().active = true;
+    ignite(&mut app, Ignition::Lick(1), (20.0, 1.0));
+    assert_eq!(flames(&mut app, 1.0).len(), 0);
+    app.world_mut().resource_mut::<CutsceneState>().active = false;
+    assert_eq!(flames(&mut app, 0.5), [20].into());
 }

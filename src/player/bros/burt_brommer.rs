@@ -41,7 +41,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs::{self, ProjectileDef};
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{Blaze, FirePatch};
+use crate::doodads::Blaze;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -864,13 +864,10 @@ pub(crate) fn step_satchel(
                 pos,
                 radius,
                 damage: bullet.def.damage.max(SATCHEL_DAMAGE),
+                is_fire: true,
                 units: units_of(bullet.def.class, radius, 0.0),
             });
-            commands.spawn(Blaze::new(radius * 1.1, 5).at(pos));
-            commands.spawn((
-                FirePatch::new(2.2, 1),
-                Transform::from_xyz(pos.x, pos.y, 0.0),
-            ));
+            commands.spawn(Blaze::new(radius * 1.1, 5).lighting_blocks().at(pos));
             emit_sfx(sfx, Sfx::Explosion);
             emit_vfx(vfx, VfxEvent::FlamePuff { pos });
         }

@@ -63,7 +63,7 @@ pub use evil_grenades::{Dropped, EvilGrenade, drop_another, run_evil_grenades};
 pub(crate) use explosions::show_debris;
 pub use explosions::{apply_explosions, throw_heroes_up};
 pub use falling_blocks::update_falling_blocks;
-pub use fire::{Blaze, FirePatch, GROUND_FIRE, GROUND_FIRE_RATE, burn_units, update_fire_patches};
+pub use fire::{Blaze, GROUND_FIRE, GROUND_FIRE_RATE, burn_units, is_flame};
 pub use hits::resolve_doodad_hits;
 pub use mook_kinds::MookKind;
 pub use mook_mind::{Foe, Nature};

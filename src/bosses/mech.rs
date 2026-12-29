@@ -386,6 +386,7 @@ pub fn update_pilotable_mechs(
                         radius: 72.0,
                         damage: 20,
                         units,
+                        ..default()
                     });
                     if let Some(booms) = io.enemy_booms.as_deref_mut() {
                         booms.write(EnemyExplosion {

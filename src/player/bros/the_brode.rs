@@ -101,9 +101,14 @@ const PALM_INVULN: f32 = 2.0;
 const PALM_SHAKE: f32 = 0.6;
 const PALM_MAX_TRIES: u8 = 10;
 const SPECIAL_DELAY: f32 = 1.5;
-const EXPLODING_HEART_FUSE: f32 = 0.7;
-const EXPLODING_HEART_RADIUS: f32 = 64.0;
-const EXPLODING_HEART_DAMAGE: i32 = 30;
+/// `Map.FivePointPalmExplodingHeartTechnique` and `ExplodingHeartCountDown`.
+pub const EXPLODING_HEART: DelayExplosion = DelayExplosion {
+    timer: 0.7,
+    radius: 64.0,
+    damage: 30,
+    units: UnitBlast::new(90.0, 60.0, 200.0, 120.0),
+    blaze: Blaze::new(64.0, 1).lighting_blocks(),
+};
 
 const KNIFE_START_COUNTER: f32 = -0.05;
 const KNIFE_FL1_HOLD: f32 = 0.0334;
@@ -194,16 +199,8 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
                 pos: hit_pos + Vec2::new(0.0, 12.0),
             },
         );
-        // `Map.FivePointPalmExplodingHeartTechnique` (`Map.cs:2089`,
-        // `ExplodingHeartCountDown.cs:7-32`): 0.7 s delayed exploding heart blast.
         ctx.commands.spawn((
-            DelayExplosion {
-                timer: EXPLODING_HEART_FUSE,
-                radius: EXPLODING_HEART_RADIUS,
-                damage: EXPLODING_HEART_DAMAGE,
-                units: UnitBlast::new(90.0, 60.0, 200.0, 120.0),
-                blaze: Some(Blaze::new(EXPLODING_HEART_RADIUS, 1)),
-            },
+            EXPLODING_HEART,
             Transform::from_xyz(hit_pos.x, hit_pos.y + 8.0, 0.0),
         ));
     } else if let Some(b) = ctx.fb.buffs.as_deref_mut() {

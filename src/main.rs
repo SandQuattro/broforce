@@ -166,10 +166,10 @@ use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
     burn_units, flash_lit_barrels, resolve_doodad_hits, run_evil_grenades, spawn_doodads,
     strike_canopies, throw_heroes_up, update_brute_charges, update_checkpoint_flags,
-    update_checkpoints, update_enemy_bullets, update_falling_blocks, update_fire_patches,
-    update_lit_barrels, update_mook_corpses, update_mooks, update_propane_rockets,
-    update_pure_evil, update_remains, update_rescue, update_rescue_cages, update_rolling_barrels,
-    update_saveme_bubbles, update_thrown_mooks,
+    update_checkpoints, update_enemy_bullets, update_falling_blocks, update_lit_barrels,
+    update_mook_corpses, update_mooks, update_propane_rockets, update_pure_evil, update_remains,
+    update_rescue, update_rescue_cages, update_rolling_barrels, update_saveme_bubbles,
+    update_thrown_mooks,
 };
 use doors::run_doors;
 use drill_carrier::{run_drill_carriers, strike_drill_carriers};
@@ -636,7 +636,7 @@ fn main() {
                         update_rolling_barrels,
                         (update_rescue_cages, update_remains).chain(),
                         update_propane_rockets,
-                        (update_fire_patches, burn_blocks, burn_units).chain(),
+                        (burn_blocks, burn_units).chain(),
                     )
                         .chain(),
                     (
@@ -716,6 +716,7 @@ fn debug_demo_blast(mut done: Local<bool>, mut booms: MessageWriter<Explosion>) 
             radius: parts[2],
             damage: 25,
             units: UnitBlast::new(parts[2] * 1.2, parts[2], 200.0, 300.0),
+            ..default()
         });
     }
 }

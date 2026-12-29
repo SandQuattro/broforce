@@ -247,6 +247,7 @@ pub fn run_evil_grenades(
                     damage,
                     // The second one of the two.
                     units: UnitBlast::new(radius * 1.5, radius * 1.33, GRENADE_FORCE, GRENADE_LIFT),
+                    ..default()
                 });
             }
             if let Some(blasts) = blasts.as_deref_mut() {

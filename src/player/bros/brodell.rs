@@ -23,7 +23,7 @@
 //!     on `(X, Y)`.
 //!   - Each missile projects a cycling **Red / White / Blue** targeting laser
 //!     (`RocketBombardment.RedWhiteAndBlue`) down to the terrain impact point,
-//!     and on detonation scorches the crater with `FirePatch` flames
+//!     and on detonation sets the crater alight
 //!     (`MapController.BurnGround_Local`).
 //! - **Custom Melee (`meleeType = 6` — Chuck Norris Roundhouse Kick, `NorrisBro.cs`):**
 //!   - `row 8 cols 24..=31` (dashing/jumping) & `row 9 cols 24..=31` (standing /
@@ -38,7 +38,7 @@
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef, SpecialDef};
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::FirePatch;
+use crate::block_fires::Ignition;
 use crate::input::PlayerInput;
 use crate::terrain::{
     CellDamageResult, TerrainGrid, collides_solid_centered, strike_terrain_cell,
@@ -50,6 +50,7 @@ use super::super::movement::raycast_solid_terrain;
 use super::super::specials::Grenade;
 use super::super::weapons::spawn_primary_shot;
 use super::super::*;
+use super::spawn_strike;
 
 /// `BrodellWalker.UseFire` & `FireWeapon` constants.
 pub(crate) const SHOTGUN_CADENCE: f32 = 0.30; // fireDelay 0.20 + fireRate 0.10
@@ -514,19 +515,15 @@ pub(crate) fn step_bombardment_rocket(
     }
 }
 
-/// `RocketBombardment.MakeEffects`: scorches the impact crater with `FirePatch`
-/// flames and rising flame plumes (`BurnGround_Local`).
+/// `RocketBombardment.MakeEffects`: it sets the ground and the units alight.
 pub(crate) fn on_bombardment_impact(
     commands: &mut Commands,
     pos: Vec2,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
 ) {
-    for dx in [-14.0_f32, 0.0, 14.0] {
-        commands.spawn((
-            FirePatch::new(2.4, 1),
-            Transform::from_xyz(pos.x + dx, pos.y, 0.0),
-        ));
-    }
+    commands.spawn(Ignition::Rays(AIRSTRIKE_MISSILE_RANGE * 1.25).at(pos));
+    let half = Vec2::splat(AIRSTRIKE_MISSILE_RANGE * 1.2);
+    spawn_strike(commands, "air_strike", pos, half, 1, 16, Vec2::Y * 100.0);
     emit_vfx(vfx, VfxEvent::FlamePuff { pos });
 }
 

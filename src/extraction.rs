@@ -1071,6 +1071,7 @@ pub fn update_extraction(
                     radius,
                     damage: 25,
                     units: HIDDEN_EXPLOSIVES,
+                    ..default()
                 });
                 extraction.booms_fired += 1;
                 extraction.next_boom += 0.15;

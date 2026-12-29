@@ -4,6 +4,7 @@
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
+use crate::block_fires::Ignition;
 use crate::cutscene::CutsceneState;
 use crate::doodads::Blaze;
 use crate::input::PlayerInput;
@@ -79,10 +80,13 @@ pub struct ClusterWaves {
     pub child: ClusterChild,
 }
 
-/// Marker on `GrenadeMolotovFire` incendiary cluster children (`id = 46`,
-/// `GrenadeMolotovFire.cs:11-95`).
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct MolotovFire;
+/// `GrenadeMolotovFire`: a flame that flies out of a Molotov.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct MolotovFire {
+    /// `flameCounter` and `flameCount`.
+    clock: f32,
+    flames: u32,
+}
 
 /// Decoy spawned by `GrenadeHologram`; fades out after 2 s.
 #[derive(Component)]
@@ -103,14 +107,14 @@ pub struct BarrelExplosion {
     pub variant: usize,
 }
 
-/// Delayed secondary explosion (airstrike/lingering fire/fire pools).
+/// A blast after a delay (`ExplodingHeartCountDown`).
 #[derive(Component)]
 pub struct DelayExplosion {
     pub timer: f32,
     pub radius: f32,
     pub damage: i32,
     pub units: UnitBlast,
-    pub blaze: Option<Blaze>,
+    pub blaze: Blaze,
 }
 
 /// Explosion event emitted when a grenade fuse ends (`Grenade.Death`).
@@ -236,6 +240,8 @@ pub struct Explosion {
     /// Of what it shows, digs, and breaks.
     pub radius: f32,
     pub damage: i32,
+    /// `DamageType.Fire` of its `DamageGround`: wood catches fire instead of breaking.
+    pub is_fire: bool,
     /// By default it touches nobody.
     pub units: UnitBlast,
 }
@@ -255,6 +261,8 @@ pub struct UnitBlast {
     pub rise: f32,
     /// The hero is its `damageSender`, whom it throws only within `killRange`.
     pub is_own: bool,
+    /// `DamageType.Fire`: it sets the enemies alight.
+    pub is_fire: bool,
 }
 
 impl UnitBlast {
@@ -267,6 +275,7 @@ impl UnitBlast {
             lift,
             rise: 0.0,
             is_own: false,
+            is_fire: false,
         }
     }
 
@@ -277,6 +286,13 @@ impl UnitBlast {
     pub const fn own(self) -> Self {
         Self {
             is_own: true,
+            ..self
+        }
+    }
+
+    pub const fn fiery(self) -> Self {
+        Self {
+            is_fire: true,
             ..self
         }
     }
@@ -1147,7 +1163,7 @@ fn spawn_molotov_children(
                 def: child_def,
                 stuck: false,
             },
-            MolotovFire,
+            MolotovFire::default(),
             sprite.clone(),
             Transform::from_xyz(spawn_pos.x, spawn_pos.y, Z_BULLET - 0.2),
         ));
@@ -1194,7 +1210,7 @@ fn spawn_cluster_wave_children(
             ))
             .id();
         if is_molotov {
-            commands.entity(child_entity).insert(MolotovFire);
+            commands.entity(child_entity).insert(MolotovFire::default());
         }
     }
 }
@@ -1313,7 +1329,7 @@ pub fn update_grenades(
         snake_holo_tag,
         (
             mut cluster_waves,
-            molotov_fire,
+            mut molotov_fire,
             freeze_bomb,
             swarm_sticky,
             mut sticky_unit,
@@ -1656,12 +1672,23 @@ pub fn update_grenades(
             }
         }
         g.life -= dt;
-        if molotov_fire.is_some() && g.life > 0.0 && !detonate {
-            // `GrenadeMolotovFire.Update` (`GrenadeMolotovFire.cs:57-95`): periodic fire trail.
-            let prev_tick = ((g.life + dt) / 0.05).floor() as i32;
-            let cur_tick = (g.life / 0.05).floor() as i32;
-            if cur_tick < prev_tick {
+        if let Some(fire) = molotov_fire.as_deref_mut()
+            && g.life > 0.0
+            && !detonate
+        {
+            // `GrenadeMolotovFire.Update`.
+            fire.clock += dt;
+            if fire.clock > 0.0334 {
+                fire.clock -= 0.01667;
+                fire.flames += 1;
                 emit_vfx(&mut vfx, VfxEvent::FlamePuff { pos: next });
+                if fire.flames % 4 == 0 {
+                    let (tag, half) = ("molotov_fire", Vec2::splat(16.0));
+                    super::bros::spawn_strike(&mut commands, tag, next, half, 1, 16, g.vel);
+                    commands.spawn(Ignition::Lick(4).at(next));
+                } else if fire.flames % 4 == 2 {
+                    commands.spawn(Ignition::Lick(2).at(next));
+                }
             }
         }
         // Animate multi-frame thrown specials (e.g. `TURKEY` 32×32×4, `HologramGrenade` 16×16×2).
@@ -1736,12 +1763,7 @@ pub fn update_grenades(
                     16,
                     g.vel,
                 );
-                for dx in [-15.0_f32, 0.0, 15.0] {
-                    commands.spawn((
-                        crate::doodads::FirePatch::new(2.4, 1),
-                        Transform::from_xyz(next.x + dx, next.y, 0.0),
-                    ));
-                }
+                commands.spawn(Ignition::Rays(15.0).at(next));
                 for offset in [
                     Vec2::new(-8.0, 4.0),
                     Vec2::new(0.0, 8.0),
@@ -1767,13 +1789,7 @@ pub fn update_grenades(
                     Vec2::ZERO,
                 );
                 let burn_range = if def.range > 0.0 { def.range } else { 64.0 };
-                let steps = (burn_range / TILE).round().max(1.0) as i32;
-                for s in -steps..=steps {
-                    commands.spawn((
-                        crate::doodads::FirePatch::new(2.8, 2),
-                        Transform::from_xyz(next.x + s as f32 * TILE, next.y, 0.0),
-                    ));
-                }
+                commands.spawn(Ignition::Rays(burn_range).at(next));
                 let fx_r = burn_range * 0.25;
                 for offset in [
                     Vec2::new(-fx_r, 4.0),
@@ -2161,11 +2177,7 @@ pub fn update_barrel_explosions(
                     damage: 1,
                 });
             }
-            commands.spawn(Blaze::new(20.0, 1).at(pos));
-            commands.spawn((
-                crate::doodads::FirePatch::new(1.8, 1),
-                Transform::from_translation(pos.extend(0.0)),
-            ));
+            commands.spawn(Blaze::new(20.0, 1).lighting_blocks().at(pos));
             if let Some(shake) = shake.as_deref_mut() {
                 shake.add(0.33);
             }
@@ -2183,13 +2195,14 @@ pub fn update_barrel_explosions(
                         radius: 32.0,
                         damage: 12,
                         units: UnitBlast::new(44.8, 32.0, 200.0, 300.0),
+                        ..default()
                     },
                     heroes: 32.0,
                     ground: (pos, 32.0, 12),
                 });
             }
             emit_vfx(&mut vfx, VfxEvent::Explosion { pos, radius: 32.0 });
-            commands.spawn(Blaze::of_mooks(64.0).at(pos));
+            commands.spawn(Blaze::of_mooks(64.0).lighting_blocks().at(pos));
             commands.spawn(SlimeSpill::new(48.0, 15).at(pos));
             let drops = VfxEvent::Dots {
                 color: SLIME,
@@ -2215,6 +2228,7 @@ pub fn update_barrel_explosions(
             radius,
             damage: BARREL_DAMAGE,
             units: UnitBlast::new(radius * 1.2, radius, 200.0, 300.0),
+            ..default()
         };
         if is_acid {
             // `BarrelAcidBlock.Explode`.
@@ -2247,8 +2261,10 @@ pub fn update_barrel_explosions(
             continue;
         }
         // `Y - 6f`.
+        let units = blast.units.raised(-6.0);
         booms.write(Explosion {
-            units: blast.units.raised(-6.0),
+            is_fire: is_oil,
+            units: if is_oil { units.fiery() } else { units },
             ..blast
         });
         // `BarrelOil 1` is not a `fullExplosion`.
@@ -2268,25 +2284,7 @@ pub fn update_barrel_explosions(
             });
         }
         if is_oil {
-            commands.spawn(Blaze::of_mooks(radius * 2.0).at(pos));
-            for step in 1..=3 {
-                commands.spawn((
-                    DelayExplosion {
-                        timer: 0.2 * step as f32,
-                        radius: 24.0,
-                        damage: 10,
-                        units: UnitBlast::default(),
-                        blaze: None,
-                    },
-                    Transform::from_xyz(pos.x, pos.y, 0.0),
-                ));
-            }
-            for dx in [-16.0_f32, 0.0, 16.0] {
-                commands.spawn((
-                    crate::doodads::FirePatch::new(3.0, 2),
-                    Transform::from_xyz(pos.x + dx, pos.y, 0.0),
-                ));
-            }
+            commands.spawn(Blaze::of_mooks(radius * 2.0).lighting_blocks().at(pos));
         }
     }
 }
@@ -2311,10 +2309,9 @@ pub fn update_delay_explosions(
                 radius: d.radius,
                 damage: d.damage,
                 units: d.units,
+                ..default()
             });
-            if let Some(blaze) = d.blaze {
-                commands.spawn(blaze.at(tf.translation.truncate()));
-            }
+            commands.spawn(d.blaze.at(tf.translation.truncate()));
             commands.entity(entity).try_despawn();
         }
     }

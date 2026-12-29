@@ -1478,6 +1478,7 @@ pub fn update_tankbro_tank(
                 radius,
                 damage: 20,
                 units: UnitBlast::new(radius, 32.0, 200.0, 150.0).raised(-6.0),
+                ..default()
             });
         }
         if let Some(sh) = env.fb.shake.as_deref_mut() {
