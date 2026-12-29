@@ -382,3 +382,17 @@ fn the_wreck_burns_and_smokes_where_it_lies() {
     });
     assert!(flame.unwrap() < at.y - 40.0, "its fire has fallen with it");
 }
+
+#[test]
+fn a_melee_throws_a_skull_off_a_pile() {
+    let furnish = || {
+        let mut app = pile();
+        wait(&mut app, 0.3);
+        app
+    };
+    assert_melee_strikes(furnish, HEAP, Vec2::splat(8.0), |app| {
+        let events = app.world().resource::<Messages<VfxEvent>>();
+        let is_bone = |event: &VfxEvent| matches!(event, VfxEvent::Bit { bits: Bits::Bone, pos, .. } if pos.x == HEAP.x);
+        events.iter_current_update_messages().any(is_bone)
+    });
+}

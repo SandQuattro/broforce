@@ -238,3 +238,35 @@ fn a_lantern_sways_when_somebody_passes() {
         .x = 60.0;
     assert!(sway(&mut app, 0.1) > 0.3);
 }
+
+#[test]
+fn a_melee_breaks_a_torch() {
+    let furnish = || furnished(HELL, 14, 1, SPOT);
+    let mut app = furnish();
+    let world = app.world_mut();
+    let mut torches = world.query_filtered::<&Transform, With<Torch>>();
+    let torch = torches.single(world).unwrap().translation.truncate();
+    assert_melee_strikes(furnish, torch, Vec2::new(8.0, 16.0), |app| {
+        count::<Torch>(app) == 0
+    });
+}
+
+#[test]
+fn a_melee_pushes_a_lantern() {
+    let furnish = || {
+        let mut app = furnished(HELL, 18, 2, SPOT);
+        // The hero of the hall is far away, and its first swing is over.
+        wait(&mut app, 3.0);
+        app
+    };
+    let mut app = furnish();
+    let world = app.world_mut();
+    let mut lanterns = world.query_filtered::<&Transform, With<Lantern>>();
+    let lantern = lanterns.single(world).unwrap().translation.truncate();
+    let middle = lantern + Vec2::Y * 1.5;
+    assert_melee_strikes(furnish, middle, Vec2::new(8.0, 20.0), |app| {
+        let world = app.world_mut();
+        let mut links = world.query_filtered::<&Transform, With<Link>>();
+        links.iter(world).any(|tf| tf.translation.x.abs() > 0.01)
+    });
+}

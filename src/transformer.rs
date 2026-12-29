@@ -151,7 +151,7 @@ pub fn run_transformers(
     let (whole, shells): (Vec<Entity>, Vec<Shell>) = whole
         .map(|(entity, thing, ..)| (entity, thing.shell()))
         .unzip();
-    let struck = blows.at(&shells);
+    let struck = blows.at_doodads(&shells);
     let Some(dt) = enemy_step(&blows.fb, &time) else {
         return;
     };

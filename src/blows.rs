@@ -29,12 +29,22 @@ impl Shell {
     }
 }
 
+/// `Map.DamageDoodads` of a melee around this point, whatever else it strikes.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct DoodadBlow(pub Vec2);
+
+impl DoodadBlow {
+    pub const DAMAGE: i32 = 3;
+    pub const REACH: f32 = 6.0;
+}
+
 #[derive(SystemParam)]
 pub struct Blows<'w, 's> {
     pub commands: Commands<'w, 's>,
     pub fb: PlayerFeedback<'w>,
     time: Res<'w, Time>,
     seen: Local<'s, MessageCursor<Explosion>>,
+    seen_blows: Local<'s, MessageCursor<DoodadBlow>>,
     shots: Query<
         'w,
         's,
@@ -52,7 +62,7 @@ pub struct Blows<'w, 's> {
 pub struct Passed {
     /// The index of the doodad.
     pub index: usize,
-    /// None is a blast.
+    /// None is a blast or a [`DoodadBlow`].
     pub shot: Option<Entity>,
     pub damage: i32,
     /// The speed of the shot.
@@ -64,6 +74,8 @@ pub struct Passed {
 enum Layer {
     /// Any shot ends there.
     Ground,
+    /// The same for a `Doodad`: a [`DoodadBlow`] strikes it.
+    Doodad,
     /// The shots of the enemies pass, and those of the hero end there.
     Unit,
     /// The same, and a blast reaches it as far as the soldiers.
@@ -86,6 +98,11 @@ impl Blows<'_, '_> {
     /// one in its way and ends there.
     pub fn at(&mut self, shells: &[Shell]) -> Vec<(usize, i32)> {
         without_places(self.strike(shells, Layer::Ground))
+    }
+
+    /// The same for a `Doodad`.
+    pub fn at_doodads(&mut self, shells: &[Shell]) -> Vec<(usize, i32)> {
+        without_places(self.strike(shells, Layer::Doodad))
     }
 
     /// The same with the places of the blows.
@@ -126,8 +143,9 @@ impl Blows<'_, '_> {
 
     /// `Map.DamageDoodads` for those that are not `isImpenetrable`: the shots of the
     /// hero strike everything in their way and fly on, and those of the enemies do
-    /// nothing. A shot strikes a thing as long as it is in it.
-    pub fn through(&mut self, shells: &[Shell]) -> Vec<Passed> {
+    /// nothing. A shot strikes a thing as long as it is in it. The shells are so much
+    /// wider than the doodads.
+    pub fn through(&mut self, shells: &[Shell], margin: f32) -> Vec<Passed> {
         let Some(dt) = enemy_step(&self.fb, &self.time) else {
             return vec![];
         };
@@ -145,6 +163,9 @@ impl Blows<'_, '_> {
             let from = tf.translation.truncate();
             let damage = bullet.def.damage.max(1);
             if let Some(blade) = blade {
+                if blade.spares_doodads() {
+                    continue;
+                }
                 strike(Some(shot), damage, Vec2::ZERO, &|shell| {
                     shell.touches(from, blade.half)
                 });
@@ -158,6 +179,14 @@ impl Blows<'_, '_> {
         for blast in blasts.into_iter().flatten() {
             strike(None, blast.damage, Vec2::ZERO, &|shell| {
                 shell.touches(blast.pos, Vec2::splat(blast.radius))
+            });
+        }
+        let blows = self.fb.doodad_blows.as_deref();
+        let blows = blows.map(|blows| self.seen_blows.read(blows));
+        for DoodadBlow(at) in blows.into_iter().flatten() {
+            let reach = Vec2::splat(DoodadBlow::REACH - margin);
+            strike(None, DoodadBlow::DAMAGE, Vec2::ZERO, &|shell| {
+                shell.touches(*at, reach)
             });
         }
         struck
@@ -179,10 +208,13 @@ impl Blows<'_, '_> {
             let damage = bullet.def.damage.max(1);
             // The cells of a thing would end the shot at its edge.
             let reach = match layer {
-                Layer::Ground => shot_half(&bullet.def),
+                Layer::Ground | Layer::Doodad => shot_half(&bullet.def),
                 Layer::Unit | Layer::Body => Vec2::ZERO,
             };
             if let Some(strike) = strike {
+                if layer == Layer::Doodad && strike.spares_doodads() {
+                    continue;
+                }
                 let all = shells.iter().enumerate();
                 let near = all.filter(|(_, shell)| shell.touches(from, strike.half));
                 struck.extend(near.map(|(i, _)| (i, damage, from)));
@@ -192,8 +224,9 @@ impl Blows<'_, '_> {
                 end_shot(&mut self.commands, sfx, vfx, shot, bullet, from);
             }
         }
+        let is_solid = matches!(layer, Layer::Ground | Layer::Doodad);
         let enemy_shots = self.enemy_shots.iter();
-        for (shot, bullet, tf) in enemy_shots.filter(|_| layer == Layer::Ground) {
+        for (shot, bullet, tf) in enemy_shots.filter(|_| is_solid) {
             if let Some((i, at)) =
                 first(tf.translation.truncate(), bullet.vel * dt, ENEMY_SHOT_HALF)
             {
@@ -211,6 +244,15 @@ impl Blows<'_, '_> {
                     struck.push((i, blast.damage, blast.pos));
                 }
             }
+        }
+        let blows = self.fb.doodad_blows.as_deref();
+        let blows = blows.map(|blows| self.seen_blows.read(blows));
+        let blows = blows.into_iter().flatten();
+        for DoodadBlow(at) in blows.filter(|_| layer == Layer::Doodad) {
+            let reach = Vec2::splat(DoodadBlow::REACH);
+            let all = shells.iter().enumerate();
+            let near = all.filter(|(_, shell)| shell.touches(*at, reach));
+            struck.extend(near.map(|(i, _)| (i, DoodadBlow::DAMAGE, *at)));
         }
         struck
     }

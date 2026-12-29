@@ -298,3 +298,18 @@ fn the_hero_stands_on_a_bin() {
     wait(&mut app, 0.1);
     assert_eq!(hero(&mut app), None);
 }
+
+#[test]
+fn a_melee_dents_a_car() {
+    let furnish = || street(TAXI, Vec2::new(-100.0, -8.0));
+    let middle = AT + Vec2::Y * 8.0;
+    let half = Vec2::new(21.0, 10.0);
+    assert_melee_strikes(furnish, middle, half, |app| car(app).0 == 1);
+    // Four blows are its 12 points of health.
+    let mut app = furnish();
+    for blow in 1..=4 {
+        app.world_mut().write_message(DoodadBlow(middle));
+        wait(&mut app, 0.4);
+        assert_eq!(car(&mut app).0, if blow < 4 { 1 } else { 2 }, "{blow}");
+    }
+}

@@ -528,7 +528,7 @@ pub fn break_torches(
             (entity, shell)
         })
         .unzip();
-    let struck = blows.through(&shells);
+    let struck = blows.through(&shells, 0.0);
     let struck: Vec<Entity> = struck.iter().map(|blow| standing[blow.index]).collect();
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     for (entity, mut torch, mut emitter, mut tf) in &mut torches {
@@ -608,7 +608,7 @@ pub fn sway_lanterns(
             round: 0.0,
         })
         .collect();
-    let struck = blows.through(&shells);
+    let struck = blows.through(&shells, 0.0);
     let heroes = heroes.iter().map(|(hero, tf)| (hero.vel, tf));
     let mooks = mooks.iter().map(|(mook, tf)| (mook.vel, tf));
     let passers: Vec<Vec2> = heroes

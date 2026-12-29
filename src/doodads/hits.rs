@@ -9,7 +9,7 @@ use super::mooks::{Mook, MookExtra, SUICIDE_DAMAGE};
 use super::pulses::disarm_shield;
 use super::pure_evil::{PureEvil, SatanAi};
 use super::thrown_mooks::ThrownMook;
-use super::{DoodadSprites, EnemyClock, feet_of, rect_contains};
+use super::{DoodadSprites, EnemyClock, GAS_GRENADE, feet_of, rect_contains, unit_in_reach};
 use crate::acid;
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::{HEADSMAN, Victim, Wound, tear_head_off, wound};
@@ -304,6 +304,7 @@ pub fn resolve_doodad_hits(
         // before the dead.
         let is_knife = strike_box.is_some_and(|sb| sb.tag == KNIFE);
         let baton = strike_box.filter(|sb| sb.tag == TAZER);
+        let is_grenade = strike_box.is_some_and(|sb| sb.tag == GAS_GRENADE);
         let takes_one = is_knife || baton.is_some();
         let gap = |feet: Vec2, size: Vec2| blow_gap(grid.as_deref()?, (p, bhalf), feet, size);
         let prey = takes_one.then(|| {
@@ -371,7 +372,9 @@ pub fn resolve_doodad_hits(
                 }
                 let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
                 let feet = feet_of(tf, kind.frame_dims().2);
-                let is_in_reach = if is_blade {
+                let is_in_reach = if is_grenade {
+                    unit_in_reach(sp, bhalf, feet, kind.unit_size())
+                } else if is_blade {
                     let middle = tf.translation.truncate() - Vec2::new(0.0, 2.0);
                     rect_contains(middle, Vec2::new(9.0, 11.0) + bhalf, sp)
                 } else {
@@ -431,7 +434,7 @@ pub fn resolve_doodad_hits(
                         let mpos = tf.translation.truncate();
                         let disarm = if let Some(ex) = extra.as_deref_mut() {
                             ex.shield_damage += unit_dmg;
-                            strike_box.is_some() || ex.shield_damage > 35
+                            strike_box.is_some() && !is_grenade || ex.shield_damage > 35
                         } else {
                             false
                         };
@@ -886,9 +889,15 @@ pub fn resolve_doodad_hits(
 
     if let Some(sh) = strikes.as_deref_mut() {
         sh.enemies.clear();
-        for (entity, mook, tf, _) in &mooks {
+        sh.soldiers.clear();
+        for (entity, mook, tf, extra) in &mooks {
             if mook.alive {
                 sh.enemies.push((entity, feet_of(tf, SPRITE_OFFSET_Y)));
+                let kind = extra.map_or(MookKind::Regular, |extra| extra.kind);
+                if !kind.is_enemy_of_mooks() {
+                    let feet = feet_of(tf, kind.frame_dims().2);
+                    sh.soldiers.push((entity, feet, kind.unit_size()));
+                }
             }
         }
     }

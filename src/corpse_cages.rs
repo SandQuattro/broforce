@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use crate::assets::hanging_prefabs::{self as prefabs, CORPSE_CAGES};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beehive::is_beehive;
+use crate::blows::DoodadBlow;
 use crate::chains::{Bouncy, Chain, ChainLink, piece_sprite, throw};
 use crate::doodads::{CAGE_HALF, Cage, DoodadSprites, EnemyBullet, EnemyClock, MookKind, Z_DOODAD};
 use crate::hanging::{cell_of, chance, is_frozen};
@@ -245,6 +246,7 @@ pub fn strike_cages(
     mut last: Local<(bool, f32)>,
     mut booms: MessageReader<Explosion>,
     mut enemy_booms: MessageReader<EnemyExplosion>,
+    mut blows: MessageReader<DoodadBlow>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     hero: Query<(
@@ -339,10 +341,13 @@ pub fn strike_cages(
     for (pos, radius, damage) in blasts {
         hit(&[pos], Vec2::splat(radius), damage);
     }
+    for DoodadBlow(at) in blows.read() {
+        hit(&[*at], Vec2::splat(DoodadBlow::REACH), DoodadBlow::DAMAGE);
+    }
     for (mut shot, tf, strike) in &mut shots {
         let from = tf.translation.truncate();
         if let Some(strike) = strike {
-            if strike.tag != CRUSH {
+            if strike.tag != CRUSH && !strike.spares_doodads() {
                 hit(&[from], strike.half, shot.def.damage.min(MELEE_DAMAGE));
             }
         } else if shot.def.sprite.is_none() {

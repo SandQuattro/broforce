@@ -208,7 +208,7 @@ pub fn run_cars(
     mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
 ) {
     let shells: Vec<Shell> = cars.iter().map(|(car, ..)| car.shell()).collect();
-    let struck = blows.through(&shells);
+    let struck = blows.through(&shells, SHOT_REACH);
     let Some(dt) = enemy_step(&blows.fb, &time) else {
         return;
     };

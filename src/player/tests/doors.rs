@@ -413,3 +413,15 @@ fn a_door_stands_at_the_outer_edge_of_its_wall() {
     assert_eq!(place(brick, brick), 0.0);
     assert_eq!(place(0, 0), 0.0);
 }
+
+/// Dredd does not call `KickDoors`.
+#[test]
+fn the_baton_opens_no_door() {
+    let mut app = house(DOOR_X - 14.0);
+    let commands = &mut app.world_mut().commands();
+    let half = Vec2::new(13.0, 24.0);
+    let at = Vec2::new(DOOR_X, FLOOR + 8.0);
+    crate::player::bros::spawn_strike(commands, TAZER, at, half, 1, 1, Vec2::ZERO);
+    run_for(&mut app, 0.2, PlayerInput::default());
+    assert_eq!(look(&mut app), Look::Closed);
+}

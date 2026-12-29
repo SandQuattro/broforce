@@ -648,3 +648,232 @@ fn a_boss_takes_the_shocks_at_once() {
         }
     }
 }
+
+/// Dredd has seen the enemies.
+fn ready(others: &[(MookKind, f32)]) -> (App, Vec<Entity>) {
+    let (mut app, others) = dredd(others);
+    step_app(&mut app, PlayerInput::default());
+    (app, others)
+}
+
+fn run_up(is_first: bool) -> PlayerInput {
+    PlayerInput {
+        move_x: 1.0,
+        ..melee(is_first)
+    }
+}
+
+/// The row of the sheet of the hero.
+fn body_row(app: &mut App) -> usize {
+    let world = app.world_mut();
+    let mut heroes = world.query_filtered::<&Sprite, With<Player>>();
+    let sprite = heroes.single(world).unwrap();
+    (sprite.rect.unwrap().min.y / 32.0) as usize
+}
+
+/// `dashingMelee`: with a direction he runs up to 8 px before the soldier whom he chose
+/// with the press, but only for three frames of the animation.
+#[test]
+fn dredd_runs_up_to_his_victim() {
+    use MookKind::{AlienXenomorph, Regular};
+    for (enemy, way) in [
+        (None, 16.5),
+        (Some((Regular, 50.0)), 27.8),
+        (Some((Regular, 30.0)), 17.6),
+        (Some((Regular, 20.0)), 9.7),
+        (Some((Regular, 8.0)), 0.0),
+        // He turns around to the one behind him.
+        (Some((Regular, -15.0)), -6.1),
+        // `IsUnitNearby` of 28 px around the point 16 px before him: too far.
+        (Some((Regular, 55.0)), 16.5),
+        (Some((Regular, -21.0)), 16.5),
+        // Not a soldier.
+        (Some((AlienXenomorph, 20.0)), 16.5),
+    ] {
+        let (mut app, _) = ready(enemy.as_slice());
+        let start = player_state(&mut app).0.x;
+        for frame in 0..30 {
+            let waits = frame == 0 || buffs(&app).dredd_tazer_frame < 2;
+            step_app(&mut app, run_up(frame == 0));
+            let gone = player_state(&mut app).0.x - start;
+            assert!(!waits || gone == 0.0, "{enemy:?}: {gone}");
+        }
+        let gone = player_state(&mut app).0.x - start;
+        assert!((gone - way).abs() < 2.0, "{enemy:?}: {gone}");
+        // The direction that is still held turns him back.
+        assert_eq!(player_full(&mut app).0.facing, 1.0);
+    }
+}
+
+#[test]
+fn dredd_goes_to_the_nearest_of_two_and_follows_him() {
+    let (mut app, all) = ready(&[(MookKind::Regular, 40.0), (MookKind::Regular, 20.0)]);
+    let start = player_state(&mut app).0.x;
+    step_app(&mut app, run_up(true));
+    for _ in 0..30 {
+        let world = app.world_mut();
+        world.get_mut::<Transform>(all[1]).unwrap().translation.x = start + 14.0;
+        step_app(&mut app, run_up(false));
+    }
+    let gone = player_state(&mut app).0.x - start;
+    assert!((3.5..6.0).contains(&gone), "{gone}");
+}
+
+#[test]
+fn dredd_chooses_anew_with_the_next_blow() {
+    use MookKind::BigGuy;
+    let (mut app, all) = ready(&[(BigGuy, 20.0), (BigGuy, 45.0)]);
+    let start = player_state(&mut app).0.x;
+    step_app(&mut app, melee(true));
+    while buffs(&app).dredd_tazer_active {
+        step_app(&mut app, PlayerInput::default());
+    }
+    for frame in 0..30 {
+        for (enemy, gap) in all.iter().zip([45.0, 20.0]) {
+            let mut tf = app.world_mut().get_mut::<Transform>(*enemy).unwrap();
+            tf.translation.x = start + gap;
+        }
+        // He has to see them in their new places.
+        let input = if frame == 0 {
+            PlayerInput::default()
+        } else {
+            run_up(frame == 1)
+        };
+        step_app(&mut app, input);
+    }
+    let gone = player_state(&mut app).0.x - start;
+    assert!((8.5..11.0).contains(&gone), "{gone}");
+}
+
+/// Without his victim he runs on as if there had been none.
+#[test]
+fn dredd_runs_on_when_the_victim_is_gone() {
+    let (mut app, all) = ready(&[(MookKind::Regular, 8.0)]);
+    let start = player_state(&mut app).0.x;
+    step_app(&mut app, run_up(true));
+    app.world_mut().despawn(all[0]);
+    for _ in 0..30 {
+        step_app(&mut app, run_up(false));
+    }
+    let gone = player_state(&mut app).0.x - start;
+    assert!((14.5..18.5).contains(&gone), "{gone}");
+}
+
+#[test]
+fn without_a_direction_dredd_strikes_where_he_stands() {
+    let (mut app, _) = ready(&[(MookKind::Regular, 30.0)]);
+    let start = player_state(&mut app).0.x;
+    for frame in 0..40 {
+        // A direction that comes later does not count.
+        let input = if frame < 3 { melee } else { run_up };
+        step_app(&mut app, input(frame == 0));
+        assert_eq!(player_state(&mut app).0.x, start);
+        assert_eq!(body_row(&mut app), 8);
+    }
+}
+
+/// `CheckFacingDirection`.
+#[test]
+fn a_striking_dredd_turns_around() {
+    let (mut app, all) = ready(&[(MookKind::Regular, 20.0), (MookKind::Regular, -20.0)]);
+    shock(&mut app, 1);
+    let turn = PlayerInput {
+        move_x: -1.0,
+        ..melee(false)
+    };
+    let start = player_state(&mut app).0.x;
+    for _ in 0..10 {
+        step_app(&mut app, turn);
+    }
+    assert_eq!(player_full(&mut app).0.facing, -1.0);
+    assert_eq!(player_state(&mut app).0.x, start);
+    assert!(all.iter().all(|&all| extra(&app, all).shock.damage > 0));
+}
+
+/// `num = (frame <= 5) ? 10 : 9`.
+#[test]
+fn a_running_dredd_leans_forward_up_to_the_last_frame() {
+    let (mut app, _) = ready(&[]);
+    for frame in 0..60 {
+        step_app(&mut app, run_up(frame == 0));
+        let row = if buffs(&app).dredd_tazer_frame <= 5 {
+            9
+        } else {
+            8
+        };
+        assert_eq!(body_row(&mut app), row, "{frame}");
+    }
+}
+
+/// `standingMelee`: `Y > groundHeight + 1`. The one who runs up strikes on.
+#[test]
+fn a_standing_dredd_stops_striking_when_he_falls() {
+    for (press, stops) in [(melee as fn(bool) -> PlayerInput, true), (run_up, false)] {
+        let (mut app, _) = ready(&[]);
+        for frame in 0..20 {
+            step_app(&mut app, press(frame == 0));
+        }
+        assert!(buffs(&app).dredd_tazer_active);
+        app.world_mut().resource_mut::<TerrainGrid>().cells[0][2..12].fill(0);
+        for _ in 0..4 {
+            step_app(&mut app, press(false));
+        }
+        assert_eq!(!buffs(&app).dredd_tazer_active, stops);
+    }
+}
+
+/// `jumpingMelee` ends on the ground, but the strikes go on there.
+#[test]
+fn a_dredd_who_jumps_strikes_on_after_he_has_landed() {
+    let (mut app, _) = ready(&[(MookKind::Regular, 40.0)]);
+    let (mut other, _) = ready(&[(MookKind::Regular, 40.0)]);
+    let runs = PlayerInput {
+        move_x: 1.0,
+        ..default()
+    };
+    let jump = PlayerInput {
+        jump_held: true,
+        jump_just_pressed: true,
+        ..runs
+    };
+    step_app(&mut app, jump);
+    step_app(&mut other, jump);
+    for frame in 0..60 {
+        step_app(&mut app, run_up(frame == 0));
+        step_app(&mut other, runs);
+        assert!(buffs(&app).dredd_tazer_active);
+        let (at, is_grounded, _) = player_state(&mut app);
+        if is_grounded {
+            assert!(frame > 5, "he has not jumped");
+            step_app(&mut app, run_up(false));
+            let landed = player_state(&mut app).0.x;
+            step_app(&mut app, run_up(false));
+            assert_eq!(player_state(&mut app).0.x, landed);
+            assert_eq!(body_row(&mut app), 8);
+            return;
+        }
+        // The direction steers him as in any jump.
+        assert_eq!(at, player_state(&mut other).0, "{frame}");
+        assert_eq!(body_row(&mut app), 9);
+    }
+    panic!("he has not landed");
+}
+
+/// `Map.DamageDoodads` comes before the enemies, 4 px before him at his feet.
+#[test]
+fn every_strike_reaches_the_doodads_beside_an_enemy() {
+    for enemies in [&[(MookKind::Regular, 10.0)][..], &[]] {
+        let (mut app, _) = dredd(enemies);
+        let mut blows = 0;
+        for frame in 0..60 {
+            step_app(&mut app, melee(frame == 0));
+            let new = app.world().resource::<Messages<DoodadBlow>>();
+            let new: Vec<_> = new.iter_current_update_messages().copied().collect();
+            assert_eq!(new.len(), sounds(&app, Sfx::Tazer), "{frame}");
+            let place = DoodadBlow(at(5, 1) + Vec2::X * 4.0);
+            assert!(new.iter().all(|blow| *blow == place), "{new:?}");
+            blows += new.len();
+        }
+        assert!(blows > 5, "{blows}");
+    }
+}

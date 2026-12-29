@@ -4,11 +4,13 @@ use std::collections::HashSet;
 
 use super::barrels::count;
 use super::blindness::watch;
-use super::climbers::{alien as enemy, at, cell, idle, long_hall, mook, sounds};
+use super::climbers::{alien as enemy, at, cell, feet, idle, long_hall, mook, sounds};
 use super::shocks::{dredd, shock};
 use super::soldiers::{extra, has_gun};
 use super::*;
-use crate::doodads::{GasCloud, GasVent, Mook, MookKind, burst_gas, run_tear_gas, update_mooks};
+use crate::doodads::{
+    GasCloud, GasVent, Mook, MookCorpse, MookExtra, MookKind, burst_gas, run_tear_gas, update_mooks,
+};
 use crate::vfx::AnimatedVfx;
 
 /// The gas spreads from this cell of a long hall with the floor in row 0.
@@ -309,4 +311,124 @@ fn the_grenade_bursts_at_the_first_touch() {
     let body = extra(&app, soldier);
     assert!(body.choke.is_some());
     assert_eq!(body.hp, hp);
+}
+
+/// A grenade so many pixels from the feet of the enemy, with this speed.
+fn drop_on(app: &mut App, enemy: Entity, gap: Vec2, vel: Vec2) -> Entity {
+    let at = feet(app, enemy) + gap;
+    let special = bro_defs::by_id(25).unwrap().special;
+    let class = "GrenadeTearGas";
+    let grenade = Grenade {
+        vel,
+        life: 2.0,
+        spin: 0.0,
+        def: bro_defs::SpecialDef { class, ..special },
+        stuck: false,
+    };
+    let at = Transform::from_translation(at.extend(Z_BULLET));
+    app.world_mut().spawn((grenade, Sprite::default(), at)).id()
+}
+
+/// `Grenade.BounceOffEnemies` with the size 3 and the offset 2: `HitAllLivingUnits`, and
+/// `GrenadeTearGas.Bounce` ends it.
+#[test]
+fn a_falling_grenade_bursts_on_an_enemy() {
+    let falls = Vec2::new(60.0, -121.0);
+    for (gap, vel, bursts) in [
+        (Vec2::new(0.0, 12.9), falls, true),
+        (Vec2::new(0.0, 13.1), falls, false),
+        (Vec2::new(10.9, 8.0), falls, true),
+        (Vec2::new(-11.1, 8.0), falls, false),
+        // `CanBounceOnEnemies`.
+        (Vec2::new(0.0, 8.0), Vec2::new(60.0, -119.0), false),
+    ] {
+        let (mut app, soldier) = watch(MookKind::Regular, 2, 21);
+        let at = feet(&app, soldier) + gap;
+        let grenade = drop_on(&mut app, soldier, gap, vel);
+        step_app(&mut app, idle());
+        assert_eq!(app.world().get_entity(grenade).is_err(), bursts, "{gap}");
+        assert_eq!(count::<GasCloud>(&mut app), usize::from(bursts), "{gap}");
+        let events = app.world().resource::<Messages<VfxEvent>>();
+        let ring = |event: &VfxEvent| match event {
+            VfxEvent::ProjectilePop { pos, large: false } => Some(*pos),
+            _ => None,
+        };
+        let rings: Vec<_> = events
+            .iter_current_update_messages()
+            .filter_map(ring)
+            .collect();
+        let ring = bursts.then_some(at - Vec2::Y * 1.5);
+        assert_eq!(rings, Vec::from_iter(ring), "{gap}");
+        step_app(&mut app, idle());
+        let world = app.world_mut();
+        let mut bodies = world.query::<&MookCorpse>();
+        let body = bodies.iter(world).next();
+        assert_eq!(body.is_some(), bursts, "{gap}");
+        assert!(body.is_none_or(|body| body.vel.x > 0.0), "{gap}");
+    }
+}
+
+/// `HeadShotUnit`, and `MookRiotShield.Damage`: `Bounce` does not take the shield away.
+#[test]
+fn a_grenade_hurts_whom_it_falls_on() {
+    let falls = |x| Vec2::new(x, -200.0);
+    for (kind, gap, vel, damage) in [
+        (MookKind::BigGuy, 12.0, falls(60.0), 4),
+        (MookKind::BigGuy, 21.0, falls(60.0), 12),
+        (MookKind::AlienBrute, 12.0, falls(60.0), 4),
+        (MookKind::RiotShield, 8.0, falls(60.0), 0),
+        (MookKind::RiotShield, 8.0, falls(-60.0), 4),
+    ] {
+        let (mut app, enemy) = watch(kind, 2, 21);
+        app.world_mut().get_mut::<Mook>(enemy).unwrap().facing = -1.0;
+        drop_on(&mut app, enemy, Vec2::Y * gap, vel);
+        for _ in 0..2 {
+            step_app(&mut app, idle());
+        }
+        assert_eq!(count::<Grenade>(&mut app), 0, "{kind:?}");
+        let body = app.world().get::<MookExtra>(enemy);
+        let left = body.map_or(0, |body| body.hp);
+        assert_eq!(left, (kind.health() - damage).max(0), "{kind:?} {gap}");
+        if kind == MookKind::RiotShield && damage == 0 {
+            let body = body.unwrap();
+            assert!(body.has_shield && body.shield_damage == 4);
+        }
+    }
+}
+
+/// `penetrates` is off.
+#[test]
+fn a_grenade_hurts_only_one_of_two() {
+    let (mut app, first) = watch(MookKind::BigGuy, 2, 21);
+    let other = enemy(&mut app, MookKind::BigGuy, at(21, 1), false);
+    drop_on(&mut app, first, Vec2::Y * 12.0, Vec2::new(60.0, -200.0));
+    for _ in 0..4 {
+        step_app(&mut app, idle());
+    }
+    let health = MookKind::BigGuy.health();
+    let left = [first, other].map(|enemy| extra(&app, enemy).hp);
+    assert_eq!(left.iter().sum::<i32>(), 2 * health - 4, "{left:?}");
+}
+
+/// `HitAllLivingUnits`.
+#[test]
+fn a_grenade_passes_the_dead() {
+    let (mut app, soldier) = watch(MookKind::Regular, 2, 21);
+    app.world_mut().get_mut::<Mook>(soldier).unwrap().alive = false;
+    let falls = Vec2::new(0.0, -200.0);
+    let grenade = drop_on(&mut app, soldier, Vec2::Y * 12.0, falls);
+    step_app(&mut app, idle());
+    assert!(app.world().get_entity(grenade).is_ok());
+}
+
+/// `bounceOffEnemies` of the holy water is off.
+#[test]
+fn a_vial_does_not_burst_on_an_enemy() {
+    let (mut app, soldier) = watch(MookKind::Regular, 2, 21);
+    let falls = Vec2::new(0.0, -200.0);
+    let vial = drop_on(&mut app, soldier, Vec2::Y * 12.0, falls);
+    let mark = crate::player::bros::broffy::HolyWaterVial;
+    app.world_mut().entity_mut(vial).insert(mark);
+    step_app(&mut app, idle());
+    assert!(app.world().get_entity(vial).is_ok());
 }

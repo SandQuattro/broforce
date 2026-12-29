@@ -857,3 +857,15 @@ fn steps_in_the_grass_rustle() {
     run_for(&mut app, 1.0, run);
     assert!(noted(&mut app).sounds.is_empty());
 }
+
+#[test]
+fn a_melee_strikes_the_grass() {
+    let furnish = || {
+        let mut app = field(false, [6]);
+        noted(&mut app);
+        app
+    };
+    assert_melee_strikes(furnish, HEART, Vec2::new(2.0, 8.0), |app| {
+        noted(app).sounds == [Sfx::GrassHit]
+    });
+}

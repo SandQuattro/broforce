@@ -461,7 +461,8 @@ pub fn update_player(
             } else if def.id == 7
                 && let Some(b) = fb.buffs.as_deref_mut()
             {
-                dredd::start_tazer_melee(&player, b);
+                let strikes = fb.strikes.as_deref();
+                dredd::start_tazer_melee(&player, &input, b, strikes, pos);
                 m.cooldown = MELEE_COOLDOWN;
             } else if def.id == 6
                 && let Some(b) = fb.buffs.as_deref_mut()
@@ -627,9 +628,14 @@ pub fn update_player(
         def.id == 16 && fb.buffs.as_deref().is_some_and(|b| b.brochete_spray_active);
     let snake_gliding_now =
         def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
+    let dredd_tazer_locks_move = dredd_tazer_active
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.dredd_tazer_stance != RambroKnifeStance::Jumping);
     let (move_x, run_speed) = if def.id == 13 && rampage_on {
         ash::rampage_move_and_speed(player.facing, input.move_x, def.speed)
-    } else if dredd_tazer_active
+    } else if dredd_tazer_locks_move
         || ash_melee_active
         || brominator_melee_active
         || brobocop_melee_active
@@ -1234,6 +1240,9 @@ pub fn update_player(
             snake::apply_baseball_bat_movement(&mut player, b, run_speed);
         } else if brochete_melee_active && let Some(b) = fb.buffs.as_deref() {
             brochete::apply_melee_movement(&mut player, b, run_speed);
+        } else if dredd_tazer_active && let Some(b) = fb.buffs.as_deref_mut() {
+            let strikes = fb.strikes.as_deref();
+            dredd::apply_tazer_movement(&mut player, &input, b, strikes, new_pos, run_speed);
         }
 
         let speed = player.vel.x;
@@ -2062,7 +2071,7 @@ pub fn update_player(
     if def.id == 7 {
         dredd::tick_tazer_melee(
             &mut commands,
-            &mut player,
+            &player,
             &mut grid,
             &mut fb,
             &input,

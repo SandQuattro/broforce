@@ -376,3 +376,14 @@ fn nobody_hangs_from_a_cage() {
     let skinned = world.query::<&MookCorpse>().single(world).unwrap().kind;
     assert_eq!((hangs, skinned), (0, MookKind::Skinless));
 }
+
+#[test]
+fn a_melee_drops_a_cage() {
+    // One cell high.
+    let furnish = || caged(HELL, 3, 4);
+    let middle = Vec2::new(X, 64.0);
+    assert_melee_strikes(furnish, middle, Vec2::splat(8.0), |app| {
+        run_for(app, 0.6, PlayerInput::default());
+        cage(app) != Some(middle)
+    });
+}

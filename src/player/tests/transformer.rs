@@ -273,3 +273,10 @@ fn it_does_not_fall_far_from_the_picture() {
     wait(&mut app, 0.6);
     assert_hangs(&mut app, 1);
 }
+
+#[test]
+fn a_melee_strikes_the_box() {
+    let middle = AT + Vec2::new(1.0, 2.5);
+    let half = Vec2::new(6.0, 6.9);
+    assert_melee_strikes(street, middle, half, |app| thing(app).0 != 0);
+}

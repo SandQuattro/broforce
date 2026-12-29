@@ -517,7 +517,7 @@ pub fn strike_mouths(
         round: 0.0,
     });
     let shells: Vec<_> = shells.collect();
-    let struck = blows.through(&shells);
+    let struck = blows.through(&shells, 0.0);
     for (index, (entity, mut mouth)) in mouths.iter_mut().enumerate() {
         let way = mouth.side.way();
         let mut is_dying = grid.raw(mouth.root.0, mouth.root.1) != MOUTH_PIPE;

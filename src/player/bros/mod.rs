@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
+use crate::doodads::GAS_GRENADE;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
@@ -81,12 +82,13 @@ pub struct StrikeBox {
 }
 
 impl StrikeBox {
-    /// The melees, which do not call `Map.DisturbWildLife`.
+    /// The melees and the like, which do not call `Map.DisturbWildLife`.
     pub fn is_quiet(&self) -> bool {
         matches!(
             self.tag,
             "knife"
                 | "tazer"
+                | GAS_GRENADE
                 | "broffy_knife"
                 | "desperabro_knife"
                 | "punch"
@@ -97,6 +99,12 @@ impl StrikeBox {
                 | "broden_uppercut"
                 | "brolander_shock_punch"
         )
+    }
+
+    /// The baton of Dredd: his [`DoodadBlow`] strikes the doodads, and he does not call
+    /// `KickDoors`. A grenade that falls on an enemy strikes nobody but him.
+    pub fn spares_doodads(&self) -> bool {
+        matches!(self.tag, dredd::TAZER | GAS_GRENADE)
     }
 
     /// The report on a target that has survived.
@@ -127,6 +135,8 @@ pub struct StrikeHit {
 pub struct StrikeHits {
     pub hits: Vec<StrikeHit>,
     pub enemies: Vec<(Entity, Vec2)>,
+    /// The living enemies but the aliens (`playerNum` -1) with their feet and `unit_size`.
+    pub soldiers: Vec<(Entity, Vec2, Vec2)>,
     /// Missiles that an attack can damage, filled by `hit_missiles`.
     pub missiles: Vec<Vec2>,
 }
