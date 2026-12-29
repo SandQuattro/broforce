@@ -13,8 +13,8 @@ use crate::hanging::{cell_of, chance};
 use crate::parallax::ParallaxCamera;
 use crate::player::parachute::{Parachute, knock_hero};
 use crate::player::{
-    EnemyExplosion, Explosion, Grenade, GrenadeBlast, Player, PlayerFeedback, PlayerIntro,
-    PlayerLife, SPRITE_OFFSET_Y, launch_out_of_wall, warn_of_grenade,
+    EnemyExplosion, Explosion, GRENADE_FORCE, GRENADE_LIFT, Grenade, GrenadeBlast, Player,
+    PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, launch_out_of_wall, warn_of_grenade,
 };
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vehicles::is_near;
@@ -251,7 +251,12 @@ pub fn run_evil_grenades(
                 });
             }
             if let Some(blasts) = blasts.as_deref_mut() {
-                blasts.write(GrenadeBlast(at));
+                blasts.write(GrenadeBlast {
+                    pos: at,
+                    radius,
+                    lift: GRENADE_LIFT,
+                    is_evil: true,
+                });
             }
             if let Some(booms) = enemy_booms.as_deref_mut() {
                 booms.write(EnemyExplosion {
@@ -281,8 +286,9 @@ pub fn run_evil_grenades(
     }
 }
 
-/// The second `Map.ExplodeUnits` of `Grenade.Death` does not hurt a hero but throws him
-/// up. The first one has killed whoever is nearer.
+/// `Map.ExplodeUnits` of `Grenade.Death` that does not hurt a hero but throws him up:
+/// the only one of his own grenades, which spares him in the outer ring (`damageSender`),
+/// and the second one of an enemy's, whose first one has killed whoever is nearer.
 #[allow(clippy::type_complexity)]
 pub fn throw_heroes_up(
     mut blasts: MessageReader<GrenadeBlast>,
@@ -297,15 +303,16 @@ pub fn throw_heroes_up(
 ) {
     let is_away = fb.extraction.as_deref().is_some_and(|e| e.is_boarded())
         || (fb.buffs.as_deref()).is_some_and(|b| b.tank_bro.piloting.is_some());
-    for GrenadeBlast(at) in blasts.read() {
+    for blast in blasts.read() {
+        let reach = blast.radius * if blast.is_evil { 1.5 } else { 1.0 };
         for (tf, mut hero, mut chute, intro, mut life) in &mut heroes {
             let is_safe = life.as_deref().is_some_and(|l| l.dead || l.invuln > 0.0);
             if is_away || is_safe || intro.is_some_and(|intro| intro.pending) {
                 continue;
             }
-            let way = feet_of(tf, SPRITE_OFFSET_Y) + Vec2::new(0.0, 9.5) - *at;
-            if way.length() < RANGE * 1.5 {
-                let force = way / way.length().max(65.0) * 50.0 + Vec2::Y * 400.0;
+            let way = feet_of(tf, SPRITE_OFFSET_Y) + Vec2::new(0.0, 9.5) - blast.pos;
+            if way.length() < reach {
+                let force = way / way.length().max(65.0) * GRENADE_FORCE + Vec2::Y * blast.lift;
                 let buffs = fb.buffs.as_deref_mut();
                 knock_hero(&mut hero, &mut chute, buffs, life.as_deref_mut(), force);
             }

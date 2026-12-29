@@ -29,7 +29,7 @@ fn hall(height: usize, kind: MookKind, soldier: i32) -> (App, Entity) {
 }
 
 /// The same hall where grenades fly and go off.
-fn range() -> App {
+pub(super) fn range() -> App {
     let mut app = long_hall(14, at(3, 1));
     let flight = (run_evil_grenades, update_enemy_bullets, throw_heroes_up).chain();
     app.add_systems(
@@ -72,7 +72,7 @@ fn put(app: &mut App, place: Vec2, speed: Vec2, left: f32) -> Entity {
     grenade
 }
 
-fn blow_up(app: &mut App, place: Vec2) {
+pub(super) fn blow_up(app: &mut App, place: Vec2) {
     put(app, place, Vec2::ZERO, 0.0);
     step_app(app, idle());
     assert_eq!(count::<EvilGrenade>(app), 0);
@@ -380,7 +380,7 @@ fn a_blast_kills_the_hero_nearby_and_throws_up_one_farther_away() {
     }
 }
 
-fn is_dead(app: &mut App) -> bool {
+pub(super) fn is_dead(app: &mut App) -> bool {
     let world = app.world_mut();
     world.query::<&PlayerLife>().single(world).unwrap().dead
 }

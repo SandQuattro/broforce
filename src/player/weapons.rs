@@ -62,6 +62,7 @@ pub struct ShotEnv<'w> {
     pub active_bro: Option<Res<'w, ActiveBroDef>>,
     pub shake: Option<ResMut<'w, CameraShake>>,
     pub panics: Option<ResMut<'w, Messages<PanicPulse>>>,
+    pub grenades: Option<ResMut<'w, Messages<GrenadeBlast>>>,
 }
 
 /// `Projectile.MakeEffects`: the pop where a shot ends. A class that is missing
@@ -313,6 +314,7 @@ pub fn update_bullets(
                 &grid,
                 world_size,
                 &mut booms,
+                &mut env.grenades,
                 &mut sfx,
                 &mut vfx,
                 dt,

@@ -17,6 +17,7 @@ use crate::beheading::Victim;
 use crate::boomer::Bursting;
 use crate::gore;
 use crate::parallax::TILE;
+use crate::player::{GRENADE_FORCE, GrenadeBlast};
 use crate::terrain::TerrainGrid;
 use crate::undead_bomber::Fuse;
 use crate::vfx::{BlockDebrisKind, VfxEvent, emit_vfx};
@@ -28,6 +29,8 @@ const KNOCK_RANGE: f32 = 1.3;
 struct Blast {
     pos: Vec2,
     range: f32,
+    /// `killRange`.
+    kill: f32,
     force: f32,
     /// `yI`: it grows with every unit near the middle.
     lift: f32,
@@ -38,11 +41,13 @@ impl Blast {
     fn strike(&mut self, feet: Vec2, kind: MookKind) -> (f32, Vec2) {
         let mut way = feet + Vec2::new(0.0, kind.unit_size().y * 0.5) - self.pos;
         let dist = way.length();
-        if dist <= self.range && way.x.abs() < self.range * 0.4 {
+        let is_hurt = dist <= self.kill;
+        if is_hurt && way.x.abs() < self.range * 0.4 {
             way.x *= 0.66;
             self.lift *= 1.5;
         }
-        let force = way / dist.max(1.0) * self.force + Vec2::new(0.0, self.lift);
+        let least = if is_hurt { 1.0 } else { 65.0 };
+        let force = way / dist.max(least) * self.force + Vec2::new(0.0, self.lift);
         (dist, force)
     }
 }
@@ -54,7 +59,7 @@ pub struct OtherBlasts<'w, 's> {
     noisy: Option<ResMut<'w, Messages<crate::player::NoisyExplosion>>>,
     acid: Option<MessageReader<'w, 's, crate::player::AcidExplosion>>,
     pipes: Option<MessageReader<'w, 's, crate::player::PipeBlast>>,
-    grenades: Option<MessageReader<'w, 's, crate::player::GrenadeBlast>>,
+    grenades: Option<MessageReader<'w, 's, GrenadeBlast>>,
 }
 
 /// `MapController.DamageGround` of the weakest rockets and grenades.
@@ -65,8 +70,7 @@ enum BlastKind {
     Plain,
     Noisy,
     Acid,
-    /// [`crate::player::GrenadeBlast`].
-    Grenade,
+    Grenade(GrenadeBlast),
 }
 
 /// `Block.EffectsDestroyed` / `BridgeBlock.EffectsDestroyed`: every destroyed
@@ -135,16 +139,22 @@ pub fn apply_explosions(
         let knock = (b.radius * KNOCK_RANGE, 200.0);
         (b, kind, (b.pos, b.radius, b.damage.max(LEAST_DIG)), knock)
     };
-    let grenades: Vec<Vec2> = (others.grenades.iter_mut())
-        .flat_map(|blasts| blasts.read().map(|blast| blast.0))
+    let grenades: Vec<GrenadeBlast> = (others.grenades.iter_mut())
+        .flat_map(|blasts| blasts.read().copied())
         .collect();
     let mut all_booms: Vec<_> = (events.read())
         .map(|&b| {
-            if grenades.contains(&b.pos) {
-                let (ground, knock) = ((b.pos, b.radius, b.damage), (b.radius * 1.5, 50.0));
-                return (b, BlastKind::Grenade, ground, knock);
-            }
-            plain(b, BlastKind::Plain)
+            let Some(&grenade) = grenades.iter().find(|grenade| grenade.pos == b.pos) else {
+                return plain(b, BlastKind::Plain);
+            };
+            let reach = b.radius * if grenade.is_evil { 1.5 } else { KNOCK_RANGE };
+            let ground = (b.pos, b.radius, b.damage);
+            (
+                b,
+                BlastKind::Grenade(grenade),
+                ground,
+                (reach, GRENADE_FORCE),
+            )
         })
         .collect();
     if let Some(nb) = others.noisy.as_deref_mut() {
@@ -169,17 +179,21 @@ pub fn apply_explosions(
     for (boom, kind_of_blast, (ground, range, dig), knock) in all_booms {
         let is_noisy = kind_of_blast == BlastKind::Noisy;
         let is_acid = kind_of_blast == BlastKind::Acid;
-        let is_grenade = kind_of_blast == BlastKind::Grenade;
+        let grenade = match kind_of_blast {
+            BlastKind::Grenade(grenade) => Some(grenade),
+            _ => None,
+        };
+        let is_evil = grenade.is_some_and(|grenade| grenade.is_evil);
         let (pos, radius) = (boom.pos, boom.radius);
         let look = match kind_of_blast {
-            BlastKind::Plain | BlastKind::Grenade => Some(VfxEvent::Explosion { pos, radius }),
+            BlastKind::Plain | BlastKind::Grenade(_) => Some(VfxEvent::Explosion { pos, radius }),
             BlastKind::Noisy => Some(VfxEvent::NoisyExplosion { pos, radius }),
             // Each of them looks different.
             BlastKind::Acid => None,
         };
         if let Some(look) = look {
-            // A grenade has a sound of its own.
-            if !is_grenade {
+            // The grenade of an enemy has a sound of its own.
+            if !is_evil {
                 emit_sfx(&mut sfx, Sfx::Explosion);
             }
             emit_vfx(&mut vfx, look);
@@ -199,15 +213,16 @@ pub fn apply_explosions(
             dirty.0 = true;
             show_debris(&destroyed, boom.pos, &mut sfx, &mut vfx);
         }
-        // The damage of the second `Map.ExplodeUnits` of a grenade reaches farther.
-        let reach = radius * if is_grenade { 1.33 } else { 1.0 };
-        let is_twice = |dist: f32| is_grenade && dist <= radius;
+        // The damage of the second `Map.ExplodeUnits` of an enemy's grenade reaches farther.
+        let reach = radius * if is_evil { 1.33 } else { 1.0 };
+        let is_twice = |dist: f32| is_evil && dist <= radius;
         let damage_at = |dist: f32| boom.damage * if is_twice(dist) { 2 } else { 1 };
         let mut blast = Blast {
             pos,
             range: knock.0,
+            kill: reach,
             force: knock.1,
-            lift: if is_grenade { 400.0 } else { 300.0 },
+            lift: grenade.map_or(300.0, |grenade| grenade.lift),
         };
         for (entity, mut mook, mut extra, tf) in &mut mooks {
             if !mook.alive {

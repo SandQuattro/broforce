@@ -245,10 +245,39 @@ pub struct EnemyExplosion {
     pub damage: i32,
 }
 
-/// `Grenade.Death` of a grenade with `friendlyFire` in the middle of its [`Explosion`]:
-/// it strikes the enemies near it twice, and those farther away once.
-#[derive(Message, Clone, Copy, Debug)]
-pub struct GrenadeBlast(pub Vec2);
+/// `blastForce` of all grenades.
+pub const GRENADE_FORCE: f32 = 50.0;
+/// `yI` of `Map.ExplodeUnits` in `Grenade.Death`.
+pub const GRENADE_LIFT: f32 = 400.0;
+
+/// `Grenade.Death` in the middle of its [`Explosion`]: how it throws the units.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct GrenadeBlast {
+    pub pos: Vec2,
+    pub radius: f32,
+    /// `yI`.
+    pub lift: f32,
+    /// `friendlyFire`: it strikes the enemies near it twice, and those farther away once.
+    pub is_evil: bool,
+}
+
+/// `Grenade.Death` of a hero's grenade.
+pub(crate) fn blow_up_grenade(
+    booms: &mut MessageWriter<Explosion>,
+    grenades: &mut Option<ResMut<Messages<GrenadeBlast>>>,
+    boom: Explosion,
+    lift: f32,
+) {
+    booms.write(boom);
+    if let Some(grenades) = grenades.as_deref_mut() {
+        grenades.write(GrenadeBlast {
+            pos: boom.pos,
+            radius: boom.radius,
+            lift,
+            is_evil: false,
+        });
+    }
+}
 
 /// Blue plasma sonic explosion emitted by Bro in Black's `NoisyCricket`.
 #[derive(Message, Clone, Copy, Debug)]
@@ -1134,7 +1163,10 @@ pub fn update_grenades(
     grid: Res<TerrainGrid>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
-    mut booms: MessageWriter<Explosion>,
+    (mut booms, mut grenades): (
+        MessageWriter<Explosion>,
+        Option<ResMut<Messages<GrenadeBlast>>>,
+    ),
     mut stuns: MessageWriter<FlashStun>,
     mut panics: Option<ResMut<Messages<PanicPulse>>>,
     mut shake: Option<ResMut<CameraShake>>,
@@ -1285,7 +1317,7 @@ pub fn update_grenades(
                 sprites.as_deref(),
                 vfx_sprites.as_deref(),
                 &mut mooks,
-                &mut booms,
+                (&mut booms, &mut grenades),
                 &mut sfx,
                 &mut vfx,
                 dt,
@@ -1574,11 +1606,12 @@ pub fn update_grenades(
                 waves.left = waves.left.saturating_sub(1);
                 let final_wave = waves.left == 0;
                 if final_wave {
-                    booms.write(Explosion {
+                    let boom = Explosion {
                         pos: next,
                         radius: def.range,
                         damage: def.damage,
-                    });
+                    };
+                    blow_up_grenade(&mut booms, &mut grenades, boom, GRENADE_LIFT);
                 } else {
                     g.life += waves.delay;
                     waves.force_m *= 1.6;
@@ -1772,11 +1805,12 @@ pub fn update_grenades(
                         radius: def.range,
                     });
                 } else {
-                    booms.write(Explosion {
+                    let boom = Explosion {
                         pos: next,
                         radius: def.range,
                         damage: def.damage,
-                    });
+                    };
+                    blow_up_grenade(&mut booms, &mut grenades, boom, GRENADE_LIFT);
                 }
                 match def.class {
                     "GrenadeCluster" if flame_wave_tag.is_some() => {
