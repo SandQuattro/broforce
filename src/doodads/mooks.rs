@@ -35,7 +35,7 @@ use crate::lurker::Lurker;
 use crate::melter;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::rider::OnBack;
-use crate::player::{BOMBER_BLAST, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
+use crate::player::{BOMBER_BLAST, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, UnitBlast};
 use crate::scenes::{Acting, Stance};
 use crate::scout::{Led, Scout};
 use crate::terrain::{
@@ -239,7 +239,10 @@ pub(super) fn crush(
 ) {
     let Victim { kind, headless, .. } = who;
     match kind {
-        MookKind::Suicide | MookKind::UndeadBomber | MookKind::AlienMelter => {
+        MookKind::Suicide
+        | MookKind::SuicideBig
+        | MookKind::UndeadBomber
+        | MookKind::AlienMelter => {
             blow_up(commands, who, feet, true);
         }
         MookKind::LostSoul => lost_soul::go_off(commands, feet, true),
@@ -273,29 +276,36 @@ pub(crate) fn trigger_suicide_detonation(
         blow_up(commands, who.kind, pos, false);
         return;
     }
+    let (radius, units, burn_radius) = if who.kind == MookKind::SuicideBig {
+        // `ZMookSuicideBigGuy`: `range = 60`, `blastForce = 30` (`* 40 = 1200`),
+        // `BurnUnitsAround` `range + 30 = 90`.
+        (60.0, UnitBlast::new(60.0, 60.0, 1200.0, 300.0), 90.0)
+    } else {
+        (40.0, BOMBER_BLAST, 70.0)
+    };
     let blast_pos = pos + Vec2::new(0.0, 10.0);
     if let Some(b) = booms.as_deref_mut() {
         b.write(crate::player::Explosion {
             pos,
-            radius: 40.0,
+            radius,
             damage: SUICIDE_DAMAGE,
-            units: BOMBER_BLAST,
+            units,
             ..default()
         });
     }
     if let Some(eb) = enemy_booms.as_deref_mut() {
         eb.write(crate::player::EnemyExplosion {
             pos,
-            radius: 40.0,
+            radius,
             damage: SUICIDE_DAMAGE,
         });
     }
-    commands.spawn(Blaze::new(70.0, 1).lighting_blocks().at(pos));
+    commands.spawn(Blaze::new(burn_radius, 1).lighting_blocks().at(pos));
     emit_vfx(
         vfx,
         VfxEvent::Explosion {
             pos: blast_pos,
-            radius: 40.0,
+            radius,
         },
     );
     emit_vfx(vfx, VfxEvent::BarrelSparks { pos: blast_pos });
@@ -1317,9 +1327,11 @@ pub fn update_mooks(
                 ex.fall_start_y = moved.y;
             }
         }
-        // `MookSuicideUndead.Land` after the start of his charge.
+        // `MookSuicideUndead.Land` after the start of his charge, and
+        // `MookSuicide.FallDamage` when `explodeOnLand && yI < -220f` (`ZMookSuicideBigGuy`).
         let has_screamed = (extra.as_deref()).is_some_and(|ex| ex.mind.has_screamed());
-        let ends_charge = kind == MookKind::UndeadBomber && has_screamed && landed_with.is_some();
+        let ends_charge = (kind == MookKind::UndeadBomber && has_screamed && landed_with.is_some())
+            || (kind == MookKind::SuicideBig && landed_with.is_some_and(|speed| speed > 220.0));
         if died_from_fall || ends_charge {
             mook.alive = false;
             if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
@@ -1449,7 +1461,11 @@ pub fn update_mooks(
             Some(kind.panic_cycle(false))
         } else if charges {
             // `MookSuicide.AnimateRunning` of an alerted bomber.
-            let frames = if kind == MookKind::Suicide { 8 } else { 4 };
+            let frames = if matches!(kind, MookKind::Suicide | MookKind::SuicideBig) {
+                8
+            } else {
+                4
+            };
             Some((0.0334, 21, frames, 0))
         } else if !(on_chute || moving && mook.grounded) || hunting {
             // `willPanicWhenOnFire` of the brute is off.
@@ -1467,7 +1483,9 @@ pub fn update_mooks(
                 _ if ex.shock.is_on() => Some(ex.shock.pose(mook.frame)),
                 _ if ex.choke.is_some() => ex.choke.map(|choke| choke.pose()),
                 _ if nature.is_none() => None,
-                Some(time) if kind == MookKind::Suicide => Some(smoking(time)),
+                Some(time) if matches!(kind, MookKind::Suicide | MookKind::SuicideBig) => {
+                    Some(smoking(time))
+                }
                 _ => ex.reflexes.pose(kind, is_curious),
             });
         // Against a wall too.

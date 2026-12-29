@@ -369,6 +369,12 @@ city_tt = city.read_typetree()
 for prefix, field in (("CITY", "blockPrefabEarthTop"), ("CITY_ROAD", "CityRoad")):
     extract_set(prefix, city, city_tt[field], "foregroundPrefabs", FG_FIELDS)
 extract_set("CITY_BG", city, city_tt["blockPrefabEarthBehind"], "backgroundPrefabs", BG_FIELDS)
+extract_set(
+    "DESERT_EARTH_BG", city, city_tt["DesertBackgroundEarth"], "backgroundPrefabs", BG_FIELDS
+)
+extract_set(
+    "DESERT_BRICK_BG", city, city_tt["DesertBackgroundBrick"], "backgroundPrefabs", BG_FIELDS
+)
 # The body, the edges, and what is left of a broken one.
 for prefix, holder, ptr in (
     ("CITY_BRICK", city, city_tt["CityBrick"]),
@@ -559,6 +565,7 @@ save_sheet("roof_grass", th, tt["blockRoof"], (0, 96, 96, 128))
 save_sheet("hut_broken_top", hut_mb, hut_ct["shatteredTopPrefab"], (0, 240, 64, 256))
 # 8 pictures of 16x16 in a row, and 2x2 of the sandbags.
 save_sheet("city_vent", city, city_tt["blockPrefabBunkerBehind"])
+save_sheet("city_bathroom", city, city_tt["blockPrefabBathroomBehind"])
 save_sheet("shaft", city, city_tt["blockPrefabShaftBehind"])
 save_sheet("sandbag", city, city_tt["SandbagBlock"])
 save_sheet("small_cage", hell, hell_tt["smallCage"])

@@ -202,7 +202,7 @@ pub fn burn_fuses(
             melter::burst(&mut commands, blasts, &mut sfx, &mut vfx, &mut shake, place);
             continue;
         }
-        if kind == MookKind::Suicide {
+        if matches!(kind, MookKind::Suicide | MookKind::SuicideBig) {
             let hurts_heroes = if is_harmless {
                 &mut None
             } else {

@@ -317,6 +317,7 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "BlackTriangleSwipeHorizontal": ("props/swipe_horizontal.rgba", None),
         "USFlagTexture": ("props/menu_flag.rgba", None),
         "mookSuicide_anim": ("props/mook_suicide.rgba", None),
+        "mookSuicidebig_anim": ("props/mook_suicide_big.rgba", None),
         "mookbig_anim": ("props/mook_big.rgba", None),
         "mookbig_gun_anim": ("props/mook_big_gun.rgba", None),
         "mookDog_anim": ("props/mook_dog.rgba", None),

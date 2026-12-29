@@ -83,6 +83,7 @@ impl Nature {
             MookKind::RiotShield => (Class::Plain, 20.0, [7.0, 0.55, 1.25]),
             MookKind::Skinless => (Class::Skinless, 20.0, [0.06, 1.66, 1.78]),
             MookKind::Suicide => (Class::Bomber, 20.0, [7.0, 0.55, 1.25]),
+            MookKind::SuicideBig => (Class::Bomber, 20.0, [1.2, 0.5, 1.8]),
             MookKind::UndeadBomber => (Class::UndeadBomber, 20.0, [7.0, 0.55, 1.25]),
             MookKind::Dog | MookKind::MegaDog | MookKind::HellDog => {
                 (Class::Dog, 20.0, [0.1, 0.22, 1.1])
@@ -98,9 +99,14 @@ impl Nature {
             attack,
             reaction,
             pause,
-            longest_wait: if class == Class::BigGuy { 0.8 } else { 1.0 },
+            longest_wait: if class == Class::BigGuy || kind == MookKind::SuicideBig {
+                0.8
+            } else {
+                1.0
+            },
             half_width: match kind {
                 MookKind::Suicide => 4.0,
+                MookKind::SuicideBig => 6.0,
                 MookKind::MegaDog => 10.0,
                 _ => HALF_WIDTH,
             },

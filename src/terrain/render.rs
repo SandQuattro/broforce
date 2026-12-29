@@ -910,6 +910,7 @@ pub fn spawn_terrain(
             // `RandomLowerLeftPixel`: one of 8 pictures in a row.
             let strip = match back {
                 11 if is_city => Some(&art.city_vent),
+                24 => Some(&art.city_bathroom),
                 25 => Some(&art.shaft),
                 49 => Some(&art.city_vent),
                 _ => None,
@@ -937,6 +938,8 @@ pub fn spawn_terrain(
                 11 | 69 => (&sets.sewer_back, earth),
                 41 => (&sets.alien_earth_back, earth),
                 51 => (&sets.vault_back, earth),
+                66 => (&sets.desert_earth_back, earth),
+                68 => (&sets.desert_brick_back, earth),
                 BROKEN_SEWER => (&sets.sewer.broken, earth),
                 BROKEN_CITY_BRICK => (&sets.city_brick.broken, earth),
                 // `rememberOriginalSurrounds`.

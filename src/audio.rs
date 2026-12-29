@@ -1220,15 +1220,20 @@ pub struct MusicPlayer;
 pub struct HeliLoopAudio;
 
 impl MusicState {
-    /// `SwitchToBossMusic` (3), `SwitchToOminousMusic` (17), `FadeOutMusic` (12).
-    fn order(&mut self, cue: &LevelCue, has_satan: bool) {
+    /// `SwitchToBossMusic` (3), `SwitchToOminousMusic` (17), `FadeInMusic` (11),
+    /// `FadeOutMusic` (12).
+    fn order(&mut self, cue: &LevelCue, has_satan: bool, has_fade_in: bool) {
         let (track, hush, fade) = match (cue.kind, cue.arg) {
             (3, 20) if has_satan => (Some(MusicTrack::Satan), 0.0, 0.0),
             // `fadeSpeed` of 0.02 up to 0.66 of the volume of 0.3.
             (17, 10) if has_satan => (Some(MusicTrack::SatanChant), 1.0, -0.1),
             (17, 13) if has_satan => (Some(MusicTrack::HellChase), 0.0, 0.0),
             (17, 1) => (Some(MusicTrack::MechPulse), 0.0, 0.0),
-            (12, _) if has_satan || self.ordered.is_some() => (self.ordered, self.hush, 0.5),
+            // `Sound.FadeInMusic`: `fadeSpeed = musicVolume`.
+            (11, _) => (self.ordered, self.hush, -1.0),
+            (12, _) if has_satan || has_fade_in || self.ordered.is_some() => {
+                (self.ordered, self.hush, 0.5)
+            }
             _ => return,
         };
         (self.ordered, self.hush, self.fade) = (track, hush, fade);
@@ -1242,6 +1247,11 @@ impl MusicState {
     #[cfg(test)]
     pub fn is_fading(&self) -> bool {
         self.fade > 0.0
+    }
+
+    #[cfg(test)]
+    pub fn hush(&self) -> f32 {
+        self.hush
     }
 }
 
@@ -1277,8 +1287,21 @@ pub fn update_music(
         MusicTrack::Silent | MusicTrack::None => 0.0,
     };
     let has_satan = !satan.is_empty();
+    let has_fade_in = level.as_deref().is_some_and(|l| {
+        l.triggers.iter().any(|t| {
+            t.actions.iter().any(|a| {
+                matches!(
+                    a,
+                    crate::level::TriggerActionDef::LevelEvent {
+                        action_type: 11,
+                        ..
+                    }
+                )
+            })
+        })
+    });
     for cue in cues.read() {
-        state.order(cue, has_satan);
+        state.order(cue, has_satan, has_fade_in);
     }
     state.hush = (state.hush + state.fade * time.delta_secs()).clamp(0.0, 1.0);
     let shows = |wanted| screen.as_deref() == Some(&wanted);

@@ -428,6 +428,7 @@ pub struct L1TerrainSprites {
     pub hut_broken_top: Handle<Image>,
     /// 8 pictures in a row.
     pub city_vent: Handle<Image>,
+    pub city_bathroom: Handle<Image>,
     pub shaft: Handle<Image>,
     /// Whole ones, and the tops of a heap.
     pub sandbag: Handle<Image>,
@@ -545,6 +546,7 @@ impl L1TerrainSprites {
             boards_metal: sheet("boards_metal", images),
             hut_broken_top: sheet("hut_broken_top", images),
             city_vent: sheet("city_vent", images),
+            city_bathroom: sheet("city_bathroom", images),
             shaft: sheet("shaft", images),
             sandbag: sheet("sandbag", images),
             small_cage: sheet("small_cage", images),

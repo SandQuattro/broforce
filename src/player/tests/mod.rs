@@ -18,6 +18,7 @@ mod beefy_satan;
 mod beehive;
 mod beheading;
 mod big_blocks;
+mod big_suicide_intro;
 mod blast_throws;
 mod blimp;
 mod blindness;

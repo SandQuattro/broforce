@@ -318,6 +318,8 @@ pub struct TerrainSets {
     pub sewer_back: BackgroundSet,
     pub vault_back: BackgroundSet,
     pub factory_back: BackgroundSet,
+    pub desert_earth_back: BackgroundSet,
+    pub desert_brick_back: BackgroundSet,
     pub hut: crate::roofs::HutPieces,
     pub wood: Vec<L1Piece>,
     pub barrels: Vec<L1Piece>,
@@ -509,6 +511,16 @@ impl TerrainSets {
             sewer_back: BackgroundSet::load(root, images, terrain_prefabs::SEWER_BEHIND_SET),
             vault_back: BackgroundSet::load(root, images, terrain_prefabs::VAULT_BEHIND_SET),
             factory_back: BackgroundSet::load(root, images, terrain_prefabs::FACTORY_BEHIND_SET),
+            desert_earth_back: BackgroundSet::load(
+                root,
+                images,
+                terrain_prefabs::DESERT_EARTH_BG_SET,
+            ),
+            desert_brick_back: BackgroundSet::load(
+                root,
+                images,
+                terrain_prefabs::DESERT_BRICK_BG_SET,
+            ),
             hut: [
                 terrain_prefabs::HUT_TOPLEFTCORNERSINGLE,
                 terrain_prefabs::HUT_TOPBOTTOMEDGES,

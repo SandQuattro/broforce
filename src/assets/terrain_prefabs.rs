@@ -8053,6 +8053,1067 @@ pub const CITY_TOPEDGES_BLOOD: &[PieceDef] = &[
     },
 ];
 
+pub const DESERT_BRICK_BG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_brick_bg_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_BRICK_BG_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_brick_bg_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_BRICK_BG_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_brick_bg_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_BRICK_BG_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_brick_bg_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_BRICK_BG_ERRORPIECES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_brick_bg_errorpieces_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_BRICK_BG_FOURWAYJUNCTION: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_SOLIDTWOBYTWOS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_solidtwobytwos_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.008,
+        width: 32.087,
+        height: 32.031,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_solidtwobytwos_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.008,
+        width: 32.087,
+        height: 32.031,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_TJUNCTIONBOTTOM: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_TJUNCTIONLEFT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_TJUNCTIONRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_TJUNCTIONTOP: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_brick_bg_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_BRICK_BG_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_brick_bg_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_BRICK_BG_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_TOPLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_brick_bg_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_BRICK_BG_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_brick_bg_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_BRICK_BG_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_brick_bg_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_BRICK_BG_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const DESERT_BRICK_BG_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_brick_bg_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_EARTH_BG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_earth_bg_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_EARTH_BG_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_earth_bg_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_EARTH_BG_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_earth_bg_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_EARTH_BG_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_earth_bg_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_EARTH_BG_ERRORPIECES: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_FOURWAYJUNCTION: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_TJUNCTIONBOTTOM: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_TJUNCTIONLEFT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_TJUNCTIONRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_TJUNCTIONTOP: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_earth_bg_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_EARTH_BG_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_earth_bg_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_EARTH_BG_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_TOPLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_earth_bg_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_EARTH_BG_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_earth_bg_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const DESERT_EARTH_BG_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/desert_earth_bg_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const DESERT_EARTH_BG_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const DESERT_EARTH_BG_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/desert_earth_bg_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
 pub const EARTH_BG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
     file: "env/l1/terrain/earth_bg_allaloneedges_0.rgba",
     offset_x: -8.022,
@@ -26181,6 +27242,102 @@ pub const CITY_ROAD_SET: [&[PieceDef]; 13] = [
     CITY_ROAD_LEFTEDGES,
     CITY_ROAD_RIGHTEDGESOPEN,
     CITY_ROAD_RIGHTEDGES,
+];
+
+pub const DESERT_BRICK_BG_SET: [&[PieceDef]; 45] = [
+    DESERT_BRICK_BG_ERRORPIECES,
+    DESERT_BRICK_BG_SOLIDDEEPS,
+    DESERT_BRICK_BG_SOLIDSHALLOWS,
+    DESERT_BRICK_BG_SOLIDDECORATIONS,
+    DESERT_BRICK_BG_TOPEDGES,
+    DESERT_BRICK_BG_BOTTOMEDGES,
+    DESERT_BRICK_BG_LEFTEDGES,
+    DESERT_BRICK_BG_RIGHTEDGES,
+    DESERT_BRICK_BG_TOPLEFTCORNER,
+    DESERT_BRICK_BG_TOPRIGHTCORNER,
+    DESERT_BRICK_BG_BOTTOMLEFTCORNER,
+    DESERT_BRICK_BG_BOTTOMRIGHTCORNER,
+    DESERT_BRICK_BG_TOPLEFTINNERCORNER,
+    DESERT_BRICK_BG_TOPRIGHTINNERCORNER,
+    DESERT_BRICK_BG_BOTTOMLEFTINNERCORNER,
+    DESERT_BRICK_BG_BOTTOMRIGHTINNERCORNER,
+    DESERT_BRICK_BG_TOPBOTTOMEDGES,
+    DESERT_BRICK_BG_LEFTRIGHTEDGES,
+    DESERT_BRICK_BG_TOPBOTTOMLEFTEDGES,
+    DESERT_BRICK_BG_TOPBOTTOMRIGHTEDGES,
+    DESERT_BRICK_BG_TOPLEFTRIGHTEDGES,
+    DESERT_BRICK_BG_BOTTOMLEFTRIGHTEDGES,
+    DESERT_BRICK_BG_ALLALONEEDGES,
+    DESERT_BRICK_BG_TOPLEFTCORNERSINGLE,
+    DESERT_BRICK_BG_TOPRIGHTCORNERSINGLE,
+    DESERT_BRICK_BG_BOTTOMLEFTCORNERSINGLE,
+    DESERT_BRICK_BG_BOTTOMRIGHTCORNERSINGLE,
+    DESERT_BRICK_BG_TJUNCTIONTOP,
+    DESERT_BRICK_BG_TJUNCTIONLEFT,
+    DESERT_BRICK_BG_TJUNCTIONRIGHT,
+    DESERT_BRICK_BG_TJUNCTIONBOTTOM,
+    DESERT_BRICK_BG_TJUNCTIONSOLIDTOP,
+    DESERT_BRICK_BG_TJUNCTIONSOLIDBOTTOM,
+    DESERT_BRICK_BG_TJUNCTIONSOLIDLEFT,
+    DESERT_BRICK_BG_TJUNCTIONSOLIDRIGHT,
+    DESERT_BRICK_BG_LINTERSECTIONLEFT_TOPLEFT,
+    DESERT_BRICK_BG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    DESERT_BRICK_BG_LINTERSECTIONTOP_TOPLEFT,
+    DESERT_BRICK_BG_LINTERSECTIONTOP_TOPRIGHT,
+    DESERT_BRICK_BG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    DESERT_BRICK_BG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    DESERT_BRICK_BG_LINTERSECTIONRIGHT_TOPRIGHT,
+    DESERT_BRICK_BG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    DESERT_BRICK_BG_FOURWAYJUNCTION,
+    DESERT_BRICK_BG_SOLIDTWOBYTWOS,
+];
+
+pub const DESERT_EARTH_BG_SET: [&[PieceDef]; 45] = [
+    DESERT_EARTH_BG_ERRORPIECES,
+    DESERT_EARTH_BG_SOLIDDEEPS,
+    DESERT_EARTH_BG_SOLIDSHALLOWS,
+    DESERT_EARTH_BG_SOLIDDECORATIONS,
+    DESERT_EARTH_BG_TOPEDGES,
+    DESERT_EARTH_BG_BOTTOMEDGES,
+    DESERT_EARTH_BG_LEFTEDGES,
+    DESERT_EARTH_BG_RIGHTEDGES,
+    DESERT_EARTH_BG_TOPLEFTCORNER,
+    DESERT_EARTH_BG_TOPRIGHTCORNER,
+    DESERT_EARTH_BG_BOTTOMLEFTCORNER,
+    DESERT_EARTH_BG_BOTTOMRIGHTCORNER,
+    DESERT_EARTH_BG_TOPLEFTINNERCORNER,
+    DESERT_EARTH_BG_TOPRIGHTINNERCORNER,
+    DESERT_EARTH_BG_BOTTOMLEFTINNERCORNER,
+    DESERT_EARTH_BG_BOTTOMRIGHTINNERCORNER,
+    DESERT_EARTH_BG_TOPBOTTOMEDGES,
+    DESERT_EARTH_BG_LEFTRIGHTEDGES,
+    DESERT_EARTH_BG_TOPBOTTOMLEFTEDGES,
+    DESERT_EARTH_BG_TOPBOTTOMRIGHTEDGES,
+    DESERT_EARTH_BG_TOPLEFTRIGHTEDGES,
+    DESERT_EARTH_BG_BOTTOMLEFTRIGHTEDGES,
+    DESERT_EARTH_BG_ALLALONEEDGES,
+    DESERT_EARTH_BG_TOPLEFTCORNERSINGLE,
+    DESERT_EARTH_BG_TOPRIGHTCORNERSINGLE,
+    DESERT_EARTH_BG_BOTTOMLEFTCORNERSINGLE,
+    DESERT_EARTH_BG_BOTTOMRIGHTCORNERSINGLE,
+    DESERT_EARTH_BG_TJUNCTIONTOP,
+    DESERT_EARTH_BG_TJUNCTIONLEFT,
+    DESERT_EARTH_BG_TJUNCTIONRIGHT,
+    DESERT_EARTH_BG_TJUNCTIONBOTTOM,
+    DESERT_EARTH_BG_TJUNCTIONSOLIDTOP,
+    DESERT_EARTH_BG_TJUNCTIONSOLIDBOTTOM,
+    DESERT_EARTH_BG_TJUNCTIONSOLIDLEFT,
+    DESERT_EARTH_BG_TJUNCTIONSOLIDRIGHT,
+    DESERT_EARTH_BG_LINTERSECTIONLEFT_TOPLEFT,
+    DESERT_EARTH_BG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    DESERT_EARTH_BG_LINTERSECTIONTOP_TOPLEFT,
+    DESERT_EARTH_BG_LINTERSECTIONTOP_TOPRIGHT,
+    DESERT_EARTH_BG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    DESERT_EARTH_BG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    DESERT_EARTH_BG_LINTERSECTIONRIGHT_TOPRIGHT,
+    DESERT_EARTH_BG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    DESERT_EARTH_BG_FOURWAYJUNCTION,
+    DESERT_EARTH_BG_SOLIDTWOBYTWOS,
 ];
 
 pub const EARTH_SET: [&[PieceDef]; 13] = [

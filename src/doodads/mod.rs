@@ -139,6 +139,7 @@ pub struct DoodadSprites {
     pub mook_body: Handle<Image>,
     pub mook_gun: Handle<Image>,
     pub mook_suicide: Handle<Image>,
+    pub mook_suicide_big: Handle<Image>,
     pub mook_big: Handle<Image>,
     pub mook_big_gun: Handle<Image>,
     pub mook_dog: Handle<Image>,
@@ -268,6 +269,7 @@ impl DoodadSprites {
         match kind {
             MookKind::Regular | MookKind::RiotShield => &self.mook_body,
             MookKind::Suicide => &self.mook_suicide,
+            MookKind::SuicideBig => &self.mook_suicide_big,
             MookKind::BigGuy => &self.mook_big,
             MookKind::Scout if who.disarmed => &self.mook_scout_disarmed,
             MookKind::Scout => &self.mook_scout,
@@ -401,6 +403,7 @@ impl DoodadSprites {
             mook_body,
             mook_gun,
             mook_suicide: load("props/mook_suicide.rgba", images),
+            mook_suicide_big: load("props/mook_suicide_big.rgba", images),
             mook_big: load("props/mook_big.rgba", images),
             mook_big_gun: load("props/mook_big_gun.rgba", images),
             mook_dog,

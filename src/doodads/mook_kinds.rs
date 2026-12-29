@@ -15,6 +15,10 @@ pub enum MookKind {
     /// `MookSuicide` (`variation = 1`): sprints toward the hero flashing
     /// red/white and detonates in a 40 px suicide blast (`MookSuicide.range = 40f`).
     Suicide,
+    /// `ZMookSuicideBigGuy` (`variation = 23`): 25 HP heavy suicide bruiser
+    /// (`36x32` sheet, `range = 60`, `blastForce = 30`, `knockAmountM = 0.66`,
+    /// `explodeOnLand` when `yI < -220`).
+    SuicideBig,
     /// `MookRiotShield` (`variation = 2`): 3 HP trooper with frontal riot shield
     /// blocking bullets until `shieldDamage > 35`, melee, explosion, or flank.
     RiotShield,
@@ -104,12 +108,12 @@ impl MookKind {
     }
 
     pub fn is_bomber(self) -> bool {
-        matches!(self, Self::Suicide | Self::UndeadBomber)
+        matches!(self, Self::Suicide | Self::SuicideBig | Self::UndeadBomber)
     }
 
     /// `Unit.IsHeavy`.
     pub fn is_heavy(self) -> bool {
-        self.is_big_guy() || self.is_boomer()
+        self.is_big_guy() || self.is_boomer() || self == Self::SuicideBig
     }
 
     /// `MookBigGuy` and its subclass.
@@ -168,7 +172,9 @@ impl MookKind {
             Self::LostSoul => (25.0, 25.0, 25.0),
             // [`Led::gait`] tells how fast he is after an alert.
             Self::Scout => (80.0, 80.0, 80.0),
-            Self::Suicide | Self::UndeadBomber | Self::Skinless => (90.0, 140.0, 90.0),
+            Self::Suicide | Self::SuicideBig | Self::UndeadBomber | Self::Skinless => {
+                (90.0, 140.0, 90.0)
+            }
             Self::Dog | Self::MegaDog | Self::HellDog => (100.0, 155.0, 70.0),
             Self::AlienFaceHugger => (90.0, 135.0, 63.0),
             Self::AlienXenomorph => (90.0, 120.0, 63.0),
@@ -238,10 +244,11 @@ impl MookKind {
             | Self::AlienXenomorph
             | Self::AlienBrute
             | Self::AlienMelter => (0.04, 0, 8, 1),
+            Self::Suicide | Self::SuicideBig if burning => (0.04, 21, 8, 0),
+            Self::SuicideBig => (0.044455, 21, 8, 0),
             _ if self.is_heavy() => (0.044455, 13, 4, 0),
             Self::Scout => (0.044455, 21, 4, 0),
             Self::Skinless if burning => (0.04, 21, 4, 0),
-            Self::Suicide if burning => (0.04, 21, 8, 0),
             Self::UndeadBomber if burning => (0.04, 21, 4, 0),
             _ => (0.044455, 21, 8, 0),
         }
@@ -290,7 +297,7 @@ impl MookKind {
             Self::UndeadBomber => (15, 11),
             Self::Bazooka => (0, 12),
             Self::Warlock => (0, 13),
-            Self::BigGuy | Self::HellBigGuy | Self::AlienXenomorph => (0, 6),
+            Self::BigGuy | Self::SuicideBig | Self::HellBigGuy | Self::AlienXenomorph => (0, 6),
             Self::Scout => (0, 9),
             Self::Grenadier => (20, 11),
             Self::HellBoomer | Self::SoulCatcher => (20, 6),
@@ -334,8 +341,8 @@ impl MookKind {
             (Self::Undead | Self::UndeadBomber, Sfx::MookConfused) => Sfx::UndeadConfused,
             (Self::Undead | Self::UndeadBomber, Sfx::MookMocks) => Sfx::UndeadMocks,
             (Self::Suicide | Self::RiotShield, Sfx::MookMocks) => Sfx::SuicideMocks,
-            (Self::BigGuy, Sfx::MookConfused) => Sfx::BigGuyConfused,
-            (Self::BigGuy, Sfx::MookMocks) => Sfx::BigGuyMocks,
+            (Self::BigGuy | Self::SuicideBig, Sfx::MookConfused) => Sfx::BigGuyConfused,
+            (Self::BigGuy | Self::SuicideBig, Sfx::MookMocks) => Sfx::BigGuyMocks,
             (Self::Grenadier, Sfx::MookConfused) => Sfx::GrenadierConfused,
             (Self::Grenadier, Sfx::MookMocks) => Sfx::GrenadierMocks,
             (Self::Skinless, Sfx::MookAlert) => Sfx::SkinlessAlert,
@@ -399,7 +406,7 @@ impl MookKind {
             | Self::Scout
             | Self::Skinless => Some(Sfx::MookDizzy),
             Self::Undead | Self::UndeadBomber => Some(Sfx::UndeadDizzy),
-            Self::BigGuy => Some(Sfx::BigGuyDizzy),
+            Self::BigGuy | Self::SuicideBig => Some(Sfx::BigGuyDizzy),
             Self::HellBigGuy => Some(Sfx::HellBruteDizzy),
             Self::HellBoomer | Self::SoulCatcher => Some(Sfx::BoomerDizzy),
             Self::HellDog => Some(Sfx::HellDogDizzy),
@@ -430,7 +437,7 @@ impl MookKind {
             Self::Bazooka => 4,
             Self::AlienXenomorph => 5,
             Self::Grenadier | Self::MegaDog => 15,
-            Self::BigGuy | Self::HellBoomer | Self::SoulCatcher => 25,
+            Self::BigGuy | Self::SuicideBig | Self::HellBoomer | Self::SoulCatcher => 25,
             Self::HellBigGuy => 40,
             Self::AlienBrute => 100,
             _ => 3,
@@ -440,7 +447,7 @@ impl MookKind {
     /// `width` and `height` of the enemy prefab.
     pub(crate) fn unit_size(self) -> Vec2 {
         match self {
-            Self::BigGuy => Vec2::new(12.0, 12.5),
+            Self::BigGuy | Self::SuicideBig => Vec2::new(12.0, 12.5),
             Self::Grenadier => Vec2::new(12.0, 11.0),
             Self::HellBigGuy => Vec2::new(8.0, 12.5),
             Self::AlienXenomorph => Vec2::new(8.0, 11.0),
@@ -474,7 +481,11 @@ impl MookKind {
     /// `standingHeadHeight`.
     pub(super) fn head_height(self) -> f32 {
         match self {
-            Self::BigGuy | Self::HellBigGuy | Self::HellBoomer | Self::SoulCatcher => 26.0,
+            Self::BigGuy
+            | Self::SuicideBig
+            | Self::HellBigGuy
+            | Self::HellBoomer
+            | Self::SoulCatcher => 26.0,
             Self::AlienBrute => 23.0,
             Self::MegaDog => 19.0,
             Self::AlienFaceHugger | Self::AlienXenomorph | Self::AlienMelter => 12.0,
@@ -484,7 +495,7 @@ impl MookKind {
 
     pub fn frame_dims(self) -> (f32, f32, f32) {
         match self {
-            Self::BigGuy | Self::HellBigGuy => (36.0, 32.0, SPRITE_OFFSET_Y),
+            Self::BigGuy | Self::SuicideBig | Self::HellBigGuy => (36.0, 32.0, SPRITE_OFFSET_Y),
             Self::HellBoomer | Self::SoulCatcher => (boomer::CELL, boomer::CELL, SPRITE_OFFSET_Y),
             Self::LostSoul => (32.0, 32.0, 8.0),
             Self::AlienXenomorph | Self::MegaDog => (48.0, 48.0, 23.0),

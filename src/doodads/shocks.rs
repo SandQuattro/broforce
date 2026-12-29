@@ -154,7 +154,11 @@ pub(super) fn show_shock(
     (kind, feet): (MookKind, Vec2),
     is_plasma: bool,
 ) {
-    let height = if kind.is_big_guy() { 14.0 } else { 8.0 };
+    let height = if kind.is_big_guy() || kind == MookKind::SuicideBig {
+        14.0
+    } else {
+        8.0
+    };
     let pos = feet + Vec2::Y * height;
     emit_vfx(vfx, VfxEvent::ElectricShock { pos });
     if is_plasma {
