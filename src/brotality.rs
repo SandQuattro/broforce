@@ -11,8 +11,10 @@ use crate::bosses::MammothTankBoss;
 use crate::cutscene::CutsceneState;
 use crate::doodads::{Mook, PureEvil, Rescue};
 use crate::drill_carrier::DrillCarrier;
+use crate::dump_truck::MookDumpTruck;
 use crate::enemies::Terrorcopter;
 use crate::extraction::ExtractionState;
+use crate::gun_placement::MookGunplacement;
 use crate::menu::MissionStats;
 use crate::motorbike::MotorBike;
 use crate::tanks::MookTank;
@@ -217,6 +219,8 @@ pub struct Units<'w, 's> {
     satans: Query<'w, 's, (Entity, &'static PureEvil)>,
     captives: Query<'w, 's, (Entity, &'static Rescue)>,
     trucks: Query<'w, 's, (Entity, &'static MookTruck)>,
+    dump_trucks: Query<'w, 's, (Entity, &'static MookDumpTruck)>,
+    gun_placements: Query<'w, 's, (Entity, &'static MookGunplacement)>,
     carriers: Query<'w, 's, (Entity, &'static DrillCarrier)>,
     bikes: Query<'w, 's, (Entity, &'static MotorBike)>,
     blimps: Query<'w, 's, (Entity, &'static Blimp)>,
@@ -232,6 +236,8 @@ impl Units<'_, '_> {
         let captives = self.captives.iter();
         let captives = captives.map(|(e, r)| (e, (r.state == 0) as i32, RESCUE));
         let trucks = self.trucks.iter().map(|(e, t)| (e, t.hp, TRUCK));
+        let dump_trucks = self.dump_trucks.iter().map(|(e, t)| (e, t.armor.hp, TRUCK));
+        let gun_placements = self.gun_placements.iter().map(|(e, g)| (e, g.hp, BLIMP));
         let carriers = self.carriers.iter().map(|(e, c)| (e, c.armor.hp, TRUCK));
         let bikes = self.bikes.iter().map(|(e, b)| (e, b.armor.hp, TRUCK));
         let blimps = self.blimps.iter().map(|(e, b)| (e, b.armor.hp, BLIMP));
@@ -242,6 +248,8 @@ impl Units<'_, '_> {
             .chain(satans)
             .chain(captives)
             .chain(trucks)
+            .chain(dump_trucks)
+            .chain(gun_placements)
             .chain(carriers)
             .chain(bikes)
             .chain(blimps)
