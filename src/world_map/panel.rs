@@ -90,7 +90,7 @@ impl View {
 }
 
 /// A cubic between two keys of an `AnimationClip`: the values and the slopes.
-fn curve(age: f32, time: f32, from: (f32, f32), to: (f32, f32)) -> f32 {
+pub fn curve(age: f32, time: f32, from: (f32, f32), to: (f32, f32)) -> f32 {
     let t = (age / time).clamp(0.0, 1.0);
     let (t2, t3) = (t * t, t * t * t);
     from.0 * (2.0 * t3 - 3.0 * t2 + 1.0)
@@ -114,6 +114,8 @@ pub struct General {
     pub about: usize,
     is_shown: bool,
     age: f32,
+    /// `talkingTime`.
+    talk: f32,
 }
 
 impl Default for General {
@@ -122,6 +124,7 @@ impl Default for General {
             about: 0,
             is_shown: false,
             age: f32::MAX,
+            talk: 0.0,
         }
     }
 }
@@ -132,6 +135,7 @@ impl General {
             about: territory,
             is_shown: true,
             age: 0.0,
+            talk: 1.7,
         };
     }
 
@@ -144,6 +148,12 @@ impl General {
 
     pub fn step(&mut self, dt: f32) {
         self.age += dt;
+        self.talk -= dt;
+    }
+
+    /// Whether he begins the next sentence when he has ended one.
+    pub fn talks(&self) -> bool {
+        self.talk > 0.0
     }
 
     /// The frame of his head, which stops after one round.
@@ -247,8 +257,10 @@ mod tests {
         assert_eq!((hidden.bottom, hidden.top), (-72.3, 69.8));
         general.hide();
         assert_eq!(general.heights(), hidden, "he was not there");
+        assert!(!general.talks());
         general.show(3);
         assert_eq!((general.about, general.frame()), (3, 0));
+        assert!(general.talks());
         general.step(0.084);
         let half = general.heights().general;
         assert!(half > -51.0 && half < -29.9, "{half}");
@@ -257,6 +269,10 @@ mod tests {
         assert_eq!(shown.general, -29.9);
         assert!((shown.bottom, shown.top) == (-49.3, 49.2));
         assert_eq!(general.frame(), 4);
+        general.step(1.1);
+        assert!(general.talks());
+        general.step(0.1);
+        assert!(!general.talks());
         general.step(9.0);
         assert_eq!(general.frame(), 16);
         general.hide();

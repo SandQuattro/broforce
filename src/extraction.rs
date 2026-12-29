@@ -1502,7 +1502,7 @@ mod tests {
         app.insert_resource(GameScreen::Playing);
         app.insert_resource(Journey {
             is_on: true,
-            freed: None,
+            ..default()
         });
         app.add_message::<LevelCue>();
         app.add_systems(Update, leave_level);

@@ -31,7 +31,7 @@ pub struct Look {
     pub rim: Vec4,
     pub shine: Vec4,
     /// The scale of the texture and its speed; for the dust the speed and the
-    /// strength of the bends.
+    /// strength of the bends; for a land that changes the share of the new one.
     pub tiles: Vec4,
     /// The helicopter that bends the trees.
     pub helicopter: Vec4,
@@ -44,6 +44,8 @@ pub enum Paint {
     Lit,
     /// `Custom/Fake3DTree`.
     Tree,
+    /// `Custom/Fake3DTransition`.
+    Changing,
     /// `Custom/PixelWater`.
     Water,
     /// `Custom/MapBorder`.
@@ -69,12 +71,16 @@ impl Paint {
     }
 
     fn is_solid(self) -> bool {
-        matches!(self, Self::Lit | Self::Tree | Self::Water | Self::Cloth)
+        matches!(
+            self,
+            Self::Lit | Self::Tree | Self::Changing | Self::Water | Self::Cloth
+        )
     }
 
     fn entry_points(self) -> (&'static str, &'static str) {
         match self {
             Self::Lit | Self::Tree => ("solid", "lit"),
+            Self::Changing => ("solid", "changing"),
             Self::Water => ("solid", "water"),
             Self::Border | Self::Glow => ("solid", "plain"),
             Self::Waves => ("solid", "waves"),
@@ -171,7 +177,10 @@ impl Material2d for MapMaterial {
         }
         // The front of a triangle of Unity runs clockwise.
         descriptor.primitive.front_face = FrontFace::Cw;
-        if matches!(paint, Paint::Lit | Paint::Water | Paint::Border) {
+        if matches!(
+            paint,
+            Paint::Lit | Paint::Changing | Paint::Water | Paint::Border
+        ) {
             descriptor.primitive.cull_mode = Some(Face::Back);
         }
         if let Some(part) = &mut descriptor.fragment {
@@ -382,6 +391,21 @@ impl Art<'_> {
         let sheet = self.picture("general");
         self.materials
             .add(MapMaterial::new(Paint::Scanned, look, sheet))
+    }
+
+    /// `continentsAlienTransition` and `continentsBurningTransition`, one for
+    /// each change.
+    pub fn changing_land(&mut self, kind: &str) -> Handle<MapMaterial> {
+        let name = format!("continents{kind}transition");
+        let old = self.material(&name);
+        let made = self.materials.get(&old).cloned().map(|old| MapMaterial {
+            paint: Paint::Changing,
+            light: Some(self.picture("lightmap")),
+            bumps_1: Some(self.picture(&format!("continents{kind}"))),
+            bumps_2: Some(self.picture(&format!("{kind}transitiontexture"))),
+            ..old
+        });
+        made.map_or(old, |made| self.materials.add(made))
     }
 
     /// The trees bend under the helicopter.

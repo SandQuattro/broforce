@@ -238,8 +238,25 @@ const FAR: f32 = 30.0;
 const NEAR: f32 = 18.0;
 /// `zoomStartDistance`.
 const ZOOM_DISTANCE: f32 = 5.0;
+/// `transitionTime` of the way to a territory and of that back.
+const WAY_THERE: f32 = 1.5;
+const WAY_BACK: f32 = 1.0;
+/// `Shake` of a flag that hits the ground.
+const JOLT: f32 = 1.2;
+const JOLT_TIME: f32 = 0.3;
+/// `shakeFrequency`.
+const JOLT_SPEED: f32 = 100.0;
 
-/// `WorldCamera` above the helicopter.
+/// `CameraState` other than `FollowHelicopter`: a way over the globe.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Way {
+    from: Vec3,
+    /// The territory, or the helicopter.
+    to: Option<Vec3>,
+    age: f32,
+}
+
+/// `WorldCamera` above the helicopter, or above a territory with news.
 #[derive(Component, Debug, Clone)]
 pub struct Watcher {
     /// `currentZoom`; its sine is the share of the way in.
@@ -248,6 +265,11 @@ pub struct Watcher {
     /// Where the helicopter began to move.
     start: Option<Vec3>,
     seen: Vec3,
+    way: Option<Way>,
+    /// `isZooming` of a territory: closes in faster.
+    is_hasty: bool,
+    /// The direction of the jolt and what is left of it.
+    jolt: (Vec3, f32),
 }
 
 impl Watcher {
@@ -257,7 +279,50 @@ impl Watcher {
             is_closing_in: true,
             start: None,
             seen: helicopter,
+            way: None,
+            is_hasty: false,
+            jolt: (Vec3::ZERO, 0.0),
         }
+    }
+
+    /// `MoveToMapPoint`.
+    pub fn go_to(&mut self, territory: Vec3) {
+        self.way = Some(Way {
+            from: self.place(),
+            to: Some(territory.normalize() * CAMERA_HEIGHT),
+            age: 0.0,
+        });
+    }
+
+    /// `FocusCamera`.
+    pub fn focus_on(&mut self, territory: Vec3) {
+        self.go_to(territory);
+        self.is_hasty = true;
+    }
+
+    /// `MoveToHelicopter`, if the camera is not there already.
+    pub fn return_to_helicopter(&mut self) {
+        if self.way.is_some_and(|way| way.to.is_some()) {
+            self.way = Some(Way {
+                from: self.place(),
+                to: None,
+                age: 0.0,
+            });
+        }
+    }
+
+    pub fn follows(&self) -> bool {
+        self.way.is_none()
+    }
+
+    pub fn shake(&mut self, direction: Vec3) {
+        self.jolt = (direction, JOLT_TIME);
+    }
+
+    /// How far a jolt moves the camera.
+    pub fn jolt(&self) -> Vec3 {
+        let (direction, left) = self.jolt;
+        direction * ((left * JOLT_SPEED).sin() * JOLT * left.max(0.0))
     }
 
     /// `RecalculateZoom` and `RunZoom`: close when the helicopter hovers, far
@@ -271,9 +336,20 @@ impl Watcher {
             self.is_closing_in &= start.distance(helicopter) <= ZOOM_DISTANCE;
         }
         self.seen = helicopter;
-        let change = if self.is_closing_in { dt * 0.5 } else { -dt };
         let limit = std::f32::consts::FRAC_PI_2;
+        let mut change = if self.is_closing_in { dt * 0.5 } else { -dt };
+        self.is_hasty &= self.zoom < limit && self.way.is_some_and(|way| way.to.is_some());
+        if self.is_hasty {
+            change += dt * 2.0;
+        }
+        if let Some(way) = &mut self.way {
+            way.age += dt;
+            change += dt * 0.5;
+        }
+        self.way
+            .take_if(|way| way.to.is_none() && way.age >= WAY_BACK);
         self.zoom = (self.zoom + change).clamp(-limit, limit);
+        self.jolt.1 -= dt;
     }
 
     /// The vertical field of view in degrees.
@@ -281,8 +357,22 @@ impl Watcher {
         FAR.lerp(NEAR, self.zoom.sin().max(0.0))
     }
 
-    /// `GetHelicopterPosition`: from afar the camera keeps to the equator.
     pub fn place(&self) -> Vec3 {
+        let Some(way) = self.way else {
+            return self.above_helicopter();
+        };
+        let (to, time) = match way.to {
+            Some(territory) => (territory, WAY_THERE),
+            None => (self.above_helicopter(), WAY_BACK),
+        };
+        // `EaseOutExpo`.
+        let share = 1.0 - 2f32.powf(-10.0 * way.age / time);
+        let arc = Quat::from_rotation_arc(way.from.normalize(), to.normalize());
+        Quat::IDENTITY.slerp(arc, share) * way.from
+    }
+
+    /// `GetHelicopterPosition`: from afar the camera keeps to the equator.
+    fn above_helicopter(&self) -> Vec3 {
         let aside = 0f32.lerp(0.5, (self.field_of_view() - NEAR) / (FAR - NEAR));
         let north = latitude(self.seen) * (1.0 - aside);
         let east = self.seen.x.atan2(self.seen.z);
@@ -443,5 +533,86 @@ mod tests {
             watcher.follow(place, DT);
         }
         assert!((latitude(watcher.place()).to_degrees() - 30.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn the_camera_visits_a_territory_and_returns() {
+        let helicopter = Vec3::NEG_Z * HEIGHT;
+        let mut watcher = Watcher::new(helicopter);
+        let wait = |watcher: &mut Watcher, seconds: f32| {
+            for _ in 0..(seconds / DT).round() as usize {
+                watcher.follow(helicopter, DT);
+            }
+        };
+        let far_from = |watcher: &Watcher, place: Vec3| {
+            assert!((watcher.place().length() - 16.68).abs() < 1e-2);
+            watcher.place().angle_between(place).to_degrees()
+        };
+        watcher.return_to_helicopter();
+        assert!(watcher.follows(), "it is there");
+
+        let territory = Vec3::X * 5.0;
+        watcher.go_to(territory);
+        assert!(!watcher.follows());
+        assert!(far_from(&watcher, Vec3::NEG_Z) < 0.1);
+        // Half of the way after a tenth of the time.
+        wait(&mut watcher, 0.15);
+        assert!((far_from(&watcher, Vec3::X) - 45.0).abs() < 1.0);
+        wait(&mut watcher, 3.0);
+        assert!(far_from(&watcher, Vec3::X) < 0.1);
+        assert!(!watcher.follows(), "it stays");
+
+        watcher.return_to_helicopter();
+        wait(&mut watcher, 0.1);
+        assert!((far_from(&watcher, Vec3::NEG_Z) - 45.0).abs() < 1.0);
+        // The way back is not begun again.
+        watcher.return_to_helicopter();
+        wait(&mut watcher, 0.8);
+        assert!(!watcher.follows());
+        wait(&mut watcher, 0.15);
+        assert!(watcher.follows());
+        assert!(far_from(&watcher, Vec3::NEG_Z) < 0.1);
+    }
+
+    #[test]
+    fn the_camera_closes_in_faster_on_news() {
+        let helicopter = Vec3::NEG_Z * HEIGHT;
+        let zoom_after = |send: fn(&mut Watcher, Vec3)| {
+            let mut watcher = Watcher::new(helicopter);
+            send(&mut watcher, Vec3::X);
+            (0..30).for_each(|_| watcher.follow(helicopter, DT));
+            watcher.zoom
+        };
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+        assert!(near(zoom_after(|_, _| {}), 0.25));
+        assert!(near(zoom_after(Watcher::go_to), 0.5));
+        assert!(near(zoom_after(Watcher::focus_on), 1.5));
+        // The haste ends with the visit.
+        let mut watcher = Watcher::new(helicopter);
+        watcher.focus_on(Vec3::X);
+        watcher.return_to_helicopter();
+        (0..30).for_each(|_| watcher.follow(helicopter, DT));
+        assert!(near(watcher.zoom, 0.5));
+    }
+
+    #[test]
+    fn a_jolt_shakes_the_camera_for_a_moment() {
+        let mut watcher = Watcher::new(Vec3::NEG_Z * HEIGHT);
+        assert_eq!(watcher.jolt(), Vec3::ZERO);
+        watcher.shake(Vec3::Y);
+        let mut most = 0f32;
+        let (mut ups, mut downs) = (0, 0);
+        for _ in 0..18 {
+            watcher.follow(Vec3::NEG_Z * HEIGHT, DT);
+            let jolt = watcher.jolt();
+            assert_eq!((jolt.x, jolt.z), (0.0, 0.0));
+            most = most.max(jolt.y.abs());
+            ups += u32::from(jolt.y > 0.0);
+            downs += u32::from(jolt.y < 0.0);
+        }
+        assert!(most > 0.15 && most < 0.36, "{most}");
+        assert!(ups > 3 && downs > 3);
+        watcher.follow(Vec3::NEG_Z * HEIGHT, DT);
+        assert_eq!(watcher.jolt(), Vec3::ZERO);
     }
 }
