@@ -76,6 +76,7 @@ mod hell_brute;
 mod hell_props;
 mod hero_truck;
 mod knife;
+mod korea_ziplines;
 mod land_mines;
 mod level_end;
 mod long_grass;

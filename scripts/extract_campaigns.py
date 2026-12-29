@@ -659,7 +659,7 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
         lines.append(f"DOODAD {d['col']} {d['row']} {d['type_id']} {d['variation']}")
 
     # The levels never enable a trigger that starts disabled.
-    kinds = ("Area", "OnScreen", "Time", "Entity")
+    kinds = ("Area", "OnScreen", "Time", "Entity", "CheckTerrain")
     triggers = [tr for tr in lvl["triggers"] if tr["type"] in kinds and tr["start_enabled"]]
     for tr in triggers:
         bl_c, bl_r = tr["bottom_left"]
@@ -670,7 +670,10 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             bl_c, bl_r = ur_c, ur_r = tagged[0]["col"], tagged[0]["row"]
         once = 1 if tr["only_once"] else 0
         brotality = 1 if tr["use_default_brotality"] else 0
-        lines.append(f"TRIGGER {tr['type']} {bl_c} {bl_r} {ur_c} {ur_r} {once} {brotality}")
+        extra = f" {1 if tr['is_terrain_empty'] else 0}" if tr["type"] == "CheckTerrain" else ""
+        lines.append(
+            f"TRIGGER {tr['type']} {bl_c} {bl_r} {ur_c} {ur_r} {once} {brotality}{extra}"
+        )
         for a in tr["actions"]:
             if a.get("only_hard"):
                 continue
@@ -785,7 +788,7 @@ def main() -> None:
                 3: "level_city_ziplines",
             },
         ),
-        ("WM_City2(mouse)", {4: "level_skyfortress"}),
+        ("WM_City2(mouse)", {0: "level_korea_ziplines", 4: "level_skyfortress"}),
         (
             "WM_Bombardment(mouse)",
             {0: "level_burning1", 1: "level_drills_bombardment", 2: "level_mammoth"},

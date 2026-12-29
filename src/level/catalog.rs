@@ -258,6 +258,13 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::India,
         stage: 1,
     },
+    CampaignMission {
+        id: "level_korea_ziplines",
+        display_name: "30. SEOUL ZIPLINES",
+        file: "levels/level_korea_ziplines.full",
+        territory: Territory::SouthKorea,
+        stage: 0,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

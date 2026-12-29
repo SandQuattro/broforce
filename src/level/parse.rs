@@ -186,13 +186,7 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                 });
             }
             Some("TRIGGER") => {
-                let kind = match parts.next() {
-                    Some("Area") => TriggerKind::Area,
-                    Some("OnScreen") => TriggerKind::OnScreen,
-                    Some("Time") => TriggerKind::Time,
-                    Some("Entity") => TriggerKind::Entity,
-                    _ => continue,
-                };
+                let kind_name = parts.next();
                 let (Some(bl_c), Some(bl_r), Some(ur_c), Some(ur_r), Some(once)) = (
                     parts.next().and_then(|v| v.parse().ok()),
                     parts.next().and_then(|v| v.parse().ok()),
@@ -202,12 +196,23 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                 ) else {
                     continue;
                 };
+                let needs_brotality = parts.next() == Some("1");
+                let kind = match kind_name {
+                    Some("Area") => TriggerKind::Area,
+                    Some("OnScreen") => TriggerKind::OnScreen,
+                    Some("Time") => TriggerKind::Time,
+                    Some("Entity") => TriggerKind::Entity,
+                    Some("CheckTerrain") => TriggerKind::CheckTerrain {
+                        is_terrain_empty: parts.next() != Some("0"),
+                    },
+                    _ => continue,
+                };
                 triggers.push(TriggerDef {
                     kind,
                     bottom_left: (bl_c, bl_r),
                     upper_right: (ur_c, ur_r),
                     only_once: once != 0,
-                    needs_brotality: parts.next() == Some("1"),
+                    needs_brotality,
                     actions: Vec::new(),
                 });
             }

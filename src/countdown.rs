@@ -39,14 +39,6 @@ const NUMBERS: [(&[u16], &[u16]); GO] = [
 ];
 /// 0.11 of the original, whose other phrases have 0.12.
 const VOICE_VOLUME: f32 = 0.7;
-/// The missions with which the campaigns of the original begin.
-const FIRST_LEVELS: [&str; 5] = [
-    "level1a",
-    "level3b",
-    "level_dogs",
-    "level_city1",
-    "level_burning1",
-];
 
 /// The bar on the camera of the HUD: its place, its height, and how far the middle
 /// of a text is below its own.
@@ -171,7 +163,7 @@ pub fn run_countdown(
         let clips = bro_audio::ANNOUNCER_GO_DESPERATE;
         (clips[count as usize % clips.len()], GO)
     } else {
-        let first = FIRST_LEVELS.contains(&CAMPAIGN_MISSIONS[campaign.index].id);
+        let first = CAMPAIGN_MISSIONS[campaign.index].stage == 0;
         let clip = pick_go(count, first, &mut countdown.rng);
         (bro_audio::ANNOUNCER_GO[clip], SAID[clip])
     };

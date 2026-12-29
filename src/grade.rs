@@ -39,6 +39,7 @@ pub enum Lut {
     HellNight,
     Hot,
     Lightning,
+    DampCaveCity,
 }
 
 /// On a camera whose picture gets other colours.

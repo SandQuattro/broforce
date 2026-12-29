@@ -256,6 +256,9 @@ struct PendingTriggerAction {
 #[derive(Resource, Debug)]
 pub struct TriggerRuntime {
     pub fired: Vec<bool>,
+    /// Initial `Map.IsBlockSolid` grid snapshots for `CheckTerrain` triggers
+    /// (`TriggerFactory.CreateTrigger`).
+    terrain_snapshots: Vec<Option<Vec<bool>>>,
     pending: Vec<PendingTriggerAction>,
     pub elapsed: f32,
     /// Running moves; the oldest one has the camera.
@@ -277,6 +280,7 @@ impl Default for TriggerRuntime {
     fn default() -> Self {
         Self {
             fired: Vec::new(),
+            terrain_snapshots: Vec::new(),
             pending: Vec::new(),
             elapsed: 0.0,
             cameras: Vec::new(),
@@ -434,6 +438,25 @@ pub fn update_triggers(
     if rt.fired.len() != level.triggers.len() {
         rt.fired.resize(level.triggers.len(), false);
     }
+    if rt.terrain_snapshots.len() != level.triggers.len() {
+        rt.terrain_snapshots = level
+            .triggers
+            .iter()
+            .map(|tr| match tr.kind {
+                TriggerKind::CheckTerrain { .. } => {
+                    let (min, max) = (tr.bottom_left, tr.upper_right);
+                    let mut snap = Vec::new();
+                    for col in min.0..=max.0 {
+                        for row in min.1..=max.1 {
+                            snap.push(world.grid.is_solid(col, row));
+                        }
+                    }
+                    Some(snap)
+                }
+                _ => None,
+            })
+            .collect();
+    }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     rt.elapsed += dt;
     rt.letterbox.elapsed += dt;
@@ -468,6 +491,27 @@ pub fn update_triggers(
             }),
             TriggerKind::Time => rt.elapsed >= tr.bottom_left.0 as f32,
             TriggerKind::Entity => tanks.iter().any(|t| t.dead && t.cell == tr.bottom_left),
+            TriggerKind::CheckTerrain { is_terrain_empty } => rt
+                .terrain_snapshots
+                .get(idx)
+                .and_then(Option::as_deref)
+                .is_some_and(|snap| {
+                    let (min, max) = (tr.bottom_left, tr.upper_right);
+                    let mut k = 0;
+                    for col in min.0..=max.0 {
+                        for row in min.1..=max.1 {
+                            let was_solid = snap[k];
+                            let now_solid = world.grid.is_solid(col, row);
+                            k += 1;
+                            if (is_terrain_empty && was_solid && !now_solid)
+                                || (!is_terrain_empty && !was_solid && now_solid)
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                    false
+                }),
         };
         if triggered {
             rt.fired[idx] = true;
@@ -1863,5 +1907,72 @@ mod tests {
             app.update();
         }
         assert_eq!(runtime(&app).time_scale, 1.0);
+    }
+
+    /// `TriggerFactory.CreateTrigger` + `Trigger.SingleConditionEvaluation(CheckTerrain)`:
+    /// `is_terrain_empty = true` fires once an initially solid cell becomes empty;
+    /// `is_terrain_empty = false` fires once an initially empty cell becomes solid.
+    #[test]
+    fn check_terrain_trigger_detects_solid_state_flip() {
+        let mut app = trigger_app(vec![TriggerActionDef::Collapse {
+            delay: 0.0,
+            col: 5,
+            row: 2,
+        }]);
+        {
+            let mut level = app.world_mut().resource_mut::<LevelData>();
+            level.triggers[0].kind = TriggerKind::CheckTerrain {
+                is_terrain_empty: true,
+            };
+            level.triggers[0].bottom_left = (4, 2);
+            level.triggers[0].upper_right = (4, 2);
+            level.triggers.push(TriggerDef {
+                kind: TriggerKind::CheckTerrain {
+                    is_terrain_empty: false,
+                },
+                bottom_left: (6, 4),
+                upper_right: (6, 4),
+                only_once: false,
+                needs_brotality: false,
+                actions: vec![],
+            });
+        }
+        // Make (4, 2) and (5, 2) solid, (6, 4) empty.
+        {
+            let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+            grid.cells[2][4] = 3;
+            grid.cells[2][5] = 1;
+            grid.cells[4][6] = 0;
+        }
+        run(&mut app, 0.05);
+        assert!(
+            !runtime(&app).fired[0],
+            "CheckTerrain(empty) must not fire while (4, 2) is still solid"
+        );
+        assert!(
+            !runtime(&app).fired[1],
+            "CheckTerrain(solid) must not fire while (6, 4) is still empty"
+        );
+
+        // Destroy (4, 2) -> trigger 0 fires and collapses (5, 2).
+        app.world_mut().resource_mut::<TerrainGrid>().cells[2][4] = 0;
+        run(&mut app, 0.05);
+        assert!(
+            runtime(&app).fired[0],
+            "CheckTerrain(empty) must fire when initially solid (4, 2) becomes empty"
+        );
+        assert!(
+            !app.world().resource::<TerrainGrid>().is_solid(5, 2),
+            "Collapse action from CheckTerrain must destroy (5, 2)"
+        );
+        assert!(!runtime(&app).fired[1]);
+
+        // Fill (6, 4) -> trigger 1 fires.
+        app.world_mut().resource_mut::<TerrainGrid>().cells[4][6] = 1;
+        run(&mut app, 0.05);
+        assert!(
+            runtime(&app).fired[1],
+            "CheckTerrain(solid) must fire when initially empty (6, 4) becomes solid"
+        );
     }
 }

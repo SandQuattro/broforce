@@ -144,6 +144,7 @@ fn table_of(theme: BiomeTheme, sky: Sky) -> Lut {
     match (theme, sky) {
         (BiomeTheme::BurningJungle, Sky::Burning) => Lut::BurningJungle,
         (BiomeTheme::City, Sky::Burning) => Lut::BurningCity,
+        (BiomeTheme::City, Sky::DampCave) => Lut::DampCaveCity,
         (BiomeTheme::Jungle, Sky::DampCave) => Lut::DampCave,
         (BiomeTheme::Forest, Sky::Day) => Lut::Chernobyl,
         (BiomeTheme::Forest, Sky::Night) => Lut::ForestNight,
@@ -426,7 +427,7 @@ impl Weather {
     }
 
     /// The colours of the world, `None` if they are the ordinary ones.
-    fn world_look(&self) -> Option<Grade> {
+    pub(crate) fn world_look(&self) -> Option<Grade> {
         let Shift { from, to } = self.table;
         let done = self.sky_done();
         let light = Vec3::ONE.lerp(HELL_NIGHT, self.light.at(done));
@@ -523,6 +524,7 @@ mod tests {
             (Jungle, 7, Some(Lut::DampCave)),
             (City, 2, None),
             (City, 4, Some(Lut::BurningCity)),
+            (City, 7, Some(Lut::DampCaveCity)),
             (BurningJungle, 1, Some(Lut::BurningJungle)),
             (Forest, 2, Some(Lut::Chernobyl)),
             (Forest, 3, Some(Lut::ForestNight)),
