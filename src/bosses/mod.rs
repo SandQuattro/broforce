@@ -205,7 +205,6 @@ pub struct BossIo<'w> {
 pub struct BossFightRes<'w> {
     pub cutscene: Option<Res<'w, crate::cutscene::CutsceneState>>,
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
-    pub hitstop: Option<Res<'w, crate::vfx::HitStop>>,
     pub buffs: Option<Res<'w, crate::player::ActiveSpecialBuffs>>,
     pub hud: Option<Res<'w, HudSprites>>,
     pub doodad_sprites: Option<Res<'w, DoodadSprites>>,

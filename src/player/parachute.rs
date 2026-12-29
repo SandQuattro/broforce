@@ -215,7 +215,7 @@ pub fn run_parachute(
             commands.entity(canopy).try_despawn();
         }
     }
-    if fb.cutscene.is_some_and(|c| c.active) || fb.hitstop.is_some_and(|h| h.active()) {
+    if fb.cutscene.is_some_and(|c| c.active) {
         return;
     }
     let t = time.delta_secs().min(MAX_DT);

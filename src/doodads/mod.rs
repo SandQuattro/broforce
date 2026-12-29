@@ -440,7 +440,6 @@ pub struct EnemyClock<'w> {
     pub extraction: Option<Res<'w, ExtractionState>>,
     pub time_slow: Option<Res<'w, crate::player::TimeSlow>>,
     pub buffs: Option<Res<'w, crate::player::ActiveSpecialBuffs>>,
-    pub hitstop: Option<Res<'w, crate::vfx::HitStop>>,
     pub settings: Option<Res<'w, crate::save::GameSettings>>,
 }
 

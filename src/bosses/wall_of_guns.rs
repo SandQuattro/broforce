@@ -60,10 +60,7 @@ pub fn update_walls_of_guns(
     >,
     mut turrets: Query<(&mut WallOfGunsTurret, &mut Transform, &mut Sprite), Without<Player>>,
 ) {
-    if clock.cutscene.is_some_and(|c| c.active)
-        || clock.fail.is_some_and(|f| f.active)
-        || clock.hitstop.is_some_and(|h| h.active())
-    {
+    if clock.cutscene.is_some_and(|c| c.active) || clock.fail.is_some_and(|f| f.active) {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);

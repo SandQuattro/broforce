@@ -260,10 +260,7 @@ pub fn hit_missiles(
     mut rockets: Query<(&mut EnemyRocket, &Transform)>,
     mut strikes: Option<ResMut<StrikeHits>>,
 ) {
-    if clock.cutscene.is_some_and(|c| c.active)
-        || clock.fail.is_some_and(|f| f.active)
-        || clock.hitstop.is_some_and(|h| h.active())
-    {
+    if clock.cutscene.is_some_and(|c| c.active) || clock.fail.is_some_and(|f| f.active) {
         return;
     }
     let mut damage_missiles = |hit: MissileHit| {
@@ -511,7 +508,6 @@ pub struct BossClock<'w> {
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
     pub time_slow: Option<Res<'w, crate::player::TimeSlow>>,
     pub buffs: Option<Res<'w, crate::player::ActiveSpecialBuffs>>,
-    pub hitstop: Option<Res<'w, crate::vfx::HitStop>>,
     pub settings: Option<Res<'w, crate::save::GameSettings>>,
 }
 
@@ -619,10 +615,7 @@ pub fn update_vehicles_and_bosses(
         ),
     >,
 ) {
-    if clock.cutscene.is_some_and(|c| c.active)
-        || clock.fail.is_some_and(|f| f.active)
-        || clock.hitstop.is_some_and(|h| h.active())
-    {
+    if clock.cutscene.is_some_and(|c| c.active) || clock.fail.is_some_and(|f| f.active) {
         return;
     }
     let slow = if clock.time_slow.is_some_and(|ts| ts.timer > 0.0) {
@@ -1052,10 +1045,7 @@ pub fn update_rockets(
         Without<Player>,
     >,
 ) {
-    if clock.cutscene.is_some_and(|c| c.active)
-        || clock.fail.is_some_and(|f| f.active)
-        || clock.hitstop.is_some_and(|h| h.active())
-    {
+    if clock.cutscene.is_some_and(|c| c.active) || clock.fail.is_some_and(|f| f.active) {
         return;
     }
     let slow = if clock.time_slow.is_some_and(|ts| ts.timer > 0.0) {

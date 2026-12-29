@@ -276,9 +276,8 @@ use undead::{animate_rising, raise_undead};
 use undead_bomber::{burn_fuses, spark_fuses};
 use vehicles::{ride_roofs, sound_engines};
 use vfx::{
-    CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, keep_blasts,
-    spawn_vfx, update_biome_ambience, update_distortion_waves, update_hitstop,
-    update_swaying_foliage, update_vfx,
+    CameraShake, DistortionUniform, DistortionWaves, VfxEvent, VfxSprites, spawn_vfx,
+    update_biome_ambience, update_distortion_waves, update_swaying_foliage, update_vfx,
 };
 use villagers::{arm_villagers, free_prisoners, run_bubbles, run_villagers, strike_villagers};
 use warlock::{cast_spells, fly_spells, run_portals};
@@ -341,14 +340,12 @@ fn main() {
         .insert_resource(initial_campaign_state())
         .insert_resource(Flight::at_start())
         .insert_resource(initial_game_screen())
-        .add_plugins((
-            keep_blasts::<Explosion>,
-            keep_blasts::<EnemyExplosion>,
-            keep_blasts::<AcidExplosion>,
-            keep_blasts::<PipeBlast>,
-            keep_blasts::<GrenadeBlast>,
-            keep_blasts::<WreckBlast>,
-        ))
+        .add_message::<Explosion>()
+        .add_message::<EnemyExplosion>()
+        .add_message::<AcidExplosion>()
+        .add_message::<PipeBlast>()
+        .add_message::<GrenadeBlast>()
+        .add_message::<WreckBlast>()
         .add_message::<NoisyExplosion>()
         .add_message::<BlindPulse>()
         .add_message::<FreezePulse>()
@@ -395,7 +392,6 @@ fn main() {
                     )
                         .chain(),
                     (
-                        update_hitstop,
                         update_special_retriggers,
                         update_player,
                         melt_heroes,
@@ -991,7 +987,6 @@ fn setup(
     commands.insert_resource(vfx_sprites);
     commands.insert_resource(menu_assets);
     commands.insert_resource(CameraShake::default());
-    commands.insert_resource(HitStop::default());
     commands.insert_resource(TimeSlow::default());
     commands.insert_resource(ActiveSpecialBuffs::default());
     commands.insert_resource(StrikeHits::default());

@@ -1222,7 +1222,6 @@ pub struct PlayerFeedback<'w> {
     pub cutscene: Option<Res<'w, CutsceneState>>,
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
     pub extraction: Option<Res<'w, ExtractionState>>,
-    pub hitstop: Option<Res<'w, crate::vfx::HitStop>>,
     pub time_slow: Option<ResMut<'w, TimeSlow>>,
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
@@ -1258,7 +1257,6 @@ impl BroEntityEnv<'_> {
     pub fn paused(&self) -> bool {
         self.fb.cutscene.as_deref().is_some_and(|c| c.active)
             || self.fb.fail.as_deref().is_some_and(|f| f.active)
-            || self.fb.hitstop.as_deref().is_some_and(|h| h.active())
     }
 
     pub fn owner_is(&self, id: usize) -> bool {

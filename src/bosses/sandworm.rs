@@ -154,7 +154,6 @@ pub fn update_sandworm(
 ) {
     if res.cutscene.as_deref().is_some_and(|c| c.active)
         || res.fail.as_deref().is_some_and(|f| f.active)
-        || res.hitstop.as_deref().is_some_and(|h| h.active())
     {
         return;
     }

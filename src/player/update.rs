@@ -152,7 +152,6 @@ pub fn update_player(
     if fb.cutscene.as_deref().is_some_and(|c| c.active)
         || fb.fail.as_deref().is_some_and(|f| f.active)
         || fb.extraction.as_deref().is_some_and(|e| e.is_boarded())
-        || fb.hitstop.as_deref().is_some_and(|h| h.active())
     {
         return;
     }
