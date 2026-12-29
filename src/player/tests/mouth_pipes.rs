@@ -822,3 +822,14 @@ fn the_other_mouth_waits_for_the_load() {
     let place = mouth_place(&mut app, Side::Right).translation;
     assert_eq!(place, rest, "it is calm again");
 }
+
+#[test]
+fn a_melee_wounds_a_mouth() {
+    let is_dead = |app: &mut App| count::<Mouth>(app) == 1;
+    let half = Vec2::splat(14.0);
+    assert_melee_strikes(|| weak_mouth(3), centre(COL, 6), half, is_dead);
+    let mut app = weak_mouth(4);
+    app.world_mut().write_message(DoodadBlow(centre(COL, 6)));
+    step_app(&mut app, PlayerInput::default());
+    assert!(!is_dead(&mut app));
+}

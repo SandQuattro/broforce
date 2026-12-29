@@ -144,6 +144,7 @@ use blimp::{fly_blimps, lay_blimp_platforms, open_parachutes, strike_blimps};
 use block_fires::burn_blocks;
 use blood_falls::flow_blood;
 use blood_pool::{float_trash, ripple_blood};
+use blows::DoodadBlow;
 use bone_trap::{crumble_bone_traps, run_bones, stop_at_bones, strike_bones};
 use bone_worm::{bar_the_way, draw_bone_worms, raise_bone_worms, strike_bone_worms};
 use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
@@ -353,6 +354,7 @@ fn main() {
         .add_message::<FreezePulse>()
         .add_message::<PanicPulse>()
         .add_message::<MissileHit>()
+        .add_message::<DoodadBlow>()
         .add_message::<Sfx>()
         .add_message::<ClipSfx>()
         .add_message::<Tread>()

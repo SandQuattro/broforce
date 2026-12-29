@@ -482,7 +482,7 @@ pub fn strike_bones(mut blows: Blows, mut bones: Query<(Entity, &mut Bone)>) {
             round: 0.0,
         })
         .collect();
-    for (i, damage) in blows.at(&shells) {
+    for (i, damage) in blows.at_doodads(&shells) {
         let (entity, _, bone) = &mut bones[i];
         if bone.guard > 0.0 || bone.hp <= 0 {
             continue;

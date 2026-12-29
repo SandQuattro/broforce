@@ -196,7 +196,7 @@ pub fn strike_heaps(
             round: 0.0,
         })
         .collect();
-    let struck = blows.through(&shells);
+    let struck = blows.through(&shells, SHOT_REACH);
     let Some(dt) = enemy_step(&blows.fb, &time) else {
         return;
     };

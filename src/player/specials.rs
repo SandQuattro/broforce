@@ -6,7 +6,7 @@ use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::block_fires::Ignition;
 use crate::cutscene::CutsceneState;
-use crate::doodads::{Blaze, BlindPulse, burst_gas};
+use crate::doodads::{Blaze, BlindPulse, GAS_GRENADE, MookKind, burst_gas, feet_of, unit_in_reach};
 use crate::input::PlayerInput;
 use crate::slime::SlimeSpill;
 use crate::terrain::{TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid};
@@ -1461,6 +1461,27 @@ pub fn update_grenades(
                     16,
                     Vec2::ZERO,
                 );
+                detonate = true;
+            }
+        }
+        // `Grenade.BounceOffEnemies`, which is the end of this one (`GrenadeTearGas.Bounce`).
+        // `bounceOffEnemies` of the holy water is off.
+        if def.class == "GrenadeTearGas" && holy_water_vial.is_none() && g.vel.y < -120.0 {
+            const DAMAGE: i32 = 4;
+            const LIFT: f32 = 30.0;
+            const SIZE: f32 = 3.0;
+            let (probe, reach) = (prev + Vec2::Y * 2.0, Vec2::splat(SIZE));
+            let is_hit = mooks.iter().any(|(_, mook, extra, mtf)| {
+                let kind = extra.map_or(MookKind::Regular, |extra| extra.kind);
+                let feet = feet_of(mtf, kind.frame_dims().2);
+                mook.alive && unit_in_reach(probe, reach, feet, kind.unit_size())
+            });
+            if is_hit {
+                let force = Vec2::new(g.vel.x, LIFT);
+                let tag = GAS_GRENADE;
+                super::bros::spawn_strike(&mut commands, tag, probe, reach, DAMAGE, 1, force);
+                let pos = prev - Vec2::Y * SIZE * 0.5;
+                emit_vfx(&mut vfx, VfxEvent::ProjectilePop { pos, large: false });
                 detonate = true;
             }
         }

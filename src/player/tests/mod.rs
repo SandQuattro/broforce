@@ -943,6 +943,7 @@ fn bro_app(id: usize) -> App {
     app.add_message::<FreezePulse>();
     app.add_message::<PanicPulse>();
     app.add_message::<MissileHit>();
+    app.add_message::<DoodadBlow>();
     app.add_message::<crate::hearing::Whisper>();
     app.add_message::<Sfx>();
     app.add_message::<Tread>();
@@ -1119,6 +1120,33 @@ fn player_ammo(app: &mut App) -> u8 {
 #[allow(dead_code)]
 fn buffs(app: &App) -> &ActiveSpecialBuffs {
     app.world().resource::<ActiveSpecialBuffs>()
+}
+
+/// A melee of 3 damage reaches 6 px around its point (`Map.DamageDoodads`), so that it
+/// strikes the doodad with this middle and half of its size from there. The boxes of the
+/// baton and of the gas grenade do nothing to it.
+fn assert_melee_strikes(
+    furnish: impl Fn() -> App,
+    middle: Vec2,
+    half: Vec2,
+    is_struck: impl Fn(&mut App) -> bool,
+) {
+    for way in [Vec2::X, Vec2::NEG_Y] {
+        for (gap, strikes) in [(5.5, true), (6.5, false)] {
+            let mut app = furnish();
+            let blow = DoodadBlow(middle + way * (half + gap));
+            app.world_mut().write_message(blow);
+            step_app(&mut app, PlayerInput::default());
+            assert_eq!(is_struck(&mut app), strikes, "{way} {gap}");
+        }
+    }
+    for tag in [TAZER, crate::doodads::GAS_GRENADE] {
+        let mut app = furnish();
+        let commands = &mut app.world_mut().commands();
+        crate::player::bros::spawn_strike(commands, tag, middle, half, 9, 9, Vec2::ZERO);
+        step_app(&mut app, PlayerInput::default());
+        assert!(!is_struck(&mut app), "{tag}");
+    }
 }
 
 fn player_full(app: &mut App) -> (Player, Vec2) {

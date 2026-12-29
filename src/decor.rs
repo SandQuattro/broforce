@@ -938,7 +938,7 @@ pub fn strike_decor(
         .filter(|(_, decor, ..)| !decor.is_bare)
         .map(|(entity, decor, ..)| (entity, decor.shell()))
         .unzip();
-    let struck = blows.through(&shells);
+    let struck = blows.through(&shells, SHOT_REACH);
     let Some(dt) = enemy_step(&blows.fb, &time) else {
         return;
     };

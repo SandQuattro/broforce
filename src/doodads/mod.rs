@@ -85,7 +85,7 @@ pub(crate) use pulses::{disarm_shield, scare};
 pub use pure_evil::{PureEvil, update_pure_evil};
 pub use shocks::{Shock, plasma_after, run_shocks};
 pub(crate) use tear_gas::burst_gas;
-pub use tear_gas::run_tear_gas;
+pub use tear_gas::{GAS_GRENADE, run_tear_gas};
 #[cfg(test)]
 pub use tear_gas::{GasCloud, GasVent};
 pub(crate) use thrown_mooks::back_flying_cell;

@@ -6,7 +6,8 @@
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::plasma_after;
+use crate::blows::DoodadBlow;
+use crate::doodads::{plasma_after, unit_in_reach};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell, sweep_hit_solid_cell};
@@ -15,7 +16,8 @@ use crate::vfx::{VfxEvent, emit_vfx};
 use super::super::movement::raycast_solid_terrain;
 use super::super::weapons::blast_of;
 use super::super::*;
-use super::spawn_strike;
+use super::rambro::RambroKnifeStance;
+use super::{StrikeHits, spawn_strike};
 
 // Serialized `BroDredd.prefab` & `BulletSeeking.prefab` overrides:
 // - `BroDredd.remoteProjectileSpeed = 120.0` (C# default 90)
@@ -41,6 +43,8 @@ pub(crate) const REMOTE_ROCKET_RANGE: f32 = 44.0;
 pub const TAZER: &str = "tazer";
 const TAZER_REACH: Vec2 = Vec2::new(13.0, 24.0);
 const TAZER_DAMAGE: i32 = 1;
+/// `xI` of the run toward a victim in the speeds of a run.
+const LUNGE_SPEED: f32 = 1.7;
 const REMOTE_ROCKET_PANIC_REACH: f32 = 35.0;
 const REMOTE_ROCKET_PANIC_TIME: f32 = 0.1;
 pub(crate) const REMOTE_ROCKET_DETONATE_MIN_AGE: f32 = 0.56;
@@ -513,25 +517,109 @@ pub(crate) fn update_remote_rocket<F: bevy::ecs::query::QueryFilter>(
 }
 
 /// `BroDredd.StartCustomMelee` (`BroDredd.cs:74-88`): begin electric stun-baton melee.
-pub(crate) fn start_tazer_melee(player: &Player, b: &mut ActiveSpecialBuffs) {
+/// Each press chooses the stance (`SetMeleeType`), but a chosen soldier stays.
+pub(crate) fn start_tazer_melee(
+    player: &Player,
+    input: &PlayerInput,
+    b: &mut ActiveSpecialBuffs,
+    strikes: Option<&StrikeHits>,
+    pos: Vec2,
+) {
+    if !b.dredd_tazer_active {
+        b.dredd_tazer_prey = None;
+    }
     if !b.dredd_tazer_active || b.dredd_tazer_frame > 2 {
         b.dredd_tazer_active = true;
         b.dredd_tazer_frame = 0;
         b.dredd_tazer_counter = -0.05;
         b.dredd_tazer_cycles = 0;
-        b.dredd_tazer_air = !player.grounded;
+    }
+    b.dredd_tazer_stance = if !player.grounded {
+        RambroKnifeStance::Jumping
+    } else if input.move_x.abs() > 0.1 {
+        RambroKnifeStance::Dashing
+    } else {
+        RambroKnifeStance::Standing
+    };
+    let point = pos + Vec2::new(player.facing.signum() * 16.0, 8.0);
+    b.dredd_tazer_prey = b
+        .dredd_tazer_prey
+        .or_else(|| nearest_soldier(strikes?, point));
+}
+
+/// `Map.IsUnitNearby` of `PressHighFiveMelee`.
+fn nearest_soldier(strikes: &StrikeHits, point: Vec2) -> Option<Entity> {
+    let reach = Vec2::new(28.0, 14.0);
+    let near = strikes
+        .soldiers
+        .iter()
+        .filter_map(|&(soldier, feet, size)| {
+            let gap = (feet + Vec2::new(0.0, size.y * 0.5 + 3.0) - point).abs();
+            let gap = gap.element_sum();
+            let is_near = unit_in_reach(point, reach, feet, size);
+            (is_near && gap < reach.element_sum() + 1.0).then_some((soldier, gap))
+        });
+    let nearest = near.min_by(|a, b| a.1.total_cmp(&b.1));
+    nearest.map(|(soldier, _)| soldier)
+}
+
+/// `BroDredd.RunCustomMeleeMovement`: with a direction he runs up to the chosen soldier.
+pub(crate) fn apply_tazer_movement(
+    player: &mut Player,
+    input: &PlayerInput,
+    b: &mut ActiveSpecialBuffs,
+    strikes: Option<&StrikeHits>,
+    pos: Vec2,
+    run_speed: f32,
+) {
+    match b.dredd_tazer_stance {
+        RambroKnifeStance::Jumping => {
+            if player.grounded {
+                b.dredd_tazer_stance = RambroKnifeStance::Standing;
+            }
+            return;
+        }
+        RambroKnifeStance::Standing => {
+            player.vel.x = 0.0;
+            b.dredd_tazer_active = player.grounded;
+        }
+        RambroKnifeStance::Dashing => {
+            let prey = b.dredd_tazer_prey.zip(strikes);
+            let prey = prey.and_then(|(prey, strikes)| {
+                let mut soldiers = strikes.soldiers.iter();
+                soldiers.find(|(soldier, ..)| *soldier == prey)
+            });
+            match (b.dredd_tazer_frame, prey) {
+                (..2, _) => player.vel = Vec2::ZERO,
+                (2..5, Some((_, feet, _))) => {
+                    let way = feet.x - player.facing.signum() * 8.0 - pos.x;
+                    let fastest = run_speed * LUNGE_SPEED;
+                    player.vel.x = (way / 0.1).clamp(-fastest, fastest);
+                }
+                (2..5, None) => player.vel = Vec2::new(run_speed * player.facing.signum(), 0.0),
+                _ => player.vel.x = 0.0,
+            }
+        }
+    }
+    // `CheckFacingDirection`.
+    if player.vel.x < 0.0 || input.move_x < 0.0 {
+        player.facing = -1.0;
+    } else if player.vel.x > 0.0 || input.move_x > 0.0 {
+        player.facing = 1.0;
     }
 }
 
 /// `BroDredd.AnimateCustomMelee` + `PerformTazerMeleeAttack` (`BroDredd.cs:90-224`):
-/// - Plays `cols 25..31` on `row 8` (standing) or `row 9` (airborne) of `7_body.rgba`.
+/// - Plays `cols 25..31` on `row 8` (standing) or `row 9` (airborne or running up)
+///   of `7_body.rgba`.
 /// - Loops frames `5..6` while holding `Melee` (or for at least 6 shock cycles).
 /// - Emits a cyan or white spark at `(X + 10*dir, Y + 11)` in each frame from 3 onward.
-/// - Shocks the closest enemy and chips adjacent terrain/barrels on odd frames (`3, 5`).
+/// - Shocks the closest enemy, strikes the doodads, and chips adjacent terrain/barrels on
+///   odd frames (`3, 5`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tick_tazer_melee(
     commands: &mut Commands,
-    player: &mut Player,
+    player: &Player,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     input: &PlayerInput,
@@ -543,10 +631,6 @@ pub(crate) fn tick_tazer_melee(
     };
     if !b.dredd_tazer_active {
         return;
-    }
-    if player.grounded {
-        b.dredd_tazer_air = false;
-        player.vel.x = 0.0;
     }
     let sign = player.facing.signum();
     let spark_pos = new_pos + Vec2::new(sign * 10.0, 11.0);
@@ -585,6 +669,9 @@ pub(crate) fn tick_tazer_melee(
             .map_or(0, |(_, count)| plasma_after(count + 1));
         let damage = TAZER_DAMAGE + plasma;
         spawn_strike(commands, TAZER, hit_pos, TAZER_REACH, damage, 1, Vec2::ZERO);
+        if let Some(blows) = fb.doodad_blows.as_deref_mut() {
+            blows.write(DoodadBlow(new_pos + Vec2::X * sign * 4.0));
+        }
         emit_sfx(&mut fb.sfx, Sfx::Tazer);
 
         // `TryMeleeTerrain`: shock baton chips adjacent terrain / ignites barrels.
@@ -627,9 +714,14 @@ pub(crate) fn tick_tazer_melee(
 }
 
 /// Exact `BroDredd.AnimateCustomMelee` body sheet frame (`cols 25..31`,
-/// `row 8` standing / `row 9` airborne in `bros/7_body.rgba`).
+/// `row 8` standing / `row 9` airborne or running up in `bros/7_body.rgba`).
 pub(crate) fn tazer_body_frame(b: &ActiveSpecialBuffs) -> (usize, usize) {
     let col = 25 + b.dredd_tazer_frame.clamp(0, 6) as usize;
-    let row = if b.dredd_tazer_air { 9 } else { 8 };
+    let leans = match b.dredd_tazer_stance {
+        RambroKnifeStance::Standing => false,
+        RambroKnifeStance::Dashing => b.dredd_tazer_frame <= 5,
+        RambroKnifeStance::Jumping => true,
+    };
+    let row = if leans { 9 } else { 8 };
     (col, row)
 }

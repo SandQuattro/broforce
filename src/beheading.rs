@@ -3,7 +3,9 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, Shock, batter_mook, feet_of};
+use crate::doodads::{
+    DoodadSprites, GAS_GRENADE, Mook, MookExtra, MookKind, Shock, batter_mook, feet_of,
+};
 use crate::flame_worm::enemy_step;
 use crate::hanging::chance;
 use crate::player::{EnemyExplosion, PlayerFeedback, StrikeBox};
@@ -118,7 +120,8 @@ fn severs(class: &str, strike: Option<&StrikeBox>) -> Option<bool> {
         | "bronan_uppercut"
         | "xebro_flip"
         | HEADSMAN => Some(true),
-        "BulletPredabroShoulderCannon"
+        GAS_GRENADE
+        | "BulletPredabroShoulderCannon"
         | "DrunkRocket"
         | "FlameBullet"
         | "HeavyShell"

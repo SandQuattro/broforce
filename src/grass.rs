@@ -415,7 +415,7 @@ pub fn cut_grass(
     let left = grass.iter().filter(|(_, blade)| blade.wear != Wear::Cut);
     let (targets, shells): (Vec<_>, Vec<_>) =
         left.map(|(entity, blade)| (entity, blade.shell())).unzip();
-    let struck = blows.through(&shells);
+    let struck = blows.through(&shells, SHOT_REACH);
     let Some(dt) = enemy_step(&blows.fb, &time) else {
         return;
     };

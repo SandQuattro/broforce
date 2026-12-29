@@ -65,6 +65,9 @@ impl GasVent {
     }
 }
 
+/// The tag of the blow of a grenade that falls on an enemy.
+pub const GAS_GRENADE: &str = "gas_grenade";
+
 /// `GrenadeTearGas.MakeEffects`.
 pub(crate) fn burst_gas(
     commands: &mut Commands,

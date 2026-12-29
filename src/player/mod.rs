@@ -16,6 +16,7 @@ use bevy::window::PrimaryWindow;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::assets::{HudSprites, PlayerSprites, local_assets_dir};
 use crate::audio::{Sfx, emit_sfx};
+use crate::blows::DoodadBlow;
 use crate::cutscene::CutsceneState;
 use crate::extraction::{ExtractionState, FlightView};
 use crate::footsteps::Tread;
@@ -363,7 +364,9 @@ pub struct ActiveSpecialBuffs {
     pub dredd_tazer_cycles: u32,
     /// `previouslyTasedUnit` and `tasedCount`.
     pub dredd_tased: Option<(Entity, u32)>,
-    pub dredd_tazer_air: bool,
+    pub dredd_tazer_stance: RambroKnifeStance,
+    /// `meleeChosenUnit`.
+    pub dredd_tazer_prey: Option<Entity>,
     pub dredd_shot_parity: u8,
     /// `Brade` (6): katana deflection energy, horizontal dash-slash, and
     /// `ThrowingKnife` custom melee (`Blade.cs`).
@@ -603,7 +606,8 @@ impl ActiveSpecialBuffs {
         self.dredd_tazer_counter = 0.0;
         self.dredd_tazer_cycles = 0;
         self.dredd_tased = None;
-        self.dredd_tazer_air = false;
+        self.dredd_tazer_stance = RambroKnifeStance::Standing;
+        self.dredd_tazer_prey = None;
         self.dredd_shot_parity = 0;
         self.brade_deflect_energy = bros::brade::DEFLECT_MAX_ENERGY;
         self.brade_hit_wall = false;
@@ -1229,6 +1233,7 @@ pub struct PlayerFeedback<'w> {
     pub wrecks: Option<ResMut<'w, Messages<WreckBlast>>>,
     pub panics: Option<ResMut<'w, Messages<PanicPulse>>>,
     pub missile_hits: Option<ResMut<'w, Messages<MissileHit>>>,
+    pub doodad_blows: Option<ResMut<'w, Messages<DoodadBlow>>>,
     pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
     pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
     pub platforms: Option<Res<'w, OneWayPlatforms>>,

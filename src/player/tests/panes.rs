@@ -537,3 +537,15 @@ fn a_vent_on_the_left_is_at_the_left_edge() {
     let bounds = world.query::<&Pane>().single(world).unwrap().bounds;
     assert_eq!(bounds, Rect::new(X - 8.0, 8.0, X - 4.0, 24.0));
 }
+
+/// Dredd does not call `KickDoors`.
+#[test]
+fn the_baton_breaks_no_window() {
+    let mut app = house(X - 14.0);
+    let commands = &mut app.world_mut().commands();
+    let half = Vec2::new(13.0, 24.0);
+    let at = Vec2::new(X, FLOOR + 8.0);
+    crate::player::bros::spawn_strike(commands, TAZER, at, half, 1, 1, Vec2::ZERO);
+    wait(&mut app, 0.2);
+    assert_eq!(looks(&mut app), [WHOLE]);
+}

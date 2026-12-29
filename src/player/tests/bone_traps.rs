@@ -663,3 +663,17 @@ fn a_bone_goes_with_its_ground() {
         assert_eq!(left.count(), 0, "the hole is gone");
     }
 }
+
+#[test]
+fn a_melee_strikes_a_bone() {
+    // It has 3 points of health.
+    let furnish = || {
+        let mut app = den(&[FLOOR]);
+        lure(&mut app);
+        app
+    };
+    let middle = HOME + Vec2::Y * LENGTH;
+    assert_melee_strikes(furnish, middle, Vec2::new(1.5, 13.0), |app| {
+        count::<Bone>(app) == 0
+    });
+}

@@ -320,3 +320,13 @@ fn the_seagulls_of_the_trees_fly_away_from_a_shot() {
     let (_, now) = highest(&mut app);
     assert!(now > top + 30.0, "{now}");
 }
+
+#[test]
+fn a_melee_breaks_a_pot() {
+    let furnish = || yard(vec![doodad(INDOOR, POT, 8, 1)]);
+    let world = &mut furnish();
+    let world = world.world_mut();
+    let mut pots = world.query_filtered::<&Transform, With<Decor>>();
+    let pot = pots.single(world).unwrap().translation.truncate();
+    assert_melee_strikes(furnish, pot, Vec2::splat(8.0), |app| looks(app).is_empty());
+}
