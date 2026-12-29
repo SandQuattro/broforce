@@ -117,6 +117,12 @@ pub enum TriggerKind {
     Time,
     /// The end of the unit in the cell.
     Entity,
+    /// `TriggerType.CheckTerrain`: fires when any cell in `bottom_left..=upper_right`
+    /// flips solid state from its initial value (`is_terrain_empty`: solid -> empty;
+    /// `!is_terrain_empty`: empty -> solid).
+    CheckTerrain {
+        is_terrain_empty: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]

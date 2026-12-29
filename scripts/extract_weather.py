@@ -49,6 +49,7 @@ LUTS = [
     "Preset_Hell Night",
     "Preset_Hot",
     "Preset_Lightning",
+    "Preset_DampCave City",
 ]
 LUT_SIZE = (1024, 32)
 JUNGLE = -2817327561457268070
@@ -56,7 +57,7 @@ JUNGLE = -2817327561457268070
 # Those of the burning jungle are the ordinary ones of `extract_biome_assets.py`.
 WEATHERS = {
     "jungle": ("overcast",),
-    "city": ("burning",),
+    "city": ("burning", "damp_cave"),
     "forest": ("overcast", "night"),
     "hell": ("overcast", "burning", "night"),
 }
@@ -78,8 +79,9 @@ def swaps(root, weather: str) -> dict[str, Image.Image]:
                 out[usual[1]] = lit.read().image.convert("RGBA")
             elif weather != "lightning" and "dampCaveMaterial" in tree:
                 usual = el1.material_texture(comp, tree["normalMaterial"])
-                # `TransitionToWeather`: no overcast material means the ordinary one.
-                other = el1.material_texture(comp, tree[f"{weather}Material"])
+                # `TransitionToWeather`: no overcast/dampCave material means the ordinary one.
+                field = "dampCaveMaterial" if weather == "damp_cave" else f"{weather}Material"
+                other = el1.material_texture(comp, tree[field])
                 if usual and other:
                     out[usual[1]] = other[0]
     return out
@@ -154,7 +156,10 @@ def main() -> None:
                 count += 1
         for i, root in enumerate(city_props() if theme == "city" else []):
             for weather in weathers:
-                [piece] = pieces_with(root, swaps(root, weather))
+                textures = swaps(root, weather)
+                if not textures:
+                    continue
+                [piece] = pieces_with(root, textures)
                 assert piece["crop"].size == size_of(f"biomes/city/bg/prop_{i}.rgba")
                 el1.save_rgba(f"weather/city/{weather}/prop_{i}.rgba", piece["crop"])
                 count += 1
