@@ -46,8 +46,8 @@ pub use alien_cage::{Quiver, Remains};
 #[cfg(test)]
 pub use barrels::{BarrelWarning, PropaneRocket};
 pub use barrels::{
-    flash_lit_barrels, push_off_tanks, update_lit_barrels, update_propane_rockets,
-    update_rolling_barrels,
+    flash_lit_barrels, push_off_tanks, update_explosive_crates, update_lit_barrels,
+    update_propane_rockets, update_rolling_barrels,
 };
 pub use blindness::{BLIND_TIME, BlindPulse, Stray, apply_blind_pulses, run_blindness};
 pub(crate) use blindness::{blind, stun};
@@ -64,7 +64,7 @@ pub use checkpoints::CheckpointFlag;
 pub use checkpoints::{Checkpoint, update_checkpoint_flags, update_checkpoints};
 pub use corpses::{MookCorpse, revive_corpse, update_mook_corpses};
 pub(crate) use corpses::{fell_mook, spawn_mook_corpse};
-pub use enemy_bullets::{EnemyBullet, update_enemy_bullets};
+pub use enemy_bullets::{EnemyBullet, WildBullet, update_enemy_bullets};
 pub use evil_grenades::{Dropped, EvilGrenade, drop_another, run_evil_grenades};
 pub(crate) use explosions::show_debris;
 pub use explosions::{apply_explosions, throw_heroes_up};

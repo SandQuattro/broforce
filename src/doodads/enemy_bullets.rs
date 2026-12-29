@@ -30,6 +30,11 @@ pub struct EnemyBullet {
     pub life: f32,
 }
 
+/// Neutral wild projectile (`firingPlayerNum = -15`, e.g. cooking explosive
+/// ammunition crates): hurts both heroes and all mooks with the given damage.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct WildBullet(pub i32);
+
 pub(super) const ENEMY_BULLET_DAMAGE: i32 = 1;
 /// `projectileSize`, and a half of it above and below.
 const ENEMY_BULLET_REACH: Vec2 = Vec2::new(8.0, 4.0);
@@ -55,7 +60,16 @@ pub fn update_enemy_bullets(
         ),
         (Without<Player>, Without<EnemyBullet>),
     >,
-    mut bullets: Query<(Entity, &mut EnemyBullet, &mut Transform, Option<&Stray>), Without<Player>>,
+    mut bullets: Query<
+        (
+            Entity,
+            &mut EnemyBullet,
+            &mut Transform,
+            Option<&Stray>,
+            Option<&WildBullet>,
+        ),
+        Without<Player>,
+    >,
     mut riders: Query<(&mut OnBack, &Transform), (Without<Player>, Without<EnemyBullet>)>,
     mut thrown: Query<(&mut ThrownMook, &Transform), (Without<Player>, Without<EnemyBullet>)>,
     mut aliens: Query<
@@ -119,7 +133,8 @@ pub fn update_enemy_bullets(
             }
         }
     }
-    for (entity, mut bullet, mut tf, stray) in &mut bullets {
+    for (entity, mut bullet, mut tf, stray, wild) in &mut bullets {
+        let dmg = wild.map_or(ENEMY_BULLET_DAMAGE, |w| w.0);
         bullet.life -= dt;
         let prev = tf.translation.truncate();
         let next = prev + bullet.vel * dt;
@@ -195,6 +210,7 @@ pub fn update_enemy_bullets(
                 let size = ex.kind.unit_size();
                 let is_foe = match stray {
                     Some(Stray(shooter)) => who != shooter,
+                    None if wild.is_some() => true,
                     None => ex.kind.is_enemy_of_mooks(),
                 };
                 mook.alive && is_foe && bullet_strikes(at, ENEMY_BULLET_REACH, feet, size)
@@ -213,7 +229,7 @@ pub fn update_enemy_bullets(
                 &mut None,
                 sprites.as_deref(),
                 (alien, &mut mook, &mut ex, tf),
-                ENEMY_BULLET_DAMAGE,
+                dmg,
                 gore::thrown_by(bullet.vel),
             );
             if mook.alive {
@@ -226,7 +242,7 @@ pub fn update_enemy_bullets(
             if let Some((tx, ty, at)) = sweep_hit_solid_cell(&grid, prev, next, Vec2::splat(3.0)) {
                 hit = true;
                 end = ring_at_wall(prev, at, (tx, ty));
-                damage_single_cell(&mut grid, &mut fb, tx, ty, at, ENEMY_BULLET_DAMAGE);
+                damage_single_cell(&mut grid, &mut fb, tx, ty, at, dmg);
             }
             hit |= bullet.life <= 0.0 || out;
         }

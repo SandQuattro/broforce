@@ -38,6 +38,12 @@ type Cell = (usize, usize);
 #[derive(Debug, Clone, Default)]
 pub struct BlockFires(BTreeMap<Cell, Fire>);
 
+impl BlockFires {
+    pub fn is_burning(&self, cell: (usize, usize)) -> bool {
+        self.0.get(&cell).is_some_and(|f| f.left > 0.0)
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 struct Fire {
     /// The block that burns: another one may fall into its cell.

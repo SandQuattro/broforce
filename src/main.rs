@@ -172,9 +172,10 @@ use doodads::{
     apply_panic_pulses, burn_units, flash_lit_barrels, push_off_tanks, resolve_doodad_hits,
     run_blindness, run_evil_grenades, run_shocks, run_tear_gas, spawn_doodads, strike_canopies,
     throw_heroes_up, update_brute_charges, update_checkpoint_flags, update_checkpoints,
-    update_enemy_bullets, update_falling_blocks, update_lit_barrels, update_mook_corpses,
-    update_mooks, update_propane_rockets, update_pure_evil, update_remains, update_rescue,
-    update_rescue_cages, update_rolling_barrels, update_saveme_bubbles, update_thrown_mooks,
+    update_enemy_bullets, update_explosive_crates, update_falling_blocks, update_lit_barrels,
+    update_mook_corpses, update_mooks, update_propane_rockets, update_pure_evil, update_remains,
+    update_rescue, update_rescue_cages, update_rolling_barrels, update_saveme_bubbles,
+    update_thrown_mooks,
 };
 use doors::run_doors;
 use drill_carrier::{run_drill_carriers, strike_drill_carriers};
@@ -636,6 +637,7 @@ fn main() {
                         (
                             update_eggs,
                             update_lit_barrels,
+                            update_explosive_crates,
                             blow_up_pipes,
                             flash_lit_barrels,
                         )

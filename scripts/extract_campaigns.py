@@ -775,7 +775,7 @@ def main() -> None:
             "WM_Mission2 (mouse)",
             {0: "level_dogs", 1: "level_propane", 2: "level_scout", 3: "level_mooklauncher"},
         ),
-        ("WM_City1(mouse)", {0: "level_city1", 1: "level_grenadier"}),
+        ("WM_City1(mouse)", {0: "level_city1", 1: "level_grenadier", 2: "level_city_demo"}),
         ("WM_City2(mouse)", {4: "level_skyfortress"}),
         ("WM_Bombardment(mouse)", {0: "level_burning1", 2: "level_mammoth"}),
         (
