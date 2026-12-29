@@ -17,9 +17,13 @@ SYSTEMS = {
     "embers": ("pixelSparks", "indiaBurningProps"),
     "smoke": ("pixelSmoke", "indiaBurningProps"),
     "magic": ("magicSparks",),
+    "specks": ("specks", "HellPortal"),
+    "orbs": ("orbs", "HellPortal"),
+    "charge": ("buildup", "HellPortal"),
+    "flash": ("whiteFlash", "HellPortal"),
 }
 # What the places of the emitters are measured from; otherwise the globe.
-HOLDERS = ("Helicopter", "USFlag")
+HOLDERS = ("Helicopter", "USFlag", "HellPortal")
 BLENDS = {
     "Mobile/Particles/Alpha Blended": "Over",
     "Particles/Alpha Blended": "Over",
@@ -38,7 +42,11 @@ pub enum Shape {
     Cone(f32, f32),
     /// Only from the edge of the disc.
     Rim(f32, f32),
+    /// From all of the cone, the length of which is the third number.
+    Volume(f32, f32, f32),
     Ball(f32),
+    /// The front half of a ball.
+    Dome(f32),
 }
 
 /// How a particle is mixed with what is behind it.
@@ -64,14 +72,16 @@ pub enum Form {
 /// `ParticleSystem`. Each particle takes a value between the two of a pair.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Emitter {
-    /// The places, rotations, and scales, seen from the flag or the helicopter
-    /// if it belongs to one.
+    /// The places, rotations, and scales, seen from the flag, the helicopter,
+    /// or the portal if it belongs to one.
     pub places: &'static [([f32; 3], [f32; 4], f32)],
     /// Seconds after which it ends or begins anew.
     pub length: f32,
     pub loops: bool,
-    /// Particles in a second.
-    pub rate: f32,
+    /// Seconds before it begins.
+    pub delay: f32,
+    /// Particles in a second, at even steps of its length.
+    pub rates: &'static [f32],
     /// The times and the numbers of those that come at once.
     pub bursts: &'static [(f32, usize)],
     pub shape: Shape,
@@ -150,6 +160,28 @@ def hermite(keys: list[dict], time: float) -> float:
     )
 
 
+def curve_steps(curve: dict) -> list[float]:
+    keys = curve["maxCurve"]["m_Curve"]
+    return [hermite(keys, i / STEPS) * curve["scalar"] for i in range(STEPS + 1)]
+
+
+def shape(module: dict | None) -> str:
+    """Without a module of the shape they stand where the object is."""
+    if module is None:
+        return "Shape::Ball(0.0)"
+    kind, radius = module["type"], number(module["radius"]["value"])
+    angle = number(module["angle"])
+    if kind in (0, 2):
+        return f"Shape::{'Ball' if kind == 0 else 'Dome'}({radius})"
+    if kind == 8:
+        return f"Shape::Volume({angle}, {radius}, {number(module['length'])})"
+    if kind not in (4, 10):
+        raise SystemExit("a shape of the particles that the port does not know")
+    # A circle throws them outwards like a cone that is quite flat.
+    angle = "90.0" if kind == 10 else angle
+    return f"Shape::{'Cone' if module['radiusThickness'] else 'Rim'}({angle}, {radius})"
+
+
 def between(keys: list[tuple], time: float) -> tuple:
     """A piecewise linear curve of tuples."""
     after = next((i for i, k in enumerate(keys) if k[0] >= time), len(keys))
@@ -180,7 +212,8 @@ def fades(gradient: dict) -> list[tuple]:
 def row(name: str, **values: str) -> str:
     """The values that most of the emitters share are left out in the calls."""
     fields = {
-        "places": "&[]", "length": "0.0", "loops": "false", "rate": "0.0",
+        "places": "&[]", "length": "0.0", "loops": "false", "delay": "0.0",
+        "rates": "&[0.0]",
         "bursts": "&[]", "shape": "Shape::Ball(0.0)", "life": None,
         "speed": "[0.0, 0.0]", "size": None, "turn": "[0.0, 0.0]",
         "tints": "[[1.0; 4]; 2]", "wind": "[[0.0; 2]; 3]", "force": "[[0.0; 2]; 3]",
@@ -216,19 +249,17 @@ def system(name: str, placed: list, materials) -> str:
         "UVModule", "VelocityModule", "ForceModule", "ClampVelocityModule", "SubModule",
     }
     module = {k: v for k, v in t.items() if isinstance(v, dict) and v.get("enabled")}
-    if set(module) - known or span(t["startDelay"]) != (0.0, 0.0):
+    if set(module) - known:
         raise SystemExit(f"{name} has modules that the port does not know")
     # Only the shape follows the scale of the object.
     if t["scalingMode"] != 2 or t["InitialModule"]["maxNumParticles"] != 1000:
         raise SystemExit(f"{name} has a scale or a limit that the port does not know")
-    start, shape, emission = (
-        module[k] for k in ("InitialModule", "ShapeModule", "EmissionModule")
-    )
-    radius = shape["radius"]["value"]
-    # A circle throws them outwards like a cone that is quite flat.
-    angle = 90.0 if shape["type"] == 10 else shape["angle"]
-    cone = f"{'Cone' if shape['radiusThickness'] else 'Rim'}({number(angle)}, "
-    kind = {0: "Ball(", 4: cone, 10: cone}[shape["type"]]
+    start, emission = module["InitialModule"], module["EmissionModule"]
+    rate = emission["rateOverTime"]
+    if rate["minMaxState"] == 1:
+        steps = curve_steps(rate)
+    else:
+        steps = [span(rate)[1]]
     places = ", ".join(
         f"({floats(place)}, {floats(turn)}, {number(scale)})"
         for _, place, turn, scale in placed
@@ -241,9 +272,10 @@ def system(name: str, placed: list, materials) -> str:
         "places": f"&[{places}]",
         "length": number(t["lengthInSec"]),
         "loops": str(bool(t["looping"])).lower(),
-        "rate": number(span(emission["rateOverTime"])[1]),
+        "delay": number(span(t["startDelay"])[1]),
+        "rates": f"&{floats(steps)}",
         "bursts": "&[" + ", ".join(f"({number(a)}, {n:.0f})" for a, n in bursts) + "]",
-        "shape": f"Shape::{kind}{number(radius)})",
+        "shape": shape(module.get("ShapeModule")),
         "life": floats(span(start["startLifetime"])),
         "speed": floats(span(start["startSpeed"])),
         "size": floats(span(start["startSize"])),
@@ -263,9 +295,7 @@ def system(name: str, placed: list, materials) -> str:
         # `Update` of the module: the share of 1/30 s to the power of the time.
         values["keeps"] = number((1 - clamp["dampen"]) ** 30)
     if size := module.get("SizeModule"):
-        curve = size["curve"]["maxCurve"]["m_Curve"]
-        steps = [hermite(curve, i / STEPS) * size["curve"]["scalar"] for i in range(STEPS + 1)]
-        values["sizes"] = floats(steps)
+        values["sizes"] = floats(curve_steps(size["curve"]))
     if colour := module.get("ColorModule"):
         values["fades"] = keys(fades(colour["gradient"]))
     if sheet := module.get("UVModule"):

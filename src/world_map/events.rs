@@ -11,6 +11,7 @@ use super::helicopter::Watcher;
 use super::meter::{Kind, Meter};
 use super::panel::curve;
 use super::particles::{Cloud, sources, spawn_cloud};
+use super::portal::spawn_portal;
 use super::progress::{State, States};
 use super::{Globe, Speaker, any_direction, spawn_flag, spawn_icon};
 use crate::assets::world_map::{Emitter, FIREWORKS, LANDING, SPARKS, TERRITORIES};
@@ -180,6 +181,7 @@ pub fn tell_news(
     }
     if state == State::Hell {
         meter.turn_into(Kind::Doom);
+        spawn_portal(&mut commands, &mut art);
     }
     globe.change_land(index, seen, state, &mut art, &mut speaker);
 }

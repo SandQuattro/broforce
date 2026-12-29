@@ -9,7 +9,7 @@ use super::art::Art;
 use super::clips::{Dance, Limb, Take};
 use super::helicopter::{Helicopter, Watcher, along_surface, look_rotation, turned_to};
 use super::particles::{Cloud, spawn_cloud};
-use super::{ENGINE_VOLUME, OnMap, Speaker, any_direction, thing};
+use super::{ENGINE_VOLUME, OnMap, Speaker, any_direction, solid};
 use crate::assets::world_map::BLOOD;
 use crate::flow::LONGEST_STEP;
 use crate::vfx::next_unit;
@@ -197,10 +197,10 @@ pub fn spawn_gulls(commands: &mut Commands, art: &mut Art, seed: &mut u32) {
                 strength: PANIC,
                 hoarse: [0.0; 2],
             };
-            let body = thing(art.mesh("gull"), feathers.clone());
+            let body = solid(art.mesh("gull"), feathers.clone());
             let mut bird = commands.spawn((OnMap, gull, dance, body, Transform::default()));
             for (limb, name) in WINGS.into_iter().enumerate() {
-                let wing = thing(art.mesh(name), feathers.clone());
+                let wing = solid(art.mesh(name), feathers.clone());
                 bird.with_child((Limb(limb), wing, Transform::default()));
             }
         }

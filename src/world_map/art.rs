@@ -20,6 +20,7 @@ use bevy::shader::ShaderRef;
 use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dKey, Material2dPipeline};
 
 use super::clips::Clip;
+use super::shadows;
 use crate::assets::world_map::{Blend, Emitter, LIT, Lit};
 use crate::assets::{load_image, local_assets_dir};
 
@@ -32,6 +33,8 @@ pub struct Look {
     /// The colour of the edge of the globe and its power.
     pub rim: Vec4,
     pub shine: Vec4,
+    /// What a shadow leaves.
+    pub dim: Vec4,
     /// The scale of the texture and its speed; for the dust the speed and the
     /// strength of the bends; for a land that changes the share of the new one.
     pub tiles: Vec4,
@@ -66,21 +69,31 @@ pub enum Paint {
     Scanned,
     /// The shaders of the particles.
     Specks(Blend),
+    /// `Custom/ScrollingTendrils`.
+    Tendrils,
+    /// `Particles/Multiply`.
+    Shade,
+    /// `Custom/PortalGlow`.
+    Halo,
+    /// `Custom/BurningMasked`.
+    Pentagram,
 }
 
 impl Paint {
     /// What the picture and what is behind it are multiplied by, unless it is
     /// `Blend SrcAlpha OneMinusSrcAlpha`.
     fn factors(self) -> Option<(BlendFactor, BlendFactor)> {
-        use BlendFactor::{One, OneMinusSrcAlpha, SrcAlpha};
+        use BlendFactor::{One, OneMinusSrcAlpha, Src, SrcAlpha, Zero};
         match self {
-            Self::Border | Self::Waves => Some((One, One)),
+            Self::Border | Self::Waves | Self::Pentagram => Some((One, One)),
+            Self::Shade => Some((Zero, Src)),
             Self::Glow | Self::Specks(Blend::Added) => Some((SrcAlpha, One)),
-            Self::Specks(Blend::Premultiplied) => Some((One, OneMinusSrcAlpha)),
+            Self::Halo | Self::Specks(Blend::Premultiplied) => Some((One, OneMinusSrcAlpha)),
             _ => None,
         }
     }
 
+    /// These cast shadows too.
     fn is_solid(self) -> bool {
         matches!(
             self,
@@ -100,18 +113,26 @@ impl Paint {
             Self::Backdrop => ("backdrop", "plain"),
             Self::Scanned => ("solid", "scanned"),
             Self::Specks(_) => ("solid", "specks"),
+            Self::Tendrils => ("solid", "tendrils"),
+            Self::Shade => ("solid", "shade"),
+            Self::Halo => ("solid", "halo"),
+            Self::Pentagram => ("solid", "pentagram"),
         }
     }
 
-    /// The queue of the shader.
+    /// The queue of the shader; in the same queue the farther from the camera
+    /// comes first. The steps are wider than the globe, as Bevy adds the place.
     fn order(self) -> f32 {
         match self {
             Self::Backdrop => -20.0,
             Self::Dust => -15.0,
-            Self::Border => -10.0,
+            Self::Border | Self::Tendrils => -10.0,
             Self::Specks(_) => 10.0,
+            Self::Shade => 20.0,
+            Self::Halo => 50.0,
             // The closest to the camera.
-            Self::Glow => 50.0,
+            Self::Glow => 80.0,
+            Self::Pentagram => 100.0,
             _ => 0.0,
         }
     }
@@ -135,7 +156,11 @@ pub struct MapMaterial {
     pub bumps_2: Option<Handle<Image>>,
     #[texture(7, dimension = "cube")]
     pub sky: Option<Handle<Image>>,
+    #[texture(8, filterable = false)]
+    pub shadows: Option<Handle<Image>>,
     pub paint: Paint,
+    /// What has more is drawn over what has less.
+    pub order: f32,
 }
 
 impl From<&MapMaterial> for Paint {
@@ -167,7 +192,7 @@ impl Material2d for MapMaterial {
     }
 
     fn depth_bias(&self) -> f32 {
-        self.paint.order()
+        self.order
     }
 
     fn specialize(
@@ -194,11 +219,17 @@ impl Material2d for MapMaterial {
         descriptor.primitive.front_face = FrontFace::Cw;
         if matches!(
             paint,
-            Paint::Lit | Paint::Changing | Paint::Water | Paint::Border
+            Paint::Lit | Paint::Changing | Paint::Water | Paint::Border | Paint::Halo
         ) {
             descriptor.primitive.cull_mode = Some(Face::Back);
         }
         if let Some(part) = &mut descriptor.fragment {
+            let is_for_the_light = key.mesh_key.target_format() == shadows::NEARNESS;
+            let fragment = if is_for_the_light {
+                "nearness"
+            } else {
+                fragment
+            };
             part.entry_point = Some(fragment.into());
             if let Some((src_factor, dst_factor)) = paint.factors()
                 && let Some(Some(target)) = part.targets.first_mut()
@@ -314,7 +345,17 @@ pub fn load_hull(id: &str) -> Result<Vec<[Vec3; 3]>, String> {
 
 /// The few textures that the original smooths.
 fn is_smooth(name: &str) -> bool {
-    name.ends_with("glow") || name.starts_with("desertscroll") || name == "lightmap"
+    name.ends_with("glow")
+        || name.starts_with("desertscroll")
+        || name.starts_with("portalpenta")
+        || [
+            "lightmap",
+            "portaldot",
+            "portalexplodering",
+            "portaltendrilsnormal",
+            "whitecircle",
+        ]
+        .contains(&name)
 }
 
 /// What has been loaded for the map stays for the next time.
@@ -378,6 +419,21 @@ impl Art<'_> {
         known.or_insert_with(load).clone()
     }
 
+    /// What the light sees.
+    pub fn shadows(&mut self) -> Handle<Image> {
+        let known = self.shelf.pictures.entry("shadows".into());
+        known
+            .or_insert_with(|| self.images.add(shadows::picture()))
+            .clone()
+    }
+
+    /// Whether a material casts shadows: the flat grass does not.
+    pub fn casts(&self, material: &Handle<MapMaterial>) -> bool {
+        let is_grass = self.shelf.materials.get("grassplane") == Some(material);
+        let material = self.materials.get(material);
+        !is_grass && material.is_some_and(|material| material.paint.is_solid())
+    }
+
     pub fn sprite(&mut self, name: &str, smooth: bool) -> Handle<Image> {
         let load = || {
             let image = load_image(&map_dir(), &format!("{name}.rgba"), smooth);
@@ -412,6 +468,23 @@ impl Art<'_> {
                     MapMaterial::new(Paint::Backdrop, tint(BLUE_GLOW), self.picture("blueglow"))
                 }
                 "worldglow" => MapMaterial::new(Paint::Glow, tint(GLOW), self.picture("worldglow")),
+                "portal_tendrils" => MapMaterial {
+                    light: Some(self.picture("portaltendrilsnormal")),
+                    bumps_1: Some(self.picture("portaltendrilsmask")),
+                    ..self.plain(Paint::Tendrils, "portaltendrils")
+                },
+                "portal_background" => self.plain(Paint::Shade, "portalbackground"),
+                "portal_ring" => MapMaterial {
+                    order: 30.0,
+                    ..self.plain(Paint::Specks(Blend::Premultiplied), "portalexplodering")
+                },
+                "portal_glow" => self.plain(Paint::Halo, "portalpentaramp"),
+                "portal_pentagram" => MapMaterial {
+                    light: Some(self.picture("portalpentamask")),
+                    bumps_1: Some(self.picture("portalpentanoise1")),
+                    bumps_2: Some(self.picture("portalpentanoise2")),
+                    ..self.plain(Paint::Pentagram, "portalpentaramp")
+                },
                 _ => {
                     error!(name, "unknown material of the map");
                     MapMaterial::new(Paint::Glow, tint(WHITE), self.picture(name))
@@ -420,6 +493,7 @@ impl Art<'_> {
         };
         if matches!(made.paint, Paint::Lit | Paint::Tree | Paint::Water) {
             made.light = Some(self.picture("lightmap"));
+            made.shadows = Some(self.shadows());
         }
         let handle = self.materials.add(made);
         self.shelf.materials.insert(name.into(), handle.clone());
@@ -437,11 +511,14 @@ impl Art<'_> {
             .add(MapMaterial::new(Paint::Scanned, look, sheet))
     }
 
-    pub fn specks(&mut self, kind: &Emitter) -> Handle<MapMaterial> {
-        let picture = self.picture(kind.picture);
-        let paint = Paint::Specks(kind.blend);
-        self.materials
-            .add(MapMaterial::new(paint, Look::default(), picture))
+    /// With all its numbers in the shader.
+    fn plain(&mut self, paint: Paint, picture: &str) -> MapMaterial {
+        MapMaterial::new(paint, Look::default(), self.picture(picture))
+    }
+
+    pub fn specks(&mut self, kind: &Emitter, order: f32) -> Handle<MapMaterial> {
+        let specks = self.plain(Paint::Specks(kind.blend), kind.picture);
+        self.materials.add(MapMaterial { order, ..specks })
     }
 
     /// `continentsAlienTransition` and `continentsBurningTransition`, one for
@@ -495,6 +572,7 @@ const WATER: Look = Look {
     shadow: Vec4::new(0.1922, 0.1922, 0.1922, 0.0),
     rim: Vec4::new(0.0841, 0.2281, 0.2784, 1.49),
     shine: Vec4::new(0.8706, 0.7997, 0.7374, 1.0),
+    dim: Vec4::new(0.6608, 0.7233, 0.7765, 0.0),
     tiles: Vec4::ZERO,
     helicopter: Vec4::ZERO,
 };
@@ -524,7 +602,9 @@ impl MapMaterial {
             bumps_1: None,
             bumps_2: None,
             sky: None,
+            shadows: None,
             paint,
+            order: paint.order(),
         }
     }
 
@@ -534,6 +614,7 @@ impl MapMaterial {
             shadow: Vec3::from(lit.shadow).extend(lit.cut),
             rim: lit.rim.into(),
             shine: lit.shine.into(),
+            dim: Vec3::from(lit.cast).extend(0.0),
             ..default()
         };
         let paint = if lit.sways { Paint::Tree } else { Paint::Lit };
@@ -559,9 +640,13 @@ fn as_numbers(mut image: Image, name: &str) -> Image {
         });
         return image;
     }
+    let edge = match name {
+        "portalbackground" | "portalpentaramp" => ImageAddressMode::ClampToEdge,
+        _ => ImageAddressMode::Repeat,
+    };
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::Repeat,
-        address_mode_v: ImageAddressMode::Repeat,
+        address_mode_u: edge,
+        address_mode_v: edge,
         ..sampler
     });
     image
