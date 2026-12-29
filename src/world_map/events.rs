@@ -3,7 +3,6 @@
 //! of the player.
 
 use std::collections::VecDeque;
-use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
@@ -12,16 +11,17 @@ use super::helicopter::Watcher;
 use super::meter::{Kind, Meter};
 use super::panel::curve;
 use super::progress::{State, States};
-use super::{Globe, Speaker, spawn_flag, spawn_icon};
+use super::{Globe, Speaker, any_direction, spawn_flag, spawn_icon};
 use crate::assets::world_map::TERRITORIES;
 use crate::flow::LONGEST_STEP;
-use crate::vfx::next_unit;
 
 /// Seconds of a change of the land.
 const CHANGE_TIME: f32 = 2.0;
 /// Length of the clip `flagDrop`, and the pause before the fireworks.
 const FALL_TIME: f32 = 0.333;
 const FIREWORKS: f32 = 0.35;
+/// How hard it hits the ground.
+const JOLT: f32 = 1.2;
 
 /// `actionQueue` and `queueCounter`.
 #[derive(Debug, Clone, PartialEq)]
@@ -268,9 +268,7 @@ pub fn drop_flags(
         let height = curve(flag.age, FALL_TIME, (1.0, 0.0), (0.0, -6.442));
         place.translation = to.lerp(from, height);
         if passes(FALL_TIME) {
-            let y = next_unit(&mut seed) * 2.0 - 1.0;
-            let around = Vec2::from_angle(next_unit(&mut seed) * TAU) * (1.0 - y * y).sqrt();
-            watcher.shake(Vec3::new(around.x, y, around.y));
+            watcher.shake(any_direction(&mut seed), JOLT);
         }
         if passes(FIREWORKS) {
             speaker.play("fireworks", 1.0);

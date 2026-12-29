@@ -13,6 +13,9 @@ Mesh file: `BMSH`, u32 vertices, u32 indices, then per vertex position, normal
 (3 f32 each), uv, uv of the lightmap (2 f32 each; -1 without one) and 4 f32: the
 colour, or the tangent of the water; then the indices (u32).
 
+Clip file: u32 parts of the figure, u32 frames (60 in a second), then for each
+frame and each part its place (3 f32) and its rotation (4 f32).
+
 Usage:
     uv run --with UnityPy --with Pillow --with scipy python3 \
         scripts/extract_world_map.py
@@ -62,6 +65,28 @@ MISSING = [
     "kazakhstanTerrain",
     "hawaiiTerrain",
 ]
+
+# The figures that move by clips: the mesh, the paths of the moving parts, and
+# the names of the clips.
+FIGURES = {
+    "standardMookModel": ("mook", [""], {"mookBounce": "bounce", "mookDive": "dive"}),
+    "xenoModel": (
+        "xeno", ["", "xenoTail"], {"xenoBounce": "bounce", "xenoDive": "dive"}
+    ),
+    "seagull1": (
+        "gull", ["seagullWingL", "seagullWingR"],
+        {"seagullFlap": "flap", "seagullGlide": "glide"},
+    ),
+}
+# The sounds with variants: whose they are, and the field of the script.
+CRIES = {
+    "mook_huh": ("standardMookModel", "HuhClips"),
+    "xeno_huh": ("xenoModel", "HuhClips"),
+    "gull_wings": ("seagull1", "effortSounds"),
+    "gull_squawk": ("seagull1", "squawkSounds"),
+    "gull_splat": ("seagull1", "splatSounds"),
+}
+LIMBS = {"xenoTail": "tail", "seagullWingL": "wing_l", "seagullWingR": "wing_r"}
 
 Matrix = list[list[float]]
 
@@ -208,6 +233,52 @@ class Merged:
             + b"".join(self.vertices)
             + struct.pack(f"<{len(self.indices)}I", *self.indices)
         )
+
+
+def value_at(keys: list[dict], time: float) -> list[float]:
+    """A curve of Unity: a Hermite spline for each number."""
+    after = next((i for i, k in enumerate(keys) if k["time"] >= time), len(keys))
+    if after in (0, len(keys)):
+        return list(keys[min(after, len(keys) - 1)]["value"].values())
+    a, b = keys[after - 1], keys[after]
+    span = b["time"] - a["time"]
+    t = (time - a["time"]) / span
+    return [
+        (2 * t**3 - 3 * t**2 + 1) * a["value"][c]
+        + (t**3 - 2 * t**2 + t) * span * a["outSlope"][c]
+        + (3 * t**2 - 2 * t**3) * b["value"][c]
+        + (t**3 - t**2) * span * b["inSlope"][c]
+        for c in a["value"]
+    ]
+
+
+def save_clip(clip, parts: list[str], nodes: list[Node], path: Path) -> None:
+    """The poses of the parts; what the clip leaves alone stays as in the scene."""
+    tree = clip.read_typetree()
+    curves = {
+        (kind, c["path"]): c["curve"]["m_Curve"]
+        for kind in ("m_PositionCurves", "m_RotationCurves")
+        for c in tree[kind]
+    }
+    if tree["m_ScaleCurves"] or tree["m_CompressedRotationCurves"]:
+        raise SystemExit(f"{path.stem} has curves that the port does not know")
+    length = max(keys[-1]["time"] for keys in curves.values())
+    frames = round(length * 60) + 1
+    data = struct.pack("<II", len(parts), frames)
+    for frame in range(frames):
+        for part, node in zip(parts, nodes):
+            still = node.transform.read_typetree()
+            for kind, field in (
+                ("m_PositionCurves", "m_LocalPosition"),
+                ("m_RotationCurves", "m_LocalRotation"),
+            ):
+                keys = curves.get((kind, part))
+                pose = (
+                    value_at(keys, frame / 60) if keys else list(still[field].values())
+                )
+                data += struct.pack(f"<{len(pose)}f", *pose)
+    path.write_bytes(data)
+    print(f"{path.stem:>20} {frames:6} frames")
 
 
 def slug(name: str) -> str:
@@ -406,6 +477,19 @@ def main() -> None:
     pole = find("USFlag")
     single("flag_pole", pole)
     single("flag", pole, 1)
+    # The enemies on the ground and the seagulls, with their moving parts.
+    for name, (mesh, parts, takes) in FIGURES.items():
+        body = find(name)
+        single(mesh, body)
+        moving = [body] if parts[0] == "" else []
+        for part in filter(None, parts):
+            limb = next(n for n in body.walk() if n.name == part)
+            single(f"{mesh}_{LIMBS[part]}", limb)
+            moving.append(limb)
+        animation = body.of("Animation")
+        for pptr in animation.read_typetree()["m_Animations"]:
+            clip = R.resolve(animation, pptr)
+            save_clip(clip, parts, moving, OUT / f"{mesh}_{takes[clip.peek_name()]}.clip")
     for name in ("Blue Glow", "backGlow", "General"):
         r = find(name).of("MeshRenderer")
         materials.add(r, r.read_typetree()["m_Materials"][0])
@@ -452,14 +536,15 @@ def main() -> None:
         else:
             save_cube(obj, OUT / f"{file}.rgba")
 
-    voices = save_sounds(nodes)
+    sounds = save_sounds(nodes)
     save_words(territories, story)
-    write_table(materials, pieces, territories, story, nodes, voices)
+    write_table(materials, pieces, territories, story, nodes, sounds)
 
 
-def save_sounds(nodes: list[Node]) -> int:
-    """The layers of the music, the engine of the helicopter, and the sounds of
-    the events; the number of the sounds of the general."""
+def save_sounds(nodes: list[Node]) -> dict[str, int]:
+    """The layers of the music, the engine of the helicopter, the sounds of the
+    events, and those that have variants, with their numbers."""
+    counts = {}
     music = next(n for n in nodes if n.script("WorldMapMusic"))
     owner = music.of("MonoBehaviour")
     script = music.script("WorldMapMusic")
@@ -476,6 +561,7 @@ def save_sounds(nodes: list[Node]) -> int:
             elif "generalVoice" in t:
                 holder = R.resolve(part, t["generalVoice"])
                 voices = holder.read_typetree()["effortSounds"]
+                counts["general"] = len(voices)
                 for i, voice in enumerate(voices):
                     clips[f"general_{i}"] = (holder, voice)
         for name, file in (
@@ -484,12 +570,22 @@ def save_sounds(nodes: list[Node]) -> int:
             if node.name == name:
                 source = node.of("AudioSource")
                 clips[file] = (source, source.read_typetree()["m_audioClip"])
+    for name, (figure, key) in CRIES.items():
+        node = next(n for n in nodes if n.name == figure)
+        owner = next(
+            c for c in node.components
+            if c.type.name == "MonoBehaviour" and key in c.read_typetree()
+        )
+        cries = owner.read_typetree()[key]
+        counts[name] = len(cries)
+        for i, cry in enumerate(cries):
+            clips[f"{name}_{i}"] = (owner, cry)
     for name, (asset, pptr) in clips.items():
         clip = R.resolve(asset, pptr).read()
         wav = next(iter(clip.samples.values()))
         (OUT / f"{name}.wav").write_bytes(wav)
         print(f"{name:>20} {clip.m_Name:<28} {clip.m_Length:.3f} s")
-    return len(voices)
+    return counts
 
 
 def font(name: str, size: int):
@@ -621,7 +717,7 @@ def save_cube(obj, path: Path) -> None:
     save_image(faces, path)
 
 
-def write_table(materials, pieces, territories, story, nodes, voices) -> None:
+def write_table(materials, pieces, territories, story, nodes, sounds) -> None:
     lines = [
         "// Generated by scripts/extract_world_map.py from the user's locally",
         "// installed Broforce.app. Do not edit by hand.",
@@ -689,6 +785,8 @@ def write_table(materials, pieces, territories, story, nodes, voices) -> None:
         "    pub flag: ([f32; 3], [f32; 4], f32),",
         "    /// `flagDrop`: from where and to where a new flag falls.",
         "    pub fall: [[f32; 3]; 2],",
+        "    /// `terroristMapPiece`: where the enemies stand.",
+        "    pub enemies: &'static [[f32; 3]],",
         "}",
         "",
         "pub const TERRITORIES: &[TerritoryDef] = &[",
@@ -702,6 +800,8 @@ def write_table(materials, pieces, territories, story, nodes, voices) -> None:
         holder = holders[pole.transform.path_id]
         height = drop_height(pole)
         fall = [floats(point(holder.world, (0.0, 0.0, z))) for z in (height, 0.0)]
+        army = ref("terroristMapPiece")
+        spots = [n.place() for n in army.walk() if n.name == "MookPivot"] if army else []
         lines.append(
             f"    TerritoryDef {{ territory: Territory::{story[node.name]},"
             f" id: {rust_str(slug(story[node.name]))},"
@@ -712,7 +812,8 @@ def write_table(materials, pieces, territories, story, nodes, voices) -> None:
             f" centre: {floats(ref('centreObject').place())},"
             f" landing: {floats(ref('LandingPoint').place())},"
             f" flag: ({floats(pole.place())}, {floats(quat)}, {scale:.4f}),"
-            f" fall: [{', '.join(fall)}] }},"
+            f" fall: [{', '.join(fall)}],"
+            f" enemies: &[{', '.join(map(floats, spots))}] }},"
         )
     turns = [
         n.script("WorldTerritory3D")["becomeTerrorBaseAtTurn"]
@@ -727,10 +828,11 @@ def write_table(materials, pieces, territories, story, nodes, voices) -> None:
         "/// the Philippines, New Guinea, Kazakhstan, and Hawaii.",
         f"pub const MISSING_TURNS: [u32; {len(turns)}] = {turns};",
         "",
-        "/// The sounds of the general, `general_<n>.wav`.",
-        f"pub const VOICES: u32 = {voices};",
-        "",
+        "/// The sounds with variants, `<name>_<n>.wav`.",
+        "pub const VARIANTS: &[(&str, u32)] = &[",
     ]
+    lines += [f"    ({rust_str(name)}, {n})," for name, n in sounds.items()]
+    lines += ["];", ""]
     RS_OUT.write_text("\n".join(lines))
     print(f"wrote {RS_OUT}")
 

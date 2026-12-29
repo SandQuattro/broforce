@@ -259,6 +259,8 @@ pub struct TerritoryDef {
     pub flag: ([f32; 3], [f32; 4], f32),
     /// `flagDrop`: from where and to where a new flag falls.
     pub fall: [[f32; 3]; 2],
+    /// `terroristMapPiece`: where the enemies stand.
+    pub enemies: &'static [[f32; 3]],
 }
 
 pub const TERRITORIES: &[TerritoryDef] = &[
@@ -277,6 +279,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             0.7000,
         ),
         fall: [[8.05933, -5.64362, -3.88217], [3.9549, -2.47301, -1.79841]],
+        enemies: &[[3.69542, -3.10541, -1.31336], [3.75524, -2.93431, -1.51891]],
     },
     TerritoryDef {
         territory: Territory::Cambodia,
@@ -293,6 +296,12 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             0.7000,
         ),
         fall: [[7.22644, -5.32195, -5.59935], [3.404, -2.58303, -2.57803]],
+        enemies: &[
+            [3.55741, -2.65088, -2.30918],
+            [3.431, -2.737, -2.43],
+            [3.373, -2.627, -2.621],
+            [3.74121, -2.34385, -2.34988],
+        ],
     },
     TerritoryDef {
         territory: Territory::Indonesia,
@@ -309,6 +318,11 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             0.7000,
         ),
         fall: [[6.39267, -8.23629, -1.84142], [2.975, -3.907, -0.937]],
+        enemies: &[
+            [2.82318, -3.90337, -1.34503],
+            [2.80066, -3.79083, -1.67419],
+            [2.75869, -3.8454, -1.61759],
+        ],
     },
     TerritoryDef {
         territory: Territory::HongKong,
@@ -325,6 +339,13 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             0.7000,
         ),
         fall: [[10.01632, -3.36015, -0.59644], [4.71, -1.632, -0.284]],
+        enemies: &[
+            [4.41726, -1.98858, -1.24067],
+            [4.32748, -2.18095, -1.23438],
+            [4.28123, -2.28427, -1.20946],
+            [4.3804, -2.30737, -0.70469],
+            [4.33168, -2.37916, -0.76732],
+        ],
     },
     TerritoryDef {
         territory: Territory::India,
@@ -341,6 +362,13 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             0.7000,
         ),
         fall: [[6.56458, -4.66011, -6.88646], [3.141, -2.13203, -3.26306]],
+        enemies: &[
+            [3.0841, -2.04926, -3.36096],
+            [3.13976, -2.26245, -3.16776],
+            [2.64543, -2.30381, -3.56446],
+            [2.7468, -2.16932, -3.5717],
+            [2.60719, -2.41811, -3.51685],
+        ],
     },
     TerritoryDef {
         territory: Territory::SouthKorea,
@@ -357,6 +385,11 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             0.7000,
         ),
         fall: [[10.53441, -0.97978, 0.36492], [4.974, -0.447, 0.167]],
+        enemies: &[
+            [4.83632, -1.10138, -0.62962],
+            [4.93917, -0.69706, -0.337],
+            [4.93642, -0.76206, -0.21631],
+        ],
     },
     TerritoryDef {
         territory: Territory::Ukraine,
@@ -373,6 +406,15 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             0.7000,
         ),
         fall: [[2.86334, 3.05283, -9.72552], [1.3727, 1.35521, -4.61305]],
+        enemies: &[
+            [0.95346, 0.78825, -4.84415],
+            [1.08189, 0.81447, -4.81288],
+            [1.01871, 0.64483, -4.85183],
+            [1.5633, 0.52135, -4.72028],
+            [1.61508, 0.64588, -4.68701],
+            [1.77557, 0.7137, -4.61908],
+            [1.60397, 0.77263, -4.67165],
+        ],
     },
     TerritoryDef {
         territory: Territory::Panama,
@@ -389,6 +431,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             0.7000,
         ),
         fall: [[-9.30687, -4.49806, 2.27779], [-4.375, -2.12101, 1.15201]],
+        enemies: &[],
     },
     TerritoryDef {
         territory: Territory::Congo,
@@ -405,6 +448,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             0.7000,
         ),
         fall: [[-0.46044, -8.12378, -6.81161], [-0.161, -3.80821, -3.27221]],
+        enemies: &[[-0.34447, -3.77805, -3.27348], [0.21997, -3.6713, -3.39715]],
     },
     TerritoryDef {
         territory: Territory::Amazon,
@@ -421,6 +465,10 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             0.7000,
         ),
         fall: [[-7.7011, -7.06844, -1.75205], [-3.6215, -3.3693, -0.7958]],
+        enemies: &[
+            [-3.85179, -3.17322, -0.3483],
+            [-3.48825, -3.54523, -0.54594],
+        ],
     },
     TerritoryDef {
         territory: Territory::America,
@@ -437,6 +485,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             0.7000,
         ),
         fall: [[-10.0942, -0.3244, 3.50899], [-4.8, -0.114, 1.72902]],
+        enemies: &[],
     },
 ];
 
@@ -444,5 +493,12 @@ pub const TERRITORIES: &[TerritoryDef] = &[
 /// the Philippines, New Guinea, Kazakhstan, and Hawaii.
 pub const MISSING_TURNS: [u32; 4] = [5, 6, 8, 11];
 
-/// The sounds of the general, `general_<n>.wav`.
-pub const VOICES: u32 = 33;
+/// The sounds with variants, `<name>_<n>.wav`.
+pub const VARIANTS: &[(&str, u32)] = &[
+    ("general", 33),
+    ("mook_huh", 10),
+    ("xeno_huh", 3),
+    ("gull_wings", 8),
+    ("gull_squawk", 4),
+    ("gull_splat", 4),
+];

@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::SystemParam;
@@ -18,6 +19,7 @@ use bevy::render::render_resource::{
 use bevy::shader::ShaderRef;
 use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dKey, Material2dPipeline};
 
+use super::clips::Clip;
 use crate::assets::world_map::{LIT, Lit};
 use crate::assets::{load_image, local_assets_dir};
 
@@ -267,6 +269,12 @@ fn load_mesh(name: &str) -> Result<Mesh, String> {
     read_mesh(&read(&format!("{name}.mesh"))?).ok_or(format!("the mesh {name} is broken"))
 }
 
+fn load_clip(name: &str, parts: usize) -> Result<Clip, String> {
+    let clip = Clip::read(&read(&format!("{name}.clip"))?);
+    clip.filter(|clip| clip.parts == parts)
+        .ok_or(format!("the clip {name} is broken"))
+}
+
 /// The collision of a territory: the number of triangles, then their corners.
 fn read_hull(bytes: &[u8]) -> Option<Vec<[Vec3; 3]>> {
     let (count, corners) = bytes.split_first_chunk::<4>()?;
@@ -296,6 +304,7 @@ pub struct Shelf {
     /// As colours, for the sprites of the interface.
     sprites: HashMap<String, Handle<Image>>,
     materials: HashMap<String, Handle<MapMaterial>>,
+    clips: HashMap<String, Arc<Clip>>,
 }
 
 /// The meshes, the pictures, and the materials of the map by their names in
@@ -318,6 +327,19 @@ impl Art<'_> {
             self.meshes.add(mesh)
         };
         let known = self.shelf.meshes.entry(name.into());
+        known.or_insert_with(load).clone()
+    }
+
+    /// A clip for a figure with so many moving parts.
+    pub fn clip(&mut self, name: &str, parts: usize) -> Arc<Clip> {
+        let load = || {
+            let clip = load_clip(name, parts).unwrap_or_else(|err| {
+                error!(%err, "a figure of the map stands still");
+                Clip::still(parts)
+            });
+            Arc::new(clip)
+        };
+        let known = self.shelf.clips.entry(name.into());
         known.or_insert_with(load).clone()
     }
 
@@ -529,6 +551,12 @@ mod tests {
             "side_rotor",
             "flag_pole",
             "flag",
+            "mook",
+            "xeno",
+            "xeno_tail",
+            "gull",
+            "gull_wing_l",
+            "gull_wing_r",
         ];
         let still = PIECES
             .iter()
@@ -536,6 +564,13 @@ mod tests {
         for name in moving.map(String::from).into_iter().chain(still) {
             let mesh = load_mesh(&name).unwrap();
             assert!(mesh.count_vertices() > 0, "{name}");
+        }
+        let clips = [("mook", 1), ("xeno", 2)]
+            .map(|(who, parts)| ["bounce", "dive"].map(|clip| (format!("{who}_{clip}"), parts)));
+        let wings = ["gull_flap", "gull_glide"].map(|clip| (clip.into(), 2));
+        for (name, parts) in clips.into_iter().flatten().chain(wings) {
+            assert!(load_clip(&name, parts).is_ok(), "{name}");
+            assert!(load_clip(&name, parts + 1).is_err(), "{name}");
         }
         for def in TERRITORIES {
             let hull = load_hull(def.id).unwrap();
