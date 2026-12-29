@@ -36,12 +36,34 @@ pub const LIT: &[Lit] = &[
         cut: 0.0,
     },
     Lit {
+        name: "continentsalientransition",
+        texture: "continentsall",
+        colour: [0.5451, 0.53274, 0.49166],
+        shadow: [0.37189, 0.40325, 0.44314],
+        cast: [0.44567, 0.65152, 0.70588],
+        rim: [0.16406, 0.41152, 0.49804, 1.49],
+        shine: [0.0, 0.0, 0.0, 1.0],
+        sways: false,
+        cut: 0.0,
+    },
+    Lit {
         name: "continentsburning",
         texture: "continentsburning",
         colour: [0.61961, 0.55771, 0.47625],
         shadow: [0.22284, 0.30402, 0.35294],
         cast: [0.44567, 0.65152, 0.70588],
         rim: [0.59608, 0.85486, 1.0, 1.26],
+        shine: [0.0, 0.0, 0.0, 1.0],
+        sways: false,
+        cut: 0.0,
+    },
+    Lit {
+        name: "continentsburningtransition",
+        texture: "continentsall",
+        colour: [0.5451, 0.53274, 0.49166],
+        shadow: [0.37189, 0.40325, 0.44314],
+        cast: [0.44567, 0.65152, 0.70588],
+        rim: [0.16406, 0.41152, 0.49804, 1.49],
         shine: [0.0, 0.0, 0.0, 1.0],
         sways: false,
         cut: 0.0,
@@ -235,6 +257,8 @@ pub struct TerritoryDef {
     pub landing: [f32; 3],
     /// Place, rotation and scale of the flag.
     pub flag: ([f32; 3], [f32; 4], f32),
+    /// `flagDrop`: from where and to where a new flag falls.
+    pub fall: [[f32; 3]; 2],
 }
 
 pub const TERRITORIES: &[TerritoryDef] = &[
@@ -252,6 +276,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             [-0.46886, 0.68306, -0.53305, 0.17164],
             0.7000,
         ),
+        fall: [[8.05933, -5.64362, -3.88217], [3.9549, -2.47301, -1.79841]],
     },
     TerritoryDef {
         territory: Territory::Cambodia,
@@ -267,6 +292,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             [-0.48817, 0.72936, -0.4487, 0.1685],
             0.7000,
         ),
+        fall: [[7.22644, -5.32195, -5.59935], [3.404, -2.58303, -2.57803]],
     },
     TerritoryDef {
         territory: Territory::Indonesia,
@@ -282,6 +308,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             [-0.37722, 0.66228, -0.64006, 0.09707],
             0.7000,
         ),
+        fall: [[6.39267, -8.23629, -1.84142], [2.975, -3.907, -0.937]],
     },
     TerritoryDef {
         territory: Territory::HongKong,
@@ -297,6 +324,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             [-0.42161, 0.59177, -0.55235, 0.40861],
             0.7000,
         ),
+        fall: [[10.01632, -3.36015, -0.59644], [4.71, -1.632, -0.284]],
     },
     TerritoryDef {
         territory: Territory::India,
@@ -312,6 +340,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             [-0.48817, 0.72936, -0.4487, 0.1685],
             0.7000,
         ),
+        fall: [[6.56458, -4.66011, -6.88646], [3.141, -2.13203, -3.26306]],
     },
     TerritoryDef {
         territory: Territory::SouthKorea,
@@ -327,6 +356,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             [0.47413, -0.50744, 0.53914, -0.47649],
             0.7000,
         ),
+        fall: [[10.53441, -0.97978, 0.36492], [4.974, -0.447, 0.167]],
     },
     TerritoryDef {
         territory: Territory::Ukraine,
@@ -342,6 +372,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             [0.70362, -0.67989, -0.00984, -0.20632],
             0.7000,
         ),
+        fall: [[2.86334, 3.05283, -9.72552], [1.3727, 1.35521, -4.61305]],
     },
     TerritoryDef {
         territory: Territory::Panama,
@@ -357,6 +388,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             [0.54377, -0.32188, -0.4294, 0.64523],
             0.7000,
         ),
+        fall: [[-9.30687, -4.49806, 2.27779], [-4.375, -2.12101, 1.15201]],
     },
     TerritoryDef {
         territory: Territory::Congo,
@@ -372,6 +404,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             [-0.62707, 0.65069, -0.28704, -0.31779],
             0.7000,
         ),
+        fall: [[-0.46044, -8.12378, -6.81161], [-0.161, -3.80821, -3.27221]],
     },
     TerritoryDef {
         territory: Territory::Amazon,
@@ -387,6 +420,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             [0.67109, -0.36767, -0.21048, 0.60841],
             0.7000,
         ),
+        fall: [[-7.7011, -7.06844, -1.75205], [-3.6215, -3.3693, -0.7958]],
     },
     TerritoryDef {
         territory: Territory::America,
@@ -402,9 +436,13 @@ pub const TERRITORIES: &[TerritoryDef] = &[
             [0.41459, -0.41096, -0.55348, 0.59404],
             0.7000,
         ),
+        fall: [[-10.0942, -0.3244, 3.50899], [-4.8, -0.114, 1.72902]],
     },
 ];
 
 /// `becomeTerrorBaseAtTurn` of the story territories that the port lacks:
 /// the Philippines, New Guinea, Kazakhstan, and Hawaii.
 pub const MISSING_TURNS: [u32; 4] = [5, 6, 8, 11];
+
+/// The sounds of the general, `general_<n>.wav`.
+pub const VOICES: u32 = 33;

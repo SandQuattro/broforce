@@ -22,6 +22,7 @@ pub mod terrain_compat;
 pub mod terrain_mask;
 pub mod terrain_prefabs;
 pub mod terrain_sets;
+#[allow(clippy::approx_constant)]
 pub mod world_map;
 
 use std::collections::HashMap;

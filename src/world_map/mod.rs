@@ -5,7 +5,9 @@
 //! so do these cameras.
 
 mod art;
+mod events;
 mod helicopter;
+mod meter;
 mod panel;
 pub mod progress;
 
@@ -16,7 +18,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::sprite_render::Material2dPlugin;
 
-use crate::assets::world_map::{PIECES, TERRITORIES, TerritoryDef};
+use crate::assets::world_map::{PIECES, TERRITORIES, TerritoryDef, VOICES};
 use crate::flight::{Flight, take_off};
 use crate::flow::{LONGEST_STEP, MissionFail, Remains};
 use crate::input::{PlayerInput, read_player_input};
@@ -25,10 +27,13 @@ use crate::level::CampaignState;
 use crate::menu::{GameScreen, MenuState, update_menu_and_pause};
 use crate::parallax::ParallaxCamera;
 use crate::save::{CampaignProgress, GameSettings};
+use crate::vfx::next_unit;
 use art::{Art, MapMaterial, Shelf, load_hull};
+use events::{Change, Land, News, Props, change_lands, drop_flags, shown_before, tell_news};
 use helicopter::{Helicopter, Phase, Watcher, feels, look_rotation};
+use meter::{Kind, Meter, draw_meter, spawn_meter};
 use panel::{General, HALF_HEIGHT, Icon, Spot, View};
-use progress::{Journey, State, music, next_mission, start, state};
+use progress::{Journey, State, States, music, next_mission, seen_before, start, states, turn};
 
 /// The layers after those of [`crate::layers::Layer`].
 const GLOBE: usize = 4;
@@ -40,6 +45,7 @@ const FADE_OUT: f32 = 2.0;
 /// Degrees of the rotors in a second.
 const ROTOR_SPEED: f32 = 1000.0;
 const ENGINE_VOLUME: f32 = 0.222;
+const VOICE_VOLUME: f32 = 0.6;
 const MUSIC_VOLUME: f32 = 0.33;
 /// `musicFadeSpeed`; a layer rises a fifth faster than it falls.
 const MUSIC_FADE: f32 = 0.2;
@@ -58,9 +64,12 @@ impl Plugin for WorldMapPlugin {
                     (
                         open.run_if(not(resource_exists::<Globe>)),
                         read_player_input,
+                        tell_news,
                         fly,
                         arrive,
-                        (draw_globe, draw_icons, draw_general, play_music),
+                        (drop_flags, change_lands),
+                        (draw_globe, draw_icons, draw_general, draw_meter),
+                        (speak, play_music),
                     )
                         .chain()
                         .run_if(is_shown),
@@ -80,8 +89,11 @@ fn is_shown(screen: Res<GameScreen>) -> bool {
 /// The state of the open map.
 #[derive(Resource)]
 struct Globe {
-    /// Of [`TERRITORIES`], in their order.
-    states: Vec<State>,
+    /// `previousProperties`: what the player knew when the map opened.
+    seen: States,
+    states: States,
+    news: News,
+    changes: Vec<Change>,
     hulls: Vec<Vec<[Vec3; 3]>>,
     /// The territory under the helicopter, if it may land there.
     below: Option<usize>,
@@ -143,11 +155,39 @@ struct Layer(&'static str, f32);
 #[derive(Component)]
 struct Engine;
 
-/// Debug hook: `BF_MAP=<id>` starts above a territory whose turn has come.
-fn debug_start(progress: &mut CampaignProgress) -> Option<&'static TerritoryDef> {
+/// The general speaks.
+#[derive(Component)]
+struct Voice;
+
+/// Plays the sounds of the events.
+#[derive(SystemParam)]
+struct Speaker<'w, 's> {
+    commands: Commands<'w, 's>,
+    files: Res<'w, AssetServer>,
+    settings: Res<'w, GameSettings>,
+}
+
+impl Speaker<'_, '_> {
+    fn play(&mut self, name: &str, volume: f32) -> Entity {
+        let loudness = Volume::Linear(volume * self.settings.volume_scale());
+        let clip = self.files.load(format!("local/map/{name}.wav"));
+        let once = PlaybackSettings::DESPAWN.with_volume(loudness);
+        self.commands
+            .spawn((OnMap, AudioPlayer::new(clip), once))
+            .id()
+    }
+}
+
+/// Debug hook: `BF_MAP=<id>` starts above a territory whose turn comes now,
+/// after the liberation of the one before it.
+fn debug_start(
+    journey: &mut Journey,
+    progress: &mut CampaignProgress,
+) -> Option<&'static TerritoryDef> {
     let id = std::env::var("BF_MAP").ok()?;
     let start = TERRITORIES.iter().find(|def| def.id == id)?;
     for def in TERRITORIES.iter().filter(|def| def.turn < start.turn) {
+        journey.seen = Some(states(progress));
         while let Some(mission) = next_mission(def.territory, progress) {
             progress.completed_missions.push(mission);
         }
@@ -158,11 +198,11 @@ fn debug_start(progress: &mut CampaignProgress) -> Option<&'static TerritoryDef>
 #[allow(clippy::too_many_arguments)]
 fn open(
     mut commands: Commands,
-    journey: Res<Journey>,
+    mut journey: ResMut<Journey>,
     mut progress: ResMut<CampaignProgress>,
     mut remains: Remains,
     mut art: Art,
-    sounds: Res<AssetServer>,
+    mut speaker: Speaker,
     target: Query<&RenderTarget, With<ParallaxCamera>>,
     mut cameras: Query<(Entity, &mut Camera)>,
 ) {
@@ -173,11 +213,11 @@ fn open(
             sleepers.push(entity);
         }
     }
-    let start = debug_start(&mut progress).or_else(|| start(*journey, &progress));
-    let states: Vec<State> = TERRITORIES
-        .iter()
-        .map(|def| state(def, &progress))
-        .collect();
+    let start = debug_start(&mut journey, &mut progress).or_else(|| start(*journey, &progress));
+    let now = states(&progress);
+    let seen = journey.seen.unwrap_or_else(|| seen_before(&progress));
+    let shown = shown_before(&seen, &now);
+    journey.seen = Some(shown);
     let hulls = TERRITORIES.iter().map(|def| {
         load_hull(def.id).unwrap_or_else(|err| {
             error!(%err, "the helicopter cannot land there");
@@ -187,25 +227,50 @@ fn open(
 
     let helicopter = Helicopter::over(start.map(|def| Vec3::from(def.landing)));
     let target = target.single().ok();
-    spawn_cameras(&mut commands, &mut art, helicopter.place, target);
-    spawn_globe(&mut commands, &mut art, &states);
-    spawn_helicopter(&mut commands, &mut art, helicopter);
-    spawn_interface(&mut commands, &mut art, &states);
-    spawn_sounds(&mut commands, &sounds, &states);
-    commands.insert_resource(Globe {
+    let mut watcher = Watcher::new(helicopter.place);
+    let mut globe = Globe {
+        seen,
+        states: shown,
+        news: News::new(&seen, &now),
+        changes: vec![],
         hulls: hulls.collect(),
-        states,
         below: None,
         mission: None,
         black: 1.0,
         sleepers,
-    });
+    };
+    let mut terror = 0;
+    for (index, def) in TERRITORIES.iter().enumerate() {
+        if !shown[index].is_open() {
+            continue;
+        }
+        terror += def.terror;
+        // The gate to Hell is always news.
+        if shown[index] != State::Hell {
+            spawn_icon(&mut commands, &mut art, index);
+        }
+        // The aliens take their land again each time.
+        if shown[index] == State::Infested {
+            watcher.focus_on(def.centre.into());
+            globe.change_land(index, State::Empty, State::Infested, &mut art, &mut speaker);
+        }
+    }
+    spawn_cameras(&mut commands, &mut art, watcher, target);
+    spawn_globe(&mut commands, &mut art, &seen);
+    spawn_helicopter(&mut commands, &mut art, helicopter);
+    spawn_interface(&mut commands, &mut art);
+    spawn_meter(
+        &mut commands,
+        Meter::new(Kind::of_turn(turn(&progress)), terror),
+    );
+    spawn_sounds(&mut commands, &speaker.files, &now);
+    commands.insert_resource(globe);
 }
 
 fn spawn_cameras(
     commands: &mut Commands,
     art: &mut Art,
-    helicopter: Vec3,
+    watcher: Watcher,
     target: Option<&RenderTarget>,
 ) {
     let look = |order: isize, clear_color: ClearColorConfig, layer: usize| {
@@ -221,7 +286,7 @@ fn spawn_cameras(
     let ocean = ClearColorConfig::Custom(Color::srgb(0.0, 0.048, 0.103));
     let mut globe = commands.spawn((
         look(0, ocean, GLOBE),
-        Watcher::new(helicopter),
+        watcher,
         Transform::default(),
         Projection::Perspective(PerspectiveProjection {
             near: 0.3,
@@ -269,59 +334,53 @@ fn thing(mesh: Handle<Mesh>, material: Handle<MapMaterial>) -> impl Bundle {
     )
 }
 
-fn spawn_globe(commands: &mut Commands, art: &mut Art, states: &[State]) {
+fn spawn_globe(commands: &mut Commands, art: &mut Art, seen: &States) {
     for (group, material) in PIECES {
         let owner = group.split_once('_').and_then(|(id, kind)| {
             let index = TERRITORIES.iter().position(|def| def.id == id)?;
-            Some((index, states[index], kind))
+            Some((index, kind))
         });
         let mesh = art.mesh(&format!("{group}__{material}"));
-        let mut look = *material;
-        let mut border = None;
-        if let Some((index, state, kind)) = owner {
-            let is_there = match kind {
-                "alien" => state == State::Infested,
-                "burning" => state == State::Burning,
-                "normal" => !matches!(state, State::Infested | State::Burning),
-                _ => true,
-            };
-            if !is_there {
-                continue;
-            }
-            match (kind, state) {
-                ("outline", _) => border = Some(Border(index)),
-                ("land", State::Infested) => look = "continentsalien",
-                ("land", State::Burning) => look = "continentsburning",
-                _ => {}
-            }
-        }
-        let piece = (thing(mesh, art.material(look)), Transform::default(), OnMap);
+        let piece = (
+            thing(mesh, art.material(material)),
+            Transform::default(),
+            OnMap,
+        );
         let mut piece = commands.spawn(piece);
-        if let Some(border) = border {
-            piece.insert((border, Visibility::Hidden));
-        }
+        // What is seen of them follows from the state.
+        match owner {
+            Some((index, "outline")) => piece.insert((Border(index), Visibility::Hidden)),
+            Some((index, "land")) => piece.insert(Land(index)),
+            Some((index, kind)) => piece.insert((Props(index, kind), Visibility::Hidden)),
+            None => &mut piece,
+        };
     }
-    for (def, state) in TERRITORIES.iter().zip(states) {
+    // The flag of the last liberated territory is still to fall.
+    for (def, state) in TERRITORIES.iter().zip(seen) {
         if *state == State::Liberated {
-            let (place, turn, scale) = def.flag;
-            commands.spawn((
-                OnMap,
-                Visibility::default(),
-                Transform {
-                    translation: place.into(),
-                    rotation: Quat::from_array(turn),
-                    scale: Vec3::splat(scale),
-                },
-                children![
-                    thing(
-                        art.mesh("flag_pole"),
-                        art.material("worldprops_no_lightmap")
-                    ),
-                    thing(art.mesh("flag"), art.material("wavingflag")),
-                ],
-            ));
+            spawn_flag(commands, art, def, def.flag.0.into());
         }
     }
+}
+
+fn spawn_flag(commands: &mut Commands, art: &mut Art, def: &TerritoryDef, place: Vec3) -> Entity {
+    let (_, turn, scale) = def.flag;
+    let pole = art.material("worldprops_no_lightmap");
+    commands
+        .spawn((
+            OnMap,
+            Visibility::default(),
+            Transform {
+                translation: place,
+                rotation: Quat::from_array(turn),
+                scale: Vec3::splat(scale),
+            },
+            children![
+                thing(art.mesh("flag_pole"), pole),
+                thing(art.mesh("flag"), art.material("wavingflag")),
+            ],
+        ))
+        .id()
 }
 
 /// The prefab `Helicopter` with the places and the turns of its parts.
@@ -393,36 +452,34 @@ const WORDS: f32 = 1223.0 / 114.32;
 const THREAT: f32 = 30.0 / 2.1;
 const NUMBER: f32 = 30.0 / 4.5;
 
-fn spawn_interface(commands: &mut Commands, art: &mut Art, states: &[State]) {
-    for (index, (def, state)) in TERRITORIES.iter().zip(states).enumerate() {
-        if !state.is_open() {
-            continue;
-        }
-        let face = match def.is_infested {
-            true => "worldmap_terror_icon_purple",
-            false => "worldmap_terror_icon",
-        };
-        let size = Vec2::splat(8.0);
-        let face = image(art.sprite(face, false), size);
-        let arrow = image(art.sprite("worldmaparrow", false), size);
-        let number = art.sprite(&format!("level_{}", def.id), true);
-        let number = image(number, Vec2::new(64.0, 40.0) / NUMBER);
-        commands.spawn((
-            OnMap,
-            Icon::new(index),
-            Visibility::default(),
-            Transform::default(),
-            children![
-                (
-                    IconPart::Face,
-                    picture(face),
-                    children![(picture(number), Transform::from_xyz(0.0, 0.0, 0.1))],
-                ),
-                (IconPart::Arrow, picture(arrow)),
-            ],
-        ));
-    }
+fn spawn_icon(commands: &mut Commands, art: &mut Art, territory: usize) {
+    let def = &TERRITORIES[territory];
+    let face = match def.is_infested {
+        true => "worldmap_terror_icon_purple",
+        false => "worldmap_terror_icon",
+    };
+    let size = Vec2::splat(8.0);
+    let face = image(art.sprite(face, false), size);
+    let arrow = image(art.sprite("worldmaparrow", false), size);
+    let number = art.sprite(&format!("level_{}", def.id), true);
+    let number = image(number, Vec2::new(64.0, 40.0) / NUMBER);
+    commands.spawn((
+        OnMap,
+        Icon::new(territory),
+        Visibility::default(),
+        Transform::default(),
+        children![
+            (
+                IconPart::Face,
+                picture(face),
+                children![(picture(number), Transform::from_xyz(0.0, 0.0, 0.1))],
+            ),
+            (IconPart::Arrow, picture(arrow)),
+        ],
+    ));
+}
 
+fn spawn_interface(commands: &mut Commands, art: &mut Art) {
     let bar = || picture(Sprite::from_color(Color::BLACK, Vec2::new(235.0, 15.0)));
     let words = Vec2::new(1223.0, 139.0) / WORDS;
     let threat = Vec2::new(600.0, 48.0) / THREAT;
@@ -520,6 +577,7 @@ fn fly(
         let jumps = input.jump_button_just_pressed && input.move_y <= 0.0;
         if let Some(index) = below
             && (input.fire_just_pressed || jumps)
+            && watcher.follows()
         {
             helicopter.land_at(TERRITORIES[index].landing.into());
         }
@@ -570,6 +628,7 @@ fn arrive(
     {
         next.campaign.index = mission;
         next.journey.is_on = true;
+        next.journey.seen = Some(globe.states);
         next.menu.selected_mission = mission;
         next.menu.keep_bro_on_restart = true;
         next.flight.is_due = true;
@@ -608,8 +667,8 @@ fn draw_globe(
     art.bend_trees(helicopter.place);
 
     let (watcher, mut view, mut projection) = camera.into_inner();
-    view.translation = watcher.place();
     view.rotation = look_rotation(-watcher.place(), Vec3::Y);
+    view.translation = watcher.place() + watcher.jolt();
     // The world is left-handed, and the camera turns the picture back.
     view.scale = Vec3::new(1.0, 1.0, -1.0);
     if let Projection::Perspective(lens) = &mut *projection {
@@ -645,7 +704,8 @@ fn draw_icons(
     };
     for (mut icon, mut place, children) in &mut icons {
         icon.step(time.delta_secs());
-        let spot = view.spot(TERRITORIES[icon.territory].centre.into());
+        // The jolt of the camera shakes the icons with the globe.
+        let spot = view.spot(Vec3::from(TERRITORIES[icon.territory].centre) - watcher.jolt());
         let (at, shown, turn) = match spot {
             Spot::Icon(at) => (at, IconPart::Face, 0.0),
             Spot::Arrow(at, turn) => (at, IconPart::Arrow, turn),
@@ -718,6 +778,20 @@ fn draw_general(
     }
 }
 
+/// `GeneralUI.Update`: one sentence after another.
+fn speak(
+    general: Single<&General>,
+    voices: Query<(), With<Voice>>,
+    mut speaker: Speaker,
+    mut seed: Local<u32>,
+) {
+    if general.talks() && voices.is_empty() {
+        let sentence = (next_unit(&mut seed) * VOICES as f32) as u32;
+        let voice = speaker.play(&format!("general_{sentence}"), VOICE_VOLUME);
+        speaker.commands.entity(voice).insert(Voice);
+    }
+}
+
 /// `WorldMapMusic`: one layer of the music rises and the others fall.
 fn play_music(
     time: Res<Time>,
@@ -772,6 +846,8 @@ fn close(
 mod tests {
     use bevy::app::TaskPoolPlugin;
 
+    use super::art::Paint;
+    use super::events::FallingFlag;
     use super::*;
     use crate::audio::MusicState;
     use crate::extraction::ExtractionState;
@@ -788,6 +864,10 @@ mod tests {
 
     /// The real map, opened after these missions from a level.
     fn map_after(completed: impl IntoIterator<Item = usize>) -> App {
+        map_on_the_way(completed, Journey::default())
+    }
+
+    fn map_on_the_way(completed: impl IntoIterator<Item = usize>, journey: Journey) -> App {
         let mut app = App::new();
         app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
             .init_asset::<Image>()
@@ -813,12 +893,57 @@ mod tests {
                 ..default()
             })
             .insert_resource(GameScreen::Map)
+            .insert_resource(journey)
             .add_plugins(WorldMapPlugin);
         let world = app.world_mut();
         world.spawn((ParallaxCamera, Camera::default(), Transform::default()));
         world.spawn((Name::new("soldier"), Transform::default()));
-        frames(&mut app, 0.5);
+        frames(&mut app, 0.1);
         app
+    }
+
+    fn index_of(territory: Territory) -> usize {
+        let mut all = TERRITORIES.iter();
+        all.position(|def| def.territory == territory).unwrap()
+    }
+
+    /// The map as it opens when the last mission of a territory is done, and
+    /// those of the earlier ones.
+    fn map_after_liberation_of(freed: Territory) -> App {
+        let earlier = TERRITORIES[..index_of(freed)].iter();
+        let mut progress = CampaignProgress {
+            completed_missions: earlier.flat_map(|def| missions(def.territory)).collect(),
+            ..default()
+        };
+        let journey = Journey {
+            is_on: true,
+            freed: Some(freed),
+            seen: Some(states(&progress)),
+        };
+        progress.completed_missions.extend(missions(freed));
+        map_on_the_way(progress.completed_missions, journey)
+    }
+
+    fn watcher(app: &mut App) -> Watcher {
+        let mut watchers = app.world_mut().query::<&Watcher>();
+        watchers.single(app.world()).unwrap().clone()
+    }
+
+    /// Until the camera is back above the helicopter.
+    fn hear_the_news(app: &mut App) {
+        for _ in 0..1200 {
+            frames(app, FRAME);
+            if watcher(app).follows() {
+                return;
+            }
+        }
+        panic!("the news do not end");
+    }
+
+    /// Whether the camera looks down on the territory.
+    fn sees(app: &mut App, territory: Territory) -> bool {
+        let centre = Vec3::from(TERRITORIES[index_of(territory)].centre);
+        watcher(app).place().angle_between(centre) < 0.02
     }
 
     fn frames(app: &mut App, seconds: f32) {
@@ -848,9 +973,7 @@ mod tests {
 
     /// Holds the arrow keys until the helicopter hovers over the territory.
     fn fly_to(app: &mut App, territory: Territory) {
-        let mut all = TERRITORIES.iter();
-        let def = all.find(|def| def.territory == territory).unwrap();
-        let goal = Vec3::from(def.landing).normalize();
+        let goal = Vec3::from(TERRITORIES[index_of(territory)].landing).normalize();
         for _ in 0..1200 {
             let up = helicopter(app).up();
             let east = up.cross(Vec3::Y).dot(goal);
@@ -941,6 +1064,7 @@ mod tests {
     #[test]
     fn the_jump_lands_too_but_not_with_the_way_up() {
         let mut app = map_after([]);
+        hear_the_news(&mut app);
         fly_to(&mut app, Territory::Vietnam);
         press(&mut app, &[KeyCode::Space, KeyCode::ArrowUp]);
         assert_eq!(helicopter(&mut app).phase, Phase::Flying);
@@ -961,7 +1085,226 @@ mod tests {
         let at_flag = |(_, place): &(&OnMap, &Transform)| place.translation == flag;
         assert_eq!(poles.iter(app.world()).filter(at_flag).count(), 1);
         // Cambodia and Indonesia are next.
+        hear_the_news(&mut app);
         assert_eq!(count::<Icon>(&mut app), 2);
+    }
+
+    fn fallen_flags(app: &mut App) -> Vec<Vec3> {
+        let mut flags = app
+            .world_mut()
+            .query_filtered::<&Transform, With<FallingFlag>>();
+        let places = flags.iter(app.world()).map(|place| place.translation);
+        places.collect()
+    }
+
+    fn terror(app: &mut App) -> u32 {
+        let mut meters = app.world_mut().query::<&Meter>();
+        meters.single(app.world()).unwrap().terror
+    }
+
+    #[test]
+    fn the_flag_falls_before_the_next_enemies_come() {
+        let mut app = map_after_liberation_of(Territory::Vietnam);
+        let [sky, ground] = TERRITORIES[0].fall.map(Vec3::from);
+        let [flag] = fallen_flags(&mut app)[..] else {
+            panic!("one flag falls");
+        };
+        assert!(flag.distance(sky) < 1.0 && flag != sky, "{flag}");
+        assert_eq!(terror(&mut app), 0);
+        assert_eq!(count::<Icon>(&mut app), 0);
+        frames(&mut app, 0.2);
+        let [flag] = fallen_flags(&mut app)[..] else {
+            panic!("it is in the air");
+        };
+        assert!(flag.distance(sky) > 1.0 && flag.distance(ground) > 1.0);
+        frames(&mut app, FRAME);
+        assert_eq!(watcher(&mut app).jolt(), Vec3::ZERO);
+        let mut most = 0f32;
+        for _ in 0..6 {
+            frames(&mut app, FRAME);
+            most = most.max(watcher(&mut app).jolt().length());
+        }
+        assert!(most > 0.1, "it hits the ground: {most}");
+        assert!(fallen_flags(&mut app).is_empty(), "it has fallen");
+        let mut poles = app
+            .world_mut()
+            .query_filtered::<&Transform, (With<OnMap>, With<Children>)>();
+        let is_there = |place: &&Transform| place.translation.distance(ground) < 1e-3;
+        assert_eq!(poles.iter(app.world()).filter(is_there).count(), 1);
+        frames(&mut app, 1.2);
+        assert!(sees(&mut app, Territory::Vietnam));
+
+        // Two seconds later Cambodia is taken, and then Indonesia.
+        frames(&mut app, 0.45);
+        assert_eq!(count::<Icon>(&mut app), 1);
+        assert_eq!(terror(&mut app), 150);
+        frames(&mut app, 1.4);
+        assert!(sees(&mut app, Territory::Cambodia));
+        frames(&mut app, 0.3);
+        assert_eq!(count::<Icon>(&mut app), 2);
+        assert_eq!(terror(&mut app), 350);
+        frames(&mut app, 1.3);
+        assert!(sees(&mut app, Territory::Indonesia));
+        assert!(!watcher(&mut app).follows());
+        hear_the_news(&mut app);
+        assert!(!sees(&mut app, Territory::Indonesia));
+    }
+
+    /// The camera must be back above the helicopter.
+    #[test]
+    fn nobody_lands_during_the_news() {
+        let mut app = map_after_liberation_of(Territory::Vietnam);
+        frames(&mut app, 2.2);
+        fly_to(&mut app, Territory::Cambodia);
+        assert_eq!(general_tells(&mut app), Some(Territory::Cambodia));
+        assert!(!watcher(&mut app).follows());
+        press(&mut app, &[KeyCode::KeyZ]);
+        assert_eq!(helicopter(&mut app).phase, Phase::Flying);
+        hear_the_news(&mut app);
+        press(&mut app, &[KeyCode::KeyZ]);
+        assert_ne!(helicopter(&mut app).phase, Phase::Flying);
+    }
+
+    /// The buildings of a territory that are seen, with their sizes.
+    fn buildings(app: &mut App, territory: Territory) -> Vec<(&'static str, f32)> {
+        let mut props = app.world_mut().query::<(&Props, &Transform, &Visibility)>();
+        let index = index_of(territory);
+        let mut seen: Vec<_> = props
+            .iter(app.world())
+            .filter(|(props, _, visibility)| props.0 == index && **visibility != Visibility::Hidden)
+            .map(|(props, place, _)| (props.1, place.scale.x))
+            .collect();
+        seen.sort_by_key(|&(kind, _)| kind);
+        seen.dedup();
+        seen
+    }
+
+    /// The share of the new land while it changes, or its material.
+    fn land(app: &mut App, territory: Territory) -> Result<f32, String> {
+        let mut lands = app
+            .world_mut()
+            .query::<(&Land, &MeshMaterial2d<MapMaterial>)>();
+        let index = index_of(territory);
+        let mut lands = lands.iter(app.world());
+        let handle = &lands.find(|(land, _)| land.0 == index).unwrap().1.0;
+        let materials = app.world().resource::<Assets<MapMaterial>>();
+        let material = materials.get(handle).unwrap();
+        match material.paint {
+            Paint::Changing => Ok(material.look.tiles.w),
+            _ => Err(format!("{:?}", material.look.rim)),
+        }
+    }
+
+    #[test]
+    fn the_aliens_grow_over_their_land() {
+        use Territory::Congo;
+        let mut app = map_after_liberation_of(Territory::Panama);
+        let normal = land(&mut app, Congo).unwrap_err();
+        assert_eq!(buildings(&mut app, Congo), [("normal", 1.0)]);
+        // After the flag of Panama.
+        frames(&mut app, 2.9);
+        let share = land(&mut app, Congo).unwrap();
+        assert!(share > 0.4 && share < 0.55, "{share}");
+        let [(alien, size), trees] = buildings(&mut app, Congo)[..] else {
+            panic!("both are seen");
+        };
+        assert_eq!((alien, trees), ("alien", ("normal", 1.0)));
+        assert!(size > 0.93 && size < 0.98, "{size}");
+        frames(&mut app, 1.2);
+        assert_eq!(buildings(&mut app, Congo), [("alien", 1.0)]);
+        assert_ne!(land(&mut app, Congo).unwrap_err(), normal);
+        // Panama has never changed.
+        assert_eq!(land(&mut app, Territory::Panama).unwrap_err(), normal);
+    }
+
+    #[test]
+    fn a_liberated_land_turns_green_again() {
+        use Territory::Congo;
+        let mut app = map_after_liberation_of(Congo);
+        let share = land(&mut app, Congo).unwrap();
+        assert!(share > 0.9 && share < 1.0, "{share}");
+        assert_eq!(buildings(&mut app, Congo).len(), 2);
+        frames(&mut app, 1.0);
+        let share = land(&mut app, Congo).unwrap();
+        assert!(share > 0.4 && share < 0.55, "{share}");
+        frames(&mut app, 1.0);
+        assert_eq!(buildings(&mut app, Congo), [("normal", 1.0)]);
+        assert!(land(&mut app, Congo).is_err());
+    }
+
+    /// The map keeps what the player has seen since the last landing.
+    #[test]
+    fn the_news_are_told_again_until_a_landing() {
+        let mut app = map_after([]);
+        let seen = |app: &App| app.world().resource::<Journey>().seen.unwrap()[0];
+        assert_eq!(app.world().resource::<Globe>().states[0], State::Terrorists);
+        assert_eq!(seen(&app), State::Empty);
+        hear_the_news(&mut app);
+        press(&mut app, &[KeyCode::Escape]);
+        *app.world_mut().resource_mut::<GameScreen>() = GameScreen::Map;
+        frames(&mut app, 0.1);
+        assert!(!watcher(&mut app).follows(), "Vietnam again");
+        assert_eq!(count::<Icon>(&mut app), 1);
+        hear_the_news(&mut app);
+
+        fly_to(&mut app, Territory::Vietnam);
+        press(&mut app, &[KeyCode::KeyZ]);
+        frames(&mut app, 5.0);
+        assert!(!app.world().contains_resource::<Globe>());
+        assert_eq!(seen(&app), State::Terrorists);
+        *app.world_mut().resource_mut::<GameScreen>() = GameScreen::Map;
+        frames(&mut app, 0.1);
+        assert!(watcher(&mut app).follows(), "nothing is new");
+        assert_eq!(count::<Icon>(&mut app), 1);
+        assert_eq!(terror(&mut app), 100);
+    }
+
+    #[test]
+    fn hell_and_the_aliens_come_again_with_every_map() {
+        let mut app = map_after_liberation_of(Territory::Amazon);
+        hear_the_news(&mut app);
+        let again = |app: &mut App, territory: Territory| {
+            let mut journey = *app.world().resource::<Journey>();
+            journey.seen = Some(app.world().resource::<Globe>().states);
+            let missions = app.world().resource::<CampaignProgress>();
+            let missions = missions.completed_missions.clone();
+            let mut app = map_on_the_way(missions, journey);
+            assert!(!watcher(&mut app).follows());
+            assert_eq!(count::<Icon>(&mut app), 1);
+            let terror_before = TERRITORIES[index_of(territory)].terror;
+            assert_eq!(terror(&mut app), terror_before);
+            app
+        };
+        let mut hell = again(&mut app, Territory::America);
+        frames(&mut hell, 1.5);
+        assert!(sees(&mut hell, Territory::America));
+
+        let mut app = map_after_liberation_of(Territory::Panama);
+        hear_the_news(&mut app);
+        let mut congo = again(&mut app, Territory::Congo);
+        assert!(land(&mut congo, Territory::Congo).is_ok());
+        frames(&mut congo, 1.1);
+        assert!(watcher(&mut congo).follows());
+    }
+
+    #[test]
+    fn the_general_speaks_one_sentence_after_another() {
+        let mut app = map_after([]);
+        hear_the_news(&mut app);
+        assert_eq!(count::<Voice>(&mut app), 0);
+        fly_to(&mut app, Territory::Vietnam);
+        frames(&mut app, 0.5);
+        assert_eq!(count::<Voice>(&mut app), 1);
+        let mut voices = app.world_mut().query_filtered::<Entity, With<Voice>>();
+        let voice = voices.single(app.world()).unwrap();
+        app.world_mut().despawn(voice);
+        frames(&mut app, 0.1);
+        assert_eq!(count::<Voice>(&mut app), 1, "the next one");
+        frames(&mut app, 2.0);
+        let voice = voices.single(app.world()).unwrap();
+        app.world_mut().despawn(voice);
+        frames(&mut app, 0.1);
+        assert_eq!(count::<Voice>(&mut app), 0, "he has said enough");
     }
 
     #[test]

@@ -17,7 +17,8 @@ struct Look {
     rim: vec4<f32>,
     // `_SpecCol`, `_SpecPow`.
     shine: vec4<f32>,
-    // `_MainTex_ST`; for the scrolling dust the speed and `_DistortStr`.
+    // `_MainTex_ST`; for the scrolling dust the speed and `_DistortStr`; `w` is
+    // `_Progress` of a land that changes.
     tiles: vec4<f32>,
     // The helicopter that bends the trees.
     helicopter: vec4<f32>,
@@ -136,6 +137,19 @@ fn lit(in: Point) -> @location(0) vec4<f32> {
     var c = saturate(rim * in.shade + 2.0 * texel.rgb * in.shade) * baked;
     let half_way = normalize(eye + to_light());
     c += pow(saturate(dot(n, half_way)), look.shine.a) * look.shine.rgb * texel.a;
+    return vec4(saturate(c), 1.0);
+}
+
+// `Custom/Fake3DTransition`: spots of the new land grow over the old one.
+@fragment
+fn changing(in: Point) -> @location(0) vec4<f32> {
+    let old = textureSample(picture, picture_tiles, flip(in.uv)).rgb;
+    let new_ = textureSample(bumps_1, picture_tiles, flip(in.uv)).rgb;
+    let spots = textureSample(bumps_2, picture_tiles, flip(in.uv * 10.0)).a;
+    let texel = mix(old, new_, saturate((spots - (1.0 - look.tiles.w)) * 1000.0));
+    let baked = lightmap(in.light_uv);
+    let rim = pow(1.0 - saturate(dot(normalize(in.normal), to_eye(in.place))), look.rim.a);
+    let c = saturate(rim * look.rim.rgb * in.shade + 2.0 * texel * in.shade) * baked;
     return vec4(saturate(c), 1.0);
 }
 

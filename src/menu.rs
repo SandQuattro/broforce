@@ -1259,6 +1259,7 @@ mod tests {
         Journey {
             is_on,
             freed: Some(Territory::Vietnam),
+            seen: None,
         }
     }
 

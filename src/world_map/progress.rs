@@ -28,6 +28,9 @@ impl State {
     }
 }
 
+/// The states of [`TERRITORIES`], in their order.
+pub type States = [State; TERRITORIES.len()];
+
 /// The way of the campaign over the map.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Journey {
@@ -35,6 +38,8 @@ pub struct Journey {
     pub is_on: bool,
     /// `lastSafeTerritory`, liberated since the start of the game.
     pub freed: Option<Territory>,
+    /// `previousProgress`: what the player has seen on the map.
+    pub seen: Option<States>,
 }
 
 /// `GetStartingTerritory`: the last liberated one. The save does not tell the
@@ -56,15 +61,18 @@ pub fn next_mission(territory: Territory, progress: &CampaignProgress) -> Option
 
 /// `TurnCount`: the liberated territories. Those that the port lacks count as
 /// soon as their turn comes, or the later ones would stay closed.
-fn turn(progress: &CampaignProgress) -> u32 {
+fn turn_after(liberated: u32) -> u32 {
+    let skip = |turn, missing| turn + u32::from(turn >= missing);
+    MISSING_TURNS.into_iter().fold(liberated, skip)
+}
+
+fn liberated(progress: &CampaignProgress) -> u32 {
     let is_free = |def: &&TerritoryDef| next_mission(def.territory, progress).is_none();
-    let mut turn = TERRITORIES.iter().filter(is_free).count() as u32;
-    for missing in MISSING_TURNS {
-        if turn >= missing {
-            turn += 1;
-        }
-    }
-    turn
+    TERRITORIES.iter().filter(is_free).count() as u32
+}
+
+pub fn turn(progress: &CampaignProgress) -> u32 {
+    turn_after(liberated(progress))
 }
 
 /// `RunTurn`.
@@ -82,6 +90,31 @@ pub fn state(def: &TerritoryDef, progress: &CampaignProgress) -> State {
     } else {
         State::Terrorists
     }
+}
+
+pub fn states(progress: &CampaignProgress) -> States {
+    std::array::from_fn(|index| state(&TERRITORIES[index], progress))
+}
+
+/// What the player saw before the start of the game, which the save does not
+/// tell. The original keeps it since the last landing: the territories of the
+/// newest turn are news until a mission is done there.
+pub fn seen_before(progress: &CampaignProgress) -> States {
+    let mut seen = states(progress);
+    let is_begun = |&index: &usize| {
+        let mission = CAMPAIGN_MISSIONS.get(index);
+        mission.is_some_and(|m| next_mission(m.territory, progress).is_some())
+    };
+    if progress.completed_missions.iter().any(is_begun) {
+        return seen;
+    }
+    let before = liberated(progress).checked_sub(1).map(turn_after);
+    for (state, def) in seen.iter_mut().zip(TERRITORIES) {
+        if state.is_open() && before.is_none_or(|turn| turn < def.turn) {
+            *state = State::Empty;
+        }
+    }
+    seen
 }
 
 /// `WorldMapMusic`: the layer over a territory.
@@ -107,7 +140,7 @@ mod tests {
         all.find(|def| def.territory == territory).unwrap()
     }
 
-    fn liberated(territories: &[Territory]) -> CampaignProgress {
+    fn liberated_ones(territories: &[Territory]) -> CampaignProgress {
         let mut progress = CampaignProgress::default();
         for (index, mission) in CAMPAIGN_MISSIONS.iter().enumerate() {
             if territories.contains(&mission.territory) {
@@ -143,12 +176,12 @@ mod tests {
         let mut free = Vec::new();
         for (next, expected) in steps {
             free.extend(next);
-            assert_eq!(open(&liberated(&free)), expected, "after {free:?}");
+            assert_eq!(open(&liberated_ones(&free)), expected, "after {free:?}");
         }
         free.push(Amazon);
-        assert_eq!(open(&liberated(&free)), [America]);
+        assert_eq!(open(&liberated_ones(&free)), [America]);
         free.push(America);
-        assert_eq!(open(&liberated(&free)), []);
+        assert_eq!(open(&liberated_ones(&free)), []);
     }
 
     #[test]
@@ -173,7 +206,7 @@ mod tests {
         let all_but = |left: Territory| {
             let free: Vec<Territory> = TERRITORIES.iter().map(|def| def.territory).collect();
             let free: Vec<Territory> = free.into_iter().filter(|&t| t != left).collect();
-            state(def(left), &liberated(&free))
+            state(def(left), &liberated_ones(&free))
         };
         assert_eq!(all_but(India), State::Burning);
         assert_eq!(all_but(Congo), State::Infested);
@@ -194,18 +227,55 @@ mod tests {
     #[test]
     fn the_helicopter_starts_above_the_last_liberated_territory() {
         use Territory::*;
-        let on_the_way = |freed| Journey { is_on: true, freed };
+        let on_the_way = |freed| Journey {
+            is_on: true,
+            freed,
+            seen: None,
+        };
         let place = |freed, progress: &CampaignProgress| {
             start(on_the_way(freed), progress).map(|def| def.territory)
         };
         assert_eq!(place(None, &CampaignProgress::default()), None);
-        let progress = liberated(&[Vietnam, Cambodia, Indonesia]);
+        let progress = liberated_ones(&[Vietnam, Cambodia, Indonesia]);
         assert_eq!(place(Some(Cambodia), &progress), Some(Cambodia));
-        assert_eq!(place(Some(Congo), &liberated(&[Vietnam])), Some(Vietnam));
         assert_eq!(
-            place(None, &liberated(&[Vietnam, HongKong])),
+            place(Some(Congo), &liberated_ones(&[Vietnam])),
+            Some(Vietnam)
+        );
+        assert_eq!(
+            place(None, &liberated_ones(&[Vietnam, HongKong])),
             Some(HongKong)
         );
+    }
+
+    #[test]
+    fn the_territories_of_the_newest_turn_are_news_after_a_start() {
+        use Territory::*;
+        let news = |progress: &CampaignProgress| -> Vec<Territory> {
+            let states = states(progress).into_iter().zip(seen_before(progress));
+            let news = states
+                .zip(TERRITORIES)
+                .filter(|((now, seen), _)| now != seen);
+            news.map(|((_, seen), def)| {
+                assert_eq!(seen, State::Empty);
+                def.territory
+            })
+            .collect()
+        };
+        assert_eq!(news(&CampaignProgress::default()), [Vietnam]);
+        let mut progress = liberated_ones(&[Vietnam]);
+        assert_eq!(news(&progress), [Cambodia, Indonesia]);
+        // A mission of Indonesia: the player has landed there.
+        let mission = next_mission(Indonesia, &progress).unwrap();
+        progress.mark_completed(mission);
+        assert_eq!(news(&progress), []);
+        // Indonesia has been open for longer.
+        assert_eq!(news(&liberated_ones(&[Vietnam, Cambodia])), []);
+        // The Philippines, which the port lacks, do not stop the turns.
+        let progress = liberated_ones(&[Vietnam, Cambodia, Indonesia]);
+        assert_eq!(news(&progress), [HongKong, India]);
+        let progress = liberated_ones(&[Vietnam, Cambodia, Indonesia, HongKong, India]);
+        assert_eq!(news(&progress), [SouthKorea]);
     }
 
     #[test]
