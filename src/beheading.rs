@@ -76,7 +76,7 @@ impl HeadlessSprites {
             MookKind::Regular | MookKind::Bazooka => Some(&self.trooper),
             MookKind::Jetpack => Some(&self.jetpack),
             MookKind::Suicide => Some(&self.bomber),
-            MookKind::BigGuy => Some(&self.big_guy),
+            MookKind::BigGuy | MookKind::SuicideBig => Some(&self.big_guy),
             MookKind::HellBigGuy => Some(&self.hell_brute),
             MookKind::Grenadier => Some(&self.grenadier),
             MookKind::Undead => Some(&self.undead),
@@ -168,7 +168,7 @@ pub fn wound(
         Regular | Bazooka | Jetpack | Undead => Wound::Runs(0.4 + some),
         BigGuy | HellBigGuy => Wound::Runs(0.3 + 0.4 * some),
         Grenadier if !is_blunt => Wound::Runs(0.7 + 0.7 * some),
-        Suicide if !is_blunt => Wound::Runs(0.4 + 0.4 * some),
+        Suicide | SuicideBig if !is_blunt => Wound::Runs(0.4 + 0.4 * some),
         Skinless if !is_blunt => match some {
             ..0.75 => Wound::Falls,
             ..0.875 => Wound::Runs(0.4 + 0.4 * chance(seed + 1.0)),
@@ -191,7 +191,9 @@ pub fn tear_head_off(
         kind,
         pos: feet + Vec2::new(0.0, 16.0),
         count: match kind {
-            MookKind::Skinless | MookKind::Grenadier | MookKind::Suicide => 40,
+            MookKind::Skinless | MookKind::Grenadier | MookKind::Suicide | MookKind::SuicideBig => {
+                40
+            }
             _ => 10,
         },
         force: 50.0,
@@ -241,7 +243,7 @@ pub fn run_headless(
         if left <= 0.0 {
             let more = match kind {
                 MookKind::Grenadier => 4,
-                MookKind::Skinless | MookKind::Suicide => 15,
+                MookKind::Skinless | MookKind::Suicide | MookKind::SuicideBig => 15,
                 _ => 1,
             };
             tf.translation.y += 2.0;

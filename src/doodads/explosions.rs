@@ -53,7 +53,7 @@ impl Blast {
 /// `Unit.Knock`: the speed of an enemy whom a blast throws and does not hurt.
 fn knocked(kind: MookKind, holds_shield: bool, vel: Vec2, force: Vec2) -> Vec2 {
     let to_side = |x: f32, most: f32| x.clamp(-most, most);
-    if kind.is_heavy() {
+    if kind.is_heavy() && kind != MookKind::SuicideBig {
         // `MookBigGuy.Knock` and `MookHellBoomer.Knock`.
         let x = to_side(vel.x + force.x / 20.0, 200.0) + to_side(force.x / 2.0, 10.0);
         return Vec2::new(x, (vel.y + force.y / 5.0).min(300.0));
@@ -70,7 +70,13 @@ fn knocked(kind: MookKind, holds_shield: bool, vel: Vec2, force: Vec2) -> Vec2 {
     };
     let half = force.x / 2.0;
     let x = to_side(vel.x + half, 200.0) + to_side(half, 200.0);
-    Vec2::new(x, (vel.y + force.y).min(400.0))
+    let knocked = Vec2::new(x, (vel.y + force.y).min(400.0));
+    if kind == MookKind::SuicideBig {
+        // `MookSuicide.Knock` with `knockAmountM = 0.66`.
+        vel + (knocked - vel) * 0.66
+    } else {
+        knocked
+    }
 }
 
 /// The blasts that are more than fire and splinters.

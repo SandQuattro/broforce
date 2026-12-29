@@ -788,7 +788,10 @@ def main() -> None:
                 3: "level_city_ziplines",
             },
         ),
-        ("WM_City2(mouse)", {0: "level_korea_ziplines", 4: "level_skyfortress"}),
+        (
+            "WM_City2(mouse)",
+            {0: "level_korea_ziplines", 1: "level_big_suicide", 4: "level_skyfortress"},
+        ),
         (
             "WM_Bombardment(mouse)",
             {0: "level_burning1", 1: "level_drills_bombardment", 2: "level_mammoth"},

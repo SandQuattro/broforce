@@ -265,6 +265,13 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::SouthKorea,
         stage: 0,
     },
+    CampaignMission {
+        id: "level_big_suicide",
+        display_name: "31. BIG SUICIDE INTRO",
+        file: "levels/level_big_suicide.full",
+        territory: Territory::SouthKorea,
+        stage: 1,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

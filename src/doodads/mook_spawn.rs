@@ -29,6 +29,7 @@ pub(super) fn pick_mook_kind(d: &Doodad, level: &LevelData) -> MookKind {
         8 => return MookKind::Bazooka,
         9 => return MookKind::Jetpack,
         12 => return MookKind::Skinless,
+        23 => return MookKind::SuicideBig,
         _ => {}
     }
     let roll = (d.variant_index(1000) as f32) / 1000.0;

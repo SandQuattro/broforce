@@ -489,9 +489,10 @@ pub fn resolve_doodad_hits(
                         ex.suicide_armed = false;
                         ex.panic = 2.5;
                         ex.panic_dir = match kind {
-                            MookKind::Skinless | MookKind::Grenadier | MookKind::Suicide => {
-                                blow.x.signum()
-                            }
+                            MookKind::Skinless
+                            | MookKind::Grenadier
+                            | MookKind::Suicide
+                            | MookKind::SuicideBig => blow.x.signum(),
                             _ if chance(run) < 0.5 => -1.0,
                             _ => 1.0,
                         };
@@ -499,6 +500,8 @@ pub fn resolve_doodad_hits(
                         if is_blade && blow.y >= 100.0 {
                             let weight = if kind.is_big_guy() {
                                 Vec2::new(0.05, 0.2)
+                            } else if kind == MookKind::SuicideBig {
+                                Vec2::splat(0.66)
                             } else {
                                 Vec2::ONE
                             };

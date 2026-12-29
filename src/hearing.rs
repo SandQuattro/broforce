@@ -248,6 +248,7 @@ pub fn ears(kind: MookKind) -> Option<Vec2> {
         MookKind::BigGuy => Some(Vec2::new(80.0, 25.0)),
         MookKind::HellBigGuy | MookKind::HellBoomer | MookKind::SoulCatcher => Some(Vec2::ZERO),
         MookKind::Suicide
+        | MookKind::SuicideBig
         | MookKind::UndeadBomber
         | MookKind::Dog
         | MookKind::MegaDog

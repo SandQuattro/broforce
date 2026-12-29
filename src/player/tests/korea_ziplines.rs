@@ -169,6 +169,10 @@ fn level_korea_ziplines_loads_damp_cave_city_and_spawns_all_mechanics() {
 #[test]
 fn south_korea_world_map_plays_ziplines_before_sky_fortress_boss() {
     let ziplines = korea_ziplines_index();
+    let big_suicide = CAMPAIGN_MISSIONS
+        .iter()
+        .position(|m| m.id == "level_big_suicide")
+        .unwrap();
     let boss = CAMPAIGN_MISSIONS
         .iter()
         .position(|m| m.id == "level_skyfortress")
@@ -178,9 +182,14 @@ fn south_korea_world_map_plays_ziplines_before_sky_fortress_boss() {
     assert_eq!(
         next_mission(Territory::SouthKorea, &progress),
         Some(ziplines),
-        "South Korea Mission 1 (Seoul Ziplines) must play before Sky Fortress Boss"
+        "South Korea Mission 1 (Seoul Ziplines) must play first"
     );
     progress.mark_completed(ziplines);
+    assert_eq!(
+        next_mission(Territory::SouthKorea, &progress),
+        Some(big_suicide)
+    );
+    progress.mark_completed(big_suicide);
     assert_eq!(next_mission(Territory::SouthKorea, &progress), Some(boss));
     progress.mark_completed(boss);
     assert_eq!(next_mission(Territory::SouthKorea, &progress), None);
