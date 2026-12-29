@@ -42,6 +42,7 @@ mod doodads;
 mod doors;
 mod drill_carrier;
 mod drips;
+mod dump_truck;
 mod eggs;
 mod enemies;
 mod enter_portal;
@@ -60,6 +61,7 @@ mod glow;
 mod gore;
 mod grade;
 mod grass;
+mod gun_placement;
 mod hanging;
 mod health_bar;
 mod hearing;
@@ -177,6 +179,7 @@ use doodads::{
 use doors::run_doors;
 use drill_carrier::{run_drill_carriers, strike_drill_carriers};
 use drips::drip_from_ceilings;
+use dump_truck::{drive_dump_trucks, strike_dump_trucks};
 use eggs::update_eggs;
 use enemies::{
     hit_missiles, spawn_world_hazards_and_bosses, update_rockets, update_vehicles_and_bosses,
@@ -202,6 +205,7 @@ use glow::{GlowPlugin, update_card_look};
 use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
 use grade::GradePlugin;
 use grass::{cut_grass, draw_grass, hide_in_grass, stain_grass, sway_grass};
+use gun_placement::{run_gun_placements, strike_gun_placements};
 use hanging::{hang_victims, update_ropes};
 use health_bar::update_health_bar;
 use hearing::{Whisper, hear_sounds};
@@ -462,7 +466,16 @@ fn main() {
                             .chain(),
                         (
                             update_vehicles_and_bosses,
-                            (drive_trucks, run_giant_elevator, run_elevators).chain(),
+                            (
+                                drive_trucks,
+                                run_giant_elevator,
+                                run_elevators,
+                                strike_dump_trucks,
+                                drive_dump_trucks,
+                                strike_gun_placements,
+                                run_gun_placements,
+                            )
+                                .chain(),
                             (strike_motorbikes, ride_motorbikes).chain(),
                             (strike_drill_carriers, run_drill_carriers).chain(),
                             (

@@ -214,6 +214,12 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         file: "levels/level_goliath.full",
         territory: Territory::Ukraine,
     },
+    CampaignMission {
+        id: "level_grenadier",
+        display_name: "26. GRENADIER INTRO",
+        file: "levels/level_grenadier.full",
+        territory: Territory::HongKong,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

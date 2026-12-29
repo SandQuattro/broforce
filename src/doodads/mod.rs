@@ -229,6 +229,9 @@ pub struct DoodadSprites {
     /// By the [`crate::bone_trap::Stain`].
     pub bone_gibs: [Handle<Image>; 3],
     pub motorbike: Handle<Image>,
+    pub dump_truck: Handle<Image>,
+    pub gun_placement: Handle<Image>,
+    pub gun_placement_gun: Handle<Image>,
     pub drill_carrier: Handle<Image>,
     pub drill_top: Handle<Image>,
     pub drill_top_bloody: Handle<Image>,
@@ -371,6 +374,9 @@ impl DoodadSprites {
             bone_gibs: ["bone_gibs", "bone_gibs_red", "bone_gibs_green"]
                 .map(|name| load(&format!("vfx/{name}.rgba"), images)),
             motorbike: load("biomes/interactive/motorbike.rgba", images),
+            dump_truck: load("props/mook_dump_truck.rgba", images),
+            gun_placement: load("props/mook_gun_placement.rgba", images),
+            gun_placement_gun: load("props/mook_gun_placement_gun.rgba", images),
             drill_carrier: load("biomes/interactive/drill_carrier.rgba", images),
             drill_top: load("biomes/interactive/drill_top.rgba", images),
             drill_top_bloody: load("biomes/interactive/drill_top_bloody.rgba", images),
@@ -524,6 +530,17 @@ pub fn spawn_doodads(
                 // Variations 6 & 22 (`MookArmouredGuy` / `mechBrown`) spawn as
                 // pilotable `MookMech` entities in `src/bosses/mech.rs`.
                 if d.variation == 6 || d.variation == 22 {
+                    continue;
+                }
+                // Variation 13 (`activeTheme.sandbag`): `MookGunplacement`.
+                if d.variation == 13 {
+                    let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                    crate::gun_placement::spawn_gun_placement(
+                        commands,
+                        sprites,
+                        feet,
+                        Z_ENEMY - 0.1,
+                    );
                     continue;
                 }
                 let kind = pick_mook_kind(d, level);

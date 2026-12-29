@@ -20,6 +20,7 @@ use crate::decor::is_wire;
 use crate::doodads::{DoodadSprites, EnemyBullet, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET};
 use crate::doors::hang_door;
 use crate::drill_carrier::{Z_DRILL_CARRIER, spawn_drill_carrier};
+use crate::dump_truck::spawn_dump_truck;
 use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::land_mine::lay_mine;
 use crate::level::{LevelData, TriggerKind};
@@ -415,6 +416,10 @@ pub fn spawn_world_hazards_and_bosses(
             7 if d.variation == 9 => {
                 let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
                 spawn_motorbike(commands, sprites, feet, next_z(Z_VEHICLE, &mut seq));
+            }
+            7 if d.variation == 11 => {
+                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                spawn_dump_truck(commands, sprites, feet, next_z(Z_TRUCK, &mut seq));
             }
             7 => {
                 let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
