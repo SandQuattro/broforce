@@ -1247,8 +1247,8 @@ pub fn update_music(
     state.hush = (state.hush + state.fade * time.delta_secs()).clamp(0.0, 1.0);
     let shows = |wanted| screen.as_deref() == Some(&wanted);
     let on_menu = shows(GameScreen::MainMenu);
-    // It brings its own music.
-    let on_flight = shows(GameScreen::Flight);
+    // They bring their own music.
+    let on_the_way = shows(GameScreen::Flight) || shows(GameScreen::Map);
     let near_boss = !on_menu
         && (kopter_q.iter().any(|k| !k.dead && k.alerted)
             || player_q.single().ok().is_some_and(|ptf| {
@@ -1264,7 +1264,7 @@ pub fn update_music(
 
     let desired = if on_menu {
         MusicTrack::Menu
-    } else if fail.active || on_flight {
+    } else if fail.active || on_the_way {
         MusicTrack::Silent
     } else if extraction.is_over() {
         MusicTrack::Victory
@@ -1532,15 +1532,18 @@ pub(crate) mod tests {
         assert_eq!(st.current, MusicTrack::Silent);
         assert!(!st.heli_playing);
 
-        // The flight to the next territory has its own music.
+        // The map and the flight to the next territory have their own music.
         app.insert_resource(MissionFail::default());
         app.insert_resource(ExtractionState::default());
         app.update();
         let track = |app: &App| app.world().resource::<MusicState>().current;
         assert_eq!(track(&app), MusicTrack::Boss);
-        app.insert_resource(GameScreen::Flight);
-        app.update();
-        assert_eq!(track(&app), MusicTrack::Silent);
+        for screen in [GameScreen::Flight, GameScreen::Playing, GameScreen::Map] {
+            app.insert_resource(screen);
+            app.update();
+            let is_silent = track(&app) == MusicTrack::Silent;
+            assert_eq!(is_silent, screen != GameScreen::Playing, "{screen:?}");
+        }
     }
 
     /// `SwitchToBossMusic`, `SwitchToOminousMusic`, and `FadeOutMusic`.

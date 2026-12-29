@@ -8,20 +8,18 @@ use bevy::audio::Volume;
 use bevy::prelude::*;
 
 use crate::assets::{L1Background, L1Piece, local_assets_dir};
-use crate::audio::{HeliLoopAudio, MusicPlayer, MusicState, SoundBank};
-use crate::extraction::{ExtractionSprites, ExtractionState};
-use crate::flow::{LONGEST_STEP, MissionFail, Reveal, Stage};
+use crate::audio::{HeliLoopAudio, MusicPlayer, SoundBank};
+use crate::extraction::ExtractionSprites;
+use crate::flow::{LONGEST_STEP, MissionFail, Remains, Reveal};
 use crate::heat_haze::Haze;
 use crate::input::sample_input_with_bindings;
-use crate::level::{BiomeTheme, CampaignState, LevelMeta, Territory};
+use crate::level::{BiomeTheme, CampaignState, Territory};
 use crate::menu::GameScreen;
 use crate::parallax::{
     DEPTH_PER_PX, Lcg, ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, Z_SKY, backdrop_z,
     spawn_layer,
 };
 use crate::save::GameSettings;
-use crate::vfx::DistortionWaves;
-use crate::weather::Weather;
 
 /// The camera of the helicopter sees 100 units up, the one of the land 128.
 const CLOSER: f32 = 1.28;
@@ -148,15 +146,9 @@ pub fn take_off(
     mut flight: ResMut<Flight>,
     campaign: Res<CampaignState>,
     mut screen: ResMut<GameScreen>,
-    mut fail: ResMut<MissionFail>,
-    mut extraction: ResMut<ExtractionState>,
-    mut music: ResMut<MusicState>,
-    mut weather: ResMut<Weather>,
-    mut wind: ResMut<ParallaxXOffset>,
-    mut waves: ResMut<DistortionWaves>,
     mut images: ResMut<Assets<Image>>,
     sprites: Res<ExtractionSprites>,
-    stage: Stage,
+    mut remains: Remains,
     mut cameras: Query<(Entity, &mut Transform), With<ParallaxCamera>>,
 ) {
     if !std::mem::take(&mut flight.is_due) {
@@ -166,14 +158,7 @@ pub fn take_off(
         return;
     };
     *screen = GameScreen::Flight;
-    *fail = MissionFail::default();
-    extraction.reset();
-    *music = MusicState::default();
-    // No colours, no glow, and no sounds of a place.
-    *weather = Weather::new(BiomeTheme::Jungle, &LevelMeta::default());
-    *wind = ParallaxXOffset::default();
-    waves.waves.clear();
-    stage.clear(&mut commands);
+    remains.clear(&mut commands);
     *view = Transform::from_translation(Vec2::ZERO.extend(view.translation.z));
 
     let to = campaign.territory();
@@ -642,11 +627,14 @@ fn spawn_land(commands: &mut Commands, theme: BiomeTheme, land: &L1Background, r
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::MusicState;
     use crate::audio::tests::silent_bank;
-    use crate::extraction::ExtractionPhase;
+    use crate::extraction::{ExtractionPhase, ExtractionState};
     use crate::flow::reveal;
-    use crate::level::CAMPAIGN_MISSIONS;
+    use crate::level::{CAMPAIGN_MISSIONS, LevelMeta};
     use crate::parallax::update_parallax_layers;
+    use crate::vfx::DistortionWaves;
+    use crate::weather::Weather;
 
     const FRAME: f32 = 1.0 / 60.0;
 

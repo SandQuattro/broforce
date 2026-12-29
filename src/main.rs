@@ -108,6 +108,7 @@ mod vfx;
 mod villagers;
 mod warlock;
 mod weather;
+mod world_map;
 mod ziplines;
 
 use bevy::{
@@ -312,6 +313,7 @@ fn main() {
             PortalPlugin,
             SkyPortalPlugin,
             AlarmWavePlugin,
+            world_map::WorldMapPlugin,
         ))
         .init_resource::<PlayerInput>()
         .init_resource::<terrain::OneWayPlatforms>()

@@ -36,6 +36,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::flight::Flight;
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
+use crate::menu::GameScreen;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
     BroUnlocks, Explosion, GunVisual, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
@@ -43,6 +44,7 @@ use crate::player::{
 use crate::save::CampaignProgress;
 use crate::terrain::TerrainGrid;
 use crate::triggers::LevelCue;
+use crate::world_map::progress::{Journey, next_mission};
 
 pub const Z_HELI: f32 = -70.0;
 
@@ -820,22 +822,43 @@ pub struct ExtractionMenu<'w> {
     pub unlocks: Option<Res<'w, BroUnlocks>>,
     pub progress: Option<ResMut<'w, CampaignProgress>>,
     pub flight: Option<ResMut<'w, Flight>>,
+    pub journey: Option<ResMut<'w, Journey>>,
 }
 
 impl ExtractionMenu<'_> {
     /// The next mission with the same bro, after a flight if it is elsewhere.
-    fn go_on(&mut self) {
-        if let Some(camp) = self.campaign.as_deref_mut() {
-            let old = camp.territory();
-            camp.advance();
-            if let Some(flight) = self.flight.as_deref_mut() {
-                flight.is_due = camp.territory() != old;
-            }
-            if let Some(ms) = self.menu_state.as_deref_mut() {
-                ms.selected_mission = camp.index;
-                ms.keep_bro_on_restart = true;
-            }
+    /// The missions from the map lead back to it from a liberated territory.
+    fn go_on(&mut self, fail: &mut MissionFail) {
+        let Some(camp) = self.campaign.as_deref_mut() else {
+            fail.restart = true;
+            return;
+        };
+        if let Some(ms) = self.menu_state.as_deref_mut() {
+            ms.keep_bro_on_restart = true;
         }
+        let old = camp.territory();
+        if let (Some(journey), Some(progress)) =
+            (self.journey.as_deref_mut(), self.progress.as_deref())
+            && journey.is_on
+        {
+            let Some(mission) = next_mission(old, progress) else {
+                journey.freed = Some(old);
+                if let Some(screen) = self.screen.as_deref_mut() {
+                    *screen = GameScreen::Map;
+                }
+                return;
+            };
+            camp.index = mission;
+        } else {
+            camp.advance();
+        }
+        if let Some(flight) = self.flight.as_deref_mut() {
+            flight.is_due = camp.territory() != old;
+        }
+        if let Some(ms) = self.menu_state.as_deref_mut() {
+            ms.selected_mission = camp.index;
+        }
+        fail.restart = true;
     }
 }
 
@@ -1112,8 +1135,7 @@ pub fn update_extraction(
         }
         fail.restart = true;
     } else if extraction.timer >= VICTORY_AUTO_RESTART || skip {
-        menu.go_on();
-        fail.restart = true;
+        menu.go_on(&mut fail);
     }
 }
 
@@ -1152,9 +1174,8 @@ pub fn leave_level(
         {
             progress.mark_completed(campaign.index);
         }
-        menu.go_on();
         fail.active = false;
-        fail.restart = true;
+        menu.go_on(&mut fail);
     }
 }
 
@@ -1418,6 +1439,7 @@ mod tests {
         app.insert_resource(crate::level::CampaignState { index: 3 });
         app.insert_resource(crate::menu::MenuState::default());
         app.insert_resource(Flight::default());
+        app.insert_resource(Journey::default());
         app.add_message::<LevelCue>();
         app.add_systems(Update, leave_level);
         app.world_mut().spawn(ParallaxCamera);
@@ -1458,6 +1480,68 @@ mod tests {
         let world = app.world();
         assert_eq!(world.resource::<crate::level::CampaignState>().index, 5);
         assert!(!world.resource::<Flight>().is_due);
+    }
+
+    /// The end of a mission that began on the map, after the missions `done`.
+    fn end_of_a_journey_mission(index: usize, done: &[usize]) -> App {
+        let mut app = App::new();
+        let mut time = Time::<()>::default();
+        time.advance_by(Duration::from_secs_f32(0.1));
+        app.insert_resource(time);
+        app.insert_resource(MissionFail {
+            active: true,
+            ..default()
+        });
+        app.insert_resource(CampaignProgress {
+            completed_missions: done.to_vec(),
+            ..default()
+        });
+        app.insert_resource(crate::level::CampaignState { index });
+        app.insert_resource(crate::menu::MenuState::default());
+        app.insert_resource(Flight::default());
+        app.insert_resource(GameScreen::Playing);
+        app.insert_resource(Journey {
+            is_on: true,
+            freed: None,
+        });
+        app.add_message::<LevelCue>();
+        app.add_systems(Update, leave_level);
+        app.world_mut().spawn(ParallaxCamera);
+        app.world_mut().write_message(LevelCue { kind: 6, arg: 0 });
+        // The fader appears, and it is black after half a second.
+        for _ in 0..6 {
+            app.update();
+        }
+        app
+    }
+
+    #[test]
+    fn a_territory_leads_from_mission_to_mission() {
+        // The second mission was won before.
+        let app = end_of_a_journey_mission(0, &[1]);
+        let world = app.world();
+        assert_eq!(world.resource::<crate::level::CampaignState>().index, 2);
+        assert!(world.resource::<MissionFail>().restart);
+        assert!(!world.resource::<Flight>().is_due);
+        assert_eq!(*world.resource::<GameScreen>(), GameScreen::Playing);
+        assert_eq!(world.resource::<Journey>().freed, None);
+        let menu = world.resource::<crate::menu::MenuState>();
+        assert!(menu.keep_bro_on_restart && menu.selected_mission == 2);
+    }
+
+    #[test]
+    fn a_liberated_territory_leads_back_to_the_map() {
+        let app = end_of_a_journey_mission(1, &[0, 2, 3]);
+        let world = app.world();
+        assert_eq!(*world.resource::<GameScreen>(), GameScreen::Map);
+        let freed = Some(crate::level::Territory::Vietnam);
+        assert_eq!(world.resource::<Journey>().freed, freed);
+        assert!(!world.resource::<MissionFail>().restart);
+        assert!(
+            world
+                .resource::<crate::menu::MenuState>()
+                .keep_bro_on_restart
+        );
     }
 
     #[test]
