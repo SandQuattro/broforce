@@ -43,7 +43,8 @@ pub use alien_cage::{Quiver, Remains};
 #[cfg(test)]
 pub use barrels::{BarrelWarning, PropaneRocket};
 pub use barrels::{
-    flash_lit_barrels, update_lit_barrels, update_propane_rockets, update_rolling_barrels,
+    flash_lit_barrels, push_off_tanks, update_lit_barrels, update_propane_rockets,
+    update_rolling_barrels,
 };
 pub(crate) use brutes::batter_mook;
 pub use brutes::update_brute_charges;

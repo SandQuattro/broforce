@@ -449,6 +449,17 @@ impl MookKind {
         }
     }
 
+    /// `standingHeadHeight`.
+    pub(super) fn head_height(self) -> f32 {
+        match self {
+            Self::BigGuy | Self::HellBigGuy | Self::HellBoomer | Self::SoulCatcher => 26.0,
+            Self::AlienBrute => 23.0,
+            Self::MegaDog => 19.0,
+            Self::AlienFaceHugger | Self::AlienXenomorph | Self::AlienMelter => 12.0,
+            _ => 18.0,
+        }
+    }
+
     pub fn frame_dims(self) -> (f32, f32, f32) {
         match self {
             Self::BigGuy | Self::HellBigGuy => (36.0, 32.0, SPRITE_OFFSET_Y),
