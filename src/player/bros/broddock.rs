@@ -54,7 +54,9 @@ use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::body_frame_with_flags;
-use super::super::specials::{ClusterChild, ClusterWaves, Explosion, Grenade};
+use super::super::specials::{
+    ClusterChild, ClusterWaves, Explosion, Grenade, GrenadeBlast, blow_up_grenade,
+};
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, ChuckKickStance, GUN_ANIM_STEP, Player, Z_BULLET,
 };
@@ -82,6 +84,8 @@ const SPECIAL_FRAMES: i32 = 5;
 const CLUSTER_FUSE: f32 = 2.0; // Shrapnel.Launch: 2.5 * lifeM (0.8)
 const FLIP_FRAME_RATE: f32 = 0.025;
 const WALL_CRUSH_DAMAGE: i32 = 16;
+/// `yI` of `Map.ExplodeUnits` in `GrenadePrimaryFire.Death`.
+const PRIMARY_LIFT: f32 = 300.0;
 
 /// Per-bro runtime state for Col. James Broddock (`id = 21`).
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -571,6 +575,7 @@ pub(crate) fn step_cooked_grenade(
     grid: &TerrainGrid,
     world_size: Vec2,
     booms: &mut MessageWriter<Explosion>,
+    grenades: &mut Option<ResMut<Messages<GrenadeBlast>>>,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
     dt: f32,
@@ -622,11 +627,12 @@ pub(crate) fn step_cooked_grenade(
         || next.y > world_size.y + 64.0;
     if bullet.life <= 0.0 || out {
         if bullet.life <= 0.0 && !out {
-            booms.write(Explosion {
+            let boom = Explosion {
                 pos: next,
                 radius: def.explode_range,
                 damage: def.damage.max(1),
-            });
+            };
+            blow_up_grenade(booms, grenades, boom, PRIMARY_LIFT);
         }
         return (ShotOutcome::Despawn, false);
     }

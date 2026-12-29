@@ -65,6 +65,7 @@ pub(crate) fn knock_hero(
     if let Some(buffs) = buffs {
         buffs.blast_x = (buffs.blast_x + force.x * 0.5).clamp(-200.0, 200.0);
     }
+    hero.vel.x = (hero.vel.x + force.x * 0.5).clamp(-200.0, 200.0);
     hero.vel.y = (hero.vel.y + force.y).min(300.0);
     chute.knock(force.y, life);
 }

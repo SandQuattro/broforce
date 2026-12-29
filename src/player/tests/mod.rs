@@ -75,6 +75,7 @@ mod missiles;
 mod mook_doors;
 mod motorbike;
 mod mouth_pipes;
+mod own_grenades;
 mod panes;
 mod panic;
 mod parachute;

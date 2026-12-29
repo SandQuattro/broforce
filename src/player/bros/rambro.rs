@@ -61,7 +61,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, VfxSprites, emit_vfx};
 
-use super::super::specials::{Explosion, Grenade};
+use super::super::specials::{Explosion, Grenade, blow_up_grenade};
 use super::super::weapons::{spawn_primary_shot, spread_next};
 use super::super::*;
 use super::spawn_strike;
@@ -257,7 +257,10 @@ pub(crate) fn step_frag_grenade(
         (Entity, &mut Mook, Option<&mut MookExtra>, &Transform),
         (Without<Grenade>, Without<super::broracus::FlameWaveCloud>),
     >,
-    booms: &mut MessageWriter<Explosion>,
+    (booms, grenades): (
+        &mut MessageWriter<Explosion>,
+        &mut Option<ResMut<Messages<GrenadeBlast>>>,
+    ),
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
     dt: f32,
@@ -333,11 +336,12 @@ pub(crate) fn step_frag_grenade(
         next.x < -32.0 || next.y < -64.0 || next.x > world.x + 32.0 || next.y > world.y + 64.0;
     if g.life <= 0.0 || out {
         if g.life <= 0.0 {
-            booms.write(Explosion {
+            let boom = Explosion {
                 pos: next,
                 radius: g.def.range,
                 damage: g.def.damage,
-            });
+            };
+            blow_up_grenade(booms, grenades, boom, GRENADE_LIFT);
         }
         commands.entity(entity).try_despawn();
         return;
