@@ -502,3 +502,472 @@ pub const VARIANTS: &[(&str, u32)] = &[
     ("gull_squawk", 4),
     ("gull_splat", 4),
 ];
+
+/// Points of a curve of the size.
+pub const SIZES: usize = 17;
+
+/// Where the particles come into being, and where they fly: the angle in
+/// degrees and the radius.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Shape {
+    Cone(f32, f32),
+    /// Only from the edge of the disc.
+    Rim(f32, f32),
+    Ball(f32),
+}
+
+/// How a particle is mixed with what is behind it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Blend {
+    Over,
+    Added,
+    /// `One OneMinusSrcAlpha`, with the colour times its alpha.
+    Premultiplied,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Form {
+    /// It faces the camera.
+    Facing,
+    /// It is as long as so many of its sizes, and as the way that it flies in
+    /// so many seconds.
+    Streak(f32, f32),
+    /// It lies on the globe.
+    Lying,
+}
+
+/// `ParticleSystem`. Each particle takes a value between the two of a pair.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Emitter {
+    /// The places, rotations, and scales, seen from the flag or the helicopter
+    /// if it belongs to one.
+    pub places: &'static [([f32; 3], [f32; 4], f32)],
+    /// Seconds after which it ends or begins anew.
+    pub length: f32,
+    pub loops: bool,
+    /// Particles in a second.
+    pub rate: f32,
+    /// The times and the numbers of those that come at once.
+    pub bursts: &'static [(f32, usize)],
+    pub shape: Shape,
+    pub life: [f32; 2],
+    pub speed: [f32; 2],
+    pub size: [f32; 2],
+    pub turn: [f32; 2],
+    pub tints: [[f32; 4]; 2],
+    /// The speed that is added to its own, and the acceleration.
+    pub wind: [[f32; 2]; 3],
+    pub force: [[f32; 2]; 3],
+    /// It takes a new force each frame.
+    pub is_gusty: bool,
+    /// The share of the speed that is left after a second.
+    pub keeps: f32,
+    /// How many times larger it is after a second.
+    pub grows: f32,
+    /// The size over the life.
+    pub sizes: [f32; SIZES],
+    /// The colour over the life: the times and the colours.
+    pub fades: &'static [(f32, [f32; 4])],
+    pub picture: &'static str,
+    /// The columns and the rows of the sheet.
+    pub tiles: [u32; 2],
+    /// It plays one of the rows, otherwise the whole sheet.
+    pub takes_a_row: bool,
+    pub form: Form,
+    pub blend: Blend,
+    /// Otherwise the youngest ones are in front.
+    pub puts_oldest_first: bool,
+}
+
+pub static LEAVES: Emitter = Emitter {
+    places: &[([0.0, -0.555, 0.0], [-0.70711, 0.0, 0.0, 0.70711], 0.25)],
+    length: 5.0,
+    loops: true,
+    rate: 200.0,
+    bursts: &[],
+    shape: Shape::Cone(20.07, 1.15),
+    life: [0.4, 0.6],
+    speed: [1.0, 1.5],
+    size: [0.01, 0.03],
+    turn: [-1.5708, 1.5708],
+    tints: [
+        [0.07843, 0.22353, 0.05098, 1.0],
+        [0.58039, 0.67451, 0.18824, 1.0],
+    ],
+    wind: [[0.3, -0.3], [0.3, -0.3], [0.0, 0.0]],
+    force: [[1.0, -1.0], [1.0, -1.0], [-2.5, -2.0]],
+    is_gusty: false,
+    keeps: 1.0,
+    grows: 1.0,
+    sizes: [
+        1.0, 1.0, 1.0, 0.99989, 0.99601, 0.98548, 0.96678, 0.93843, 0.8989, 0.8467, 0.78032,
+        0.69825, 0.599, 0.48105, 0.34291, 0.18306, 0.0,
+    ],
+    fades: &[(0.0, [1.0; 4])],
+    picture: "white",
+    tiles: [1, 1],
+    takes_a_row: false,
+    form: Form::Facing,
+    blend: Blend::Over,
+    puts_oldest_first: false,
+};
+pub static DOWNWASH: Emitter = Emitter {
+    places: &[([0.0, -0.555, 0.0], [-0.70711, 0.0, 0.0, 0.70711], 1.0)],
+    length: 5.0,
+    loops: true,
+    rate: 50.0,
+    bursts: &[],
+    shape: Shape::Rim(66.9, 0.5),
+    life: [0.4, 0.7],
+    speed: [0.2, 0.2],
+    size: [0.3, 0.3],
+    turn: [0.0, 0.0],
+    tints: [[1.0, 1.0, 1.0, 0.39216], [1.0, 1.0, 1.0, 0.39216]],
+    wind: [[0.0; 2]; 3],
+    force: [[0.0; 2]; 3],
+    is_gusty: false,
+    keeps: 1.0,
+    grows: 1.0,
+    sizes: [1.0; 17],
+    fades: &[(0.0, [1.0; 4])],
+    picture: "dustwave",
+    tiles: [4, 4],
+    takes_a_row: false,
+    form: Form::Streak(1.0, 0.0),
+    blend: Blend::Over,
+    puts_oldest_first: false,
+};
+pub static LANDING: Emitter = Emitter {
+    places: &[([0.0, 0.0, 0.1785], [0.0, 0.0, 0.0, 1.0], 0.7)],
+    length: 1.0,
+    loops: false,
+    rate: 0.0,
+    bursts: &[(0.0, 20)],
+    shape: Shape::Rim(66.9, 0.5),
+    life: [0.4, 0.7],
+    speed: [0.05, 0.2],
+    size: [0.3, 0.3],
+    turn: [0.0, 0.0],
+    tints: [[1.0, 1.0, 1.0, 0.39216], [1.0, 1.0, 1.0, 0.39216]],
+    wind: [[0.0; 2]; 3],
+    force: [[0.0; 2]; 3],
+    is_gusty: false,
+    keeps: 1.0,
+    grows: 1.0,
+    sizes: [1.0; 17],
+    fades: &[(0.0, [1.0; 4])],
+    picture: "dustwave",
+    tiles: [4, 4],
+    takes_a_row: false,
+    form: Form::Streak(1.0, 0.0),
+    blend: Blend::Over,
+    puts_oldest_first: false,
+};
+pub static FIREWORKS: Emitter = Emitter {
+    places: &[([0.0, 0.0, 0.1785], [0.0, 0.0, 0.0, 1.0], 0.7)],
+    length: 2.0,
+    loops: false,
+    rate: 0.0,
+    bursts: &[(0.0, 30), (0.2, 30), (0.4, 30), (0.6, 30)],
+    shape: Shape::Cone(40.0, 0.01),
+    life: [0.4, 1.0],
+    speed: [2.0, 3.5],
+    size: [0.025, 0.05],
+    turn: [0.0, 0.0],
+    tints: [[0.0, 0.41961, 1.0, 1.0], [0.0, 0.41961, 1.0, 1.0]],
+    wind: [[0.0; 2]; 3],
+    force: [[0.0; 2]; 3],
+    is_gusty: false,
+    keeps: 0.54548,
+    grows: 1.0,
+    sizes: [
+        0.0, 0.12109, 0.23438, 0.33984, 0.4375, 0.52734, 0.60938, 0.68359, 0.75, 0.80859, 0.85938,
+        0.90234, 0.9375, 0.96484, 0.98438, 0.99609, 1.0,
+    ],
+    fades: &[(0.0, [1.0; 4])],
+    picture: "white",
+    tiles: [1, 1],
+    takes_a_row: false,
+    form: Form::Streak(4.0, 0.0),
+    blend: Blend::Added,
+    puts_oldest_first: false,
+};
+pub static SPARKS: Emitter = Emitter {
+    places: &[([0.0, 0.0, 0.1785], [0.0, 0.0, 0.0, 1.0], 1.0)],
+    length: 5.0,
+    loops: true,
+    rate: 0.0,
+    bursts: &[(0.0, 30)],
+    shape: Shape::Ball(0.01),
+    life: [0.4, 0.7],
+    speed: [0.06, 1.0],
+    size: [0.02, 0.03],
+    turn: [0.0, 0.0],
+    tints: [[1.0, 1.0, 1.0, 1.0], [1.0, 0.0, 0.0, 1.0]],
+    wind: [[0.0; 2]; 3],
+    force: [[0.0, 0.0], [0.0, 0.0], [-0.5, -0.5]],
+    is_gusty: false,
+    keeps: 0.7397,
+    grows: 1.0,
+    sizes: [
+        1.0, 0.99609, 0.98438, 0.96484, 0.9375, 0.90234, 0.85938, 0.80859, 0.75, 0.68359, 0.60938,
+        0.52734, 0.4375, 0.33984, 0.23438, 0.12109, 0.0,
+    ],
+    fades: &[
+        (0.0, [1.0, 1.0, 1.0, 1.0]),
+        (0.31177, [1.0, 1.0, 1.0, 1.0]),
+        (0.46764, [0.0, 0.0, 0.0, 1.0]),
+        (0.60589, [1.0, 1.0, 1.0, 1.0]),
+        (0.75589, [0.0, 0.0, 0.0, 1.0]),
+        (0.90588, [1.0, 1.0, 1.0, 1.0]),
+        (1.0, [1.0, 1.0, 1.0, 1.0]),
+    ],
+    picture: "white",
+    tiles: [1, 1],
+    takes_a_row: false,
+    form: Form::Streak(3.0, 0.0),
+    blend: Blend::Added,
+    puts_oldest_first: false,
+};
+pub static FIRE: Emitter = Emitter {
+    places: &[
+        (
+            [2.863, -2.11706, -3.75312],
+            [-0.31578, 0.86908, -0.3163, 0.212],
+            1.0,
+        ),
+        (
+            [2.813, -2.8631, -3.21121],
+            [-0.2593, 0.88757, -0.30203, 0.23188],
+            1.0,
+        ),
+    ],
+    length: 2.0,
+    loops: true,
+    rate: 15.0,
+    bursts: &[],
+    shape: Shape::Cone(5.23, 0.04),
+    life: [0.4, 0.7],
+    speed: [0.5, 0.7],
+    size: [0.1, 0.15],
+    turn: [0.0, 0.0],
+    tints: [[1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0]],
+    wind: [[0.0; 2]; 3],
+    force: [[0.5, -0.5], [0.5, -0.5], [0.0, 0.0]],
+    is_gusty: true,
+    keeps: 1.0,
+    grows: 1.0,
+    sizes: [
+        1.0, 1.0, 0.99811, 0.9863, 0.96398, 0.93148, 0.88915, 0.83732, 0.77634, 0.70655, 0.62829,
+        0.5419, 0.44773, 0.34611, 0.23739, 0.1219, 0.0,
+    ],
+    fades: &[
+        (0.0, [0.0, 0.0, 0.0, 0.0]),
+        (0.19706, [0.98528, 0.93891, 0.75345, 1.0]),
+        (0.2, [1.0, 0.95294, 0.76471, 1.0]),
+        (1.0, [1.0, 0.55294, 0.0, 1.0]),
+    ],
+    picture: "worldfireparticle",
+    tiles: [2, 2],
+    takes_a_row: false,
+    form: Form::Facing,
+    blend: Blend::Premultiplied,
+    puts_oldest_first: true,
+};
+pub static EMBERS: Emitter = Emitter {
+    places: &[
+        (
+            [2.863, -2.11706, -3.75312],
+            [-0.31578, 0.86908, -0.3163, 0.212],
+            1.0,
+        ),
+        (
+            [2.813, -2.8631, -3.21121],
+            [-0.2593, 0.88757, -0.30203, 0.23188],
+            1.0,
+        ),
+    ],
+    length: 2.0,
+    loops: true,
+    rate: 8.0,
+    bursts: &[],
+    shape: Shape::Cone(12.52, 0.1),
+    life: [0.5, 1.0],
+    speed: [0.3, 0.6],
+    size: [0.014, 0.014],
+    turn: [0.0, 0.0],
+    tints: [[1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0]],
+    wind: [[0.0; 2]; 3],
+    force: [[0.0, -2.0], [1.5, 0.0], [1.5, -1.5]],
+    is_gusty: true,
+    keeps: 1.0,
+    grows: 1.0,
+    sizes: [
+        1.0, 1.0, 0.99811, 0.9863, 0.96398, 0.93148, 0.88915, 0.83732, 0.77634, 0.70655, 0.62829,
+        0.5419, 0.44773, 0.34611, 0.23739, 0.1219, 0.0,
+    ],
+    fades: &[
+        (0.0, [0.0, 0.0, 0.0, 0.0]),
+        (0.19706, [0.98528, 0.93891, 0.75345, 1.0]),
+        (0.2, [1.0, 0.95294, 0.76471, 1.0]),
+        (1.0, [1.0, 0.55294, 0.0, 1.0]),
+    ],
+    picture: "white",
+    tiles: [1, 1],
+    takes_a_row: false,
+    form: Form::Facing,
+    blend: Blend::Premultiplied,
+    puts_oldest_first: true,
+};
+pub static SMOKE: Emitter = Emitter {
+    places: &[
+        (
+            [2.94937, -2.18027, -3.86104],
+            [-0.31578, 0.86908, -0.3163, 0.212],
+            1.0,
+        ),
+        (
+            [2.89937, -2.92632, -3.31913],
+            [-0.2593, 0.88757, -0.30203, 0.23188],
+            1.0,
+        ),
+    ],
+    length: 5.0,
+    loops: true,
+    rate: 5.0,
+    bursts: &[],
+    shape: Shape::Cone(5.78, 0.04),
+    life: [1.3, 1.8],
+    speed: [0.2, 0.3],
+    size: [0.225, 0.3],
+    turn: [0.0, 0.0],
+    tints: [[1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0]],
+    wind: [[0.0; 2]; 3],
+    force: [[-0.2, -0.2], [0.18, 0.18], [0.0, 0.0]],
+    is_gusty: false,
+    keeps: 1.0,
+    grows: 1.0,
+    sizes: [
+        0.64602, 0.70971, 0.76526, 0.81324, 0.85419, 0.88868, 0.91726, 0.94047, 0.95889, 0.97306,
+        0.98354, 0.99088, 0.99565, 0.99838, 0.99965, 1.00001, 1.0,
+    ],
+    fades: &[
+        (0.0, [0.0, 0.0, 0.0, 0.0]),
+        (0.22058, [0.37098, 0.10027, 0.01671, 0.0]),
+        (0.25882, [0.43529, 0.11765, 0.01961, 0.13322]),
+        (0.49412, [0.31303, 0.18224, 0.14187, 0.95294]),
+        (0.65882, [0.22745, 0.22745, 0.22745, 0.64268]),
+        (1.0, [0.22745, 0.22745, 0.22745, 0.0]),
+    ],
+    picture: "pixelsmokeparticle",
+    tiles: [2, 2],
+    takes_a_row: true,
+    form: Form::Facing,
+    blend: Blend::Over,
+    puts_oldest_first: true,
+};
+pub static MAGIC: Emitter = Emitter {
+    places: &[
+        (
+            [2.54424, -4.08374, 1.71607],
+            [0.05635, -0.57867, 0.7161, -0.38622],
+            1.0,
+        ),
+        (
+            [5.01342, -0.37323, -1.72146],
+            [-0.56552, 0.57673, -0.42559, 0.40798],
+            1.0,
+        ),
+        (
+            [2.71911, -1.33555, -4.34511],
+            [-0.6555, 0.70499, -0.25179, 0.09958],
+            1.0,
+        ),
+        (
+            [-2.33636, -4.49899, -0.19619],
+            [0.72218, -0.18607, -0.14594, 0.65003],
+            1.0,
+        ),
+    ],
+    length: 2.0,
+    loops: true,
+    rate: 12.0,
+    bursts: &[],
+    shape: Shape::Cone(90.0, 0.62777),
+    life: [0.6, 0.6],
+    speed: [0.02, 0.03],
+    size: [0.066, 0.066],
+    turn: [0.0, 0.0],
+    tints: [[1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0]],
+    wind: [[0.0; 2]; 3],
+    force: [[0.1, -0.1], [0.1, -0.1], [0.6, 0.4]],
+    is_gusty: true,
+    keeps: 1.0,
+    grows: 1.0,
+    sizes: [1.0; 17],
+    fades: &[(0.0, [1.0; 4])],
+    picture: "magic_sparkle",
+    tiles: [4, 4],
+    takes_a_row: false,
+    form: Form::Facing,
+    blend: Blend::Over,
+    puts_oldest_first: true,
+};
+pub static RIPPLES: Emitter = Emitter {
+    places: &[],
+    length: 0.0,
+    loops: true,
+    rate: 0.0,
+    bursts: &[],
+    shape: Shape::Ball(0.0),
+    life: [0.7, 0.7],
+    speed: [0.0, 0.0],
+    size: [0.8, 0.8],
+    turn: [0.0, 0.0],
+    tints: [[1.0; 4]; 2],
+    wind: [[0.0; 2]; 3],
+    force: [[0.0; 2]; 3],
+    is_gusty: false,
+    keeps: 1.0,
+    grows: 1.0,
+    sizes: [1.0; 17],
+    fades: &[(0.0, [1.0; 4])],
+    picture: "waterwave",
+    tiles: [14, 1],
+    takes_a_row: false,
+    form: Form::Lying,
+    blend: Blend::Over,
+    puts_oldest_first: false,
+};
+pub static BLOOD: Emitter = Emitter {
+    places: &[],
+    length: 0.0,
+    loops: false,
+    rate: 0.0,
+    bursts: &[],
+    shape: Shape::Ball(0.0),
+    life: [0.2, 1.0],
+    speed: [0.0, 0.0],
+    size: [0.02, 0.04],
+    turn: [0.0, 0.0],
+    tints: [[1.0; 4]; 2],
+    wind: [[0.0; 2]; 3],
+    force: [[0.0, 0.0], [-3.0, -3.0], [0.0, 0.0]],
+    is_gusty: false,
+    keeps: 0.4,
+    grows: 0.5,
+    sizes: [1.0; 17],
+    fades: &[
+        (0.0, [0.76471, 0.0, 0.0, 1.0]),
+        (0.25, [0.76471, 0.0, 0.0, 1.0]),
+        (0.5, [0.76471, 0.0, 0.0, 1.0]),
+        (0.75, [0.76471, 0.0, 0.0, 1.0]),
+        (1.0, [0.76471, 0.0, 0.0, 0.0]),
+    ],
+    picture: "smoke",
+    tiles: [1, 1],
+    takes_a_row: false,
+    form: Form::Streak(0.4, 0.05),
+    blend: Blend::Over,
+    puts_oldest_first: false,
+};

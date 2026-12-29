@@ -10,16 +10,17 @@ use super::art::{Art, MapMaterial};
 use super::helicopter::Watcher;
 use super::meter::{Kind, Meter};
 use super::panel::curve;
+use super::particles::{Cloud, sources, spawn_cloud};
 use super::progress::{State, States};
 use super::{Globe, Speaker, any_direction, spawn_flag, spawn_icon};
-use crate::assets::world_map::TERRITORIES;
+use crate::assets::world_map::{Emitter, FIREWORKS, LANDING, SPARKS, TERRITORIES};
 use crate::flow::LONGEST_STEP;
 
 /// Seconds of a change of the land.
 const CHANGE_TIME: f32 = 2.0;
 /// Length of the clip `flagDrop`, and the pause before the fireworks.
 const FALL_TIME: f32 = 0.333;
-const FIREWORKS: f32 = 0.35;
+const FIREWORKS_TIME: f32 = 0.35;
 /// How hard it hits the ground.
 const JOLT: f32 = 1.2;
 
@@ -251,9 +252,11 @@ pub fn change_lands(
 }
 
 /// The clip `flagDrop` and `FlagFX`.
+#[allow(clippy::too_many_arguments)]
 pub fn drop_flags(
     time: Res<Time>,
     mut commands: Commands,
+    mut art: Art,
     mut speaker: Speaker,
     mut watcher: Single<&mut Watcher>,
     mut flags: Query<(Entity, &mut FallingFlag, &mut Transform)>,
@@ -267,10 +270,19 @@ pub fn drop_flags(
         let [from, to] = TERRITORIES[flag.territory].fall.map(Vec3::from);
         let height = curve(flag.age, FALL_TIME, (1.0, 0.0), (0.0, -6.442));
         place.translation = to.lerp(from, height);
+        let mut burst = |kind: &'static Emitter, sparks: Option<&'static Emitter>| {
+            for source in sources(kind, place.with_scale(Vec3::ONE)) {
+                let mut cloud = Cloud::new(kind, source);
+                cloud.sparks = sparks;
+                spawn_cloud(&mut commands, &mut art, cloud);
+            }
+        };
         if passes(FALL_TIME) {
+            burst(&LANDING, None);
             watcher.shake(any_direction(&mut seed), JOLT);
         }
-        if passes(FIREWORKS) {
+        if passes(FIREWORKS_TIME) {
+            burst(&FIREWORKS, Some(&SPARKS));
             speaker.play("fireworks", 1.0);
             commands.entity(entity).remove::<FallingFlag>();
         }

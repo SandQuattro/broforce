@@ -212,6 +212,12 @@ fn dust(in: Point) -> @location(0) vec4<f32> {
     return textureSample(picture, picture_tiles, flip(uv)) * look.colour * in.extra;
 }
 
+// The particles have their colours in the vertices.
+@fragment
+fn specks(in: Point) -> @location(0) vec4<f32> {
+    return textureSample(picture, picture_tiles, flip(in.uv)) * in.extra;
+}
+
 // `Custom/GeneralUI`: a part of a sheet with dark lines that run down.
 @fragment
 fn scanned(in: Point) -> @location(0) vec4<f32> {

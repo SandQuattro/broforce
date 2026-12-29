@@ -6,12 +6,14 @@
 
 mod art;
 mod clips;
+mod downwash;
 mod events;
 mod figures;
 mod gulls;
 mod helicopter;
 mod meter;
 mod panel;
+mod particles;
 pub mod progress;
 
 use std::f32::consts::TAU;
@@ -23,7 +25,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::sprite_render::Material2dPlugin;
 
-use crate::assets::world_map::{PIECES, TERRITORIES, TerritoryDef, VARIANTS};
+use crate::assets::world_map::{
+    EMBERS, FIRE, MAGIC, PIECES, SMOKE, TERRITORIES, TerritoryDef, VARIANTS,
+};
 use crate::flight::{Flight, take_off};
 use crate::flow::{LONGEST_STEP, MissionFail, Remains};
 use crate::input::{PlayerInput, read_player_input};
@@ -35,12 +39,14 @@ use crate::save::{CampaignProgress, GameSettings};
 use crate::vfx::next_unit;
 use art::{Art, MapMaterial, Shelf, load_hull};
 use clips::move_limbs;
+use downwash::{spawn_downwash, stir_up};
 use events::{Change, Land, News, Props, change_lands, drop_flags, shown_before, tell_news};
 use figures::{move_enemies, spawn_enemies};
 use gulls::{move_gulls, spawn_gulls};
 use helicopter::{Helicopter, Phase, Watcher, feels, look_rotation};
 use meter::{Kind, Meter, draw_meter, spawn_meter};
 use panel::{General, HALF_HEIGHT, Icon, Spot, View};
+use particles::{Cloud, move_clouds, sources, spawn_cloud};
 use progress::{Journey, State, States, music, next_mission, seen_before, start, states, turn};
 
 /// The layers after those of [`crate::layers::Layer`].
@@ -76,9 +82,9 @@ impl Plugin for WorldMapPlugin {
                         fly,
                         arrive,
                         (drop_flags, change_lands, move_enemies, move_gulls),
-                        move_limbs,
+                        (move_limbs, stir_up),
                         (draw_globe, draw_icons, draw_general, draw_meter),
-                        (speak, play_music),
+                        (move_clouds, speak, play_music),
                     )
                         .chain()
                         .run_if(is_shown),
@@ -282,6 +288,8 @@ fn open(
     }
     spawn_cameras(&mut commands, &mut art, watcher, target);
     spawn_globe(&mut commands, &mut art, &seen);
+    spawn_fires(&mut commands, &mut art, &mut seed);
+    spawn_downwash(&mut commands, &mut art);
     spawn_enemies(&mut commands, &mut art, &mut seed);
     spawn_gulls(&mut commands, &mut art, &mut seed);
     spawn_helicopter(&mut commands, &mut art, helicopter);
@@ -386,6 +394,24 @@ fn spawn_globe(commands: &mut Commands, art: &mut Art, seen: &States) {
     for (def, state) in TERRITORIES.iter().zip(seen) {
         if *state == State::Liberated {
             spawn_flag(commands, art, def, def.flag.0.into());
+        }
+    }
+}
+
+/// The fires of a burning land, and the sparks above the training grounds.
+fn spawn_fires(commands: &mut Commands, art: &mut Art, seed: &mut u32) {
+    let mut spawn = |kind| {
+        let clouds = sources(kind, Transform::default());
+        let clouds = clouds.map(|source| Cloud::new(kind, source).going_on(seed));
+        let clouds = clouds.map(|cloud| spawn_cloud(commands, art, cloud));
+        clouds.collect::<Vec<Entity>>()
+    };
+    spawn(&MAGIC);
+    let fires = [&FIRE, &EMBERS, &SMOKE].map(&mut spawn).concat();
+    if let Some(index) = TERRITORIES.iter().position(|def| def.is_burning) {
+        for fire in fires {
+            let look = (Props(index, "burning"), Visibility::Hidden);
+            commands.entity(fire).insert(look);
         }
     }
 }
@@ -879,6 +905,7 @@ mod tests {
     use super::figures::Enemy;
     use super::gulls::Gull;
     use super::*;
+    use crate::assets::world_map::{BLOOD, DOWNWASH, Emitter, FIREWORKS, LANDING, LEAVES, RIPPLES};
     use crate::audio::MusicState;
     use crate::extraction::ExtractionState;
     use crate::level::{BiomeTheme, CAMPAIGN_MISSIONS, LevelMeta, Territory};
@@ -1309,13 +1336,126 @@ mod tests {
         let mut gulls = app.world_mut().query_filtered::<&Transform, With<Gull>>();
         let place = gulls.iter(app.world()).next().unwrap().translation;
         assert!((place.length() - 5.8).abs() < 1e-3);
-        let mut helicopters = app.world_mut().query::<&mut Helicopter>();
-        let mut helicopter = helicopters.single_mut(app.world_mut()).unwrap();
-        helicopter.place = place.normalize() * 5.9;
+        hover_above(&mut app, place);
         frames(&mut app, FRAME);
         assert_eq!(self::count::<Gull>(&mut app), count - 1);
         assert_eq!(sounds(&mut app, "gull_splat"), 1);
         assert!(watcher(&mut app).jolt() != Vec3::ZERO);
+        let [blood] = clouds(&mut app, &BLOOD)[..] else {
+            panic!("it bleeds once");
+        };
+        assert_eq!(blood.0, 26);
+        assert!(blood.1.distance(place) < 0.1);
+        // The drops rise to the north wherever the gull is.
+        frames(&mut app, 0.1);
+        let rise = clouds(&mut app, &BLOOD)[0].1 - blood.1;
+        assert!((0.05..0.15).contains(&rise.y), "{rise}");
+        frames(&mut app, 1.1);
+        assert!(clouds(&mut app, &BLOOD).is_empty());
+    }
+
+    fn hover_above(app: &mut App, place: Vec3) {
+        let mut helicopters = app.world_mut().query::<&mut Helicopter>();
+        let mut helicopter = helicopters.single_mut(app.world_mut()).unwrap();
+        helicopter.place = place.normalize() * 5.9;
+    }
+
+    /// The numbers of the particles in the visible clouds of a kind, and the
+    /// middles of these clouds.
+    fn clouds(app: &mut App, kind: &'static Emitter) -> Vec<(usize, Vec3)> {
+        let mut clouds = app.world_mut().query::<(&Cloud, Option<&Visibility>)>();
+        let is_seen = |(cloud, visibility): &(&Cloud, Option<&Visibility>)| {
+            std::ptr::eq(cloud.kind, kind) && *visibility != Some(&Visibility::Hidden)
+        };
+        let of = |cloud: &Cloud| {
+            let count = cloud.particles.len();
+            let sum: Vec3 = cloud.particles.iter().map(|p| p.place).sum();
+            (count, sum / count as f32)
+        };
+        let seen = clouds.iter(app.world()).filter(is_seen);
+        seen.map(|(cloud, _)| of(cloud)).collect()
+    }
+
+    #[test]
+    fn a_new_flag_raises_dust_and_fireworks() {
+        let mut app = map_after_liberation_of(Territory::Vietnam);
+        let ground = Vec3::from(TERRITORIES[0].fall[1]);
+        frames(&mut app, 0.2);
+        assert!(clouds(&mut app, &LANDING).is_empty());
+        frames(&mut app, 0.07);
+        let [dust] = clouds(&mut app, &LANDING)[..] else {
+            panic!("the flag has fallen");
+        };
+        assert_eq!(dust.0, 20);
+        assert!(dust.1.distance(ground) < 0.4, "{}", dust.1.distance(ground));
+        frames(&mut app, 0.15);
+        let [rockets] = clouds(&mut app, &FIREWORKS)[..] else {
+            panic!("there are fireworks");
+        };
+        assert_eq!(rockets.0, 30);
+        let rises = (rockets.1 - ground).dot(ground.normalize());
+        assert!((0.3..0.7).contains(&rises), "{rises}");
+        frames(&mut app, 0.5);
+        let rockets = clouds(&mut app, &FIREWORKS)[0].0;
+        assert!(rockets > 4 * 30, "there are sparks: {rockets}");
+        frames(&mut app, 2.0);
+        assert!(clouds(&mut app, &LANDING).is_empty());
+        assert!(clouds(&mut app, &FIREWORKS).is_empty());
+    }
+
+    #[test]
+    fn india_burns_and_the_training_grounds_sparkle() {
+        let fires = [&FIRE, &EMBERS, &SMOKE];
+        let mut app = map_after([]);
+        assert!(fires.iter().all(|kind| clouds(&mut app, kind).is_empty()));
+        let sparks = clouds(&mut app, &MAGIC);
+        assert_eq!(sparks.len(), 4);
+        assert!(sparks.iter().all(|cloud| (6..=8).contains(&cloud.0)));
+
+        let india = index_of(Territory::India);
+        let earlier = TERRITORIES[..india].iter();
+        let mut app = map_after(earlier.flat_map(|def| missions(def.territory)));
+        hear_the_news(&mut app);
+        for (kind, count) in fires.into_iter().zip([5..=11, 3..=9, 5..=10]) {
+            let fires = clouds(&mut app, kind);
+            assert_eq!(fires.len(), 2);
+            for (particles, place) in fires {
+                assert!(count.contains(&particles), "{particles}");
+                let centre = Vec3::from(TERRITORIES[india].centre);
+                assert!(place.distance(centre) < 1.5, "{}", place.distance(centre));
+            }
+        }
+    }
+
+    #[test]
+    fn the_rotor_stirs_up_leaves_or_dust_and_the_sea() {
+        let mut app = map_after([]);
+        let mut stirred_above = |place: [f32; 3]| {
+            hover_above(&mut app, place.into());
+            frames(&mut app, 1.0);
+            [&LEAVES, &DOWNWASH, &RIPPLES].map(|kind| clouds(&mut app, kind)[0].0)
+        };
+        let [leaves, dust, ripples] = stirred_above([-5.765, -1.021, -0.734]);
+        assert_eq!((leaves, dust), (0, 0));
+        assert!((8..=12).contains(&ripples), "{ripples}");
+        let landing = |territory| TERRITORIES[index_of(territory)].landing;
+        let [leaves, dust, _] = stirred_above(landing(Territory::Indonesia));
+        assert_eq!(dust, 0);
+        assert!((80..=120).contains(&leaves), "{leaves}");
+        let [leaves, dust, _] = stirred_above(landing(Territory::Vietnam));
+        assert_eq!(leaves, 0);
+        assert!((20..=35).contains(&dust), "{dust}");
+
+        // The sea is a little below the ground, and the leaves are blown down.
+        let place = helicopter(&mut app).place;
+        let ripples = clouds(&mut app, &RIPPLES)[0].1;
+        assert!(ripples.distance(place.normalize() * 5.02) < 0.05);
+        let dust = clouds(&mut app, &DOWNWASH)[0].1;
+        assert!(
+            dust.length() > 5.2 && dust.length() < 5.7,
+            "{}",
+            dust.length()
+        );
     }
 
     /// The camera must be back above the helicopter.
