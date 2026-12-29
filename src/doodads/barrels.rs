@@ -3,8 +3,10 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use super::corpses::spawn_mook_corpse;
+use super::corpses::{MookCorpse, spawn_mook_corpse};
+use super::mook_kinds::MookKind;
 use super::mooks::{Mook, MookExtra, crush};
+use super::pure_evil::PureEvil;
 use super::{DoodadSprites, EnemyBullet, EnemyClock, HeroPlace, Z_DOODAD, feet_of};
 use crate::alien_flesh::is_crushed;
 use crate::assets::L1TerrainSprites;
@@ -19,11 +21,13 @@ use crate::hanging::cell_of;
 use crate::mouth_pipes::MOUTH_PIPE;
 use crate::parallax::TILE;
 use crate::player::{
-    Bullet, Player, PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, UnitBlast,
+    Bullet, Player, PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, TERRAIN_HALF,
+    UnitBlast,
 };
-use crate::terrain::{HEAVY, PIPE, SMALL_CAGE, TYRE, TerrainGrid, WideCrate};
+use crate::terrain::{HEAVY, PIPE, SMALL_CAGE, TYRE, TerrainGrid, WideCrate, move_and_collide};
 use crate::vehicles::Roofs;
 use crate::vfx::{VfxEvent, emit_vfx};
+use crate::villagers::Villager;
 
 /// Jet-propelled flying propane tank (`PropaneBlock.Launch`, `flyingTime = 1.25 s`).
 #[derive(Component, Debug, Clone)]
@@ -60,12 +64,15 @@ fn launch_propane(
     ));
 }
 
+fn bounds_of_tank(base: Vec2, dir: Vec2) -> Rect {
+    let half = dir.abs() * TILE + dir.yx().abs() * TILE * 0.5;
+    Rect::from_center_half_size(base + dir * TILE * 0.5, half)
+}
+
 /// The solid top of a tank that flies along `dir`.
 fn top_of_tank(base: Vec2, dir: Vec2) -> Roofs {
-    let half = dir.abs() * TILE + dir.yx().abs() * TILE * 0.5;
-    let middle = dir * TILE * 0.5;
-    let (left, right) = (middle.x - half.x, middle.x + half.x);
-    let mut roofs = Roofs::over(base, &[[left, right, middle.y + half.y]]);
+    let bounds = bounds_of_tank(base, dir);
+    let mut roofs = Roofs::over(Vec2::ZERO, &[[bounds.min.x, bounds.max.x, bounds.max.y]]);
     roofs.0[0].is_floor = true;
     roofs
 }
@@ -233,6 +240,7 @@ const PROPANE_BLAST: f32 = 44.0;
 /// accelerates along its axis for `1.25 s`, spewing smoke & sparks, drills
 /// through the blocks ahead, and blows up at metal or at the end of that time. It
 /// carries those who stand on it, and crushes those whom it presses against a wall.
+/// [`push_off_tanks`] keeps the others out of it.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_propane_rockets(
     mut commands: Commands,
@@ -270,8 +278,8 @@ pub fn update_propane_rockets(
                 hero.feet(),
                 (CRUSH_DAMAGE, Vec2::ZERO),
                 |kind, feet| {
-                    let head = kind.half().y * 2.0;
-                    is_crushed(face, way, room, feet, (kind.unit_size(), head))
+                    let size = (kind.unit_size(), kind.head_height());
+                    is_crushed(face, way, room, feet, size)
                 },
             );
         }
@@ -354,6 +362,64 @@ pub fn update_propane_rockets(
                     damage: 1,
                 });
             }
+        }
+    }
+}
+
+/// A flying tank is solid ground, whose sides move everybody out of the way
+/// (`TestVanDammeAnim.ConstrainToWalls`): one that flies aside pushes them ahead of it.
+#[allow(clippy::type_complexity)]
+pub fn push_off_tanks(
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    tanks: Query<(&PropaneRocket, &Transform)>,
+    mut units: Query<
+        (&mut Transform, Option<&MookExtra>, Option<&MookCorpse>),
+        (
+            Or<(
+                With<Player>,
+                With<Mook>,
+                With<MookCorpse>,
+                With<PureEvil>,
+                With<Villager>,
+            )>,
+            Without<PropaneRocket>,
+        ),
+    >,
+) {
+    let dt = time.delta_secs().min(0.0334);
+    for (tank, at) in &tanks {
+        let dir = (at.rotation * Vec3::Y).truncate();
+        let step = dir * tank.speed * dt;
+        let sides = bounds_of_tank(at.translation.truncate(), dir);
+        // Those who ride on it, and those whom it pushes, are a step behind it.
+        let top = sides.max.y - step.y;
+        // The rays begin 2 px behind the middle.
+        let depth = 2.0 + step.x.abs();
+        for (mut tf, extra, corpse) in &mut units {
+            let kind = extra.map(|ex| ex.kind).or(corpse.map(|corpse| corpse.kind));
+            let up = kind.map_or(SPRITE_OFFSET_Y, |kind| kind.frame_dims().2);
+            let feet = feet_of(&tf, up);
+            let head = match corpse {
+                Some(_) => 10.0,
+                None => kind.unwrap_or_default().head_height(),
+            };
+            // `toeHeight` and `headHeight - 3`: the lowest and the highest ray.
+            if feet.y + 4.0 >= top || feet.y + head - 3.0 <= sides.min.y {
+                continue;
+            }
+            let mut half = kind.map_or(TERRAIN_HALF, MookKind::half);
+            half.x = kind.and_then(MookKind::half_width).unwrap_or(half.x);
+            let (left, right) = (sides.min.x - feet.x, sides.max.x - feet.x);
+            let aside = if (-half.x..depth).contains(&right) {
+                right + half.x
+            } else if (-depth..half.x).contains(&left) {
+                left - half.x
+            } else {
+                continue;
+            };
+            let (moved, ..) = move_and_collide(&grid, feet, half, Vec2::new(aside, 0.0));
+            tf.translation.x = moved.x;
         }
     }
 }

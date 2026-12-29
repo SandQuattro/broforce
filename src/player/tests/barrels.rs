@@ -7,16 +7,16 @@ use super::*;
 use crate::acid::{Acid, splash_heroes};
 use crate::assets::{L1TerrainSprites, local_assets_dir};
 use crate::doodads::{
-    BarrelWarning, EnemyBullet, MookExtra, MookKind, PropaneRocket, ThrownMook, burn_units,
-    flash_lit_barrels, update_enemy_bullets, update_falling_blocks, update_lit_barrels,
-    update_propane_rockets, update_rolling_barrels,
+    BarrelWarning, EnemyBullet, MookCorpse, MookExtra, MookKind, PropaneRocket, ThrownMook,
+    burn_units, flash_lit_barrels, push_off_tanks, update_enemy_bullets, update_falling_blocks,
+    update_lit_barrels, update_propane_rockets, update_rolling_barrels,
 };
 use crate::slime::SlimeSpill;
 use crate::terrain::{
     BarrelPushState, CellDamageResult, FallingBlock, Rolled, RollingBarrel, TerrainDirty,
-    TerrainHealth, WideCrate, damage_terrain_cell,
+    TerrainHealth, WideCrate, damage_terrain_cell, quarter_turns,
 };
-use crate::vehicles::ride_roofs;
+use crate::vehicles::{Roofs, ride_roofs};
 
 const EARTH: u8 = 1;
 const STEEL: u8 = 13;
@@ -58,6 +58,7 @@ pub(super) fn shelf(raw: u8, edge: usize, step: usize, build: impl Fn(&mut Terra
             update_rolling_barrels,
             update_lit_barrels,
             update_propane_rockets,
+            push_off_tanks,
             update_falling_blocks,
         )
             .chain()
@@ -228,7 +229,8 @@ fn lives(app: &App, mook: Entity) -> bool {
 fn a_flying_tank_carries_and_crushes_those_on_it() {
     let ceiling = ROW + 7;
     let mut app = launch_pad(ceiling);
-    let rider = spawn_mook(&mut app, ON_TANK, 3);
+    let at_the_edge = ON_TANK + Vec2::new(7.0, 0.0);
+    let rider = spawn_mook(&mut app, at_the_edge, 3);
     let beside = spawn_mook(&mut app, ON_TANK - Vec2::new(1.5 * TILE, 0.0), 3);
     wait_until(&mut app, "launch", |app| rocket(app).is_some());
     wait_until(&mut app, "he is crushed", |app| {
@@ -237,7 +239,7 @@ fn a_flying_tank_carries_and_crushes_those_on_it() {
             let feet = feet(app, rider);
             // He is a frame late.
             assert!((-0.1..5.0).contains(&(top - feet.y)), "{top} {feet}");
-            assert_eq!(feet.x, ON_TANK.x);
+            assert_eq!(feet.x, at_the_edge.x);
         }
         !lives(app, rider)
     });
@@ -260,7 +262,7 @@ fn a_flying_tank_carries_the_hero_and_crushes_him() {
     wait_until(&mut app, "he is crushed", |app| {
         let (feet, grounded, _) = player_state(app);
         let top = rocket(app).expect("the tank flies").y + 24.0;
-        assert!((-0.1..5.0).contains(&(top - feet.y)), "{top} {feet}");
+        assert!((-0.1..6.0).contains(&(top - feet.y)), "{top} {feet}");
         // He falls for a frame when the tank takes off.
         assert!(grounded || top < ON_TANK.y + 3.0, "{top}");
         hero_damage(app) == 20
@@ -287,10 +289,145 @@ fn a_lying_tank_carries_those_on_both_halves() {
     assert_eq!(goes, [false, true, true, true, true], "{way} {ways:?}");
 }
 
-/// `Map.CrushUnitsAgainstWallsHorizontal`: there is a wall up to twice his `width` before
-/// the tank. The others let it pass.
+/// A tank that lies on the shelf and flies to the side of `way`, with its base in `col`.
+fn fly_aside(app: &mut App, col: f32, way: f32) -> Entity {
+    let tank = PropaneRocket {
+        speed: 40.0,
+        timer: 1.25,
+        smoke_tick: 9.0,
+    };
+    let place = Transform::from_translation((Vec2::new(col, ROW as f32) * TILE).extend(0.0))
+        .with_rotation(quarter_turns(-way as i32));
+    app.world_mut().spawn((tank, Roofs::default(), place)).id()
+}
+
+fn spawn_corpse(app: &mut App, feet: Vec2) -> Entity {
+    let corpse = MookCorpse {
+        kind: MookKind::Regular,
+        headless: false,
+        hp: 0,
+        vel: Vec2::ZERO,
+        blow: Vec2::ZERO,
+        life: 12.0,
+        grounded: true,
+        time: 0.0,
+        is_hurt: false,
+    };
+    let place = Transform::from_translation((feet + Vec2::Y * SPRITE_OFFSET_Y).extend(0.0));
+    app.world_mut().spawn((corpse, place)).id()
+}
+
+fn x_of(app: &App, unit: Entity) -> f32 {
+    app.world().get::<Transform>(unit).unwrap().translation.x
+}
+
+/// `TestVanDammeAnim.ConstrainToWalls`: the tank is solid ground, which moves them out of
+/// its way.
 #[test]
-fn a_flying_tank_crushes_only_those_before_a_wall() {
+fn a_flying_tank_pushes_everybody_ahead_of_it() {
+    for way in [1.0, -1.0] {
+        let mut app = shelf(0, 39, 0, |_| {});
+        app.add_message::<EnemyExplosion>();
+        let start = Vec2::new(20.0 * TILE, ROW as f32 * TILE - 8.0);
+        let ahead = |cells: f32| start + Vec2::new(way * cells * TILE, 0.0);
+        let tank = fly_aside(&mut app, 20.0, way);
+        place_hero(&mut app, ahead(4.0));
+        let soldier = spawn_mook(&mut app, ahead(3.0), 3);
+        let kind = MookKind::AlienBrute;
+        let higher = Vec2::Y * (kind.frame_dims().2 - SPRITE_OFFSET_Y);
+        let brute = spawn_mook(&mut app, ahead(4.0) + higher, 3);
+        app.world_mut().get_mut::<MookExtra>(brute).unwrap().kind = kind;
+        let corpse = spawn_corpse(&mut app, ahead(3.5));
+        // He runs against it.
+        let input = hold(way > 0.0, false, false, way < 0.0);
+        for _ in 0..72 {
+            step_app(&mut app, input);
+            let tip = x_of(&app, tank) + way * 24.0;
+            let hero = player_state(&mut app).0.x;
+            let gaps = [
+                hero,
+                x_of(&app, soldier),
+                x_of(&app, corpse),
+                x_of(&app, brute),
+            ]
+            .map(|x| (x - tip) * way);
+            for (gap, least) in gaps.into_iter().zip([5.0, 5.0, 5.0, 24.0]) {
+                assert!(gap > least - 0.01, "{way}: {gaps:?}");
+            }
+        }
+        let way_of = |x: f32| (x - start.x) * way / TILE;
+        assert!(way_of(x_of(&app, soldier)) > 12.0);
+        assert!(way_of(player_state(&mut app).0.x) > 12.0);
+    }
+}
+
+/// `waistHeight`, `toeHeight`, and `headHeight - 3`: heights of the rays that feel a wall.
+#[test]
+fn a_flying_tank_pushes_only_those_whom_its_sides_touch() {
+    let floor = ROW as f32 * TILE - 8.0;
+    // The lowest and the highest place, from the floor, where the tank pushes him.
+    let cases = [
+        (MookKind::Regular, -15.0, 12.0),
+        (MookKind::BigGuy, -23.0, 12.0),
+        (MookKind::AlienFaceHugger, -9.0, 12.0),
+    ];
+    for (kind, low, high) in cases {
+        for (height, is_pushed) in [
+            (high - 0.5, true),
+            (high + 0.5, false),
+            (low + 0.5, true),
+            (low - 0.5, false),
+        ] {
+            let mut app = shelf(0, 0, 0, |_| {});
+            fly_aside(&mut app, 10.0, 1.0);
+            let at = Vec2::new(13.0 * TILE, floor + height);
+            let mook = spawn_mook(&mut app, at, 3);
+            app.world_mut().get_mut::<MookExtra>(mook).unwrap().kind = kind;
+            for _ in 0..40 {
+                step_app(&mut app, PlayerInput::default());
+            }
+            assert_eq!(x_of(&app, mook) > at.x, is_pushed, "{kind:?}, {height}");
+        }
+    }
+    for (height, is_pushed) in [(-6.5, true), (-7.5, false)] {
+        let mut app = shelf(0, 0, 0, |_| {});
+        fly_aside(&mut app, 10.0, 1.0);
+        let at = Vec2::new(13.0 * TILE, floor + height);
+        let corpse = spawn_corpse(&mut app, at);
+        for _ in 0..40 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        assert_eq!(x_of(&app, corpse) > at.x, is_pushed, "corpse, {height}");
+    }
+}
+
+/// The rear end and the sides of a rising tank are walls as well.
+#[test]
+fn nobody_walks_into_a_flying_tank_from_behind_or_aside() {
+    let mut app = shelf(0, 39, 0, |_| {});
+    let tank = fly_aside(&mut app, 10.0, 1.0);
+    let floor = ROW as f32 * TILE - 8.0;
+    place_hero(&mut app, Vec2::new(10.0 * TILE - 13.0, floor));
+    for _ in 0..12 {
+        step_app(&mut app, hold(false, false, false, true));
+        let gap = x_of(&app, tank) - 8.0 - player_state(&mut app).0.x;
+        assert!(gap > 4.99, "{gap}");
+    }
+
+    let mut app = launch_pad(ROW + 8);
+    // Whoever is too deep inside does not feel the sides.
+    let units = [-11.0, -7.0, -5.0, 5.0, 7.0, 11.0]
+        .map(|x| spawn_mook(&mut app, ON_TANK + Vec2::new(x, -6.0), 3));
+    wait_until(&mut app, "launch", |app| rocket(app).is_some());
+    step_app(&mut app, PlayerInput::default());
+    let gaps = units.map(|unit| x_of(&app, unit) - ON_TANK.x);
+    assert_eq!(gaps, [-13.0, -13.0, -5.0, 5.0, 13.0, 13.0]);
+}
+
+/// `Map.CrushUnitsAgainstWallsHorizontal`: there is a wall up to twice his `width` before
+/// the tank.
+#[test]
+fn a_flying_tank_crushes_those_whom_it_presses_against_a_wall() {
     let wall = COL + 7;
     let mut app = lying_tank(|grid| grid.cells[ROW][wall] = EARTH);
     app.add_message::<EnemyExplosion>();
@@ -300,13 +437,21 @@ fn a_flying_tank_crushes_only_those_before_a_wall() {
     let in_the_way = stand(face - 20.0, floor);
     let at_the_wall = stand(face - 5.0, floor);
     let over_the_tank = stand(face - 5.0, floor + 16.0);
-    wait_until(&mut app, "he is crushed", |app| !lives(app, at_the_wall));
+    let strong = spawn_mook(&mut app, Vec2::new(face - 9.0, floor), 9999);
+    wait_until(&mut app, "he is crushed", |app| {
+        for unit in [in_the_way, at_the_wall] {
+            assert!(!lives(app, unit) || x_of(app, unit) <= face - 5.0);
+        }
+        !lives(app, at_the_wall)
+    });
     let room = face - rocket(&mut app).unwrap().x - 22.0;
     assert!((5.0..=16.0).contains(&room), "{room}");
     wait_until(&mut app, "the hole", |app| {
-        grid(app).raw(wall as i32, ROW as i32) == 0
+        let is_open = grid(app).raw(wall as i32, ROW as i32) == 0;
+        assert!(is_open || x_of(app, strong) <= face - 5.0);
+        is_open
     });
-    assert!(lives(&app, in_the_way) && lives(&app, over_the_tank));
+    assert!(!lives(&app, in_the_way) && lives(&app, over_the_tank));
 }
 
 #[test]

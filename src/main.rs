@@ -165,8 +165,8 @@ use decor::{crumble, drop_pieces, lay_ledges, slide_impaled, strike_decor};
 use dogs::{feed_dogs, grow_dogs, lead_dogs, update_hell_dog_eggs};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
-    burn_units, flash_lit_barrels, resolve_doodad_hits, run_evil_grenades, spawn_doodads,
-    strike_canopies, throw_heroes_up, update_brute_charges, update_checkpoint_flags,
+    burn_units, flash_lit_barrels, push_off_tanks, resolve_doodad_hits, run_evil_grenades,
+    spawn_doodads, strike_canopies, throw_heroes_up, update_brute_charges, update_checkpoint_flags,
     update_checkpoints, update_enemy_bullets, update_falling_blocks, update_lit_barrels,
     update_mook_corpses, update_mooks, update_propane_rockets, update_pure_evil, update_remains,
     update_rescue, update_rescue_cages, update_rolling_barrels, update_saveme_bubbles,
@@ -647,7 +647,7 @@ fn main() {
                         update_falling_blocks,
                         update_rolling_barrels,
                         (update_rescue_cages, update_remains).chain(),
-                        update_propane_rockets,
+                        (update_propane_rockets, push_off_tanks).chain(),
                         (burn_blocks, burn_units).chain(),
                     )
                         .chain(),
