@@ -68,7 +68,6 @@ fn shot_block_app(raw: u8, bullet_y: f32) -> App {
     grid.cells[1][4] = raw;
     let mut app = App::new();
     app.add_message::<crate::player::Explosion>();
-    app.add_message::<crate::player::FlashStun>();
     app.insert_resource(Time::<()>::default());
     app.insert_resource(crate::terrain::TerrainHealth::from_grid(&grid));
     app.insert_resource(grid);

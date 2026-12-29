@@ -151,7 +151,6 @@ fn early_roster_audit_parity_brommando_broracus_macbrover_dredd_indiana_ash_bron
     let mut app12 = flat_test_app();
     app12.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
     app12.insert_resource(ActiveSpecialBuffs::default());
-    app12.add_message::<FlashStun>();
     app12.add_message::<Sfx>();
     let pe12 = app12
         .world_mut()
@@ -823,7 +822,6 @@ fn bullets_erode_and_destroy_dirt_and_bridge_blocks() {
     let hp = TerrainHealth::from_grid(&grid);
     let mut app = App::new();
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
     app.insert_resource(Time::<()>::default());
@@ -1005,7 +1003,6 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
     let mut app = flat_test_app();
     app.insert_resource(ActiveSpecialBuffs::default());
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
     app.add_systems(
         Update,
@@ -1259,7 +1256,6 @@ fn e2e_real_level1a_chew_1tile_tunnel_through_cliff_and_walk_through() {
     app.insert_resource(hp);
     app.insert_resource(crate::terrain::TerrainDirty::default());
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.add_systems(Update, update_bullets.after(update_player));
 
     // Hold Right + Fire: Rambro must chew a 1-tile tunnel through cols 23..=38
@@ -1462,7 +1458,6 @@ fn indiana_whip_windup_wall_clip_and_terrain_chip() {
     app.insert_resource(hp);
     app.insert_resource(crate::terrain::TerrainDirty::default());
     app.insert_resource(CameraShake::default());
-    app.add_message::<FlashStun>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
     let pe = app
@@ -1874,7 +1869,6 @@ fn dredd_remote_rocket_4way_steer_double_speed_boost_fire_detonate_and_camera_fo
     app.insert_resource(ActiveBroDef(bro_defs::BROS[7]));
     app.insert_resource(ActiveSpecialBuffs::default());
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
     let pe = app
@@ -2028,11 +2022,10 @@ fn dredd_remote_rocket_4way_steer_double_speed_boost_fire_detonate_and_camera_fo
 }
 
 #[test]
-fn dredd_tazer_melee_loops_custom_row8_sparks_stuns_and_escalates_damage() {
+fn dredd_tazer_melee_loops_custom_row8_and_sparks() {
     let mut app = flat_test_app();
     app.insert_resource(ActiveBroDef(bro_defs::BROS[7]));
     app.insert_resource(ActiveSpecialBuffs::default());
-    app.add_message::<FlashStun>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
     let pe = app
@@ -2050,10 +2043,7 @@ fn dredd_tazer_melee_loops_custom_row8_sparks_stuns_and_escalates_damage() {
 
     // Press and hold Melee -> enters Bro Dredd's custom stun baton!
     let mut saw_row8_col25 = false;
-    let mut saw_sparks = false;
-    let mut saw_stun = false;
-    let mut saw_shock_dmg = false;
-    let mut saw_plasma_escalation = false;
+    let mut sparks = 0;
     for i in 0..95 {
         step_app(
             &mut app,
@@ -2075,39 +2065,15 @@ fn dredd_tazer_melee_loops_custom_row8_sparks_stuns_and_escalates_damage() {
             saw_row8_col25 = true;
         }
         for ev in app.world_mut().resource_mut::<Messages<VfxEvent>>().drain() {
-            if matches!(ev, VfxEvent::PlasmaTrail { .. }) {
-                saw_sparks = true;
-            }
-        }
-        if app
-            .world_mut()
-            .resource_mut::<Messages<FlashStun>>()
-            .drain()
-            .next()
-            .is_some()
-        {
-            saw_stun = true;
-        }
-        for b in app.world_mut().query::<&Bullet>().iter(app.world()) {
-            if b.def.damage == 1 {
-                saw_shock_dmg = true;
-            }
-            if b.def.damage >= 6 {
-                saw_plasma_escalation = true;
-            }
+            sparks += usize::from(matches!(ev, VfxEvent::TazerSpark { .. }));
         }
     }
     assert!(
         saw_row8_col25,
         "Bro Dredd tazer renders row 8 cols 25..31 of 7_body.rgba"
     );
-    assert!(saw_sparks, "tazer emits cyan electric sparks");
-    assert!(saw_stun, "tazer stuns enemies ahead");
-    assert!(saw_shock_dmg, "tazer deals initial damage=1 shock pulses");
-    assert!(
-        saw_plasma_escalation,
-        "holding tazer past 12 shocks escalates to lethal plasma damage"
-    );
+    // One of them for each frame of the animation, and not for each of the game.
+    assert!((40..=44).contains(&sparks), "{sparks}");
     assert!(
         app.world()
             .resource::<ActiveSpecialBuffs>()
@@ -2151,7 +2117,6 @@ fn indiana_whip_point_blank_against_wall_never_panics() {
     app.insert_resource(hp);
     app.insert_resource(crate::terrain::TerrainDirty::default());
     app.insert_resource(CameraShake::default());
-    app.add_message::<FlashStun>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
     app.add_systems(Update, update_special_buffs.after(update_player));
@@ -2630,7 +2595,6 @@ fn ash_custom_chainsaw_melee_ground_impale_and_jumping_slam() {
     app.insert_resource(ActiveSpecialBuffs::default());
     app.insert_resource(hp);
     app.insert_resource(crate::terrain::TerrainDirty::default());
-    app.add_message::<FlashStun>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
     let pe = app
@@ -3285,7 +3249,6 @@ fn macbrover_turkey_special_throws_instantly_lures_mooks_and_detonates_at_zero_a
     app.insert_resource(ActiveSpecialBuffs::default());
     app.insert_resource(crate::DoodadSprites::default());
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
     app.add_message::<crate::vfx::VfxEvent>();
     app.add_systems(
@@ -4121,7 +4084,6 @@ fn broracus_flamethrower_dual_stream_and_flame_wave_grenade_bfs_flood() {
     app.insert_resource(ActiveBroDef(bro_defs::BROS[2]));
     app.insert_resource(ActiveSpecialBuffs::default());
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
     app.add_message::<VfxEvent>();
     app.add_message::<Sfx>();
@@ -4356,7 +4318,6 @@ fn rambro_frag_grenade_has_500_gravity_enemy_bonk_warning_pulse_and_throwback() 
     app.insert_resource(ActiveBroDef(*bro_defs::by_id(0).unwrap()));
     app.insert_resource(ActiveSpecialBuffs::default());
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
     app.add_message::<PanicPulse>();
     app.add_message::<Sfx>();
@@ -4942,7 +4903,6 @@ fn brodell_airstrike_beacon_summons_5_diagonal_red_white_blue_missiles_and_burns
     app.insert_resource(ActiveBroDef(*bro_defs::by_id(3).unwrap()));
     app.insert_resource(ActiveSpecialBuffs::default());
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
@@ -5230,7 +5190,6 @@ fn brohard_flashbang_bfs_cloud_blinds_mooks_around_corners_without_destroying_te
     app.insert_resource(ActiveBroDef(*bro_defs::by_id(4).unwrap()));
     app.insert_resource(ActiveSpecialBuffs::default());
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.add_message::<BlindPulse>();
     app.add_message::<FreezePulse>();
     app.add_message::<Sfx>();
@@ -5545,7 +5504,6 @@ fn snake_hologram_floor_activation_flipping_off_teleport_and_lethal_autosave() {
         white: Handle::default(),
     });
     app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
@@ -10437,6 +10395,7 @@ fn broniversal_serum_lasts_six_and_a_half_seconds_and_revives_corpses() {
             hp: 0,
             time: 0.0,
             is_hurt: false,
+            shock: default(),
         },
         Sprite::default(),
         Transform::from_xyz(hero_feet.x + 40.0, hero_feet.y + SPRITE_OFFSET_Y, 0.0),

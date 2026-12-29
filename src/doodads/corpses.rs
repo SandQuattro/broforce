@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use super::evil_grenades::{Dropped, drop_grenade};
 use super::mook_kinds::MookKind;
 use super::mooks::{MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL};
+use super::shocks::Shock;
 use super::thrown_mooks::DEADLY_FALL_SPEED;
 use super::{DoodadSprites, EnemyClock, Z_ENEMY, feet_of, frame_rect};
 use crate::acid;
@@ -47,6 +48,7 @@ pub struct MookCorpse {
     pub time: f32,
     /// He was hurt after his death. [`crate::undead_bomber::burn_fuses`] looks at it.
     pub is_hurt: bool,
+    pub shock: Shock,
 }
 
 impl MookCorpse {
@@ -72,7 +74,8 @@ impl MookCorpse {
     /// `AnimateFallingDeath` and `AnimateActualDeath`.
     pub fn cell(&self, lies: bool) -> Rect {
         let frame = |time: f32| (self.time / time) as usize;
-        let (col, row) = match (self.kind, lies) {
+        let shocked = self.shock.dead_cell(self.kind, lies, self.time);
+        let (col, row) = shocked.unwrap_or_else(|| match (self.kind, lies) {
             (MookKind::AlienBrute, false) => (frame(0.033).min(4), 6),
             (MookKind::AlienBrute, true) => ((2 + frame(0.045)).min(8), 0),
             (MookKind::AlienMelter, false) => (20 + frame(melter::FRAME_TIME) % 12, 2),
@@ -80,7 +83,7 @@ impl MookCorpse {
             (MookKind::AlienMosquito | MookKind::LostSoul, false) => (4 + frame(0.0334) % 3, 0),
             (MookKind::AlienMosquito | MookKind::LostSoul, true) => (4 + frame(0.0334) % 4, 0),
             _ => (4 + usize::from(lies), 0),
-        };
+        });
         let (w, h, _) = self.kind.frame_dims();
         let corner = Vec2::new(col as f32 * w, row as f32 * h);
         Rect::from_corners(corner, corner + Vec2::new(w, h))
@@ -128,6 +131,7 @@ pub(crate) fn spawn_mook_corpse(
         grounded: false,
         time: 0.0,
         is_hurt: false,
+        shock: who.shock,
     };
     let rect = body.cell(false);
     let mut corpse = commands.spawn((

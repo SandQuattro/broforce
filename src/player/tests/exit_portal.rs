@@ -503,6 +503,7 @@ fn a_body_in_the_portal_bursts() {
         grounded: false,
         time: 0.0,
         is_hurt: false,
+        shock: default(),
     };
     let tf = Transform::from_translation((PORTAL + Vec2::new(0.0, 5.0)).extend(0.0));
     app.world_mut().spawn((corpse, Sprite::default(), tf));

@@ -122,6 +122,12 @@ pub struct BloodDrop {
     life: f32,
 }
 
+/// Whether [`burst_bodies`] tears a body with so much health.
+pub fn flies_apart(kind: MookKind, hp: i32) -> bool {
+    let explodes = kind.is_bomber() || kind.is_boomer() || kind == MookKind::AlienMelter;
+    hp < BURSTS_BELOW && !explodes && !kind.gibs().is_empty()
+}
+
 /// The speed of a body after `TestVanDammeAnim.Death`: a part of the blow, 25
 /// px/s, and a jump of 5 px. This speed gives the same time in the air as both.
 pub fn thrown_by(blow: Vec2) -> Vec2 {
@@ -216,7 +222,7 @@ pub fn burst_bodies(
     >,
 ) {
     for (entity, body, tf, grenade) in &bodies {
-        if body.hp >= BURSTS_BELOW || body.kind.gibs().is_empty() {
+        if !flies_apart(body.kind, body.hp) {
             continue;
         }
         commands.entity(entity).try_despawn();

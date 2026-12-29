@@ -12,10 +12,12 @@ use super::mook_kinds::MookKind;
 use super::mook_mind::{Foe, Mind, Nature, Senses, Word};
 use super::mook_spawn::MOOK_CANOPY;
 use super::reflexes::{Reflexes, smoking};
+use super::shocks::Shock;
+use super::tear_gas::Choke;
 use super::thrown_mooks::ThrownMook;
 use super::{DoodadSprites, EnemyClock, Z_ENEMY_BULLET, feet_of};
 use crate::acid::Acid;
-use crate::alien_war::{JAWS, JAWS_AT, Sides};
+use crate::alien_war::{DOG_JAWS, Sides, XENOMORPH_JAWS};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::boomer;
@@ -133,6 +135,8 @@ pub struct MookExtra {
     pub shield_damage: i32,
     /// `damagedDisableAttackTime`: a dog does not bite so soon after a blow.
     pub numb_jaws: f32,
+    /// Whether a dog bites at the moment.
+    pub bites: bool,
     pub jetpack_y: f32,
     /// For how long one with a jetpack has been alerted.
     pub alerted_for: f32,
@@ -181,6 +185,9 @@ pub struct MookExtra {
     /// How long he runs on without his head (`decapitationCounter`).
     pub headless: Option<f32>,
     pub acid: Option<Acid>,
+    pub shock: Shock,
+    /// Whether he chokes on the tear gas while he is [`Self::dazed`].
+    pub choke: Option<Choke>,
     /// `xIBlast`: the wind of the exit portal takes him along.
     pub blast_x: f32,
 }
@@ -894,11 +901,11 @@ pub fn update_mooks(
                     emit_sfx(&mut sfx, kind.leap_cry());
                 }
                 ex.numb_jaws -= dt;
-                if deed.fires && ex.numb_jaws <= 0.0 {
-                    // `MookDog.RunFiring`.
-                    let (jaws, size) = (pos + Vec2::Y * 4.0, MookKind::Regular.unit_size());
+                ex.bites = deed.fires && ex.numb_jaws <= 0.0;
+                if ex.bites {
+                    let size = MookKind::Regular.unit_size();
                     (touches_hero, touches_rider) =
-                        meets(&|at| unit_in_reach(jaws, Vec2::splat(6.0), at, size));
+                        meets(&|at| DOG_JAWS.hold(pos, mook.facing, at, size));
                 }
                 if ex.blast_x.abs() > 20.0 {
                     dir = 0.0;
@@ -1014,10 +1021,9 @@ pub fn update_mooks(
             dir = led_by.side();
             keys = Some(led_by);
             if kind == MookKind::AlienXenomorph && led.as_deref().is_some_and(|led| led.bites) {
-                // `AlienXenomorph.RunFiring`.
-                let jaws = pos + JAWS_AT * Vec2::new(mook.facing, 1.0);
                 let size = MookKind::Regular.unit_size();
-                (touches_hero, touches_rider) = meets(&|at| unit_in_reach(jaws, JAWS, at, size));
+                (touches_hero, touches_rider) =
+                    meets(&|at| XENOMORPH_JAWS.hold(pos, mook.facing, at, size));
             }
         } else {
             if let Some(ex) = extra.as_deref_mut() {
@@ -1043,7 +1049,8 @@ pub fn update_mooks(
         }
 
         if is_blind && kind != MookKind::AlienBrute {
-            // Only the others feel the bites of a blind one (`firingPlayerNum`).
+            // Only the others feel the bites of a blind one (`firingPlayerNum`,
+            // [`crate::alien_war::wage_war`]).
             (touches_hero, touches_rider) = (false, false);
         }
         if touches_hero && !piloted_tank {
@@ -1458,8 +1465,11 @@ pub fn update_mooks(
         let airborne = !mook.grounded && !on_chute && !climbs;
         let stands = !moving && mook.grounded && !dancing;
         let pose = (extra.as_deref())
-            .filter(|_| nature.is_some() && stands && raised_hands.is_none())
+            .filter(|_| stands && raised_hands.is_none())
             .and_then(|ex| match ex.mind.smokes() {
+                _ if ex.shock.is_on() => Some(ex.shock.pose(mook.frame)),
+                _ if ex.choke.is_some() => ex.choke.map(|choke| choke.pose()),
+                _ if nature.is_none() => None,
                 Some(time) if kind == MookKind::Suicide => Some(smoking(time)),
                 _ => ex.reflexes.pose(kind, is_curious),
             });
@@ -1475,12 +1485,12 @@ pub fn update_mooks(
             rate
         } else if dancing {
             0.066
+        } else if let Some(pose) = pose {
+            pose.frame_time
         } else if kind == MookKind::AlienBrute
             && let Some(ex) = extra.as_deref()
         {
             ex.brute.pose(&mook, dir != 0.0).0
-        } else if let Some(pose) = pose {
-            pose.frame_time
         } else if moving && !airborne {
             run_rate * if lifts_weight { 1.65 } else { 1.0 }
         } else {
@@ -1561,6 +1571,8 @@ pub fn update_mooks(
             ((first + mook.frame.max(0) % 12) as usize, row)
         } else if kind.is_dog() && on_chute {
             (2, 3)
+        } else if let Some(pose) = pose {
+            pose.cell
         } else if kind == MookKind::AlienBrute
             && let Some(ex) = extra.as_deref()
         {
@@ -1569,8 +1581,6 @@ pub fn update_mooks(
             led.climbing_cell(pos)
         } else if airborne {
             kind.jump_cell(mook.vel, mook.frame)
-        } else if let Some(pose) = pose {
-            pose.cell
         } else if moving && mook.grounded {
             ((mook.frame.max(0) % run_frames) as usize, run_row)
         } else if kind == MookKind::AlienXenomorph {
@@ -1694,7 +1704,13 @@ pub fn update_mooks(
                 let muzzle = pos + Vec2::new(mook.facing * 12.0, 8.0);
                 let vel = Vec2::new(mook.facing * 100.0, 0.0);
                 let wobble = crate::hanging::chance(time.elapsed_secs() + muzzle.x);
-                crate::enemies::EnemyRocket::seeking(vel, wobble).launch(
+                let knows = (extra.as_deref()).is_some_and(|ex| ex.mind.knows_hero());
+                let launch = if knows {
+                    crate::enemies::EnemyRocket::seeking
+                } else {
+                    crate::enemies::EnemyRocket::unaimed
+                };
+                launch(vel, wobble).launch(
                     &mut commands,
                     sprites.enemy_rocket.clone(),
                     muzzle.extend(Z_ENEMY_BULLET + 0.1),

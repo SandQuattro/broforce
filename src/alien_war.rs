@@ -21,11 +21,34 @@ const SEEN_MARGIN: Vec2 = Vec2::new(80.0, 64.0);
 const SCARES_WITHIN: Vec2 = Vec2::splat(36.0);
 const SCARE_TIME: f32 = 2.0;
 const SCARES_EACH: f32 = 0.2;
-/// `AlienXenomorph.RunFiring`: the middle of the jaws from its feet, their reach,
-/// and the damage.
-pub const JAWS_AT: Vec2 = Vec2::new(11.0, 6.0);
-pub const JAWS: Vec2 = Vec2::new(3.0, 8.0);
-const BITE_DAMAGE: i32 = 6;
+/// `AlienXenomorph.RunFiring`.
+pub const XENOMORPH_JAWS: Jaws = Jaws {
+    at: Vec2::new(11.0, 6.0),
+    reach: Vec2::new(3.0, 8.0),
+    damage: 6,
+};
+/// `MookDog.RunFiring`.
+pub const DOG_JAWS: Jaws = Jaws {
+    at: Vec2::new(0.0, 4.0),
+    reach: Vec2::splat(6.0),
+    damage: 3,
+};
+
+/// What a unit bites with.
+pub struct Jaws {
+    /// Their middle, from the feet of one who looks to the right.
+    at: Vec2,
+    reach: Vec2,
+    damage: i32,
+}
+
+impl Jaws {
+    /// Whether they get at a unit of this size.
+    pub fn hold(&self, feet: Vec2, facing: f32, unit: Vec2, size: Vec2) -> bool {
+        let middle = feet + self.at * Vec2::new(facing, 1.0);
+        unit_in_reach(middle, self.reach, unit, size)
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Fighter {
@@ -38,6 +61,10 @@ impl Fighter {
     /// The box test of `Map`.
     pub fn is_in_reach(&self, point: Vec2, reach: Vec2) -> bool {
         unit_in_reach(point, reach, self.feet, self.kind.unit_size())
+    }
+
+    fn is_foe_of(&self, other: &Self) -> bool {
+        self.kind.is_enemy_of_mooks() != other.kind.is_enemy_of_mooks()
     }
 
     /// Where `Map.CanSeeNPCEnemyUnit` looks for him.
@@ -88,8 +115,8 @@ pub fn muster(
     }
 }
 
-/// What the aliens do to the soldiers: the alerted ones frighten them, and a
-/// xenomorph bites. [`crate::doodads::update_mooks`] sees to the hero.
+/// What the enemies do to each other: the alerted aliens frighten the soldiers, and
+/// the xenomorphs and the dogs bite. [`crate::doodads::update_mooks`] sees to the hero.
 #[allow(clippy::too_many_arguments)]
 pub fn wage_war(
     mut commands: Commands,
@@ -115,15 +142,10 @@ pub fn wage_war(
             continue;
         };
         let feet = feet_of(tf, ex.kind.frame_dims().2);
-        let (facing, vel) = (mook.facing, mook.vel);
-        let led = minds.get(alien.who).ok();
-        let is_alerted = led.is_some_and(|led| led.hurries) || ex.brute.on || ex.suicide_armed;
+        let hurries = minds.get(alien.who).is_ok_and(|led| led.hurries);
+        let is_alerted = hurries || ex.brute.on || ex.suicide_armed;
         let is_upset = mook.stun > 0.0 || ex.panic > 0.0 || ex.burning > 0.0;
-        if !mook.alive || is_upset {
-            continue;
-        }
-        let bites = ex.kind == MookKind::AlienXenomorph && led.is_some_and(|led| led.bites);
-        if scares && is_alerted {
+        if scares && is_alerted && mook.alive && !is_upset {
             let near = |soldier: &&Fighter| soldier.is_in_reach(feet, SCARES_WITHIN);
             for soldier in sides.soldiers.iter().filter(near) {
                 let Ok((mut mook, mut ex, tf)) = mooks.get_mut(soldier.who) else {
@@ -134,15 +156,32 @@ pub fn wage_war(
                 scare(unit, away, (SCARE_TIME, false), &mut fb.sfx, &mut fb.vfx);
             }
         }
-        if !bites {
+    }
+    let everybody = || sides.aliens.iter().chain(&sides.soldiers);
+    for biter in everybody() {
+        let Ok((mook, mut ex, tf)) = mooks.get_mut(biter.who) else {
+            continue;
+        };
+        let (jaws, bites) = match biter.kind {
+            MookKind::AlienXenomorph => (
+                XENOMORPH_JAWS,
+                minds.get(biter.who).is_ok_and(|led| led.bites),
+            ),
+            _ => (DOG_JAWS, std::mem::take(&mut ex.bites)),
+        };
+        if !bites || !mook.alive {
             continue;
         }
-        let jaws = feet + JAWS_AT * Vec2::new(facing, 1.0);
-        let victim = sides.soldiers.iter().find(|soldier| {
-            let lives = |who| mooks.get(who).is_ok_and(|(mook, ..)| mook.alive);
-            soldier.is_in_reach(jaws, JAWS) && lives(soldier.who)
+        let feet = feet_of(tf, biter.kind.frame_dims().2);
+        let (facing, vel, is_blind) = (mook.facing, mook.vel, ex.blind > 0.0);
+        let victim = everybody().find(|unit| {
+            let size = unit.kind.unit_size();
+            unit.who != biter.who
+                && (is_blind || unit.is_foe_of(biter))
+                && jaws.hold(feet, facing, unit.feet, size)
+                && mooks.get(unit.who).is_ok_and(|(mook, ..)| mook.alive)
         });
-        let Some(victim) = victim.map(|soldier| soldier.who) else {
+        let Some(victim) = victim.map(|unit| unit.who) else {
             continue;
         };
         if let Ok((mut mook, mut ex, tf)) = mooks.get_mut(victim) {
@@ -152,10 +191,10 @@ pub fn wage_war(
                 &mut enemy_booms,
                 sprites.as_deref(),
                 (victim, &mut mook, &mut ex, tf),
-                BITE_DAMAGE,
+                jaws.damage,
                 gore::thrown_by(vel),
             );
-            emit_sfx(&mut fb.sfx, MookKind::AlienXenomorph.voice(Sfx::Melee));
+            emit_sfx(&mut fb.sfx, biter.kind.voice(Sfx::Melee));
         }
     }
 }

@@ -9,8 +9,8 @@ use crate::cutscene::CutsceneState;
 use crate::doodads::checkpoints::{Checkpoint, update_checkpoint_flags, update_checkpoints};
 use crate::doodads::enemy_bullets::{EnemyBullet, update_enemy_bullets};
 use crate::doodads::hits::resolve_doodad_hits;
-use crate::doodads::mooks::{Mook, MookExtra};
-use crate::doodads::pulses::{apply_flash_stun, apply_freeze_pulse};
+use crate::doodads::mooks::Mook;
+use crate::doodads::pulses::apply_freeze_pulse;
 use crate::doodads::pure_evil::PureEvil;
 use crate::parallax::TILE;
 use crate::player::{Bullet, PlayerLife, SPRITE_OFFSET_Y};
@@ -425,43 +425,6 @@ fn xebro_sword_hitbox_hits_multiple_mooks() {
     for e in mooks {
         assert!(app.world().get_entity(e).is_err(), "sword kills mook");
     }
-}
-
-#[test]
-fn a_stun_pulse_reaches_nearby_mooks() {
-    let Some(level) = real_level() else {
-        return;
-    };
-    let mut app = spawn_world(level);
-    let pos = Vec2::new(200.0, 200.0);
-    let gun = app.world_mut().spawn(()).id();
-    let mook_e = app
-        .world_mut()
-        .spawn((
-            Mook {
-                vel: Vec2::ZERO,
-                facing: 1.0,
-                grounded: true,
-                frame: 0,
-                frame_counter: 0.0,
-                gun_frame: 0,
-                fire_timer: 0.0,
-                fire_anim: 0.0,
-                alive: true,
-                gun,
-                stun: 0.0,
-            },
-            MookExtra::default(),
-            Transform::from_xyz(pos.x, pos.y + 2.0, 0.0),
-        ))
-        .id();
-    app.world_mut()
-        .resource_mut::<Messages<crate::player::FlashStun>>()
-        .write(crate::player::FlashStun { pos, radius: 48.0 });
-    app.add_systems(Update, apply_flash_stun);
-    app.update();
-    assert_eq!(app.world().get::<Mook>(mook_e).unwrap().stun, 3.0);
-    assert_eq!(app.world().get::<MookExtra>(mook_e).unwrap().dazed, 3.0);
 }
 
 #[test]

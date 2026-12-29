@@ -437,7 +437,7 @@ fn a_slab_gives_way_to_a_grenade() {
         let mut grid = slab();
         grid.cells[5][3] = block;
         let mut app = with_hero(grid, Vec2::new(16.0, 8.0));
-        app.add_message::<Explosion>().add_message::<FlashStun>();
+        app.add_message::<Explosion>();
         app.add_systems(
             Update,
             update_grenades.before(crate::terrain::update_falling_slabs),

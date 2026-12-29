@@ -29,6 +29,8 @@ mod mooks;
 mod pulses;
 mod pure_evil;
 mod reflexes;
+mod shocks;
+mod tear_gas;
 #[cfg(test)]
 mod tests;
 mod thrown_mooks;
@@ -78,9 +80,14 @@ pub(crate) use mooks::{
     wall_ahead,
 };
 pub use mooks::{Mook, MookExtra, MookGun, update_mooks};
-pub use pulses::{apply_flash_stun, apply_freeze_pulse, apply_panic_pulses};
+pub use pulses::{apply_freeze_pulse, apply_panic_pulses};
 pub(crate) use pulses::{disarm_shield, scare};
 pub use pure_evil::{PureEvil, update_pure_evil};
+pub use shocks::{Shock, plasma_after, run_shocks};
+pub(crate) use tear_gas::burst_gas;
+pub use tear_gas::run_tear_gas;
+#[cfg(test)]
+pub use tear_gas::{GasCloud, GasVent};
 pub(crate) use thrown_mooks::back_flying_cell;
 pub use thrown_mooks::{ThrownMook, update_thrown_mooks};
 

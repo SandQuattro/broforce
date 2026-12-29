@@ -5,7 +5,7 @@ use super::climbers::{alien, at, cave, feet, hunts, idle, mook};
 use super::runners::last_place;
 use super::*;
 use crate::alien_ai::run_climbers;
-use crate::alien_war::{muster, wage_war};
+use crate::alien_war::{DOG_JAWS, XENOMORPH_JAWS, muster, wage_war};
 use crate::dogs::Growing;
 use crate::doodads::{
     DoodadSprites, EnemyBullet, Mook, MookCorpse, MookExtra, MookKind, run_blindness,
@@ -20,6 +20,7 @@ const XENOMORPH: MookKind = MookKind::AlienXenomorph;
 const MELTER: MookKind = MookKind::AlienMelter;
 const BRUTE: MookKind = MookKind::AlienBrute;
 const SOLDIER: MookKind = MookKind::Regular;
+const DOG: MookKind = MookKind::Dog;
 
 /// A long hall; the hero is behind a wall at its left end.
 fn front() -> App {
@@ -109,6 +110,135 @@ fn a_bite_takes_one_victim() {
     assert_eq!(dead(&app), 1);
     assert_eq!(heard(&app, XENOMORPH.voice(Sfx::Melee)), 1);
     wait_until(&mut app, "it bites on", |app| dead(app) > 1);
+}
+
+/// What the units lose, blow by blow.
+fn losses(app: &mut App, units: &[Entity], seconds: usize) -> Vec<i32> {
+    let health = |app: &App, unit| app.world().get::<MookExtra>(unit).map(|ex| ex.hp);
+    let mut lost = vec![];
+    for _ in 0..seconds * 60 {
+        let before: Vec<_> = units.iter().map(|&unit| health(app, unit)).collect();
+        step_app(app, idle());
+        for (&unit, before) in units.iter().zip(before) {
+            let blow = before.zip(health(app, unit)).map(|(old, new)| old - new);
+            lost.extend(blow.filter(|&blow| blow != 0));
+        }
+    }
+    lost
+}
+
+/// `MookDog.RunFiring` with `firingPlayerNum` 5: it hurts the soldiers, too.
+#[test]
+fn a_blind_dog_bites_the_soldiers_around_it() {
+    for is_blind in [true, false] {
+        let mut app = front();
+        let dog = alien(&mut app, DOG, at(20, 1), false);
+        let fed = [17, 19, 21, 23].map(|col| dummy(&mut app, MookKind::BigGuy, at(col, 1)));
+        alert_soldier(&mut app, dog);
+        if is_blind {
+            app.world_mut().get_mut::<MookExtra>(dog).unwrap().blind = 9.0;
+        }
+        let lost = losses(&mut app, &fed, 6);
+        assert_eq!(!lost.is_empty(), is_blind, "{lost:?}");
+        assert!(lost.iter().all(|&damage| damage == 3), "{lost:?}");
+        assert_eq!(extra(&app, dog).hp, DOG.health(), "it does not bite itself");
+    }
+}
+
+/// `DoesPlayerNumDamage` of -1 and -2.
+#[test]
+fn a_dog_bites_an_alien() {
+    let mut app = front();
+    let dog = alien(&mut app, DOG, at(12, 1), false);
+    face(&mut app, dog, 1.0);
+    let brutes = [18, 22, 26].map(|col| dummy(&mut app, BRUTE, at(col, 1)));
+    let bark = DOG.voice(Sfx::Melee);
+    wait_until(&mut app, "it bites", |app| heard(app, bark) > 0);
+    let lost = brutes.map(|brute| BRUTE.health() - extra(&app, brute).hp);
+    assert_eq!(lost.iter().sum::<i32>(), 3, "{lost:?}");
+}
+
+/// `AlienXenomorph.RunFiring` with `firingPlayerNum` 5.
+#[test]
+fn a_blind_xenomorph_bites_the_other_aliens() {
+    for (is_blind, brute_at) in [(true, 18), (true, 30), (false, 18)] {
+        let mut app = front();
+        let xenomorph = alien(&mut app, XENOMORPH, at(14, 1), true);
+        face(&mut app, xenomorph, 1.0);
+        let prey = dummy(&mut app, MookKind::BigGuy, at(18, 1));
+        let brute = dummy(&mut app, BRUTE, at(brute_at, 1));
+        if is_blind {
+            app.world_mut()
+                .get_mut::<MookExtra>(xenomorph)
+                .unwrap()
+                .blind = 9.0;
+        }
+        wait_until(&mut app, "it bites", |app| {
+            heard(app, XENOMORPH.voice(Sfx::Melee)) > 0
+        });
+        let is_bitten = extra(&app, brute).hp == BRUTE.health() - 6;
+        assert_eq!(is_bitten, is_blind && brute_at == 18);
+        let is_hurt = extra(&app, prey).hp < MookKind::BigGuy.health();
+        assert_eq!(is_hurt, !is_bitten, "one victim");
+    }
+}
+
+#[test]
+fn the_jaws_are_before_the_biter() {
+    let size = SOLDIER.unit_size();
+    for (jaws, middle, reach) in [(XENOMORPH_JAWS, 11.0, 3.0), (DOG_JAWS, 0.0, 6.0)] {
+        for facing in [1.0, -1.0] {
+            let holds = |x: f32| jaws.hold(Vec2::ZERO, facing, Vec2::X * x * facing, size);
+            let most = reach + size.x;
+            let ends = [middle - most, middle + most];
+            assert!(
+                holds(ends[0] + 0.1) && holds(ends[1] - 0.1),
+                "{middle} {facing}"
+            );
+            assert!(
+                !holds(ends[0] - 0.1) && !holds(ends[1] + 0.1),
+                "{middle} {facing}"
+            );
+        }
+    }
+}
+
+/// `CanFire` of a stunned one, and `damagedDisableAttackTime`.
+#[test]
+fn a_blow_ends_the_bites() {
+    for (kind, stun, numb) in [(XENOMORPH, 9.0, 0.0), (DOG, 9.0, 0.0), (DOG, 0.0, 9.0)] {
+        let mut app = front();
+        let biter = alien(&mut app, kind, at(12, 1), false);
+        face(&mut app, biter, 1.0);
+        let foe = if kind == DOG { BRUTE } else { MookKind::BigGuy };
+        let prey = [18, 22, 26].map(|col| dummy(&mut app, foe, at(col, 1)));
+        let sound = kind.voice(Sfx::Melee);
+        wait_until(&mut app, "it bites", |app| heard(app, sound) > 0);
+        let world = app.world_mut();
+        let mut mooks = world.query::<(&mut Mook, &mut MookExtra)>();
+        let (mut mook, mut ex) = mooks.get_mut(world, biter).unwrap();
+        (mook.stun, ex.numb_jaws) = (stun, numb);
+        assert!(losses(&mut app, &prey, 2).is_empty(), "{kind:?} {stun}");
+    }
+}
+
+/// Two dogs may bite in the same frame.
+#[test]
+fn nobody_dies_of_two_bites() {
+    let mut app = front();
+    let snap = |mut mooks: Query<&mut MookExtra>| {
+        for mut ex in &mut mooks {
+            ex.bites = ex.kind == DOG;
+        }
+    };
+    app.add_systems(Update, snap.after(update_mooks).before(wage_war));
+    for _ in 0..2 {
+        dummy(&mut app, DOG, at(20, 1));
+    }
+    let melter = dummy(&mut app, MELTER, at(20, 1));
+    app.world_mut().get_mut::<MookExtra>(melter).unwrap().hp = 1;
+    wait_until(&mut app, "it dies", |app| !is_alive(app, melter));
+    assert_eq!(heard(&app, DOG.voice(Sfx::Melee)), 1);
 }
 
 #[test]

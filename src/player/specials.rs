@@ -6,7 +6,7 @@ use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::block_fires::Ignition;
 use crate::cutscene::CutsceneState;
-use crate::doodads::{Blaze, BlindPulse};
+use crate::doodads::{Blaze, BlindPulse, burst_gas};
 use crate::input::PlayerInput;
 use crate::slime::SlimeSpill;
 use crate::terrain::{TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid};
@@ -115,14 +115,6 @@ pub struct DelayExplosion {
     pub damage: i32,
     pub units: UnitBlast,
     pub blaze: Blaze,
-}
-
-/// Explosion event emitted when a grenade fuse ends (`Grenade.Death`).
-/// FlashBang stun pulse (does not damage, blinds Mooks in radius).
-#[derive(Message)]
-pub struct FlashStun {
-    pub pos: Vec2,
-    pub radius: f32,
 }
 
 /// Freeze pulse emitted by Demolition Bro's Freeze Bomb (`FreezeGrenade`).
@@ -263,6 +255,8 @@ pub struct UnitBlast {
     pub is_own: bool,
     /// `DamageType.Fire`: it sets the enemies alight.
     pub is_fire: bool,
+    /// `DamageType.Plasma`: whomever it hurts blows up a moment later, too.
+    pub is_plasma: bool,
 }
 
 impl UnitBlast {
@@ -276,6 +270,7 @@ impl UnitBlast {
             rise: 0.0,
             is_own: false,
             is_fire: false,
+            is_plasma: false,
         }
     }
 
@@ -293,6 +288,13 @@ impl UnitBlast {
     pub const fn fiery(self) -> Self {
         Self {
             is_fire: true,
+            ..self
+        }
+    }
+
+    pub const fn charging(self) -> Self {
+        Self {
+            is_plasma: true,
             ..self
         }
     }
@@ -1262,10 +1264,7 @@ pub fn update_grenades(
         MessageWriter<Explosion>,
         Option<ResMut<Messages<GrenadeBlast>>>,
     ),
-    (mut stuns, mut blinds): (
-        MessageWriter<FlashStun>,
-        Option<ResMut<Messages<BlindPulse>>>,
-    ),
+    mut blinds: Option<ResMut<Messages<BlindPulse>>>,
     mut panics: Option<ResMut<Messages<PanicPulse>>>,
     mut shake: Option<ResMut<CameraShake>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
@@ -1571,7 +1570,8 @@ pub fn update_grenades(
                     }
                     _ if molotov_fire.is_some()
                         || freeze_bomb.is_some()
-                        || martini_shard.is_some() =>
+                        || martini_shard.is_some()
+                        || def.class == "GrenadeTearGas" =>
                     {
                         let hit_y =
                             collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
@@ -1859,6 +1859,11 @@ pub fn update_grenades(
                 commands.entity(entity).try_despawn();
                 continue;
             }
+            if !out && def.class == "GrenadeTearGas" {
+                burst_gas(&mut commands, next, &mut sfx, &mut vfx);
+                commands.entity(entity).try_despawn();
+                continue;
+            }
             if !out && freeze_bomb.is_some() {
                 // `FlashBang.MakeEffects` (`FlashBang.cs:13-21`) for Demolition Bro's
                 // `DemolitionBroFreezeBomb` (`FreezeExplosion` prefab): spawns `FREEZE_CLOUD`
@@ -1898,21 +1903,13 @@ pub fn update_grenades(
                 continue;
             }
             if g.life <= 0.0 || detonate {
-                // Neither of them blows up.
-                if matches!(def.class, "FlashBang" | "GrenadeTearGas") {
-                    stuns.write(FlashStun {
-                        pos: next,
-                        radius: def.range,
-                    });
-                } else {
-                    let boom = Explosion {
-                        pos: next,
-                        radius: def.range,
-                        damage: def.damage,
-                        ..default()
-                    };
-                    blow_up_grenade(&mut booms, &mut grenades, boom, GRENADE_LIFT);
-                }
+                let boom = Explosion {
+                    pos: next,
+                    radius: def.range,
+                    damage: def.damage,
+                    ..default()
+                };
+                blow_up_grenade(&mut booms, &mut grenades, boom, GRENADE_LIFT);
                 match def.class {
                     "GrenadeCluster" if flame_wave_tag.is_some() => {
                         // B.A. Broracus `GrenadeFlameWave`: spawns BFS-flooding

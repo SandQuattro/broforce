@@ -647,10 +647,10 @@ pub fn update_player(
         (input.move_x, run_speed)
     };
     if def.id == 7
-        && move_x.abs() > 0.1
-        && let Some(b) = fb.buffs.as_deref_mut()
+        && input.move_x != 0.0
+        && let Some((_, count)) = (fb.buffs.as_deref_mut()).and_then(|b| b.dredd_tased.as_mut())
     {
-        b.dredd_tazer_hits = 0;
+        *count = 0;
     }
 
     // --- Facing. ---

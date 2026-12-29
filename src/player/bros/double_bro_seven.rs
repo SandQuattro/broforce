@@ -51,6 +51,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
+use crate::hanging::chance;
 use crate::parallax::TILE;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -882,7 +883,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                         ctx.commands.spawn((
                             Grenade {
                                 vel: Vec2::new(TEARGAS_THROW_VEL.x * dir, TEARGAS_THROW_VEL.y),
-                                life: 1.4,
+                                life: 2.0 + chance(origin.x),
                                 spin: dir * 12.0,
                                 def: tg_def,
                                 stuck: false,

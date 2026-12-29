@@ -9,6 +9,7 @@ use super::mook_kinds::MookKind;
 use super::mooks::{Mook, MookExtra};
 use super::pulses::disarm_shield;
 use super::pure_evil::{PureEvil, SatanAi};
+use super::shocks::{MOST_SHIELD_DAMAGE, passes_shield, show_shock};
 use super::thrown_mooks::ThrownMook;
 use super::{DoodadSprites, feet_of};
 use crate::acid;
@@ -334,6 +335,20 @@ pub fn apply_explosions(
                     continue;
                 }
             }
+            if units.is_plasma
+                && dist < units.kill
+                && kind != MookKind::Pig
+                && let Some(ex) = extra.as_deref_mut()
+            {
+                if !passes_shield(ex, mook.facing, damage, away) {
+                    if ex.shield_damage > MOST_SHIELD_DAMAGE {
+                        disarm_shield(&mut mook, ex, mpos, &mut sfx, &mut vfx);
+                    }
+                    continue;
+                }
+                show_shock(&mut sfx, &mut vfx, (kind, feet), true);
+                damage = ex.shock.charge(damage, ex.hp);
+            }
             if dist < units.kill {
                 if let Some(ex) = extra.as_deref_mut()
                     && ex.has_shield
@@ -431,9 +446,15 @@ pub fn apply_explosions(
                 }
             }
             if hits {
-                corpse.hurt(damage_at(dist));
+                let mut damage = damage_at(dist);
+                if units.is_plasma {
+                    let hp = corpse.hp;
+                    damage = corpse.shock.charge(damage, hp);
+                    show_shock(&mut sfx, &mut vfx, (corpse.kind, feet), true);
+                }
+                corpse.hurt(damage);
                 if let Some(mut bursting) = bursting {
-                    bursting.hurt(damage_at(dist));
+                    bursting.hurt(damage);
                     continue;
                 }
                 emit_sfx(&mut sfx, Sfx::GibSplat);

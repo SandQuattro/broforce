@@ -162,7 +162,7 @@ pub use bros::broracus::{FlameWaveCloud, FlameWaveGrenade};
 #[cfg(test)]
 pub use bros::demolition_bro::{DemolitionBomb, FreezeBomb};
 pub use bros::desperabro::update_desperabro_band;
-pub use bros::dredd::{DreddSeekingState, RemoteRocketState};
+pub use bros::dredd::{DreddSeekingState, RemoteRocketState, TAZER};
 pub use bros::electric_zap::update_electric_zaps;
 #[cfg(test)]
 pub use bros::flame_wall::FlameWallExplosion;
@@ -172,7 +172,7 @@ pub use bros::indiana::{IndianaWhipVisual, WhipPhase};
 pub use bros::macbrover::{SachelPackSticky, TurkeyLure};
 #[cfg(test)]
 pub use bros::rambro::RambroFragGrenade;
-pub use bros::rambro::{KNIFE, RambroKnifeStance, knife_gap};
+pub use bros::rambro::{KNIFE, RambroKnifeStance, blow_gap};
 pub use bros::seth_brondle::lower_hanging_body;
 #[cfg(test)]
 pub use bros::snake::{SnakeHoloDance, SnakeHoloGhost};
@@ -185,11 +185,11 @@ pub use rider::update_rider;
 pub use specials::Grenade;
 pub use specials::{
     AcidExplosion, BARREL_DAMAGE, BOMBER_BLAST, BarrelExplosion, BroSpecialKind, EnemyExplosion,
-    Explosion, FlashStun, Flee, FreezePulse, GRENADE_FORCE, GRENADE_LIFT, GrenadeBlast,
-    HERO_MIDDLE, HologramDecoy, MissileHit, NoisyExplosion, PIPE_BLAST, PanicPulse, PipeBlast,
-    UnitBlast, WreckBlast, special_kind, update_barrel_explosions, update_delay_explosions,
-    update_grenades, update_hologram_decoys, update_rc_cars, update_special_buffs,
-    update_special_retriggers, update_teleport_fx,
+    Explosion, Flee, FreezePulse, GRENADE_FORCE, GRENADE_LIFT, GrenadeBlast, HERO_MIDDLE,
+    HologramDecoy, MissileHit, NoisyExplosion, PIPE_BLAST, PanicPulse, PipeBlast, UnitBlast,
+    WreckBlast, special_kind, update_barrel_explosions, update_delay_explosions, update_grenades,
+    update_hologram_decoys, update_rc_cars, update_special_buffs, update_special_retriggers,
+    update_teleport_fx,
 };
 #[cfg(test)]
 pub use specials::{MolotovFire, RemoteControlCar};
@@ -361,7 +361,8 @@ pub struct ActiveSpecialBuffs {
     pub dredd_tazer_frame: i32,
     pub dredd_tazer_counter: f32,
     pub dredd_tazer_cycles: u32,
-    pub dredd_tazer_hits: u32,
+    /// `previouslyTasedUnit` and `tasedCount`.
+    pub dredd_tased: Option<(Entity, u32)>,
     pub dredd_tazer_air: bool,
     pub dredd_shot_parity: u8,
     /// `Brade` (6): katana deflection energy, horizontal dash-slash, and
@@ -601,7 +602,7 @@ impl ActiveSpecialBuffs {
         self.dredd_tazer_frame = 0;
         self.dredd_tazer_counter = 0.0;
         self.dredd_tazer_cycles = 0;
-        self.dredd_tazer_hits = 0;
+        self.dredd_tased = None;
         self.dredd_tazer_air = false;
         self.dredd_shot_parity = 0;
         self.brade_deflect_energy = bros::brade::DEFLECT_MAX_ENERGY;
@@ -1226,7 +1227,6 @@ pub struct PlayerFeedback<'w> {
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub booms: Option<ResMut<'w, Messages<Explosion>>>,
     pub wrecks: Option<ResMut<'w, Messages<WreckBlast>>>,
-    pub stuns: Option<ResMut<'w, Messages<FlashStun>>>,
     pub panics: Option<ResMut<'w, Messages<PanicPulse>>>,
     pub missile_hits: Option<ResMut<'w, Messages<MissileHit>>>,
     pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
