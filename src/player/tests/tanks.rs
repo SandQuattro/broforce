@@ -8,10 +8,10 @@ use super::*;
 use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, ThrownMook};
 use crate::enemies::EnemyRocket;
 use crate::save::{GameMode, GameSettings};
-use crate::tanks::{
+use crate::terrain::OneWayPlatforms;
+use crate::vehicles::tanks::{
     MookTank, RocketHole, TankKind, TankTurret, dress_tanks, drive_tanks, spawn_tank, strike_tanks,
 };
-use crate::terrain::OneWayPlatforms;
 use crate::vehicles::{ride_roofs, wreck_at};
 
 /// The middle of a road of 60 cells.

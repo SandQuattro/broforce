@@ -510,7 +510,7 @@ mod tests {
     use super::*;
     use crate::level::LevelData;
     use crate::player::{Explosion, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
-    use crate::trucks::Z_TRUCK;
+    use crate::vehicles::trucks::Z_TRUCK;
 
     fn test_app() -> (App, Entity) {
         let mut app = App::new();

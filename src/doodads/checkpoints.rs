@@ -10,7 +10,6 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::brotality::Brotality;
 use crate::cutscene::CutsceneState;
 use crate::decor::layer;
-use crate::drill_carrier::ground_below;
 use crate::exit_portal::spawn_exit_portal;
 use crate::extraction::ExtractionState;
 use crate::level::RestartPoint;
@@ -18,6 +17,7 @@ use crate::parallax::TILE;
 use crate::player::parachute::Parachute;
 use crate::player::{Player, PlayerIntro, PlayerLife, PlayerLives, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
+use crate::vehicles::drill_carrier::ground_below;
 
 const FLAG_FRAME_W: f32 = 26.0;
 const FLAG_FRAME_H: f32 = 32.0;

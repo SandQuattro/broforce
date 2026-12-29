@@ -6,7 +6,7 @@ use super::*;
 use crate::doodads::{
     DoodadSprites, EnemyBullet, Mook, MookExtra, MookKind, spawn_mook_entity, update_enemy_bullets,
 };
-use crate::motorbike::{MotorBike, ride_motorbikes, spawn_motorbike, strike_motorbikes};
+use crate::vehicles::motorbike::{MotorBike, ride_motorbikes, spawn_motorbike, strike_motorbikes};
 use crate::vehicles::wreck_at;
 
 const BIKE: f32 = 640.0;

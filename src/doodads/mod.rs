@@ -157,7 +157,7 @@ pub struct DoodadSprites {
     pub enemy_rocket: Handle<Image>,
     pub mook_tank_chassis: Handle<Image>,
     pub mook_tank_rocket_hole: Handle<Image>,
-    /// By [`crate::tanks::TankKind`].
+    /// By [`crate::vehicles::tanks::TankKind`].
     pub mook_tank_turrets: [Handle<Image>; 2],
     pub mook_truck: Handle<Image>,
     pub mook_kopter: Handle<Image>,
@@ -535,7 +535,7 @@ pub fn spawn_doodads(
                 // Variation 13 (`activeTheme.sandbag`): `MookGunplacement`.
                 if d.variation == 13 {
                     let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
-                    crate::gun_placement::spawn_gun_placement(
+                    crate::vehicles::gun_placement::spawn_gun_placement(
                         commands,
                         sprites,
                         feet,

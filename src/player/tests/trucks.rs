@@ -10,8 +10,8 @@ use crate::doodads::{
 use crate::enemies::update_vehicles_and_bosses;
 use crate::parallax::ParallaxCamera;
 use crate::terrain::OneWayPlatforms;
-use crate::trucks::{MookTruck, drive_trucks, spawn_truck};
 use crate::vehicles::ride_roofs;
+use crate::vehicles::trucks::{MookTruck, drive_trucks, spawn_truck};
 
 pub(super) const FLOOR: f32 = 8.0;
 /// The middle of a road of 60 cells.
@@ -219,11 +219,11 @@ fn the_vehicles_of_a_level_are_not_all_trucks() {
         set_trap(&mut app, 0, vehicle);
         let world = app.world_mut();
         let trucks = world.query::<&MookTruck>().iter(world).count();
-        let mut drills = world.query::<&crate::drill_carrier::DrillCarrier>();
+        let mut drills = world.query::<&crate::vehicles::drill_carrier::DrillCarrier>();
         let drills: Vec<_> = drills.iter(world).map(|drill| drill.feet).collect();
-        let mut blimps = world.query::<&crate::blimp::Blimp>();
+        let mut blimps = world.query::<&crate::vehicles::blimp::Blimp>();
         let blimps: Vec<_> = blimps.iter(world).map(|blimp| blimp.feet).collect();
-        let mut bikes = world.query::<&crate::motorbike::MotorBike>();
+        let mut bikes = world.query::<&crate::vehicles::motorbike::MotorBike>();
         let bikes: Vec<_> = bikes.iter(world).map(|bike| bike.feet).collect();
         let found = (trucks, drills, blimps, bikes);
         let at = |y: f32| vec![Vec2::new(640.0, y)];

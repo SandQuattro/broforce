@@ -9,16 +9,16 @@ use crate::doodads::{
     update_falling_blocks,
 };
 use crate::enemies::spawn_world_hazards_and_bosses;
-use crate::gun_placement::MookGunplacement;
 use crate::level::{
     BiomeTheme, CAMPAIGN_MISSIONS, Doodad, LevelData, LevelMeta, load_mission_level,
 };
-use crate::motorbike::MotorBike;
-use crate::tanks::{MookTank, TankKind};
 use crate::terrain::{
     EXPLOSIVE_CRATE, TerrainDirty, TerrainGrid, TerrainHealth, damage_terrain_cell,
     update_block_collapse,
 };
+use crate::vehicles::gun_placement::MookGunplacement;
+use crate::vehicles::motorbike::MotorBike;
+use crate::vehicles::tanks::{MookTank, TankKind};
 
 fn city_demo_index() -> usize {
     CAMPAIGN_MISSIONS

@@ -7,7 +7,7 @@ use crate::doodads::{
     DoodadSprites, Mook, MookKind, ThrownMook, spawn_mook_entity, update_enemy_bullets,
     update_mooks, update_thrown_mooks,
 };
-use crate::drill_carrier::{
+use crate::vehicles::drill_carrier::{
     DrillCarrier, run_drill_carriers, spawn_drill_carrier, strike_drill_carriers,
 };
 use crate::vehicles::wreck_at;

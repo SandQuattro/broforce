@@ -16,7 +16,6 @@ mod beefy_satan;
 mod beehive;
 mod beheading;
 mod big_blocks;
-mod blimp;
 mod block_fires;
 mod blood_falls;
 mod blood_pool;
@@ -40,9 +39,7 @@ mod decor;
 mod dogs;
 mod doodads;
 mod doors;
-mod drill_carrier;
 mod drips;
-mod dump_truck;
 mod eggs;
 mod enemies;
 mod enter_portal;
@@ -61,7 +58,6 @@ mod glow;
 mod gore;
 mod grade;
 mod grass;
-mod gun_placement;
 mod hanging;
 mod health_bar;
 mod hearing;
@@ -70,7 +66,6 @@ mod helicopter;
 mod hell_air;
 mod hell_brute;
 mod hell_sky;
-mod hero_truck;
 mod hud;
 mod idle;
 mod input;
@@ -84,7 +79,6 @@ mod maggots;
 mod melter;
 mod menu;
 mod mook_doors;
-mod motorbike;
 mod mouth_pipes;
 mod parallax;
 mod pathing;
@@ -102,11 +96,9 @@ mod slime;
 mod soul_turret;
 mod spikes;
 mod stains;
-mod tanks;
 mod terrain;
 mod transformer;
 mod triggers;
-mod trucks;
 mod undead;
 mod undead_bomber;
 mod vehicles;
@@ -142,7 +134,6 @@ use audio::{ClipSfx, MusicState, Sfx, SoundBank, play_clips, play_sfx, update_mu
 use beefy_satan::{fight_satan, strike_satan};
 use beehive::{buzz, fly_bees, run_beehives, strike_beehives};
 use beheading::run_headless;
-use blimp::{fly_blimps, lay_blimp_platforms, open_parachutes, strike_blimps};
 use block_fires::burn_blocks;
 use blood_falls::flow_blood;
 use blood_pool::{float_trash, ripple_blood};
@@ -178,9 +169,7 @@ use doodads::{
     update_thrown_mooks,
 };
 use doors::run_doors;
-use drill_carrier::{run_drill_carriers, strike_drill_carriers};
 use drips::drip_from_ceilings;
-use dump_truck::{drive_dump_trucks, strike_dump_trucks};
 use eggs::update_eggs;
 use enemies::{
     hit_missiles, spawn_world_hazards_and_bosses, update_rockets, update_vehicles_and_bosses,
@@ -206,7 +195,6 @@ use glow::{GlowPlugin, update_card_look};
 use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
 use grade::GradePlugin;
 use grass::{cut_grass, draw_grass, hide_in_grass, stain_grass, sway_grass};
-use gun_placement::{run_gun_placements, strike_gun_placements};
 use hanging::{hang_victims, update_ropes};
 use health_bar::update_health_bar;
 use hearing::{Whisper, hear_sounds};
@@ -217,7 +205,6 @@ use helicopter::{
 use hell_air::{break_torches, drift_motes, run_emitters, sway_lanterns};
 use hell_brute::raise_flames;
 use hell_sky::rain_denizens;
-use hero_truck::drive_hero_truck;
 use hud::{
     spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator, update_letterbox,
 };
@@ -234,7 +221,6 @@ use menu::{
     update_menu_and_pause,
 };
 use mook_doors::{send_mooks_out, walk_out};
-use motorbike::{ride_motorbikes, strike_motorbikes};
 use mouth_pipes::{
     blow_up_pipes, carry_loads, feed_mouths, show_bulges, show_mouths, strike_mouths,
 };
@@ -267,7 +253,6 @@ use slime::{bleed_slime, eat_blocks, spill_slime};
 use soul_turret::{run_soul_turrets, strike_soul_turrets};
 use spikes::impale;
 use stains::{dress_stains, grow_stains, splash_wall, stain_blocks, trail_blood};
-use tanks::{dress_tanks, drive_tanks, strike_tanks};
 use terrain::{
     BarrelPushState, TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain, shake_loose_blocks,
     spawn_terrain, turn_machines, update_block_collapse, update_falling_slabs,
@@ -276,9 +261,16 @@ use transformer::run_transformers;
 use triggers::{
     LevelCue, TriggerRuntime, apply_time_scale, hold_players_still, update_triggers, walk_hero,
 };
-use trucks::drive_trucks;
 use undead::{animate_rising, raise_undead};
 use undead_bomber::{burn_fuses, spark_fuses};
+use vehicles::blimp::{fly_blimps, lay_blimp_platforms, open_parachutes, strike_blimps};
+use vehicles::drill_carrier::{run_drill_carriers, strike_drill_carriers};
+use vehicles::dump_truck::{drive_dump_trucks, strike_dump_trucks};
+use vehicles::gun_placement::{run_gun_placements, strike_gun_placements};
+use vehicles::hero_truck::drive_hero_truck;
+use vehicles::motorbike::{ride_motorbikes, strike_motorbikes};
+use vehicles::tanks::{dress_tanks, drive_tanks, strike_tanks};
+use vehicles::trucks::drive_trucks;
 use vehicles::{ride_roofs, sound_engines};
 use vfx::{
     CameraShake, DistortionUniform, DistortionWaves, VfxEvent, VfxSprites, spawn_vfx,

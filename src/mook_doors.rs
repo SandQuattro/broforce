@@ -6,7 +6,6 @@ use crate::assets::decor_prefabs::{DecorDef, MOOK_DOORS, MookDoorDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::decor::{Cell, base, center, layer, picture};
 use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, spawn_mook_with_vel};
-use crate::drill_carrier::ground_below;
 use crate::flame_worm::enemy_step;
 use crate::level::{BiomeTheme, Doodad};
 use crate::parallax::ParallaxCamera;
@@ -15,6 +14,7 @@ use crate::player::PlayerFeedback;
 use crate::scout::{Errand, Led};
 use crate::terrain::TerrainGrid;
 use crate::triggers::view_half;
+use crate::vehicles::drill_carrier::ground_below;
 use crate::vfx::{Breakable, VfxEvent, emit_vfx, next_unit};
 
 /// `spawningRate`.

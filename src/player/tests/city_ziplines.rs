@@ -9,12 +9,12 @@ use crate::doodads::{DoodadSprites, MookExtra, MookKind, PureEvil, Rescue, spawn
 use crate::enemies::spawn_world_hazards_and_bosses;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
-use crate::gun_placement::MookGunplacement;
 use crate::level::{
     BiomeTheme, CAMPAIGN_MISSIONS, LevelData, LevelMeta, TriggerActionDef, load_mission_level,
 };
 use crate::terrain::TerrainGrid;
 use crate::triggers::LevelCue;
+use crate::vehicles::gun_placement::MookGunplacement;
 
 fn city_ziplines_index() -> usize {
     CAMPAIGN_MISSIONS

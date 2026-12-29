@@ -1,5 +1,14 @@
 //! What the vehicles of the enemies have in common (`Tank`, `PolymorphicAI`).
 
+pub mod blimp;
+pub mod drill_carrier;
+pub mod dump_truck;
+pub mod gun_placement;
+pub mod hero_truck;
+pub mod motorbike;
+pub mod tanks;
+pub mod trucks;
+
 use bevy::audio::Volume;
 use bevy::prelude::*;
 
@@ -7,7 +16,6 @@ use crate::audio::{Sfx, SoundBank, emit_sfx};
 use crate::doodads::{
     Blaze, DoodadSprites, Mook, MookCorpse, MookExtra, PureEvil, feet_of, unit_in_reach, wall_ahead,
 };
-use crate::drill_carrier::ground_below;
 use crate::flame_worm::strike_all;
 use crate::hanging::cell_of;
 use crate::parallax::{ParallaxCamera, TILE};
@@ -21,6 +29,7 @@ use crate::terrain::{
     OneWayPlatform, OneWayPlatforms, TerrainGrid, move_and_collide, standing_on_one_way_platform,
 };
 use crate::triggers::view_half;
+use crate::vehicles::drill_carrier::ground_below;
 use crate::vfx::{VfxEvent, emit_vfx};
 use crate::villagers::Villager;
 

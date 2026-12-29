@@ -6,21 +6,21 @@ use bevy::ecs::entity::{Entities, EntityHashMap};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::blimp::Blimp;
 use crate::bosses::MammothTankBoss;
 use crate::cutscene::CutsceneState;
 use crate::doodads::{Mook, PureEvil, Rescue};
-use crate::drill_carrier::DrillCarrier;
-use crate::dump_truck::MookDumpTruck;
 use crate::enemies::Terrorcopter;
 use crate::extraction::ExtractionState;
-use crate::gun_placement::MookGunplacement;
 use crate::menu::MissionStats;
-use crate::motorbike::MotorBike;
-use crate::tanks::MookTank;
 use crate::terrain::TerrainGrid;
 use crate::triggers::TriggerRuntime;
-use crate::trucks::MookTruck;
+use crate::vehicles::blimp::Blimp;
+use crate::vehicles::drill_carrier::DrillCarrier;
+use crate::vehicles::dump_truck::MookDumpTruck;
+use crate::vehicles::gun_placement::MookGunplacement;
+use crate::vehicles::motorbike::MotorBike;
+use crate::vehicles::tanks::MookTank;
+use crate::vehicles::trucks::MookTruck;
 
 /// Seconds before a new level begins to drain.
 const START_GRACE: f32 = 6.0;
@@ -515,7 +515,12 @@ mod tests {
                     false,
                 );
             }
-            crate::trucks::spawn_truck(&mut commands, &sprites, Vec2::new(80.0, 72.0), 0.0);
+            crate::vehicles::trucks::spawn_truck(
+                &mut commands,
+                &sprites,
+                Vec2::new(80.0, 72.0),
+                0.0,
+            );
         };
         app.world_mut().run_system_cached(spawn).unwrap();
         app.update();

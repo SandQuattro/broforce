@@ -3,14 +3,14 @@
 use super::blast_throws::wrecks;
 use super::trucks::{FLOOR, empty_road};
 use super::*;
-use crate::blimp::{
-    Blimp, fly_blimps, lay_blimp_platforms, open_parachutes, spawn_blimp, strike_blimps,
-};
 use crate::doodads::{
     DoodadSprites, Mook, MookExtra, ThrownMook, update_enemy_bullets, update_mooks,
     update_thrown_mooks,
 };
 use crate::terrain::OneWayPlatforms;
+use crate::vehicles::blimp::{
+    Blimp, fly_blimps, lay_blimp_platforms, open_parachutes, spawn_blimp, strike_blimps,
+};
 use crate::vehicles::wreck_at;
 
 const BLIMP: Vec2 = Vec2::new(640.0, 120.0);

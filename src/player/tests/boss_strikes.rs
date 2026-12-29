@@ -7,7 +7,7 @@ use crate::boss_strikes::strike_bulks;
 use crate::bosses::*;
 use crate::enemies::*;
 use crate::final_bosses::{FinalBoss, update_final_bosses};
-use crate::trucks::MookTruck;
+use crate::vehicles::trucks::MookTruck;
 
 const AT: Vec2 = Vec2::new(200.0, 100.0);
 

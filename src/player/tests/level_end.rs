@@ -13,9 +13,9 @@ use crate::extraction::{ExtractionPhase, ExtractionState, update_extraction};
 use crate::flow::MissionFail;
 use crate::level::{CAMPAIGN_MISSIONS, CampaignState, LevelData, load_mission_level};
 use crate::save::CampaignProgress;
-use crate::tanks::{MookTank, drive_tanks};
 use crate::terrain::OneWayPlatforms;
 use crate::triggers::{TriggerRuntime, update_triggers};
+use crate::vehicles::tanks::{MookTank, drive_tanks};
 use crate::vehicles::{Roofs, ride_roofs};
 use crate::villagers::Bubble;
 

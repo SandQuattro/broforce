@@ -6,8 +6,8 @@ use crate::bosses::*;
 use crate::doodads::DoodadSprites;
 use crate::enemies::*;
 use crate::final_bosses::{FinalBoss, FinalBossKind, update_final_bosses};
-use crate::tanks::{MookTank, TankKind, spawn_tank, strike_tanks};
-use crate::trucks::MookTruck;
+use crate::vehicles::tanks::{MookTank, TankKind, spawn_tank, strike_tanks};
+use crate::vehicles::trucks::MookTruck;
 use crate::vfx::{VfxSprites, spawn_vfx};
 use std::collections::VecDeque;
 
