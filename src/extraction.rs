@@ -43,7 +43,7 @@ use crate::player::{
 };
 use crate::save::CampaignProgress;
 use crate::terrain::TerrainGrid;
-use crate::triggers::LevelCue;
+use crate::triggers::{HIDDEN_EXPLOSIVES, LevelCue};
 use crate::world_map::progress::{Journey, next_mission};
 
 pub const Z_HELI: f32 = -70.0;
@@ -1070,7 +1070,7 @@ pub fn update_extraction(
                     pos: extraction.checkpoint + Vec2::new(dx, dy),
                     radius,
                     damage: 25,
-                    ..default()
+                    units: HIDDEN_EXPLOSIVES,
                 });
                 extraction.booms_fired += 1;
                 extraction.next_boom += 0.15;
@@ -1367,11 +1367,14 @@ mod tests {
         let mut total_booms = 0usize;
         for _ in 0..180 {
             app.update();
-            total_booms += app
+            for boom in app
                 .world_mut()
                 .resource_mut::<Messages<Explosion>>()
                 .drain()
-                .count();
+            {
+                assert_eq!(boom.units, HIDDEN_EXPLOSIVES);
+                total_booms += 1;
+            }
         }
         let end_x = app
             .world()

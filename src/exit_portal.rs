@@ -37,7 +37,7 @@ use crate::player::{
 };
 use crate::spikes::Impaled;
 use crate::terrain::TerrainGrid;
-use crate::triggers::view_half;
+use crate::triggers::{HIDDEN_EXPLOSIVES, view_half};
 use crate::undead::Rising;
 use crate::vehicles::{Engine, is_near};
 use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx, next_unit};
@@ -525,7 +525,7 @@ pub fn blow_up_hell(
             pos,
             radius: 58.0,
             damage: 20,
-            ..default()
+            units: HIDDEN_EXPLOSIVES,
         });
         let plumes = VfxEvent::Plumes {
             pos,

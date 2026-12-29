@@ -199,14 +199,14 @@ fn a_blast_of_the_enemies_kills_him() {
     let mut app = village(&STREET);
     let at = feet(&mut app)[0];
     let blast = |x: f32| EnemyExplosion {
-        pos: at + Vec2::new(x, 8.0),
+        pos: at + Vec2::new(x, 3.0),
         radius: 20.0,
         damage: 5,
     };
-    app.world_mut().write_message(blast(60.0));
+    app.world_mut().write_message(blast(21.0));
     wait(&mut app, 0.1);
     assert_eq!(feet(&mut app).len(), 1);
-    app.world_mut().write_message(blast(20.0));
+    app.world_mut().write_message(blast(19.0));
     wait(&mut app, 0.1);
     assert!(feet(&mut app).is_empty());
 }
@@ -377,6 +377,24 @@ fn a_shot_of_an_enemy_unties_a_citizen() {
     wait(&mut app, 0.2);
     assert_eq!(count::<Captive>(&mut app), 0);
     assert_eq!(armed(&mut app), [false]);
+}
+
+/// From above: the middle of a citizen is 3 px below that of the picture.
+#[test]
+fn a_blast_of_the_enemies_unties_a_citizen() {
+    let mut app = settle(&STREET, 'v', CAPTIVE, 7);
+    let world = app.world_mut();
+    let mut captives = world.query_filtered::<&Transform, With<Captive>>();
+    let at = captives.single(world).unwrap().translation.truncate();
+    for (height, left) in [(18.0, 1), (16.0, 0)] {
+        app.world_mut().write_message(EnemyExplosion {
+            pos: at + Vec2::Y * height,
+            radius: 20.0,
+            damage: 5,
+        });
+        wait(&mut app, 0.1);
+        assert_eq!(count::<Captive>(&mut app), left, "{height}");
+    }
 }
 
 #[test]

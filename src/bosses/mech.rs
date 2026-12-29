@@ -8,8 +8,8 @@ use crate::boss_strikes::Bulk;
 use crate::doodads::{DoodadSprites, EnemyBullet, EnemyClock, Mook, Z_ENEMY, Z_ENEMY_BULLET};
 use crate::input::PlayerInput;
 use crate::player::{
-    Bullet, Explosion, HeroThrow, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
-    end_shot,
+    Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
+    UnitBlast, end_shot,
 };
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -378,14 +378,22 @@ pub fn update_pilotable_mechs(
                     Color::WHITE
                 };
                 if mech.self_destruct_timer <= 0.0 {
-                    let pos = feet + Vec2::new(0.0, 20.0);
+                    let pos = feet + Vec2::new(0.0, 6.0);
+                    let units = UnitBlast::new(72.0, 32.0, 200.0, 150.0);
                     commands.entity(me).try_despawn();
                     io.booms.write(Explosion {
                         pos,
                         radius: 72.0,
-                        damage: 45,
-                        throw: HeroThrow::new(72.0, 200.0, 150.0).raised(-14.0),
+                        damage: 20,
+                        units,
                     });
+                    if let Some(booms) = io.enemy_booms.as_deref_mut() {
+                        booms.write(EnemyExplosion {
+                            pos,
+                            radius: units.kill,
+                            damage: 20,
+                        });
+                    }
                     emit_sfx(&mut io.sfx, Sfx::Explosion);
                     emit_vfx(&mut io.vfx, VfxEvent::Explosion { pos, radius: 72.0 });
                     emit_vfx(&mut io.vfx, VfxEvent::HotFlash { pos, strength: 0.4 });
@@ -447,6 +455,7 @@ mod tests {
     fn pilotable_mech_hijack_jetpack_minigun_and_self_destruct() {
         let mut app = App::new();
         app.add_message::<Explosion>();
+        app.add_message::<EnemyExplosion>();
         app.insert_resource(Time::<()>::default());
         app.insert_resource(flat_grid());
         app.insert_resource(PilotedMech::default());
@@ -538,17 +547,24 @@ mod tests {
         app.world_mut()
             .resource_mut::<PlayerInput>()
             .special_just_pressed = false;
-        let mut cursor = app.world().resource::<Messages<Explosion>>().get_cursor();
-        let mut throws = vec![];
+        let mut blasts = vec![];
+        let mut kills = vec![];
         for _ in 0..85 {
             app.update();
-            let blasts = app.world().resource::<Messages<Explosion>>();
-            throws.extend(cursor.read(blasts).map(|blast| blast.throw));
+            let world = app.world_mut();
+            blasts.extend(world.resource_mut::<Messages<Explosion>>().drain());
+            kills.extend(world.resource_mut::<Messages<EnemyExplosion>>().drain());
         }
         assert!(
             app.world().get_entity(mech).is_err(),
             "self-destructing mech should detonate and despawn"
         );
-        assert_eq!(throws, [HeroThrow::new(72.0, 200.0, 150.0).raised(-14.0)]);
+        let ([blast], [kill]) = (&blasts[..], &kills[..]) else {
+            panic!("{blasts:?} {kills:?}");
+        };
+        assert_eq!(blast.units, UnitBlast::new(72.0, 32.0, 200.0, 150.0));
+        assert_eq!((blast.damage, kill.damage), (20, 20));
+        assert_eq!((kill.pos, kill.radius), (blast.pos, 32.0));
+        assert_eq!(blast.pos.y, 46.0);
     }
 }

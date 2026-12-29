@@ -21,7 +21,7 @@ use crate::parallax::ParallaxCamera;
 use crate::pathing::{Cell, Keys, PathAgent, Place, Skills, cell_at, find_path};
 use crate::player::walker::{Gait, Ground, JUMP_TIME, MAX_FALL};
 use crate::player::{
-    EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, raycast_solid_terrain,
+    EnemyExplosion, HERO_MIDDLE, Player, PlayerFeedback, SPRITE_OFFSET_Y, raycast_solid_terrain,
     spawn_primary_shot,
 };
 use crate::scenes::{Acting, Stance};
@@ -43,8 +43,6 @@ const HEAD: f32 = 8.0;
 const BODY: Vec2 = Vec2::new(0.0, 6.0);
 const BODY_HALF: Vec2 = Vec2::new(8.0, 9.0);
 /// The hero is hit by a blast at this height and distance.
-const CHEST: Vec2 = Vec2::new(0.0, 9.5);
-const CHEST_RADIUS: f32 = 7.5;
 /// `FallDamage`: a fall at the full speed for longer than this.
 const DEADLY_FALL: f32 = 0.2;
 const OUT_OF_MAP: f32 = -64.0;
@@ -771,8 +769,9 @@ pub fn strike_villagers(
     };
     let blasts: Vec<EnemyExplosion> = blasts.read().copied().collect();
     let mut spent = Vec::new();
-    // The blow and the damage of the first who strikes the body at `middle`.
-    let mut struck = |middle: Vec2, chest: Vec2| {
+    // The blow and the damage of the first who strikes the body over `feet`.
+    let mut struck = |feet: Vec2| {
+        let middle = feet + BODY;
         for (bullet, shot, tf) in &bullets {
             let at = tf.translation.truncate();
             let nearest = at
@@ -786,14 +785,14 @@ pub fn strike_villagers(
         }
         let blast = blasts
             .iter()
-            .find(|blast| blast.pos.distance(chest) <= blast.radius + CHEST_RADIUS)?;
-        let away = if chest.x >= blast.pos.x { 1.0 } else { -1.0 };
+            .find(|blast| blast.pos.distance(feet + HERO_MIDDLE) < blast.radius)?;
+        let away = if feet.x >= blast.pos.x { 1.0 } else { -1.0 };
         Some((Vec2::new(away * 200.0, 220.0), blast.damage, None))
     };
     for (entity, villager, tf) in &villagers {
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         let kind = MookKind::Villager(villager.look);
-        let Some((blow, damage, hole)) = struck(feet + BODY, feet + CHEST) else {
+        let Some((blow, damage, hole)) = struck(feet) else {
             continue;
         };
         if let Some(y) = hole {
@@ -812,7 +811,7 @@ pub fn strike_villagers(
     }
     for (entity, captive, tf) in &captives {
         let at = tf.translation.truncate();
-        if matches!(captive.bond, Bond::Stake) && struck(at, at).is_some() {
+        if matches!(captive.bond, Bond::Stake) && struck(at - BODY).is_some() {
             captive.free(&mut commands, &sprites, entity, at, false);
         }
     }

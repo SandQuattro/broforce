@@ -143,12 +143,33 @@ fn a_rolling_melter_bursts_at_the_hero() {
     assert!((1.5..1.9).contains(&time), "{time}");
     assert!((blast.pos.x - hero.x).abs() < 16.0, "{blast:?}");
     assert_eq!((blast.radius, blast.damage), (30.0, 9));
-    assert_eq!(blast.throw, HeroThrow::new(46.0, 500.0, 300.0));
+    assert_eq!(blast.units, UnitBlast::new(46.0, 30.0, 500.0, 300.0));
     step_app(&mut app, PlayerInput::default());
     assert_eq!(count::<Acid>(&mut app), 1, "he covers the hero in acid");
     assert_eq!(count::<Mook>(&mut app), 0);
     let blasts = app.world().resource::<Messages<EnemyExplosion>>();
     assert_eq!(blasts.len(), 0);
+}
+
+/// It measures from 3 px above the feet of the hero.
+#[test]
+fn the_acid_reaches_the_middle_of_the_hero() {
+    for (height, covers) in [(22.0, true), (24.0, false)] {
+        let mut app = nest();
+        let feet = hero(&mut app);
+        app.world_mut().write_message(AcidExplosion {
+            blast: Explosion {
+                pos: feet + Vec2::Y * height,
+                radius: 0.0,
+                damage: 0,
+                units: UnitBlast::default(),
+            },
+            heroes: 20.0,
+            ground: (Vec2::ZERO, 0.0, 0),
+        });
+        step_app(&mut app, PlayerInput::default());
+        assert_eq!(count::<Acid>(&mut app), covers as usize, "{height}");
+    }
 }
 
 /// `suicideTimer`: 6 s that run twice in every frame, and a wall takes 2.5 more.

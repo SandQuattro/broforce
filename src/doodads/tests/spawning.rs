@@ -126,7 +126,7 @@ fn parachuting_mook_lands_safely_and_never_leaves_orphaned_parachutes() {
             pos: Vec2::new(7.0 * TILE, 112.0 + SPRITE_OFFSET_Y),
             radius: 48.0,
             damage: 25,
-            ..default()
+            units: crate::player::UnitBlast::new(60.0, 48.0, 200.0, 300.0),
         });
     for _ in 0..3 {
         app.world_mut()

@@ -234,14 +234,14 @@ use player::parachute::run_parachute;
 use player::{
     AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun,
     FreezePulse, GrenadeBlast, MissileHit, NeuraliserPulse, NoisyExplosion, PanicPulse,
-    PendingBroSwitch, PipeBlast, PlayerLives, StrikeHits, TimeSlow, apply_bro_switch, cycle_bro,
-    follow_camera, lower_hanging_body, spawn_player, update_barrel_explosions,
-    update_boondock_companions, update_brobocop_targeting, update_brochete_machetes,
-    update_brodator_targeting, update_broveheart_sword, update_bullets, update_delay_explosions,
-    update_desperabro_band, update_electric_zaps, update_flame_walls, update_grenades,
-    update_ground_waves, update_hologram_decoys, update_player, update_player_bubble,
-    update_player_life, update_rc_cars, update_revived_allies, update_rider, update_special_buffs,
-    update_special_retriggers, update_tankbro_tank, update_teleport_fx,
+    PendingBroSwitch, PipeBlast, PlayerLives, StrikeHits, TimeSlow, UnitBlast, WreckBlast,
+    apply_bro_switch, cycle_bro, follow_camera, lower_hanging_body, spawn_player,
+    update_barrel_explosions, update_boondock_companions, update_brobocop_targeting,
+    update_brochete_machetes, update_brodator_targeting, update_broveheart_sword, update_bullets,
+    update_delay_explosions, update_desperabro_band, update_electric_zaps, update_flame_walls,
+    update_grenades, update_ground_waves, update_hologram_decoys, update_player,
+    update_player_bubble, update_player_life, update_rc_cars, update_revived_allies, update_rider,
+    update_special_buffs, update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
 use rain::fall_rain;
 use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
@@ -338,6 +338,7 @@ fn main() {
             keep_blasts::<AcidExplosion>,
             keep_blasts::<PipeBlast>,
             keep_blasts::<GrenadeBlast>,
+            keep_blasts::<WreckBlast>,
         ))
         .add_message::<NoisyExplosion>()
         .add_message::<NeuraliserPulse>()
@@ -711,7 +712,7 @@ fn debug_demo_blast(mut done: Local<bool>, mut booms: MessageWriter<Explosion>) 
             pos: Vec2::new(parts[0], parts[1]),
             radius: parts[2],
             damage: 25,
-            ..default()
+            units: UnitBlast::new(parts[2] * 1.2, parts[2], 200.0, 300.0),
         });
     }
 }

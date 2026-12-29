@@ -17,12 +17,10 @@ use crate::enemies::EnemyRocket;
 use crate::flame_worm::enemy_step;
 use crate::hanging::cell_of;
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::{EnemyExplosion, Player, PlayerFeedback};
+use crate::player::{EnemyExplosion, Player, PlayerFeedback, UnitBlast, WreckBlast};
 use crate::save::GameSettings;
 use crate::terrain::{OneWayPlatform, TerrainGrid};
-use crate::vehicles::{
-    Armor, Chassis, Engine, Roofs, THINK_MARGIN, blow_up, blow_up_around, is_near,
-};
+use crate::vehicles::{Armor, Chassis, Engine, Roofs, THINK_MARGIN, blow_up, is_near, wreck_at};
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
 
 const CELL: f32 = 64.0;
@@ -57,8 +55,7 @@ const ACTIVE_MARGIN: Vec2 = Vec2::new(160.0, 128.0);
 /// `TankWeapon.MakeEffectsDeath`.
 const FUSE: f32 = 0.6;
 const TURRET_BLAST: Vec2 = Vec2::new(0.0, 31.0);
-const TURRET_REACH: Vec2 = Vec2::new(32.0, 16.0);
-const TURRET_LIFT: f32 = 300.0;
+const TURRET_UNITS: UnitBlast = UnitBlast::new(32.0, 16.0, 200.0, 300.0);
 
 /// `TankPolyAI`: `sightDelay`, `attackTime`, and `patrolBlocksRadius`.
 const REACTION: f32 = 0.55;
@@ -713,27 +710,16 @@ pub fn drive_tanks(
         if !tank.dead && (tank.hull.hp <= 0 || feet.y < OUT_OF_MAP) {
             (tank.dead, tank.hull.hp) = (true, 0);
             tank.fuse.get_or_insert(FUSE);
-            blow_up(
-                &mut commands,
-                &mut fb,
-                &mut enemy_booms,
-                sprites,
-                &mut mooks,
-                feet,
-            );
+            blow_up(&mut fb, wreck_at(feet).giving_grace());
         }
         if !tank.is_turret_dead && tank.turret.hp <= 0 {
             tank.is_turret_dead = true;
             tank.fuse.get_or_insert(FUSE);
-            blow_up_around(
-                &mut commands,
-                &mut fb,
-                &mut enemy_booms,
-                sprites,
-                &mut mooks,
-                feet + TURRET_BLAST,
-                (TURRET_REACH, TURRET_LIFT),
-            );
+            let wreck = WreckBlast {
+                units: TURRET_UNITS,
+                ..wreck_at(feet + TURRET_BLAST)
+            };
+            blow_up(&mut fb, wreck);
         }
         if let Some(fuse) = &mut tank.fuse {
             *fuse -= dt;

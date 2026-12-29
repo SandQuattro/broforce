@@ -455,7 +455,7 @@ fn blast(app: &mut App, dx: f32, damage: i32) {
         pos: SPOT + Vec2::new(-dx, 7.0),
         radius: 40.0,
         damage,
-        ..default()
+        units: UnitBlast::new(52.0, 40.0, 200.0, 300.0),
     });
     step_app(app, PlayerInput::default());
 }
@@ -499,7 +499,7 @@ fn a_blast_takes_health_from_the_enemies() {
     }
 }
 
-/// From 1 to 1.3 of the range it only knocks the living and the dead.
+/// Outside `killRange` it only knocks the living and the dead.
 #[test]
 fn the_edge_of_a_blast_only_knocks() {
     let mut app = slaughterhouse();

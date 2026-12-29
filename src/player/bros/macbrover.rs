@@ -34,7 +34,7 @@ use crate::vfx::VfxEvent;
 
 use super::super::movement::raycast_solid_terrain;
 use super::super::specials::Grenade;
-use super::super::weapons::throw_of;
+use super::super::weapons::units_of;
 use super::super::{
     ActiveSpecialBuffs, Bullet, Explosion, Player, PlayerFeedback, PlayerSprites, Z_BULLET,
     emit_sfx, emit_vfx,
@@ -426,7 +426,7 @@ pub(crate) fn detonate_sachel_pack(
         pos,
         radius: DYNAMITE_RANGE,
         damage: DYNAMITE_DAMAGE,
-        throw: throw_of("SachelPack", DYNAMITE_RANGE, 0.0),
+        units: units_of("SachelPack", DYNAMITE_RANGE, 0.0),
     });
     commands.spawn(Blaze::new(DYNAMITE_RANGE * 1.1, 5).at(pos));
     commands.spawn((
@@ -450,7 +450,7 @@ pub(crate) fn detonate_turkey(
         pos,
         radius: TURKEY_RANGE,
         damage: TURKEY_DAMAGE,
-        throw: throw_of("SachelPackTurkey", TURKEY_RANGE, 0.0),
+        units: units_of("SachelPackTurkey", TURKEY_RANGE, 0.0),
     });
     commands.spawn(Blaze::new(TURKEY_RANGE, 5).at(pos));
     for dx in [-24.0_f32, 0.0, 24.0] {

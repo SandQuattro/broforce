@@ -46,7 +46,7 @@ use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::specials::Explosion;
-use super::super::weapons::throw_of;
+use super::super::weapons::units_of;
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, GUN_ANIM_STEP, Player, Z_BULLET,
 };
@@ -417,7 +417,7 @@ fn detonate_bomb(
         pos,
         radius,
         damage: def.damage.max(15),
-        throw: throw_of(def.class, radius, 0.0),
+        units: units_of(def.class, radius, 0.0),
     });
     spawn_flame_wall(
         commands,

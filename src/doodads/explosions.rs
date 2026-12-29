@@ -20,25 +20,18 @@ use crate::gore;
 use crate::parallax::TILE;
 use crate::player::parachute::{Parachute, knock_hero};
 use crate::player::{
-    AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, Explosion, GRENADE_FORCE, GrenadeBlast,
-    HeroThrow, NoisyExplosion, PipeBlast, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
+    AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, Explosion, GrenadeBlast, NoisyExplosion,
+    PipeBlast, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, UnitBlast, WreckBlast,
 };
 use crate::terrain::TerrainGrid;
 use crate::undead_bomber::Fuse;
 use crate::vfx::{BlockDebrisKind, VfxEvent, emit_vfx};
 
-/// Range of a blast that only knocks, in ranges of its damage.
-const KNOCK_RANGE: f32 = 1.3;
-
-/// `Map.ExplodeUnits`.
+/// `Map.ExplodeUnits` and the enemies.
 struct Blast {
     pos: Vec2,
-    range: f32,
-    /// `killRange`.
-    kill: f32,
-    force: f32,
-    /// `yI`: it grows with every unit near the middle.
-    lift: f32,
+    /// `yI` grows with every unit near the middle.
+    units: UnitBlast,
 }
 
 impl Blast {
@@ -46,15 +39,38 @@ impl Blast {
     fn strike(&mut self, feet: Vec2, kind: MookKind) -> (f32, Vec2) {
         let mut way = feet + Vec2::new(0.0, kind.unit_size().y * 0.5) - self.pos;
         let dist = way.length();
-        let is_hurt = dist <= self.kill;
-        if is_hurt && way.x.abs() < self.range * 0.4 {
+        let is_hurt = dist < self.units.kill;
+        if is_hurt && way.x.abs() < self.units.range * 0.4 {
             way.x *= 0.66;
-            self.lift *= 1.5;
+            self.units.lift *= 1.5;
         }
         let least = if is_hurt { 1.0 } else { 65.0 };
-        let force = way / dist.max(least) * self.force + Vec2::new(0.0, self.lift);
+        let force = way / dist.max(least) * self.units.force + Vec2::Y * self.units.lift;
         (dist, force)
     }
+}
+
+/// `Unit.Knock`: the speed of an enemy whom a blast throws and does not hurt.
+fn knocked(kind: MookKind, holds_shield: bool, vel: Vec2, force: Vec2) -> Vec2 {
+    let to_side = |x: f32, most: f32| x.clamp(-most, most);
+    if kind.is_heavy() {
+        // `MookBigGuy.Knock` and `MookHellBoomer.Knock`.
+        let x = to_side(vel.x + force.x / 20.0, 200.0) + to_side(force.x / 2.0, 10.0);
+        return Vec2::new(x, (vel.y + force.y / 5.0).min(300.0));
+    }
+    if holds_shield {
+        // `KnockSimple`.
+        let x = vel.x + to_side(force.x, 200.0);
+        return Vec2::new(x, (vel.y + force.y * 0.3).min(300.0));
+    }
+    let force = match kind {
+        MookKind::AlienBrute if force.y * 0.3 <= 60.0 => return vel,
+        MookKind::AlienBrute => force * 0.3,
+        _ => force,
+    };
+    let half = force.x / 2.0;
+    let x = to_side(vel.x + half, 200.0) + to_side(half, 200.0);
+    Vec2::new(x, (vel.y + force.y).min(400.0))
 }
 
 /// The blasts that are more than fire and splinters.
@@ -65,6 +81,7 @@ pub struct OtherBlasts<'w, 's> {
     acid: Option<MessageReader<'w, 's, AcidExplosion>>,
     pipes: Option<MessageReader<'w, 's, PipeBlast>>,
     grenades: Option<MessageReader<'w, 's, GrenadeBlast>>,
+    wrecks: Option<MessageReader<'w, 's, WreckBlast>>,
 }
 
 /// `MapController.DamageGround` of the weakest rockets and grenades.
@@ -76,6 +93,7 @@ enum BlastKind {
     Noisy,
     Acid,
     Grenade(GrenadeBlast),
+    Wreck,
 }
 
 /// `Block.EffectsDestroyed` / `BridgeBlock.EffectsDestroyed`: every destroyed
@@ -111,7 +129,11 @@ pub(crate) fn show_debris(
 }
 
 /// The two of `PipeBlock.Explode`, at once and from the same place.
-const PIPE_THROW: HeroThrow = HeroThrow::new(40.0, 400.0, 600.0);
+const PIPE_UNITS: UnitBlast = UnitBlast::new(40.0, 30.0, 400.0, 600.0).raised(-4.0);
+
+/// `Tank.GiveHeroesDeathGrace`: how near, and for how long.
+const GRACE_REACH: Vec2 = Vec2::splat(48.0);
+const GRACE_TIME: f32 = 0.33;
 
 /// `Map.ExplodeUnits` and the heroes whom it does not hurt.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -120,6 +142,7 @@ pub fn throw_heroes_up(
     mut noisy: Option<MessageReader<NoisyExplosion>>,
     mut acid: Option<MessageReader<AcidExplosion>>,
     mut pipes: Option<MessageReader<PipeBlast>>,
+    mut wrecks: Option<MessageReader<WreckBlast>>,
     extraction: Option<Res<ExtractionState>>,
     bro: Option<Res<ActiveBroDef>>,
     mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
@@ -131,28 +154,38 @@ pub fn throw_heroes_up(
         Option<&mut PlayerLife>,
     )>,
 ) {
-    let mut throws: Vec<_> = booms.read().map(|b| (b.pos, b.throw)).collect();
+    let mut blasts: Vec<_> = booms.read().map(|b| (b.pos, b.units, false)).collect();
     if let Some(noisy) = &mut noisy {
-        throws.extend(noisy.read().map(|b| (b.0.pos, b.0.throw)));
+        blasts.extend(noisy.read().map(|b| (b.0.pos, b.0.units, false)));
     }
     if let Some(acid) = &mut acid {
-        throws.extend(acid.read().map(|b| (b.blast.pos, b.blast.throw)));
+        blasts.extend(acid.read().map(|b| (b.blast.pos, b.blast.units, false)));
     }
     if let Some(pipes) = &mut pipes {
-        let middle = |b: &PipeBlast| b.0 - Vec2::new(0.0, 4.0);
-        throws.extend(pipes.read().map(|b| (middle(b), PIPE_THROW)));
+        blasts.extend(pipes.read().map(|b| (b.0, PIPE_UNITS, false)));
+    }
+    if let Some(wrecks) = &mut wrecks {
+        blasts.extend(wrecks.read().map(|b| (b.pos, b.units, b.gives_grace)));
     }
     let is_away = extraction.is_some_and(|e| e.is_boarded())
         || (buffs.as_deref()).is_some_and(|b| b.tank_bro.piloting.is_some());
-    for (pos, throw) in throws {
+    for (pos, units, gives_grace) in blasts {
         for (tf, mut hero, mut chute, intro, mut life) in &mut heroes {
-            let is_safe = life.as_deref().is_some_and(|l| l.dead || l.invuln > 0.0);
-            if is_away || is_safe || intro.is_some_and(|intro| intro.pending) {
+            let is_dead = life.as_deref().is_some_and(|l| l.dead);
+            if is_away || is_dead || intro.is_some_and(|intro| intro.pending) {
                 continue;
             }
-            if let Some(force) = throw.force_on(pos, feet_of(tf, SPRITE_OFFSET_Y)) {
+            let is_safe = life.as_deref().is_some_and(|l| l.invuln > 0.0);
+            let feet = feet_of(tf, SPRITE_OFFSET_Y);
+            if let Some(force) = units.force_on_hero(pos, feet).filter(|_| !is_safe) {
                 let (buffs, life) = (buffs.as_deref_mut(), life.as_deref_mut());
                 knock_hero(&mut hero, &mut chute, bro.as_deref(), buffs, life, force);
+            }
+            if let Some(life) = life.as_deref_mut()
+                && gives_grace
+                && (feet - pos).abs().cmplt(GRACE_REACH).all()
+            {
+                life.invuln = life.invuln.max(GRACE_TIME);
             }
         }
     }
@@ -188,10 +221,7 @@ pub fn apply_explosions(
         (Without<Mook>, Without<PureEvil>),
     >,
 ) {
-    let plain = |b: Explosion, kind| {
-        let knock = (b.radius * KNOCK_RANGE, 200.0);
-        (b, kind, (b.pos, b.radius, b.damage.max(LEAST_DIG)), knock)
-    };
+    let plain = |b: Explosion, kind| (b, kind, (b.pos, b.radius, b.damage.max(LEAST_DIG)));
     let grenades: Vec<GrenadeBlast> = (others.grenades.iter_mut())
         .flat_map(|blasts| blasts.read().copied())
         .collect();
@@ -200,50 +230,49 @@ pub fn apply_explosions(
             let Some(&grenade) = grenades.iter().find(|grenade| grenade.pos == b.pos) else {
                 return plain(b, BlastKind::Plain);
             };
-            let reach = b.radius * if grenade.is_evil { 1.5 } else { KNOCK_RANGE };
-            let ground = (b.pos, b.radius, b.damage);
-            (
-                b,
-                BlastKind::Grenade(grenade),
-                ground,
-                (reach, GRENADE_FORCE),
-            )
+            (b, BlastKind::Grenade(grenade), (b.pos, b.radius, b.damage))
         })
         .collect();
     if let Some(nb) = others.noisy.as_mut() {
         all_booms.extend(nb.read().map(|b| plain(b.0, BlastKind::Noisy)));
     }
     if let Some(blasts) = others.acid.as_mut() {
-        let acid = |b: &AcidExplosion| (b.blast, BlastKind::Acid, b.ground, b.knock);
-        all_booms.extend(blasts.read().map(acid));
+        all_booms.extend(blasts.read().map(|b| (b.blast, BlastKind::Acid, b.ground)));
     }
     if let Some(blasts) = others.pipes.as_mut() {
         // `PipeBlock.Explode`.
-        all_booms.extend(blasts.read().map(|&PipeBlast(at)| {
+        all_booms.extend(blasts.read().map(|&PipeBlast(pos)| {
             let blast = Explosion {
-                pos: at - Vec2::new(0.0, 4.0),
+                pos,
                 radius: 30.0,
                 damage: 13,
-                ..default()
+                units: PIPE_UNITS,
             };
-            (blast, BlastKind::Plain, (at, 20.0, 5), (40.0, 200.0))
+            (blast, BlastKind::Plain, (pos, 20.0, 5))
+        }));
+    }
+    if let Some(blasts) = others.wrecks.as_mut() {
+        all_booms.extend(blasts.read().map(|b| {
+            let blast = Explosion {
+                pos: b.pos,
+                radius: 0.0,
+                damage: b.damage,
+                units: b.units,
+            };
+            (blast, BlastKind::Wreck, (b.pos, 0.0, 0))
         }));
     }
     let seconds = others.time.as_deref().map_or(0.0, |t| t.elapsed_secs());
-    for (boom, kind_of_blast, (ground, range, dig), knock) in all_booms {
+    for (boom, kind_of_blast, (ground, range, dig)) in all_booms {
         let is_noisy = kind_of_blast == BlastKind::Noisy;
         let is_acid = kind_of_blast == BlastKind::Acid;
-        let grenade = match kind_of_blast {
-            BlastKind::Grenade(grenade) => Some(grenade),
-            _ => None,
-        };
-        let is_evil = grenade.is_some_and(|grenade| grenade.is_evil);
+        let is_evil = matches!(kind_of_blast, BlastKind::Grenade(grenade) if grenade.is_evil);
         let (pos, radius) = (boom.pos, boom.radius);
         let look = match kind_of_blast {
             BlastKind::Plain | BlastKind::Grenade(_) => Some(VfxEvent::Explosion { pos, radius }),
             BlastKind::Noisy => Some(VfxEvent::NoisyExplosion { pos, radius }),
             // Each of them looks different.
-            BlastKind::Acid => None,
+            BlastKind::Acid | BlastKind::Wreck => None,
         };
         if let Some(look) = look {
             // The grenade of an enemy has a sound of its own.
@@ -267,19 +296,18 @@ pub fn apply_explosions(
             dirty.0 = true;
             show_debris(&destroyed, boom.pos, &mut sfx, &mut vfx);
         }
-        // The damage of the second `Map.ExplodeUnits` of an enemy's grenade reaches farther.
-        let reach = radius * if is_evil { 1.33 } else { 1.0 };
-        let is_twice = |dist: f32| is_evil && dist <= radius;
+        // The first one of the two `Map.ExplodeUnits` of an enemy's grenade.
+        let is_twice = |dist: f32| is_evil && dist < radius;
         let damage_at = |dist: f32| boom.damage * if is_twice(dist) { 2 } else { 1 };
+        let units = boom.units;
         let mut blast = Blast {
-            pos,
-            range: knock.0,
-            kill: reach,
-            force: knock.1,
-            lift: grenade.map_or(300.0, |grenade| grenade.lift),
+            pos: pos + Vec2::Y * units.rise,
+            units,
         };
         for (entity, mut mook, mut extra, tf) in &mut mooks {
-            if !mook.alive {
+            // Whom a wreck has just thrown off is not on the list of the units yet.
+            let is_new = kind_of_blast == BlastKind::Wreck && mook.is_added();
+            if !mook.alive || is_new {
                 continue;
             }
             let mpos = tf.translation.truncate();
@@ -288,7 +316,9 @@ pub fn apply_explosions(
             let (dist, force) = blast.strike(feet, kind);
             let away = if mpos.x >= boom.pos.x { 1.0 } else { -1.0 };
             let can_tumble = extra.as_deref().is_none_or(MookExtra::tumbles);
-            if dist <= reach {
+            // `BackSomersault` in `Mook.Damage`.
+            let flips = can_tumble && force.y > 200.0;
+            if dist < units.kill {
                 if let Some(ex) = extra.as_deref_mut()
                     && ex.has_shield
                 {
@@ -317,7 +347,7 @@ pub fn apply_explosions(
                     if let Some(ex) = extra.as_deref_mut() {
                         ex.hp = left;
                     }
-                    if can_tumble {
+                    if flips {
                         commands.entity(entity).insert(ThrownMook::knocked());
                     }
                     emit_sfx(&mut sfx, Sfx::GibSplat);
@@ -343,22 +373,19 @@ pub fn apply_explosions(
                 emit_sfx(&mut sfx, kind.voice(Sfx::MookDeath));
                 emit_sfx(&mut sfx, Sfx::GibSplat);
                 gore::bleed(&mut vfx, kind, feet, gore::thrown_by(force));
-            } else if dist <= knock.0
+            } else if dist < units.range
                 && let Some(ex) = extra.as_deref_mut()
             {
-                // `Unit.Knock`, and that of the heavy ones.
-                let weight = if kind.is_heavy() || kind == MookKind::AlienBrute {
-                    Vec2::new(0.05, 0.2)
-                } else {
-                    Vec2::ONE
-                };
-                mook.vel = force.min(Vec2::new(f32::MAX, 400.0)) * weight;
+                let holds_shield = ex.has_shield && away != mook.facing;
+                mook.vel = knocked(kind, holds_shield, mook.vel, force);
                 mook.grounded = false;
-                if can_tumble {
-                    if ex.has_shield {
-                        disarm_shield(&mut mook, ex, mpos, &mut sfx, &mut vfx);
-                    }
+                if ex.has_shield {
+                    disarm_shield(&mut mook, ex, mpos, &mut sfx, &mut vfx);
+                }
+                if flips {
                     commands.entity(entity).insert(ThrownMook::knocked());
+                } else if can_tumble && kind.tumbles_over() {
+                    commands.entity(entity).insert(ThrownMook::rolling());
                 }
                 if is_acid && !kind.is_alien() {
                     let enemy = (entity, &mut *mook, ex, tf);
@@ -371,10 +398,10 @@ pub fn apply_explosions(
         for (body, mut corpse, ctf, fuse, bursting) in &mut corpses {
             let feet = corpse.feet(ctf);
             let (dist, force) = blast.strike(feet, corpse.kind);
-            if dist > knock.0 {
+            if dist >= units.range {
                 continue;
             }
-            let hits = dist <= reach;
+            let hits = dist < units.kill;
             if is_acid && !corpse.kind.is_alien() {
                 acid::cover_body(
                     &mut commands,
@@ -410,8 +437,8 @@ pub fn apply_explosions(
             if !evil.alive || sai.is_some_and(|s| s.invuln > 0.0) {
                 continue;
             }
-            let dist = tf.translation.truncate().distance(boom.pos);
-            if dist <= reach {
+            let dist = tf.translation.truncate().distance(blast.pos);
+            if dist < units.kill {
                 evil.health -= damage_at(dist);
                 if evil.health <= 0 {
                     evil.alive = false;

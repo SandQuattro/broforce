@@ -294,7 +294,7 @@ fn blasts_do_not_burn() {
         pos: SPOT + Vec2::new(60.0, 8.0),
         radius: 45.0,
         damage: 10,
-        ..default()
+        units: UnitBlast::new(90.0, 45.0, 200.0, 300.0),
     });
     wait(&mut app, 0.1);
     assert!(!burns(&app, mook));

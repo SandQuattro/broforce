@@ -76,7 +76,7 @@ fn mook_corpse_and_satan_boss_fight_behaviors() {
             pos: mook_pos,
             radius: 48.0,
             damage: 25,
-            ..default()
+            units: crate::player::UnitBlast::new(60.0, 48.0, 200.0, 300.0),
         });
     app.update();
     assert!(

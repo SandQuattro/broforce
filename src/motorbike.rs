@@ -14,7 +14,7 @@ use crate::flame_worm::{enemy_step, strike_all};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{EnemyExplosion, Player, PlayerFeedback};
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
-use crate::vehicles::{Armor, Engine, GRAVITY, Lookout, OUT_OF_MAP, blow_up, is_near};
+use crate::vehicles::{Armor, Engine, GRAVITY, Lookout, OUT_OF_MAP, blow_up, is_near, wreck_at};
 
 const HEALTH: i32 = 6;
 const CELL: Vec2 = Vec2::new(64.0, 32.0);
@@ -329,14 +329,7 @@ pub fn ride_motorbikes(
             let vel = Vec2::new(-66.0, JUMP_SPEED * 0.8);
             let kind = MookKind::Regular;
             throw_off(&mut commands, sprites, bike.driver, kind, feet, vel);
-            blow_up(
-                &mut commands,
-                &mut fb,
-                &mut enemy_booms,
-                Some(sprites),
-                &mut mooks,
-                feet,
-            );
+            blow_up(&mut fb, wreck_at(feet));
         } else if matches!(bike.state, State::Rides(_))
             && meets_hero
             && let Some(bomber) = bike.bomber.take()

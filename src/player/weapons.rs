@@ -96,42 +96,48 @@ pub(crate) fn blast_of(shot: &Bullet, pos: Vec2) -> Explosion {
         pos,
         radius: def.explode_range,
         damage,
-        throw: throw_of(def.class, def.explode_range, shot.anim_time),
+        units: units_of(def.class, def.explode_range, shot.anim_time),
     }
 }
 
 /// `Map.ExplodeUnits` in the end of a shot or of a grenade of the hero, `age` seconds
 /// after he has fired it, and of a shot that he has returned.
-pub(crate) fn throw_of(class: &str, range: f32, age: f32) -> HeroThrow {
-    let near = range * 0.7;
-    // Somebody else has fired it.
-    let far = range * 1.5;
-    // `forgetFiredByCounter`.
-    let farther = if age > 0.5 { far } else { range };
-    let (reach, force, lift) = match class {
-        "Rocket" if range >= super::bros::cherry::ROCKET_RANGE => (farther, 800.0, 300.0),
+pub(crate) fn units_of(class: &str, range: f32, age: f32) -> UnitBlast {
+    // `Rocket.MakeEffects`.
+    let rocket = |force, lift| UnitBlast::new(range * 1.5, range, force, lift);
+    // `SachelPack.MakeEffects`.
+    let satchel = |force| UnitBlast::new(range, range * 0.7, force, 300.0).own();
+    let grenade = |lift| UnitBlast::new(range * 1.3, range, GRENADE_FORCE, lift).own();
+    match class {
+        "Rocket" if range >= super::bros::cherry::ROCKET_RANGE => UnitBlast {
+            // `forgetFiredByCounter`.
+            is_own: age <= 0.5,
+            ..rocket(800.0, 300.0)
+        },
         // `dontForgetFiredBy`.
-        "Rocket" | "DrunkRocket" => (range, 400.0, 300.0),
+        "Rocket" | "DrunkRocket" => rocket(400.0, 300.0).own(),
         // The `Update` of these two leaves out that of `Rocket`.
-        "RemoteRocket" => (range, 500.0, 300.0),
-        // `ShellBombardment`.
-        "RocketBombardment" if range >= crate::bombardment::RANGE => (far, 20.0, 400.0),
-        "RocketBombardment" => (range, 400.0, 300.0),
+        "RemoteRocket" => rocket(500.0, 300.0).own(),
+        "RocketBombardment" if range >= crate::bombardment::RANGE => crate::bombardment::UNITS,
+        "RocketBombardment" => rocket(400.0, 300.0).own(),
         // The tank has fired them.
-        "RocketMassive" => (far, 320.0, 220.0),
-        "HeavyShell" => (range, 350.0, 300.0),
-        "RocketSeeking" => (far, 400.0, 300.0),
-        "FireBall" => (range, 120.0, 300.0),
-        "NoisyCricket" | "SachelPack" => (near, 800.0, 300.0),
-        "SachelPackSmall" => (near, 320.0, 300.0),
-        "GrenadeStickyPrimary" => (near, 2000.0, 300.0),
-        "DemolitionBroBomb" => (near, 1600.0, 300.0),
-        "SachelPackTurkey" => return HeroThrow::new(range * 0.6, 1000.0, 300.0).raised(-32.0),
-        "PlasmaBullet" => return HeroThrow::default(),
-        "GrenadePrimaryFire" => (range, GRENADE_FORCE, 300.0),
-        _ => (range, GRENADE_FORCE, GRENADE_LIFT),
-    };
-    HeroThrow::new(reach, force, lift)
+        "RocketMassive" => rocket(320.0, 220.0),
+        "HeavyShell" => UnitBlast::new(range, range, 350.0, 300.0),
+        "RocketSeeking" => rocket(400.0, 300.0),
+        "FireBall" => UnitBlast::new(range, range, 120.0, 300.0),
+        "NoisyCricket" | "SachelPack" => satchel(800.0),
+        "SachelPackSmall" => satchel(320.0),
+        "GrenadeStickyPrimary" => satchel(2000.0),
+        "DemolitionBroBomb" => satchel(1600.0),
+        "SachelPackTurkey" => {
+            let blast = UnitBlast::new(range, range * 0.6, 1000.0, 300.0);
+            blast.own().raised(-32.0)
+        }
+        // It only hurts (`Map.HitLivingUnits`).
+        "PlasmaBullet" => UnitBlast::new(range, range, 0.0, 0.0),
+        "GrenadePrimaryFire" => grenade(300.0),
+        _ => grenade(GRENADE_LIFT),
+    }
 }
 
 /// Ends a shot in something that stops it: the blast of an explosive one

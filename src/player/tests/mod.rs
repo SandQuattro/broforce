@@ -958,6 +958,7 @@ fn bro_app(id: usize) -> App {
     app.add_plugins(crate::vfx::keep_blasts::<AcidExplosion>);
     app.add_plugins(crate::vfx::keep_blasts::<PipeBlast>);
     app.add_plugins(crate::vfx::keep_blasts::<GrenadeBlast>);
+    app.add_plugins(crate::vfx::keep_blasts::<WreckBlast>);
     app.add_message::<NoisyExplosion>();
     app.add_message::<NeuraliserPulse>();
     app.add_message::<FlashStun>();

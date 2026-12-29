@@ -240,7 +240,7 @@ fn a_push_upwards_tears_the_canopy_off() {
             pos,
             radius: 40.0,
             damage: 5,
-            throw: HeroThrow::new(40.0, 400.0, 300.0),
+            units: UnitBlast::new(40.0, 40.0, 400.0, 300.0),
         };
         app.world_mut().write_message(blast);
     };

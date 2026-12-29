@@ -4,11 +4,17 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{EnemyClock, Mook, MookCorpse, MookExtra, MookKind, ThrownMook, feet_of};
+use crate::beheading::Victim;
+use crate::doodads::{
+    EnemyClock, Mook, MookCorpse, MookExtra, MookKind, ThrownMook, feet_of,
+    trigger_suicide_detonation,
+};
 use crate::gore;
 use crate::hanging::is_frozen;
 use crate::melter;
-use crate::player::{AcidExplosion, EnemyExplosion, Explosion, SPRITE_OFFSET_Y};
+use crate::player::{
+    AcidExplosion, BOMBER_BLAST, EnemyExplosion, Explosion, SPRITE_OFFSET_Y, UnitBlast,
+};
 use crate::spikes::Impaled;
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
@@ -29,7 +35,7 @@ const FLASH: Color = Color::linear_rgb(4.0, 4.0, 4.0);
 /// A dead bomber or melter, or the place where a living one blows up.
 #[derive(Component)]
 pub struct Fuse {
-    is_melter: bool,
+    kind: MookKind,
     left: f32,
     /// `Gib` does not wait for anything.
     is_gibbed: bool,
@@ -38,14 +44,13 @@ pub struct Fuse {
 impl Fuse {
     /// Of a body with this health.
     pub fn new(kind: MookKind, health: i32) -> Self {
-        let is_melter = kind == MookKind::AlienMelter;
-        let left = if is_melter {
+        let left = if kind == MookKind::AlienMelter {
             melter::DEATH_TIME
         } else {
             FUSE_TIME
         };
         Self {
-            is_melter,
+            kind,
             left,
             is_gibbed: health < BURSTS_BELOW,
         }
@@ -58,7 +63,7 @@ impl Fuse {
     /// `AlienMelter.ThrowMook`.
     pub fn of_thrown_melter() -> Self {
         Self {
-            is_melter: true,
+            kind: MookKind::AlienMelter,
             left: melter::THROWN_TIME,
             is_gibbed: false,
         }
@@ -69,7 +74,7 @@ impl Fuse {
 pub fn blow_up(commands: &mut Commands, kind: MookKind, feet: Vec2, is_gibbed: bool) {
     let at = feet + Vec2::new(0.0, SPRITE_OFFSET_Y);
     let fuse = Fuse {
-        is_melter: kind == MookKind::AlienMelter,
+        kind,
         left: 0.0,
         is_gibbed,
     };
@@ -127,8 +132,8 @@ pub fn spark_fuses(
     }
 }
 
-/// `Update` of a dead `MookSuicideUndead` and `AlienMelter`, `RunWarning`, and
-/// `MakeEffects`.
+/// `Update` of a dead `MookSuicide`, `MookSuicideUndead`, and `AlienMelter`,
+/// `RunWarning`, and `MakeEffects`.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn burn_fuses(
     mut commands: Commands,
@@ -156,35 +161,67 @@ pub fn burn_fuses(
     for (entity, mut fuse, tf, sprite, body, is_impaled) in &mut fuses {
         fuse.left -= dt;
         let flies = body.is_some_and(|body| !body.grounded) && !is_impaled;
-        if fuse.is_melter && flies {
+        let headless = body.is_some_and(|body| body.headless);
+        let is_melter = fuse.kind == MookKind::AlienMelter;
+        if is_melter && flies {
             // He bursts where he falls.
             fuse.left = fuse.left.max(0.001);
         }
         if fuse.left > 0.0 && !fuse.is_gibbed {
             if let Some(mut sprite) = sprite {
-                let is_bright = flashes(fuse.left);
+                let is_bright = flashes(fuse.left) && !headless;
                 sprite.color = if is_bright { FLASH } else { Color::WHITE };
             }
             continue;
         }
         commands.entity(entity).try_despawn();
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
-        if fuse.is_melter {
+        if is_melter {
             let place = (feet, fuse.is_gibbed);
             let blasts = &mut acid_blasts;
             melter::burst(&mut commands, blasts, &mut sfx, &mut vfx, &mut shake, place);
             continue;
         }
-        let (pos, radius, damage) = (feet + Vec2::new(0.0, 10.0), BLAST_RADIUS, BLAST_DAMAGE);
+        if fuse.kind == MookKind::Suicide {
+            let who = Victim {
+                headless,
+                ..fuse.kind.into()
+            };
+            // `Gib`: `playerNum` of 10.
+            let hurts_heroes = if fuse.is_gibbed {
+                &mut None
+            } else {
+                &mut enemy_booms
+            };
+            trigger_suicide_detonation(
+                &mut commands,
+                who,
+                feet,
+                &mut booms,
+                hurts_heroes,
+                &mut sfx,
+                &mut vfx,
+            );
+            continue;
+        }
+        let (pos, radius, damage) = (feet, BLAST_RADIUS, BLAST_DAMAGE);
+        // `Gib`: `blastForce` x 0.55, and `playerNum` of 10.
+        let units = if fuse.is_gibbed {
+            UnitBlast::new(radius, radius, 440.0, 165.0)
+        } else {
+            BOMBER_BLAST
+        };
         if let Some(booms) = booms.as_deref_mut() {
             booms.write(Explosion {
                 pos,
                 radius,
                 damage,
-                ..default()
+                units,
             });
         }
-        if let Some(booms) = enemy_booms.as_deref_mut() {
+        if let Some(booms) = enemy_booms.as_deref_mut()
+            && !fuse.is_gibbed
+        {
             booms.write(EnemyExplosion {
                 pos,
                 radius,
@@ -195,7 +232,10 @@ pub fn burn_fuses(
             shake.add(1.0);
         }
         emit_sfx(&mut sfx, Sfx::BomberDeath);
-        emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos });
+        let sparks = VfxEvent::BarrelSparks {
+            pos: feet + Vec2::new(0.0, 10.0),
+        };
+        emit_vfx(&mut vfx, sparks);
         let kind = MookKind::UndeadBomber;
         gore::blow_apart(&mut vfx, kind, feet);
         emit_vfx(&mut vfx, VfxEvent::BloodBlast { kind, feet });

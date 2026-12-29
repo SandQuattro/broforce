@@ -57,8 +57,6 @@ pub(crate) const SMASH_EXTRA_GRAVITY: f32 = 1100.0;
 pub(crate) const SMASH_MAX_FALL: f32 = -520.0; // -400 * 1.3
 pub(crate) const SMASH_GROUND_RANGE: f32 = 25.0;
 pub(crate) const SMASH_GROUND_DAMAGE: i32 = 15;
-pub(crate) const SMASH_CRUSH_RANGE: f32 = 64.0;
-pub(crate) const SMASH_CRUSH_DAMAGE: i32 = 10;
 pub(crate) const SMASH_LAND_INVULN: f32 = 0.2;
 
 /// Activates Brominator's `5.5 s` T-800 Metal Mode (`Brominator.UseSpecialRPC`).
@@ -462,52 +460,15 @@ pub(crate) fn tick_custom_melee(
                 if let Some(l) = life {
                     l.invuln = l.invuln.max(SMASH_LAND_INVULN);
                 }
-                // `MakeSmashBlast`: `25 px` ground crater (`15 dmg`) + `64 px`
-                // enemy crush shockwave (`10 dmg`) + distortion wave!
+                // `MakeSmashBlast`.
                 if let Some(booms) = fb.booms.as_deref_mut() {
                     booms.write(Explosion {
                         pos: feet,
                         radius: SMASH_GROUND_RANGE,
                         damage: SMASH_GROUND_DAMAGE,
-                        ..default()
+                        units: UnitBlast::new(64.0, 20.0, 300.0, 240.0),
                     });
                 }
-                let wave_def = bro_defs::ProjectileDef {
-                    class: "BrominatorSmashWave",
-                    sprite: None,
-                    frame_w: 16.0,
-                    frame_h: 16.0,
-                    frames: 1,
-                    draw_w: 64.0,
-                    draw_h: 24.0,
-                    damage: SMASH_CRUSH_DAMAGE,
-                    life: 0.05,
-                    size: SMASH_CRUSH_RANGE,
-                    affect_scenery: false,
-                    wide: true,
-                    horizontal: true,
-                    explode_range: 0.0,
-                    gravity: 0.0,
-                    bounce_x: 0.0,
-                    bounce_y: 0.0,
-                    friction: 0.0,
-                    max_penetrations: 16,
-                };
-                commands.spawn((
-                    Bullet {
-                        vel: Vec2::ZERO,
-                        life: wave_def.life,
-                        anim_time: 0.0,
-                        def: wave_def,
-                        pierce_left: 16,
-                        hit_cooldown: 0.0,
-                    },
-                    Sprite {
-                        color: Color::NONE,
-                        ..default()
-                    },
-                    Transform::from_xyz(feet.x, feet.y + 8.0, Z_BULLET),
-                ));
                 emit_sfx(&mut fb.sfx, Sfx::Explosion);
                 emit_vfx(&mut fb.vfx, VfxEvent::DistortionRing { pos: feet });
             }

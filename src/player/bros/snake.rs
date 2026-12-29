@@ -453,7 +453,8 @@ pub(crate) fn finish_teleport_to_hologram(
             pos: dest + Vec2::new(0.0, 8.0),
             radius: TELEFRAG_RADIUS,
             damage: TELEFRAG_DAMAGE,
-            ..default()
+            // From his feet.
+            units: UnitBlast::new(TELEFRAG_RADIUS, TELEFRAG_RADIUS, 0.0, 0.0).raised(-8.0),
         });
     }
 }

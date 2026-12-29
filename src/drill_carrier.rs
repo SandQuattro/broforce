@@ -16,7 +16,7 @@ use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::damage_ground_range;
 use crate::player::{EnemyExplosion, Player, PlayerFeedback};
 use crate::terrain::{TerrainGrid, Z_TERRAIN};
-use crate::vehicles::{Armor, Engine, GRAVITY, OUT_OF_MAP, blow_up, is_near};
+use crate::vehicles::{Armor, Engine, GRAVITY, OUT_OF_MAP, blow_up, is_near, wreck_at};
 
 /// Behind the ground, so that it is seen only in its shaft.
 pub const Z_DRILL_CARRIER: f32 = Z_TERRAIN - 5.0;
@@ -336,14 +336,7 @@ pub fn run_drill_carriers(
                 _ => WRECK,
             };
             carrier.fall(&mut grid, DEATH_BOUNCE, frame);
-            blow_up(
-                &mut commands,
-                &mut fb,
-                &mut enemy_booms,
-                Some(sprites),
-                &mut mooks,
-                feet,
-            );
+            blow_up(&mut fb, wreck_at(feet));
         }
         let mut shake = 0.0;
         match &mut carrier.state {

@@ -60,13 +60,13 @@ use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
 use super::super::movement::raycast_solid_terrain;
-use super::super::specials::{Explosion, HeroThrow, RemoteControlCar};
-use super::super::weapons::throw_of;
+use super::super::specials::{Explosion, RemoteControlCar, UnitBlast};
+use super::super::weapons::units_of;
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, GUN_ANIM_STEP, Player, SPRITE_OFFSET_Y, Z_BULLET,
 };
 use super::macbrover::SachelPackSticky;
-use super::{BroCtx, GunLook, spawn_strike};
+use super::{BroCtx, GunLook};
 
 const MUZZLE_OFFSET_X: f32 = 6.0;
 const MUZZLE_OFFSET_Y: f32 = 10.0;
@@ -95,8 +95,6 @@ pub(crate) const CAR_MAX_LIFE: f32 = 10.0;
 pub(crate) const CAR_PANIC_RADIUS: f32 = 48.0;
 pub(crate) const CAR_PANIC_INTERVAL: f32 = 0.05;
 pub(crate) const CAR_PANIC_TIME: f32 = 0.1;
-pub(crate) const CAR_LOWER_BLAST_OFFSET_Y: f32 = 32.0;
-pub(crate) const CAR_BLAST_FORCE: Vec2 = Vec2::new(200.0, 200.0);
 pub(crate) const CAR_PLUME_COUNT: u8 = 5;
 pub(crate) const CAR_PLUME_SPEED: f32 = 360.0;
 pub(crate) const CAR_SHAKE: f32 = 1.0;
@@ -605,7 +603,7 @@ pub(crate) fn step_sticky_grenade(
                 pos,
                 radius: def.explode_range,
                 damage: def.damage,
-                throw: throw_of(def.class, def.explode_range, 0.0),
+                units: units_of(def.class, def.explode_range, 0.0),
             });
             commands.spawn(Blaze::new(def.explode_range * 1.1, 5).at(pos));
             commands.spawn((
@@ -620,9 +618,8 @@ pub(crate) fn step_sticky_grenade(
 }
 
 /// Executes `RemoteControlExplosiveCar.MakeEffects` (`RemoteControlExplosiveCar.cs:92-112`):
-/// ground/unit `Explosion(damage=50, range=50)`, lower `40 px` unit strike at
-/// `(X, Y - 32)` with force `(200, 200)`, ground `FirePatch` burn 5, 5 plumes
-/// at `360 px/s`, and `CameraShake` `1.0`.
+/// `Explosion(damage=50, range=50)` that strikes the units from `(X, Y - 32)`, ground
+/// `FirePatch` burn 5, 5 plumes at `360 px/s`, and `CameraShake` `1.0`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn detonate_rc_car(
     commands: &mut Commands,
@@ -638,17 +635,8 @@ pub(crate) fn detonate_rc_car(
         pos: blast_pos,
         radius: range,
         damage,
-        throw: HeroThrow::new(range, 200.0, 200.0).raised(-32.0),
+        units: UnitBlast::new(range, range * 0.8, 200.0, 200.0).raised(-32.0),
     });
-    spawn_strike(
-        commands,
-        "rc_car_lower",
-        blast_pos - Vec2::new(0.0, CAR_LOWER_BLAST_OFFSET_Y),
-        Vec2::splat(range * 0.8),
-        damage,
-        16,
-        CAR_BLAST_FORCE,
-    );
     commands.spawn(Blaze::new(range, 5).at(blast_pos));
     commands.spawn((
         FirePatch::new(2.4, 2),

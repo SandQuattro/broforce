@@ -14,7 +14,9 @@ use crate::doodads::{
 use crate::hanging::{cell_of, chance};
 use crate::parallax::TILE;
 use crate::player::bros::damage_single_cell;
-use crate::player::{Bullet, EnemyExplosion, Player, PlayerFeedback, StrikeBox, end_shot};
+use crate::player::{
+    Bullet, EnemyExplosion, HERO_MIDDLE, Player, PlayerFeedback, StrikeBox, end_shot,
+};
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -277,8 +279,9 @@ pub fn strike_hero(
 ) {
     if let Some(booms) = enemy_booms.as_deref_mut() {
         booms.write(EnemyExplosion {
-            pos: feet + Vec2::new(0.0, 9.5),
-            radius: 1.0,
+            pos: feet + HERO_MIDDLE,
+            // The middle of his tank is 8.25 px higher.
+            radius: 9.0,
             damage,
         });
     }

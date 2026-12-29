@@ -8,8 +8,8 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
-    DoodadSprites, EnemyClock, HeroPlace, MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, Mook, MookCorpse,
-    MookExtra, MookKind, ThrownMook, batter_mook, feet_of, frame_rect, unit_in_reach,
+    EnemyClock, HeroPlace, MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, Mook, MookCorpse, MookExtra,
+    MookKind, ThrownMook, feet_of, frame_rect, unit_in_reach,
 };
 use crate::gore;
 use crate::hanging::{cell_of, chance, is_frozen};
@@ -17,7 +17,7 @@ use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::damage_ground_range;
 use crate::player::bros::return_zone::{ReturnZone, Reversal};
 use crate::player::{
-    EnemyExplosion, Explosion, HeroThrow, Player, PlayerFeedback, raycast_solid_terrain,
+    EnemyExplosion, Explosion, Player, PlayerFeedback, UnitBlast, raycast_solid_terrain,
 };
 use crate::spikes::Impaled;
 use crate::terrain::{TerrainGrid, move_and_collide};
@@ -64,11 +64,8 @@ const WOBBLE: f32 = 0.4;
 
 /// `onGroundTime` and `deathCounter`.
 const LYING_TIME: f32 = 0.4;
-/// `explodeRange` of 24: x 1.5 for the enemies, x 0.7 for the hero, whose half
-/// width is taken off, and as it is for the ground.
-const UNIT_RADIUS: f32 = 36.0;
-const HERO_RADIUS: f32 = 9.3;
-const NEAR_RADIUS: f32 = 20.0;
+/// `explodeRange` of 24: x 0.7 for the hero, and as it is for the ground.
+const HERO_RADIUS: f32 = 16.8;
 const DIG_RANGE: f32 = 24.0;
 const DIG_DAMAGE: i32 = 15;
 const BLAST_DAMAGE: i32 = 9;
@@ -600,10 +597,8 @@ pub fn burst_souls(
     mut fb: PlayerFeedback,
     mut grid: ResMut<TerrainGrid>,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
-    sprites: Option<Res<DoodadSprites>>,
     blasts: Query<(Entity, &SoulBlast, &Transform)>,
     mut bodies: Query<(Entity, &mut DeadSoul, &MookCorpse, &Transform, Has<Impaled>)>,
-    mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
 ) {
     if fb.cutscene.as_deref().is_some_and(|c| c.active)
         || fb.fail.as_deref().is_some_and(|f| f.active)
@@ -633,9 +628,9 @@ pub fn burst_souls(
             // a hero from 22.3 to 36 px away (`knockFriendlies`); here there is no such gap.
             booms.write(Explosion {
                 pos: feet,
-                radius: NEAR_RADIUS,
+                radius: 20.0,
                 damage: BLAST_DAMAGE,
-                throw: HeroThrow::new(55.2, 500.0, 300.0).raised(3.0),
+                units: UnitBlast::new(55.2, 36.0, 500.0, 300.0).raised(3.0),
             });
         }
         if let Some(booms) = enemy_booms.as_deref_mut()
@@ -658,23 +653,5 @@ pub fn burst_souls(
             vel: Vec2::ZERO,
         };
         emit_vfx(&mut fb.vfx, blood);
-        for (entity, mut mook, mut ex, tf) in &mut mooks {
-            let size = ex.kind.unit_size();
-            let way = feet_of(tf, ex.kind.frame_dims().2) + Vec2::new(0.0, size.y * 0.5) - feet;
-            // The explosion above strikes the nearer ones.
-            if !mook.alive || way.length() <= NEAR_RADIUS || way.length() > UNIT_RADIUS {
-                continue;
-            }
-            let force = way.normalize_or_zero() * 200.0 + Vec2::new(0.0, 300.0);
-            batter_mook(
-                &mut commands,
-                &mut fb,
-                &mut enemy_booms,
-                sprites.as_deref(),
-                (entity, &mut mook, &mut ex, tf),
-                BLAST_DAMAGE,
-                force,
-            );
-        }
     }
 }

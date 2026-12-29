@@ -14,7 +14,7 @@ use crate::player::bros::damage_single_cell;
 use crate::player::parachute::Parachute;
 use crate::player::rider::OnBack;
 use crate::player::{
-    Player, PlayerFeedback, PlayerIntro, SPRITE_OFFSET_Y, reset_to_spawn, ring_at_wall,
+    HERO_MIDDLE, Player, PlayerFeedback, PlayerIntro, SPRITE_OFFSET_Y, reset_to_spawn, ring_at_wall,
 };
 use crate::terrain::{TerrainGrid, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -70,24 +70,24 @@ pub fn update_enemy_bullets(
     let boarded = fb.extraction.as_deref().is_some_and(|e| e.is_boarded());
     let world_size = grid.world_size();
     let piloted_tank = fb.buffs.as_deref().and_then(|b| b.tank_bro.piloting);
-    let mut rider = riders.single_mut().ok().map(|(back, tf)| {
-        let center = feet_of(tf, SPRITE_OFFSET_Y) + Vec2::new(0.0, 9.5);
-        (back, center)
-    });
+    let mut rider = riders
+        .single_mut()
+        .ok()
+        .map(|(back, tf)| (back, feet_of(tf, SPRITE_OFFSET_Y)));
     if let Some(reader) = enemy_booms.as_mut() {
         let buff_invuln = fb.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
         for &eb in reader.read() {
-            if let Some((back, center)) = &mut rider
-                && center.distance(eb.pos) <= eb.radius + 7.5
+            if let Some((back, feet)) = &mut rider
+                && (*feet + HERO_MIDDLE).distance(eb.pos) < eb.radius
             {
-                let away_x = if center.x >= eb.pos.x { 1.0 } else { -1.0 };
+                let away_x = if feet.x >= eb.pos.x { 1.0 } else { -1.0 };
                 back.kill(Vec2::new(away_x * 200.0, 220.0));
             }
             for (te, mut tank, ttf) in &mut tanks {
                 let tank_feet = ttf.translation.truncate()
                     - Vec2::new(0.0, crate::player::bros::tank_bro_tank::TANK_OFFSET_Y);
                 let tank_center = tank_feet + Vec2::new(0.0, 14.0);
-                if tank_center.distance(eb.pos) <= eb.radius + 15.0 {
+                if tank_center.distance(eb.pos) < eb.radius {
                     let is_piloted = piloted_tank == Some(te);
                     crate::player::bros::tank_bro_tank::damage_tank(
                         &mut tank, eb.damage, false, is_piloted,
@@ -102,14 +102,13 @@ pub fn update_enemy_bullets(
                 && !life.as_deref().is_some_and(|l| l.dead)
             {
                 let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
-                let center = feet + Vec2::new(0.0, 9.5);
-                if center.distance(eb.pos) <= eb.radius + 7.5 {
+                if (feet + HERO_MIDDLE).distance(eb.pos) < eb.radius {
                     if let Some(mut life) = life {
                         if !life.dead && life.invuln <= 0.0 {
                             life.dead = true;
                             life.timer = 1.8;
                             life.hit_applied = false;
-                            let away_x = if center.x >= eb.pos.x { 1.0 } else { -1.0 };
+                            let away_x = if feet.x >= eb.pos.x { 1.0 } else { -1.0 };
                             player.vel = Vec2::new(away_x * 200.0, 220.0);
                         }
                     } else {
@@ -159,7 +158,7 @@ pub fn update_enemy_bullets(
             && !life.as_deref().is_some_and(|l| l.dead)
         {
             let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
-            let center = feet + Vec2::new(0.0, 9.5);
+            let chest = Vec2::new(0.0, 9.5);
             let half = Vec2::new(7.5, 11.5);
             // `Map.HitUnits` leaves out the invulnerable: shots fly through them.
             let is_safe = life.as_deref().is_some_and(|l| l.invuln > 0.0);
@@ -167,8 +166,8 @@ pub fn update_enemy_bullets(
             let first = samples.iter().find_map(|&sp| {
                 let shields = rider
                     .as_ref()
-                    .is_some_and(|(_, center)| rect_contains(*center, half, sp));
-                (shields || !is_safe && rect_contains(center, half, sp)).then_some(shields)
+                    .is_some_and(|(_, feet)| rect_contains(*feet + chest, half, sp));
+                (shields || !is_safe && rect_contains(feet + chest, half, sp)).then_some(shields)
             });
             if first == Some(true)
                 && let Some((back, _)) = &mut rider

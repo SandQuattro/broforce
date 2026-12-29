@@ -29,9 +29,9 @@ use crate::mook_doors::spawn_mook_door;
 use crate::motorbike::spawn_motorbike;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
-    BODY, Bullet, EnemyExplosion, Explosion, GRENADE_FORCE, GRENADE_LIFT, HeroThrow, MissileHit,
-    Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox, StrikeHits, emit_missile_hit,
-    end_shot,
+    Bullet, EnemyExplosion, Explosion, GRENADE_FORCE, GRENADE_LIFT, MissileHit, Player,
+    PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox, StrikeHits, UnitBlast, WreckBlast,
+    emit_missile_hit, end_shot,
 };
 use crate::saw_blade::mount_blade;
 use crate::soul_turret::sink_soul_turret;
@@ -39,7 +39,7 @@ use crate::spikes::{SHORT, SWORDS, WIRE, plant_spikes};
 use crate::tanks::{MookTank, TankKind, spawn_tank};
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::trucks::{MookTruck, Z_TRUCK, spawn_truck};
-use crate::vehicles::Engine;
+use crate::vehicles::{Engine, wreck_at};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const Z_HAZARD: f32 = Z_DOODAD + 0.3;
@@ -633,16 +633,19 @@ pub fn update_land_mines(
             if mine.fuse <= 0.0 {
                 mine.exploded = true;
                 commands.entity(me).try_despawn();
+                // `Mine.Explode` in the middle of the ground below.
+                let (pos, damage) = (mpos - Vec2::Y * 11.0, 20);
+                let units = UnitBlast::new(40.0, 40.0, 200.0, 300.0).raised(-6.0);
                 io.booms.write(Explosion {
-                    pos: mpos,
-                    radius: 26.0,
-                    damage: 25,
-                    ..default()
+                    pos,
+                    radius: 20.0,
+                    damage,
+                    units,
                 });
                 io.enemy_booms.write(EnemyExplosion {
-                    pos: mpos,
-                    radius: 26.0,
-                    damage: 25,
+                    pos: pos + Vec2::Y * units.rise,
+                    radius: units.kill,
+                    damage,
                 });
                 emit_sfx(&mut io.sfx, Sfx::Explosion);
             }
@@ -670,6 +673,7 @@ pub struct BossIo<'w> {
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub booms: ResMut<'w, Messages<Explosion>>,
     pub enemy_booms: MessageWriter<'w, EnemyExplosion>,
+    pub wrecks: Option<ResMut<'w, Messages<WreckBlast>>>,
     pub missile_hits: Option<ResMut<'w, Messages<MissileHit>>>,
 }
 
@@ -918,6 +922,10 @@ pub fn update_vehicles_and_bosses(
             }
             emit_sfx(&mut io.sfx, Sfx::SatanDeath);
             emit_sfx(&mut io.sfx, Sfx::Explosion);
+            if let Some(wrecks) = io.wrecks.as_deref_mut() {
+                let feet = tf.translation.truncate() - Vec2::new(0.0, 20.0);
+                wrecks.write(wreck_at(feet).giving_grace());
+            }
         }
 
         if boss.dead {
@@ -1142,7 +1150,7 @@ pub fn update_vehicles_and_bosses(
                 pos: next,
                 radius: 26.0,
                 damage: 25,
-                throw: HeroThrow::new(39.0, GRENADE_FORCE, GRENADE_LIFT),
+                units: UnitBlast::new(39.0, 34.6, GRENADE_FORCE, GRENADE_LIFT),
             });
             io.enemy_booms.write(EnemyExplosion {
                 pos: next,
@@ -1272,14 +1280,14 @@ pub fn update_rockets(
                 pos: next,
                 radius: 30.0,
                 damage: 25,
-                throw: HeroThrow::new(45.0, 400.0, 300.0),
+                units: UnitBlast::new(45.0, 30.0, 400.0, 300.0),
             });
             if shot_down {
                 emit_missile_hit(&mut io.missile_hits, next, Vec2::splat(30.0), 25, 0.25);
             } else {
                 io.enemy_booms.write(EnemyExplosion {
                     pos: next,
-                    radius: 30.0 - BODY,
+                    radius: 30.0,
                     damage: 25,
                 });
             }
@@ -1524,6 +1532,7 @@ mod tests {
         let mut app = App::new();
         app.add_message::<Explosion>();
         app.add_message::<EnemyExplosion>();
+        app.add_message::<WreckBlast>();
         app.add_message::<Sfx>();
         app.add_message::<VfxEvent>();
         app.insert_resource(Time::<()>::default());
@@ -1628,15 +1637,22 @@ mod tests {
 
         // `MinibossEndCheck`: 15 blasts, and the level is over.
         app.world_mut().get_mut::<Terrorcopter>(boss_e).unwrap().hp = 0;
+        let at = app.world().get::<Transform>(boss_e).unwrap().translation;
+        // `Tank.MakeEffectsDeath`.
+        let wreck = wreck_at(at.truncate() - Vec2::Y * 20.0).giving_grace();
+        let mut wrecks = vec![];
         let mut death_booms = 0usize;
         for _ in 0..240 {
             app.update();
+            let world = app.world_mut();
+            wrecks.extend(world.resource_mut::<Messages<WreckBlast>>().drain());
             death_booms += app
                 .world_mut()
                 .resource_mut::<Messages<Explosion>>()
                 .drain()
                 .count();
         }
+        assert_eq!(wrecks, [wreck]);
         assert!(
             death_booms >= 15,
             "Terrorcopter fired 15 death explosions: {death_booms}"

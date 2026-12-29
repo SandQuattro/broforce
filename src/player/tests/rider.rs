@@ -192,7 +192,7 @@ fn a_bullet_in_the_back_kills_the_rider() {
         pos: player_state(&mut app).0 + Vec2::new(0.0, 10.0),
         radius: 40.0,
         damage: 20,
-        ..default()
+        units: UnitBlast::new(52.0, 40.0, 200.0, 300.0),
     };
     app.world_mut().write_message(blast);
     run_for(&mut app, 0.2, PlayerInput::default());
@@ -223,19 +223,23 @@ fn a_bullet_in_the_back_kills_the_rider() {
 /// A blast that the hero survives.
 #[test]
 fn a_blast_of_the_enemies_kills_the_rider() {
-    let (mut app, mook) = ridden(0);
-    app.world_mut()
-        .resource_mut::<ActiveSpecialBuffs>()
-        .metal_timer = 5.0;
-    let blast = EnemyExplosion {
-        pos: player_state(&mut app).0 + Vec2::new(-30.0, 10.0),
-        radius: 40.0,
-        damage: 5,
-    };
-    app.world_mut().write_message(blast);
-    run_for(&mut app, 0.1, PlayerInput::default());
-    assert!(app.world().get_entity(mook).is_err());
-    assert!(!hero_is_dead(&mut app));
+    for (away, dies) in [(39.0, true), (41.0, false)] {
+        let (mut app, mook) = ridden(0);
+        app.world_mut()
+            .resource_mut::<ActiveSpecialBuffs>()
+            .metal_timer = 5.0;
+        // He takes his place.
+        run_for(&mut app, 0.1, PlayerInput::default());
+        let blast = EnemyExplosion {
+            pos: look(&app, mook).0 + HERO_MIDDLE - Vec2::X * away,
+            radius: 40.0,
+            damage: 5,
+        };
+        app.world_mut().write_message(blast);
+        run_for(&mut app, 0.1, PlayerInput::default());
+        assert_eq!(app.world().get_entity(mook).is_err(), dies, "{away}");
+        assert!(!hero_is_dead(&mut app));
+    }
 }
 
 /// `JumpOnBack` and `special4Sounds`: he grabs once and murmurs on a jump,
@@ -844,7 +848,7 @@ fn the_satchel_stays_on_the_body_of_the_thrown_mook() {
         pos: at,
         radius: 12.0,
         damage: 9,
-        ..default()
+        units: UnitBlast::new(16.0, 12.0, 200.0, 300.0),
     });
     step_app(&mut app, PlayerInput::default());
     assert!(app.world().get_entity(mook).is_err());

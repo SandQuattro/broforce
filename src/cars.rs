@@ -11,9 +11,9 @@ use crate::decor::{SHOT_REACH, layer, picture};
 use crate::doodads::{DoodadSprites, EnemyBullet, HeroPlace, Mook, MookExtra, unit_in_reach};
 use crate::flame_worm::{enemy_step, strike_all};
 use crate::parallax::ParallaxCamera;
-use crate::player::{Bullet, EnemyExplosion, Player, PlayerFeedback};
+use crate::player::{Bullet, EnemyExplosion, Player, PlayerFeedback, UnitBlast, WreckBlast};
 use crate::terrain::TerrainGrid;
-use crate::vehicles::{Footing, GRAVITY, Roofs, SHAKE_TIME, blow_up_around, is_near};
+use crate::vehicles::{Footing, GRAVITY, Roofs, SHAKE_TIME, blow_up, is_near, wreck_at};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 /// `bottomLeftOffset` and `widthInBlocks`.
@@ -26,8 +26,8 @@ pub const ACTIVE_MARGIN: Vec2 = Vec2::new(160.0, 128.0);
 pub const DAMAGE_DELAY: f32 = 0.33;
 /// The slowest fall that wrecks it.
 const DEADLY_FALL: f32 = 40.0;
-/// `CreateExplosion`: its reach, and the speed to throw the enemies up.
-const BLAST: (Vec2, f32) = (Vec2::new(48.0, 32.0), 300.0);
+/// `CreateExplosion`.
+const BLAST: UnitBlast = UnitBlast::new(48.0, 32.0, 200.0, 300.0);
 /// `HitUnits`.
 pub const CRUSH_DAMAGE: i32 = 18;
 pub const CRUSH_AT: Vec2 = Vec2::new(0.0, -6.0);
@@ -243,15 +243,11 @@ pub fn run_cars(
                 180.0,
                 Vec2::new(0.0, 100.0),
             );
-            blow_up_around(
-                commands,
-                fb,
-                &mut enemy_booms,
-                sprites,
-                &mut mooks,
-                car.fall.at,
-                BLAST,
-            );
+            let wreck = WreckBlast {
+                units: BLAST,
+                ..wreck_at(car.fall.at)
+            };
+            blow_up(fb, wreck);
         }
         if is_active && car.fall.speed < 0.0 {
             let point = car.fall.at + CRUSH_AT;

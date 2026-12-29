@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::MookKind;
 use crate::gore;
-use crate::player::{AcidExplosion, Explosion, HeroThrow};
+use crate::player::{AcidExplosion, Explosion, UnitBlast};
 use crate::slime::SlimeSpill;
 use crate::vfx::{CameraShake, SLIME, VfxEvent, emit_vfx};
 
@@ -64,9 +64,8 @@ pub fn burst(
                 pos: above(3.0),
                 radius: 30.0,
                 damage: 9,
-                throw: HeroThrow::new(46.0, 500.0, 300.0),
+                units: UnitBlast::new(46.0, 30.0, 500.0, 300.0),
             },
-            knock: (46.0, 500.0),
             heroes: if is_gibbed { 0.0 } else { 33.6 },
             ground: (feet, 20.0, 15),
         });

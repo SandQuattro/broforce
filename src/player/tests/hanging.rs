@@ -265,7 +265,7 @@ fn shots_and_blasts_bring_a_body_down() {
             pos,
             radius: 40.0,
             damage: 1,
-            ..default()
+            units: UnitBlast::new(52.0, 40.0, 200.0, 300.0),
         });
     };
     let hits: [&dyn Fn(&mut App); 2] = [&shot, &blast];
