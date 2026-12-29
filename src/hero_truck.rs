@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_audio;
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{DoodadSprites, HeroPlace, Mook, MookExtra, unit_in_reach};
+use crate::doodads::{DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, unit_in_reach};
 use crate::flame_worm::{enemy_step, strike_all};
 use crate::level::CampaignState;
 use crate::parallax::ParallaxCamera;
@@ -15,6 +15,7 @@ use crate::player::{EnemyExplosion, Player, PlayerFeedback};
 use crate::save::CampaignProgress;
 use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
 use crate::vehicles::{Engine, Footing, is_near};
+use crate::vfx::{VfxEvent, emit_vfx, next_unit};
 
 /// `Truck` renders at Unity z 15, in front of trees (45) and bushes (43.5).
 /// Decor sprites add a per-sprite z step that grows with the level size, so the
@@ -46,6 +47,12 @@ const RAM_REACH: Vec2 = Vec2::splat(24.0);
 const DIG_DAMAGE: i32 = 10;
 const DIG_AT: [Vec2; 2] = [Vec2::new(24.0, 24.0), Vec2::new(24.0, 48.0)];
 const DIG_RANGE: f32 = 24.0;
+
+/// `bloodDrip1` and `bloodDrip2` of a truck with the most blood.
+const DRIPS: [Vec2; 2] = [Vec2::new(32.94, 18.47), Vec2::new(44.19, 18.47)];
+/// `ParticleSpawner.delay` and `xRange`.
+const DRIP_TIME: f32 = 3.0;
+const DRIP_REACH: f32 = 3.0;
 
 /// `GetGroundHeight`: the rays, from the left one to the right one.
 const RAYS: [f32; 5] = [-32.0, -16.0, 0.0, 16.0, 32.0];
@@ -81,6 +88,8 @@ pub struct HeroTruck {
     is_settled: bool,
     shake: f32,
     time: f32,
+    /// The time up to the next drop of each of the `DRIPS`.
+    drips: [Option<f32>; 2],
     pub fx_spawned: bool,
     pub has_released: bool,
 }
@@ -110,6 +119,7 @@ pub fn spawn_hero_truck(commands: &mut Commands, image: Handle<Image>, stop: Vec
         is_settled: true,
         shake: 0.0,
         time: 0.0,
+        drips: [None; 2],
         fx_spawned: false,
         has_released: false,
     };
@@ -205,6 +215,7 @@ pub fn drive_hero_truck(
     >,
     campaign: Option<Res<CampaignState>>,
     mut progress: Option<ResMut<CampaignProgress>>,
+    mut seed: Local<u32>,
 ) {
     let (Some(dt), Ok(view)) = (enemy_step(&fb, &time), cameras.single()) else {
         return;
@@ -272,7 +283,24 @@ pub fn drive_hero_truck(
             .map_or(0, |progress| progress.truck.amount);
         sprite.rect = Some(frame_rect(blood, frame));
         engine.runs = truck.is_driving;
-        let at = truck.feet + SPRITE_OFFSET;
-        (tf.translation.x, tf.translation.y) = (at.x + shift, at.y);
+        let feet = truck.feet + Vec2::X * shift;
+        let at = feet + SPRITE_OFFSET;
+        (tf.translation.x, tf.translation.y) = (at.x, at.y);
+        if blood < CLEAN {
+            continue;
+        }
+        for (wait, place) in truck.drips.iter_mut().zip(DRIPS) {
+            let left = wait.get_or_insert_with(|| 0.2 + next_unit(&mut seed));
+            *left -= dt;
+            if *left < 0.0 {
+                *left = DRIP_TIME;
+                let aside = DRIP_REACH * (next_unit(&mut seed) * 2.0 - 1.0);
+                let drop = VfxEvent::BloodDrip {
+                    kind: MookKind::Regular,
+                    pos: feet + place + Vec2::X * aside,
+                };
+                emit_vfx(&mut fb.vfx, drop);
+            }
+        }
     }
 }
