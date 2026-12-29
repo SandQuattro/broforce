@@ -6,7 +6,7 @@ use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::block_fires::Ignition;
 use crate::cutscene::CutsceneState;
-use crate::doodads::Blaze;
+use crate::doodads::{Blaze, BlindPulse};
 use crate::input::PlayerInput;
 use crate::slime::SlimeSpill;
 use crate::terrain::{TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid};
@@ -555,7 +555,7 @@ pub fn update_special_buffs(
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut booms: Option<ResMut<Messages<Explosion>>>,
     mut panics: Option<ResMut<Messages<PanicPulse>>>,
-    mut neural_pulses: Option<ResMut<Messages<NeuraliserPulse>>>,
+    mut blinds: Option<ResMut<Messages<BlindPulse>>>,
     mut broffy_halos: Query<
         (Entity, &mut Transform, &mut Sprite),
         (
@@ -862,7 +862,7 @@ pub fn update_special_buffs(
         super::bros::broinblack::tick_neuraliser_beams(
             &mut commands,
             grid.as_deref(),
-            &mut neural_pulses,
+            &mut blinds,
             &mut nq,
             dt,
         );
@@ -1262,7 +1262,10 @@ pub fn update_grenades(
         MessageWriter<Explosion>,
         Option<ResMut<Messages<GrenadeBlast>>>,
     ),
-    mut stuns: MessageWriter<FlashStun>,
+    (mut stuns, mut blinds): (
+        MessageWriter<FlashStun>,
+        Option<ResMut<Messages<BlindPulse>>>,
+    ),
     mut panics: Option<ResMut<Messages<PanicPulse>>>,
     mut shake: Option<ResMut<CameraShake>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
@@ -2034,8 +2037,7 @@ pub fn update_grenades(
                 we,
                 &mut fc,
                 &grid,
-                &mut mooks,
-                &mut stuns,
+                &mut blinds,
                 &mut vfx,
                 dt,
             );
@@ -2324,7 +2326,6 @@ pub(super) fn execute_special_release(
     player: &mut Player,
     def: &BroDef,
     sprites: &PlayerSprites,
-    grid: &TerrainGrid,
     fb: &mut PlayerFeedback,
     _input: &PlayerInput,
     life: Option<&mut PlayerLife>,
@@ -2469,9 +2470,7 @@ pub(super) fn execute_special_release(
                     );
                 }
                 BroSpecialKind::Neuralyzer => {
-                    super::bros::broinblack::fire_neuraliser(
-                        commands, sprites, grid, fb, new_pos, sign,
-                    );
+                    super::bros::broinblack::fire_neuraliser(commands, sprites, fb, new_pos, sign);
                 }
                 BroSpecialKind::MetalMode => {
                     super::bros::brominator::activate_metal_mode(fb, life, origin, sign);

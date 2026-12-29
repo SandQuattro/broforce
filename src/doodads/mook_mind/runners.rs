@@ -296,6 +296,24 @@ mod tests {
         assert_eq!(stage.first(Event::Says(Word::Scream)), None);
     }
 
+    /// `Blind` of the same: `AddAction(EnemyActionType.PlaySpecialSound)`.
+    #[test]
+    fn blinded_they_scream_and_run_on() {
+        for kind in RUNNERS {
+            let mut stage = charging(kind, 200.0);
+            stage.blind();
+            let events = stage.run(3.0);
+            let (at, event) = events[0];
+            assert_eq!(event, Event::Says(Word::Scream), "{kind:?}");
+            assert!((1.0..1.9).contains(&at), "{kind:?}: {at}");
+            assert!((stage.feet.x - POST.x).abs() > 20.0, "{kind:?}");
+            assert_eq!(stage.mind.seen, Foe::Nobody, "{kind:?}");
+        }
+        let mut stage = charging(Dog, 200.0);
+        stage.blind();
+        assert_eq!(stage.first(Event::Says(Word::Scream)), None);
+    }
+
     /// `HeroController.CanSeePlayer(unit.X, unit.Y + 2f, …)`: to both sides.
     #[test]
     fn he_turns_after_the_hero_as_long_as_he_sees_him() {

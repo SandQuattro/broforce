@@ -44,6 +44,7 @@ const STEP_PAUSE: f32 = 0.4;
 const STEP_TIME: f32 = 2.0;
 
 const FRAME_TIME: f32 = 0.05;
+const BLIND_FRAME: f32 = 0.045;
 const MOUTH_ROW: usize = 4;
 const FIRE_RATE: f32 = 0.07;
 const HURT_FRAME_TIME: f32 = 0.033;
@@ -358,8 +359,8 @@ pub fn vomit_at_hero(
         let upset = mook.stun > 0.0 || ex.panic > 0.0 || ex.burning > 0.0 || ex.dance > 0.0;
         let Some(mut alerted) = alerted else {
             let prey = hero.filter(|&hero| !upset && sees(&grid, feet, mook.facing, hero));
-            if prey.is_some() && ex.kind == MookKind::SoulCatcher {
-                // `SoulCatcherAI.GetInput`.
+            // `SoulCatcherAI.GetInput`: a flash alerts it, too.
+            if ex.kind == MookKind::SoulCatcher && (prey.is_some() || ex.blind > 0.0) {
                 mook.alive = false;
                 commands.entity(entity).try_despawn();
                 commands.entity(mook.gun).try_despawn();
@@ -373,6 +374,10 @@ pub fn vomit_at_hero(
                 let side = if prey.x < feet.x { -1.0 } else { 1.0 };
                 commands.entity(entity).insert(Alerted::new(side));
                 ex.lure = Some(feet);
+            } else if ex.kind == MookKind::HellBoomer && ex.blind > 0.0 && ex.burning <= 0.0 {
+                // `MookHellBoomer.AnimateIdle`.
+                let frame = (time.elapsed_secs() / BLIND_FRAME) as usize % 5;
+                sprite.rect = Some(frame_rect(8 + frame, 6, CELL));
             }
             continue;
         };

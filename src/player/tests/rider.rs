@@ -784,6 +784,19 @@ fn enemies_bite_the_rider_from_behind() {
     }
 }
 
+/// `MookDog.RunFiring` with `firingPlayerNum`.
+#[test]
+fn a_blind_dog_does_not_bite_the_rider() {
+    let (mut app, rider) = ridden(0);
+    let dog = enemy(&mut app, MookKind::Dog, -18.0, 1.0);
+    app.world_mut().get_mut::<MookExtra>(dog).unwrap().blind = 9.0;
+    let bites = Acting::new(vec![Order::Fire(1.0)]);
+    app.world_mut().entity_mut(dog).insert(bites);
+    step_app(&mut app, PlayerInput::default());
+    step_app(&mut app, PlayerInput::default());
+    assert!(app.world().get_entity(rider).is_ok());
+}
+
 /// Of the enemies on foot only the dogs and the aliens hurt him by touch: the
 /// hero can come near enough to throw the others.
 #[test]

@@ -127,6 +127,16 @@ fn a_facehugger_winds_up_and_leaps_at_the_face() {
     assert!(!life(&mut app).dead);
 }
 
+/// `AlienFaceHugger.RunFiring` with `firingPlayerNum`.
+#[test]
+fn a_blind_facehugger_does_not_take_the_hero() {
+    let mut app = den(0);
+    let mook = place(&mut app, HUGGER, 16.0);
+    app.world_mut().get_mut::<MookExtra>(mook).unwrap().blind = 9.0;
+    run_for(&mut app, 2.0, idle());
+    assert!(!hugged(&app));
+}
+
 /// `FacehuggerAI`: one leap in 1.5 s, and it waits until then.
 #[test]
 fn a_facehugger_that_misses_waits() {

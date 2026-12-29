@@ -151,9 +151,9 @@ pub use bros::brohard::FlashBangGrenade;
 #[cfg(test)]
 pub use bros::broheart::BroveheartSword;
 pub use bros::broheart::update_broveheart_sword;
+pub use bros::broinblack::NeuraliserBeam;
 #[cfg(test)]
 pub use bros::broinblack::NoisyCricketState;
-pub use bros::broinblack::{NeuraliserBeam, NeuraliserPulse};
 #[cfg(test)]
 pub use bros::brommando::{BrommandoRocket, DrunkRocketState};
 pub use bros::broniversal::{RevivedAlly, RevivedAllyGun, update_revived_allies};

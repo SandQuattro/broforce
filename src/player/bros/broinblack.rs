@@ -26,12 +26,12 @@ use bevy::prelude::*;
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::BroDef;
 use crate::audio::{Sfx, emit_sfx};
+use crate::doodads::BlindPulse;
 use crate::parallax::TILE;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::raycast_solid_terrain;
-use super::super::specials::FlashStun;
 use super::super::weapons::spawn_primary_shot;
 use super::super::{Bullet, Player, PlayerFeedback, Z_BULLET};
 
@@ -65,8 +65,6 @@ pub(crate) const NEURALISER_GROW_DECAY_DT: f32 = 0.02;
 pub(crate) const NEURALISER_FLASH_TIME: f32 = 0.11;
 pub(crate) const NEURALISER_WIDTH: f32 = 16.0;
 pub(crate) const NEURALISER_BLIND_RADIUS: f32 = 24.0;
-/// `Map.BlindUnits` default `blindTime = 9f`.
-pub(crate) const NEURALISER_BLIND_TIME: f32 = 9.0;
 
 /// Per-projectile beam trail state matching `NoisyCricket.cs` (`lastBeamPos`, `puffLife`).
 #[derive(Component, Clone, Copy, Debug)]
@@ -75,14 +73,6 @@ pub struct NoisyCricketState {
     pub puff_life: f32,
     pub spark_counter: f32,
     pub spark_count: u32,
-}
-
-/// Long-duration (`9.0 s`) Neuralyzer memory-wipe pulse emitted per beam step.
-#[derive(Message, Clone, Copy, Debug)]
-pub struct NeuraliserPulse {
-    pub pos: Vec2,
-    pub radius: f32,
-    pub blind_time: f32,
 }
 
 /// Growing, black-and-white strobing `Neuraliser` flash beam (`Neuraliser.cs`).
@@ -200,29 +190,11 @@ pub(crate) fn step_noisy_cricket_beam(
     }
 }
 
-/// Computes wall-clipped distance for `Neuraliser` along `dir` up to `NEURALISER_MAX_RANGE`.
-fn raycast_neuraliser_reach(grid: &TerrainGrid, origin: Vec2, dir: f32) -> f32 {
-    if let Some((_, col, _)) =
-        raycast_solid_terrain(grid, origin, Vec2::new(dir, 0.0), NEURALISER_MAX_RANGE)
-    {
-        let face_x = if dir > 0.0 {
-            col as f32 * TILE - TILE * 0.5
-        } else {
-            col as f32 * TILE + TILE * 0.5
-        };
-        ((face_x - origin.x) * dir).clamp(0.0, NEURALISER_MAX_RANGE)
-    } else {
-        NEURALISER_MAX_RANGE
-    }
-}
-
 /// `Brononymous.UseSpecial`: fires the `Neuraliser` black/white strobing
 /// memory-wipe flash beam (`Neuraliser.cs`), wall-clipped up to `240 px`.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn fire_neuraliser(
     commands: &mut Commands,
     sprites: &PlayerSprites,
-    grid: &TerrainGrid,
     fb: &mut PlayerFeedback<'_>,
     feet: Vec2,
     dir: f32,
@@ -232,16 +204,6 @@ pub(crate) fn fire_neuraliser(
         feet.y + NEURALISER_OFFSET_Y,
     );
     emit_sfx(&mut fb.sfx, Sfx::Neuraliser);
-
-    // Wall-clipped forward stun cone so the Neuralyzer never blinds through walls
-    // while immediately registering its forward flash cone.
-    let reach = raycast_neuraliser_reach(grid, start_pos, dir);
-    if let Some(stuns) = fb.stuns.as_deref_mut() {
-        stuns.write(FlashStun {
-            pos: start_pos + Vec2::new(dir * (reach * 0.5), 0.0),
-            radius: (reach * 0.5).max(16.0),
-        });
-    }
 
     let image = sprites
         .alt_special
@@ -288,7 +250,7 @@ pub(crate) fn fire_neuraliser(
 pub(crate) fn tick_neuraliser_beams(
     commands: &mut Commands,
     grid: Option<&TerrainGrid>,
-    pulses: &mut Option<ResMut<Messages<NeuraliserPulse>>>,
+    pulses: &mut Option<ResMut<Messages<BlindPulse>>>,
     beams: &mut Query<
         (Entity, &mut NeuraliserBeam, &mut Transform, &mut Sprite),
         (
@@ -300,20 +262,15 @@ pub(crate) fn tick_neuraliser_beams(
     >,
     dt: f32,
 ) {
-    let emit_pulse =
-        |out: &mut Option<ResMut<Messages<NeuraliserPulse>>>, pos: Vec2, radius: f32| {
-            if let Some(msgs) = out.as_deref_mut() {
-                msgs.write(NeuraliserPulse {
-                    pos,
-                    radius,
-                    blind_time: NEURALISER_BLIND_TIME,
-                });
-            }
-        };
+    let mut blind = |pos: Vec2, reach: f32| {
+        if let Some(pulses) = pulses.as_deref_mut() {
+            pulses.write(BlindPulse { pos, reach });
+        }
+    };
 
     for (entity, mut beam, mut tf, mut sprite) in beams.iter_mut() {
         if beam.total_grow_count == 0 && beam.growing {
-            emit_pulse(pulses, beam.start_pos, 16.0);
+            blind(beam.start_pos, 16.0);
         }
 
         if beam.growing {
@@ -357,8 +314,7 @@ pub(crate) fn tick_neuraliser_beams(
                             beam.growing = false;
                         }
                     }
-                    emit_pulse(
-                        pulses,
+                    blind(
                         Vec2::new(beam.grown_to_x, beam.start_pos.y),
                         NEURALISER_BLIND_RADIUS,
                     );

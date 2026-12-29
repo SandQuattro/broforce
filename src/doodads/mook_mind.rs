@@ -187,6 +187,11 @@ pub enum Word {
     Start,
 }
 
+/// How long a blinded one does nothing (`PolymorphicAI.Blind`).
+pub(super) fn blind_wait(chance: f32) -> f32 {
+    1.0 + 0.85 * chance
+}
+
 /// What a soldier can see and where he stands.
 pub struct Senses<'a> {
     pub grid: &'a TerrainGrid,
@@ -199,6 +204,8 @@ pub struct Senses<'a> {
     pub others: &'a [(Foe, Vec2)],
     /// `Map.IsEnemyUnitNearby`: one of them is next to him.
     pub is_touched: bool,
+    /// `blindTime`: he does not see the hero.
+    pub is_blind: bool,
     pub seed: f32,
 }
 
@@ -459,11 +466,21 @@ impl Mind {
         }
     }
 
-    /// `Blind`, and `StopBeingBlind`, which he comes to as soon as he thinks again.
-    pub fn blind(&mut self) {
+    /// `PolymorphicAI.Blind`.
+    pub fn blind(&mut self, nature: &Nature, seed: f32) {
         self.become_(Mood::Alert);
         (self.seen, self.aims) = (Foe::Nobody, 0.0);
-        self.steps = [Step::CalmDown].into();
+        self.steps = [Step::Wait(blind_wait(self.roll(seed)))].into();
+        if nature.class.charges() {
+            self.steps.push_back(Step::Scream);
+        }
+    }
+
+    /// `StopBeingBlind`.
+    pub fn open_eyes(&mut self) {
+        if self.is_alert() {
+            self.steps = [Step::CalmDown].into();
+        }
     }
 
     /// `Mook.FallOnFace`.
@@ -719,7 +736,7 @@ impl Mind {
     /// `Think`.
     fn think(&mut self, nature: &Nature, senses: &Senses, facing: f32) {
         match (self.mood, nature.class) {
-            (Mood::Alert, Class::Trooper) => self.fight_as_trooper(nature, senses),
+            (Mood::Alert, Class::Trooper) => self.fight_as_trooper(nature, senses, facing),
             (Mood::Alert, Class::Bazooka) => self.fight_with_bazooka(nature, senses),
             (Mood::Alert, Class::BigGuy) => self.fight_as_big_guy(nature, senses, facing),
             (Mood::Alert, Class::Plain) => self.fight(nature, senses),
@@ -825,12 +842,13 @@ impl Mind {
     }
 
     /// The three chances to go to the next cell after an attack.
-    fn advance(&mut self, senses: &Senses, waits_before: bool) {
+    fn advance(&mut self, class: Class, senses: &Senses) {
         let (col, row) = cell_at(senses.feet);
         let next = (col + self.side as i32, row);
+        let goes_anywhere = class == Class::Plain && senses.is_blind;
         for _ in 0..3 {
-            if self.roll(senses.seed) > 0.7 && self.cells.contains(&next) {
-                if waits_before {
+            if self.roll(senses.seed) > 0.7 && (goes_anywhere || self.cells.contains(&next)) {
+                if class == Class::Trooper {
                     self.steps.push_back(Step::Wait(0.2));
                 }
                 self.steps.extend([Step::Walk(next), Step::Wait(0.4)]);
@@ -843,9 +861,15 @@ impl Mind {
     }
 
     /// `MookTrooperAI.DoAlertedThink`.
-    fn fight_as_trooper(&mut self, nature: &Nature, senses: &Senses) {
+    fn fight_as_trooper(&mut self, nature: &Nature, senses: &Senses, facing: f32) {
         let seed = senses.seed;
-        if !self.sees_hero(nature, senses) {
+        if senses.is_blind {
+            // He turns from every player before him, seen or not.
+            let is_before_him = |hero: &Vec2| side_of(hero.x, senses.feet.x) == facing;
+            if senses.heroes.first().is_some_and(is_before_him) {
+                self.side = -self.side;
+            }
+        } else if !self.sees_hero(nature, senses) {
             self.unseen = self.unseen.saturating_add(1);
             if self.unseen > 2 {
                 self.side = self.random_side(seed);
@@ -867,7 +891,7 @@ impl Mind {
             let again = [Step::Wait(0.27), Step::Fire(nature.attack)];
             self.steps.extend(again);
         }
-        self.advance(senses, true);
+        self.advance(nature.class, senses);
         self.steps.push_back(Step::Wait(nature.pause));
     }
 
@@ -888,7 +912,7 @@ impl Mind {
             let half = Step::Wait(nature.pause * 0.5);
             self.steps.extend([half, Step::Fire(nature.attack), half]);
         }
-        self.advance(senses, false);
+        self.advance(nature.class, senses);
     }
 
     /// `BigGuyAI.DoAlertedThink`.
@@ -915,7 +939,7 @@ impl Mind {
         } else {
             self.count_unseen(senses);
         }
-        self.advance(senses, false);
+        self.advance(nature.class, senses);
         self.steps.push_back(Step::Wait(nature.pause));
     }
 
@@ -966,6 +990,7 @@ mod tests {
         fires: bool,
         pub flies: bool,
         pub is_touched: bool,
+        pub is_blind: bool,
     }
 
     impl Stage {
@@ -990,6 +1015,7 @@ mod tests {
                 fires: false,
                 flies: false,
                 is_touched: false,
+                is_blind: false,
             }
         }
 
@@ -1006,6 +1032,11 @@ mod tests {
                 .alert(&self.nature, feet, hero, Foe::Hero(hero), seed);
         }
 
+        pub fn blind(&mut self) {
+            self.is_blind = true;
+            self.mind.blind(&self.nature, self.time);
+        }
+
         pub fn hear(&mut self, sound: Vec2) {
             let (place, hero) = ((self.feet, self.facing), self.heroes.first().copied());
             self.mind.hear(&self.nature, sound, place, hero, 0.3);
@@ -1019,6 +1050,7 @@ mod tests {
                 heroes: &self.heroes,
                 others: &self.others,
                 is_touched: self.is_touched,
+                is_blind: self.is_blind,
                 seed: self.time,
             }
         }
@@ -1681,17 +1713,80 @@ mod tests {
         assert_eq!(stage.mind.cells[0], (col - 1, 1));
     }
 
+    /// `Blind` and `MookTrooperAI.DoAlertedThink` of a blind one.
+    #[test]
+    fn a_blind_soldier_shoots_and_goes_away_from_the_hero() {
+        let mut fled = 0;
+        for i in 0..40 {
+            let mut stage = Stage::with_hero(Regular, 100.0);
+            stage.time = i as f32 * 0.7;
+            stage.alert();
+            stage.run(0.5);
+            stage.blind();
+            let events = stage.run(9.0);
+            let fires = events.iter().find(|(_, e)| *e == Event::Fires).unwrap().0;
+            assert!((1.0..1.9).contains(&fires), "{i}: {fires}");
+            assert_eq!(stage.mind.seen, Foe::Nobody, "{i}");
+            assert!(stage.mind.is_alert(), "{i}");
+            fled += i32::from(stage.facing < 0.0 && stage.feet.x < POST.x);
+        }
+        assert!(fled > 30, "{fled}");
+    }
+
+    /// `HeroController.IsPlayerThisWay` with `localScale.x`.
+    #[test]
+    fn a_blind_soldier_turns_only_from_a_hero_before_him() {
+        for (dx, side) in [(100.0, -1.0), (-100.0, 1.0)] {
+            let mut stage = Stage::with_hero(Undead, dx);
+            stage.mind.side = 1.0;
+            stage.blind();
+            let mut mind = std::mem::take(&mut stage.mind);
+            mind.fight_as_trooper(&stage.nature, &stage.senses(), 1.0);
+            assert_eq!(mind.side, side, "{dx}");
+        }
+    }
+
+    /// `PolymorphicAI.DoAlertedThink` with `mook.blindTime > 0`.
+    #[test]
+    fn only_a_blind_one_with_a_shield_walks_off_an_edge() {
+        for (kind, is_blind) in [(RiotShield, true), (RiotShield, false), (Regular, true)] {
+            let walks = (0..40).any(|i| {
+                let mut stage = Stage::new(kind);
+                stage.grid.cells[0][21..].fill(0);
+                stage.step();
+                (stage.time, stage.is_blind) = (i as f32 * 0.7, is_blind);
+                (stage.mind.side, stage.mind.unseen) = (1.0, 0);
+                stage.mind.steps.clear();
+                let mut mind = std::mem::take(&mut stage.mind);
+                let (nature, senses) = (&stage.nature, stage.senses());
+                if kind == Regular {
+                    mind.fight_as_trooper(nature, &senses, 1.0);
+                } else {
+                    mind.fight(nature, &senses);
+                }
+                mind.steps.contains(&Step::Walk((21, 1)))
+            });
+            assert_eq!(walks, is_blind && kind == RiotShield, "{kind:?}");
+        }
+    }
+
     /// `StopBeingBlind`.
     #[test]
-    fn after_a_flash_he_has_forgotten_everything() {
+    fn as_soon_as_he_sees_again_he_has_forgotten_the_fight() {
         let mut stage = Stage::with_hero(Regular, 100.0);
         stage.alert();
-        stage.mind.blind();
+        stage.blind();
+        stage.run(2.0);
         stage.heroes.clear();
-        assert!(stage.mind.is_alert());
+        stage.mind.open_eyes();
         stage.step();
         assert!(!stage.mind.is_alert());
         assert_eq!(stage.mind.seen, Foe::Nobody);
+        // One who has gone after something in the meantime goes on.
+        stage.mind.attract(POST + Vec2::X * 50.0, 0.0);
+        stage.mind.open_eyes();
+        assert!(stage.mind.is_attracted());
+        assert!(!stage.mind.steps.contains(&Step::CalmDown));
     }
 
     /// `UndeadTrooperAI.FinishResurrecting`.

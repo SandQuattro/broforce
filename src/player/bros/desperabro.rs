@@ -54,7 +54,7 @@ use bevy::prelude::*;
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{EnemyBullet, Mook, MookExtra, PureEvil};
+use crate::doodads::{BlindPulse, EnemyBullet, Mook, MookExtra, PureEvil};
 use crate::footsteps::{Move, Walker, emit_tread};
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid, sweep_solid_centered};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -92,7 +92,6 @@ const SERENADE_STEP: f32 = 0.0334;
 const SERENADE_DANCE_HALF: Vec2 = Vec2::new(200.0, 64.0);
 const SERENADE_DANCE_TIME: f32 = 0.2;
 const SERENADE_BLIND_RANGE: f32 = 200.0;
-const SERENADE_BLIND_TIME: f32 = 9.0;
 const SERENADE_WAVE_RANGE: f32 = 64.0;
 const HEAD_HEIGHT: f32 = 15.0;
 
@@ -1188,6 +1187,7 @@ pub fn update_desperabro_band(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     mut env: BroEntityEnv,
+    mut blinds: Option<ResMut<Messages<BlindPulse>>>,
     player_q: Query<
         Option<&PlayerLife>,
         (
@@ -1362,22 +1362,9 @@ pub fn update_desperabro_band(
             band.serenading = false;
             band.scan_delay = 0.0;
         }
-        for (mut mook, _, mtf) in &mut mooks {
-            if !mook.alive {
-                continue;
-            }
-            let mfeet = mtf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-            if (mfeet.x - end_pos.x).abs() <= SERENADE_BLIND_RANGE
-                && (mfeet.y - end_pos.y).abs() <= SERENADE_BLIND_RANGE
-            {
-                mook.stun = mook.stun.max(SERENADE_BLIND_TIME);
-                emit_vfx(
-                    &mut env.fb.vfx,
-                    VfxEvent::AlertBubble {
-                        pos: mfeet + Vec2::new(0.0, 28.0),
-                    },
-                );
-            }
+        if let Some(blinds) = blinds.as_deref_mut() {
+            let (pos, reach) = (end_pos, SERENADE_BLIND_RANGE);
+            blinds.write(BlindPulse { pos, reach });
         }
     }
 

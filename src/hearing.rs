@@ -315,6 +315,9 @@ pub fn hear_sounds(
         if mook.stun > 0.0 || is_distracted(&ex) || held.contains(id) {
             continue;
         }
+        if kind == MookKind::RiotShield && ex.blind > 0.0 {
+            continue;
+        }
         let is_hit = |whisper: &Whisper| match *whisper {
             Whisper::Blow { whom, .. } | Whisper::Prick(whom) => whom == id,
             _ => false,

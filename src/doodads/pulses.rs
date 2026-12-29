@@ -2,8 +2,10 @@
 
 use bevy::prelude::*;
 
+use super::blindness::stun;
 use super::feet_of;
 use super::mook_kinds::MookKind;
+use super::mook_mind::Nature;
 use super::mooks::{Mook, MookExtra};
 use super::pure_evil::{PureEvil, SatanAi};
 use crate::audio::{Sfx, emit_sfx};
@@ -15,35 +17,19 @@ use crate::vfx::{VfxEvent, emit_vfx};
 /// damages PureEvil; friendly fire is off.
 pub fn apply_flash_stun(
     mut events: MessageReader<crate::player::FlashStun>,
-    mut neural_pulses: Option<ResMut<Messages<crate::player::NeuraliserPulse>>>,
-    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut mooks: Query<(&mut Mook, &Transform)>,
+    time: Res<Time>,
+    mut mooks: Query<(&mut Mook, &mut MookExtra, &Transform)>,
 ) {
     for ev in events.read() {
-        for (mut mook, tf) in &mut mooks {
-            if mook.alive && tf.translation.truncate().distance(ev.pos) <= ev.radius {
-                mook.stun = mook.stun.max(3.0);
-            }
-        }
-    }
-    if let Some(np) = neural_pulses.as_deref_mut() {
-        for ev in np.drain() {
-            for (mut mook, tf) in &mut mooks {
-                let mpos = tf.translation.truncate();
-                if mook.alive
-                    && (mpos.x - ev.pos.x).abs() <= ev.radius + 8.0
-                    && (mpos.y - ev.pos.y).abs() <= ev.radius + 10.0
-                {
-                    let newly_blinded = mook.stun < ev.blind_time * 0.5;
-                    mook.stun = mook.stun.max(ev.blind_time);
-                    if newly_blinded {
-                        emit_vfx(
-                            &mut vfx,
-                            VfxEvent::AlertBubble {
-                                pos: mpos + Vec2::new(0.0, 14.0),
-                            },
-                        );
-                    }
+        for (mut mook, mut ex, tf) in &mut mooks {
+            let at = tf.translation.truncate();
+            if mook.alive && at.distance(ev.pos) <= ev.radius {
+                let seed = time.elapsed_secs() + at.x;
+                stun(&mut mook, &mut ex, 3.0, seed);
+                if let Some(nature) = Nature::of(ex.kind, false) {
+                    // He forgets the hero.
+                    ex.mind.blind(&nature, seed);
+                    ex.mind.open_eyes();
                 }
             }
         }
@@ -97,11 +83,15 @@ pub(crate) fn scare(
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
 ) {
     if !mook.alive
-        // The port has one timer for freezing, blinding, and stunning.
-        // Only the first two block the panic, and they last long.
+        // The port has one timer for freezing and stunning. Only the ice blocks the
+        // panic, and it lasts long.
         || mook.stun > time
         || ex.kind == MookKind::AlienBrute
     {
+        return;
+    }
+    if ex.blind > 0.0 {
+        ex.blind = ex.blind.max(time);
         return;
     }
     if ex.panic <= 0.0 {

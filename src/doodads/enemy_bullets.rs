@@ -2,6 +2,7 @@
 
 use bevy::prelude::*;
 
+use super::blindness::Stray;
 use super::brutes::batter_mook;
 use super::hits::{bullet_strikes, bullet_sweep_samples};
 use super::mooks::{Mook, MookExtra};
@@ -54,7 +55,7 @@ pub fn update_enemy_bullets(
         ),
         (Without<Player>, Without<EnemyBullet>),
     >,
-    mut bullets: Query<(Entity, &mut EnemyBullet, &mut Transform, &mut Sprite), Without<Player>>,
+    mut bullets: Query<(Entity, &mut EnemyBullet, &mut Transform, Option<&Stray>), Without<Player>>,
     mut riders: Query<(&mut OnBack, &Transform), (Without<Player>, Without<EnemyBullet>)>,
     mut thrown: Query<(&mut ThrownMook, &Transform), (Without<Player>, Without<EnemyBullet>)>,
     mut aliens: Query<
@@ -118,7 +119,7 @@ pub fn update_enemy_bullets(
             }
         }
     }
-    for (entity, mut bullet, mut tf, _sprite) in &mut bullets {
+    for (entity, mut bullet, mut tf, stray) in &mut bullets {
         bullet.life -= dt;
         let prev = tf.translation.truncate();
         let next = prev + bullet.vel * dt;
@@ -128,7 +129,7 @@ pub fn update_enemy_bullets(
         let samples = bullet_sweep_samples(Some(&grid), prev, next, Vec2::splat(3.0), true);
         let mut hit = false;
         // Both piloted and pilotless TankBroTank entities absorb enemy bullets.
-        for (te, mut tank, ttf) in &mut tanks {
+        for (te, mut tank, ttf) in tanks.iter_mut().filter(|_| stray.is_none()) {
             let tank_feet = ttf.translation.truncate()
                 - Vec2::new(0.0, crate::player::bros::tank_bro_tank::TANK_OFFSET_Y);
             let tank_center = tank_feet + Vec2::new(0.0, 14.0);
@@ -151,6 +152,7 @@ pub fn update_enemy_bullets(
             }
         }
         if !hit
+            && stray.is_none()
             && !boarded
             && piloted_tank.is_none()
             && let Ok((mut player, mut player_tf, intro, life, mut chute)) = player_q.single_mut()
@@ -188,11 +190,14 @@ pub fn update_enemy_bullets(
             }
         }
         let struck = samples.iter().filter(|_| !hit).find_map(|&at| {
-            let is_struck = |(_, mook, ex, tf): &(Entity, &Mook, &MookExtra, &Transform)| {
+            let is_struck = |(who, mook, ex, tf): &(Entity, &Mook, &MookExtra, &Transform)| {
                 let feet = feet_of(tf, ex.kind.frame_dims().2);
                 let size = ex.kind.unit_size();
-                let is_foe = mook.alive && ex.kind.is_enemy_of_mooks();
-                is_foe && bullet_strikes(at, ENEMY_BULLET_REACH, feet, size)
+                let is_foe = match stray {
+                    Some(Stray(shooter)) => who != shooter,
+                    None => ex.kind.is_enemy_of_mooks(),
+                };
+                mook.alive && is_foe && bullet_strikes(at, ENEMY_BULLET_REACH, feet, size)
             };
             Some((aliens.iter().find(is_struck)?.0, at.y))
         });

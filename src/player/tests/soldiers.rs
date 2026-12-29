@@ -15,7 +15,7 @@ use crate::hearing::Whisper;
 use crate::scenes::{Acting, Order};
 
 /// A long hall with the hero at its left end, and a soldier who looks to the right.
-fn post(kind: MookKind, hero: i32, soldier: i32) -> (App, Entity) {
+pub(super) fn post(kind: MookKind, hero: i32, soldier: i32) -> (App, Entity) {
     let mut app = long_hall(8, at(hero, 1));
     app.add_systems(
         Update,
@@ -327,26 +327,6 @@ fn one_who_comes_alerted_notices_the_hero_behind_him() {
         assert_eq!(mook(&app, soldier).facing, -1.0);
         step_app(&mut app, idle());
         assert_eq!(is_alert(&app, soldier), alerted);
-    }
-}
-
-/// `StopBeingBlind`: he has forgotten the hero. A blow or ice does not do that.
-#[test]
-fn a_flash_makes_him_forget_the_hero() {
-    let ice = Color::srgb(0.5, 0.8, 1.0);
-    for (stun, color, forgets) in [
-        (1.0, Color::WHITE, true),
-        (0.4, Color::WHITE, false),
-        (1.0, ice, false),
-    ] {
-        let (mut app, soldier) = post(MookKind::Regular, 2, 25);
-        alert_soldier(&mut app, soldier);
-        step_app(&mut app, idle());
-        app.world_mut().get_mut::<Mook>(soldier).unwrap().stun = stun;
-        app.world_mut().get_mut::<Sprite>(soldier).unwrap().color = color;
-        place_hero(&mut app, at(2, 6));
-        run_for(&mut app, 1.1, idle());
-        assert_eq!(is_alert(&app, soldier), !forgets, "{stun} {color:?}");
     }
 }
 

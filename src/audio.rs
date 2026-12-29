@@ -111,6 +111,14 @@ pub enum Sfx {
     BomberCharge,
     BomberLeap,
     BomberDizzy,
+    MookDizzy,
+    UndeadDizzy,
+    BigGuyDizzy,
+    HellBruteDizzy,
+    BoomerDizzy,
+    HellDogDizzy,
+    LostSoulDizzy,
+    WarlockDizzy,
     BomberDeath,
     WarlockAlert,
     WarlockPanic,
@@ -548,7 +556,14 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::HellDogSpit => bro_audio::WORLD_HELL_DOG_SPIT,
         Sfx::BomberCharge => bro_audio::WORLD_BOMBER_CHARGE,
         Sfx::BomberLeap => bro_audio::WORLD_BOMBER_LEAP,
-        Sfx::BomberDizzy => bro_audio::WORLD_BOMBER_DIZZY,
+        Sfx::BomberDizzy | Sfx::UndeadDizzy => bro_audio::WORLD_BOMBER_DIZZY,
+        Sfx::MookDizzy => bro_audio::WORLD_MOOK_DIZZY,
+        Sfx::BigGuyDizzy => bro_audio::WORLD_BIG_GUY_DIZZY,
+        Sfx::HellBruteDizzy => bro_audio::WORLD_HELL_BRUTE_DIZZY,
+        Sfx::BoomerDizzy => bro_audio::WORLD_BOOMER_DIZZY,
+        Sfx::HellDogDizzy => bro_audio::WORLD_HELL_DOG_DIZZY,
+        Sfx::LostSoulDizzy => bro_audio::WORLD_LOST_SOUL_DIZZY,
+        Sfx::WarlockDizzy => bro_audio::WORLD_WARLOCK_DIZZY,
         Sfx::BomberDeath => bro_audio::WORLD_BOMBER_DEATH,
         Sfx::WarlockAlert => bro_audio::WORLD_WARLOCK_ALERT,
         Sfx::WarlockPanic => bro_audio::WORLD_WARLOCK_PANIC,
@@ -817,6 +832,14 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::EggWarn | Sfx::MelterThump | Sfx::SandbagLand => 0.3,
         Sfx::XenoAlert | Sfx::XenoPanic | Sfx::XenoBite | Sfx::XenoDeath => 0.3,
         Sfx::HuggerPanic | Sfx::MelterPanic => 0.33,
+        Sfx::MookDizzy
+        | Sfx::UndeadDizzy
+        | Sfx::BigGuyDizzy
+        | Sfx::HellBruteDizzy
+        | Sfx::BoomerDizzy
+        | Sfx::HellDogDizzy
+        | Sfx::LostSoulDizzy
+        | Sfx::WarlockDizzy => 0.33,
         Sfx::MookLaugh => 0.35,
         Sfx::EggDeath | Sfx::HuggerGrab | Sfx::HuggerDeath | Sfx::ExitPortalSpawn => 0.4,
         Sfx::RotorCut => 0.4,

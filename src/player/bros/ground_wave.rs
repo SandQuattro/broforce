@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{HeroPlace, MookKind, unit_in_reach};
+use crate::doodads::{HeroPlace, Mook, MookExtra, MookKind, stun, unit_in_reach};
 use crate::flame_worm::strike_hero;
 use crate::parallax::TILE;
 use crate::terrain::TerrainGrid;
@@ -204,7 +204,7 @@ fn create_ground_poof(
     commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
-    mooks: &mut Query<(&mut crate::doodads::Mook, &Transform)>,
+    mooks: &mut Query<(&mut Mook, &mut MookExtra, &Transform)>,
     prey: &mut Prey,
     wave: &mut ExplosionGroundWave,
     direction: i32,
@@ -291,7 +291,7 @@ fn create_ground_poof(
             );
         } else if wave.kind.knocks_and_stuns() {
             let center = Vec2::new(x_next, ground_y + 8.0);
-            for (mut mook, mtf) in mooks.iter_mut() {
+            for (mut mook, mut ex, mtf) in mooks.iter_mut() {
                 if !mook.alive {
                     continue;
                 }
@@ -307,7 +307,7 @@ fn create_ground_poof(
                     mook.vel.x = push * 250.0;
                     mook.vel.y = mook.vel.y.max(80.0);
                     mook.grounded = false;
-                    mook.stun = mook.stun.max(1.2);
+                    stun(&mut mook, &mut ex, 1.2, mpos.x);
                 }
             }
         }
@@ -369,7 +369,7 @@ pub fn update_ground_waves(
     mut grid: ResMut<TerrainGrid>,
     mut fb: PlayerFeedback,
     mut waves: Query<(Entity, &mut ExplosionGroundWave)>,
-    mut mooks: Query<(&mut crate::doodads::Mook, &Transform)>,
+    mut mooks: Query<(&mut Mook, &mut MookExtra, &Transform)>,
     hero: HeroPlace,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
 ) {

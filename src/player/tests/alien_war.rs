@@ -8,11 +8,12 @@ use crate::alien_ai::run_climbers;
 use crate::alien_war::{muster, wage_war};
 use crate::dogs::Growing;
 use crate::doodads::{
-    EnemyBullet, Mook, MookCorpse, MookExtra, MookKind, update_brute_charges, update_enemy_bullets,
-    update_mook_corpses, update_mooks,
+    DoodadSprites, EnemyBullet, Mook, MookCorpse, MookExtra, MookKind, run_blindness,
+    update_brute_charges, update_enemy_bullets, update_mook_corpses, update_mooks,
 };
 use crate::enemies::{EnemyRocket, update_rockets};
 use crate::face_hugger::{OnSoldier, hug_soldiers, leap_face_huggers};
+use crate::vfx::AnimatedVfx;
 
 const HUGGER: MookKind = MookKind::AlienFaceHugger;
 const XENOMORPH: MookKind = MookKind::AlienXenomorph;
@@ -285,6 +286,30 @@ fn two_huggers_do_not_share_a_face() {
     assert_eq!(on(&app), 1);
 }
 
+/// `RunBlindStars` with `HasFaceHugger`.
+#[test]
+fn no_stars_rise_through_a_facehugger() {
+    for is_hugged in [false, true] {
+        let mut app = front();
+        app.init_resource::<DoodadSprites>();
+        app.add_systems(Update, run_blindness.before(update_mooks));
+        let soldier = dummy(&mut app, SOLDIER, at(17, 1));
+        if is_hugged {
+            let hugger = alien(&mut app, HUGGER, at(13, 1), true);
+            face(&mut app, hugger, 1.0);
+            wait_until(&mut app, "it leaps", |app| {
+                app.world().get::<OnSoldier>(hugger).is_some()
+            });
+        }
+        app.world_mut().get_mut::<MookExtra>(soldier).unwrap().blind = 9.0;
+        run_for(&mut app, 0.3, idle());
+        let world = app.world_mut();
+        let mut stars = world.query_filtered::<&ChildOf, With<AnimatedVfx>>();
+        let is_dizzy = stars.iter(world).any(|star| star.parent() == soldier);
+        assert_eq!(is_dizzy, !is_hugged);
+    }
+}
+
 /// `MookTrooperAI` and `BulletMook`.
 #[test]
 fn soldiers_shoot_aliens_and_not_each_other() {
@@ -347,6 +372,24 @@ fn a_brute_charges_at_a_soldier() {
     wait_until(&mut app, "he hits him", |app| !is_alive(app, soldier));
     assert!(is_alive(&app, other), "he spares his own");
     assert!(feet(&app, brute).x > at(19, 1).x);
+}
+
+/// `AlienBrute.HeadCollision`.
+#[test]
+fn a_steel_wall_dazes_a_brute() {
+    let mut app = front();
+    for row in 1..4 {
+        app.world_mut().resource_mut::<TerrainGrid>().cells[row][18] = 13;
+    }
+    let brute = alien(&mut app, BRUTE, at(12, 1), false);
+    face(&mut app, brute, 1.0);
+    dummy(&mut app, SOLDIER, at(17, 1));
+    wait_until(&mut app, "he hits the wall", |app| {
+        extra(app, brute).dazed > 0.0
+    });
+    let mook = app.world().get::<Mook>(brute).unwrap();
+    assert!(mook.stun > 1.1 && mook.vel.x < 0.0);
+    assert_eq!(extra(&app, brute).dazed, 1.2);
 }
 
 /// `Map.HitUnits` of `Rocket Mook Bazooka`.

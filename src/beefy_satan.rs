@@ -13,7 +13,9 @@ use bevy::prelude::*;
 use crate::assets::bro_audio;
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
-use crate::doodads::{DoodadSprites, HeroPlace, MOOK_GRAVITY, frame_rect};
+use crate::doodads::{
+    BLIND_TIME, BlindPulse, DoodadSprites, HeroPlace, MOOK_GRAVITY, frame_rect, unit_in_reach,
+};
 use crate::final_bosses::{FinalBossSprites, Z_FINAL_BOSS};
 use crate::fireballs::{FireKind, throw};
 use crate::flame_worm::{FRAME, WormCall, enemy_step};
@@ -376,7 +378,8 @@ pub fn fight_satan(
     art: Option<Res<FinalBossSprites>>,
     hero: HeroPlace,
     mut cues: Local<MessageCursor<LevelCue>>,
-    mut flashes: Local<MessageCursor<FlashStun>>,
+    mut stuns: Local<MessageCursor<FlashStun>>,
+    mut flashes: MessageReader<BlindPulse>,
     mut satans: Query<
         (&mut Satan, &mut Transform, &mut Sprite, &mut Engine),
         (Without<Player>, Without<ParallaxCamera>),
@@ -385,12 +388,13 @@ pub fn fight_satan(
     // `Map.DamageUnit` with more than 1000.
     let news = cave.cues.as_deref().map(|all| cues.read(all));
     let is_primed = news.is_some_and(|mut news| news.any(|cue| cue.kind == 23));
-    let flashes = cave.fb.stuns.as_deref().map(|all| flashes.read(all));
-    let flashes: Vec<Vec3> = flashes
+    let stuns = cave.fb.stuns.as_deref().map(|all| stuns.read(all));
+    let stuns: Vec<Vec3> = stuns
         .into_iter()
         .flatten()
-        .map(|flash| flash.pos.extend(flash.radius))
+        .map(|stun| stun.pos.extend(stun.radius))
         .collect();
+    let flashes: Vec<BlindPulse> = flashes.read().copied().collect();
     if is_primed {
         for (mut satan, ..) in &mut satans {
             satan.is_primed |= satan.shield.is_none();
@@ -407,11 +411,17 @@ pub fn fight_satan(
         satan.age += dt;
         satan.is_hard = is_hard;
         satan.watch(&mut cave, feet, hero);
+        if stuns
+            .iter()
+            .any(|stun| stun.truncate().distance(feet + MIDDLE) <= stun.z)
+        {
+            satan.go_blind(4.0);
+        }
         if flashes
             .iter()
-            .any(|flash| flash.truncate().distance(feet + MIDDLE) <= flash.z)
+            .any(|flash| unit_in_reach(flash.pos, Vec2::splat(flash.reach), feet, REACH))
         {
-            satan.go_blind();
+            satan.go_blind(BLIND_TIME * 0.5);
         }
         match satan.stage {
             Stage::Waits(_) | Stage::Rises(_) => satan.rise(&mut cave, feet, dt),
@@ -526,9 +536,9 @@ impl Satan {
     }
 
     /// `Blind`.
-    fn go_blind(&mut self) {
+    fn go_blind(&mut self, time: f32) {
         if self.stage == Stage::Fights {
-            self.blind = 4.0;
+            self.blind = time;
             self.queue.clear();
         }
     }

@@ -11,6 +11,7 @@
 
 mod alien_cage;
 mod barrels;
+mod blindness;
 mod brutes;
 mod cages;
 mod checkpoints;
@@ -46,6 +47,8 @@ pub use barrels::{
     flash_lit_barrels, push_off_tanks, update_lit_barrels, update_propane_rockets,
     update_rolling_barrels,
 };
+pub use blindness::{BLIND_TIME, BlindPulse, Stray, apply_blind_pulses, run_blindness};
+pub(crate) use blindness::{blind, stun};
 pub(crate) use brutes::batter_mook;
 pub use brutes::update_brute_charges;
 #[cfg(test)]

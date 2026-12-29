@@ -2,6 +2,7 @@
 
 use bevy::prelude::*;
 
+use super::blindness::Stray;
 use super::brutes::{BruteHunt, brute_strikes};
 use super::corpses::spawn_mook_corpse;
 use super::enemy_bullets::{ENEMY_BULLET_LIFE, ENEMY_BULLET_SPEED, EnemyBullet};
@@ -85,10 +86,6 @@ pub struct MookParachute {
 const FLAME_RATE: f32 = 0.13;
 const FIRE_SPREAD_RATE: f32 = 0.067;
 
-/// A longer stun than this one is a flash in the eyes (`Mook.Blind`). A soldier forgets
-/// the hero then. The shorter ones are blows.
-const BLINDS: f32 = 0.5;
-
 /// Where `Map.CanSeeNPCEnemyUnit` looks for a villager.
 const VILLAGER_MIDDLE: f32 = 9.0;
 
@@ -149,6 +146,14 @@ pub struct MookExtra {
     pub suicide_timer: f32,
     pub panic: f32,
     pub panic_dir: f32,
+    /// `blindTime`: how long he does not see the hero yet.
+    pub blind: f32,
+    /// How long he is dizzy yet after a `Stun`.
+    pub dazed: f32,
+    /// `blindCounter`: the time since the last star over his head.
+    pub star_clock: f32,
+    /// `stunVocalDelay`.
+    pub moans_in: f32,
     /// `burnTime`.
     pub burning: f32,
     /// What the flames have gathered. He takes it when they are out.
@@ -624,8 +629,7 @@ pub fn update_mooks(
         }
 
         let stunned = mook.stun > 0.0;
-        // [`super::apply_freeze_pulse`] paints him.
-        let is_frozen = sprite.color != Color::WHITE;
+        let is_blind = extra.as_deref().is_some_and(|ex| ex.blind > 0.0);
         if stunned {
             mook.stun = (mook.stun - dt).max(0.0);
         } else if sprite.color != Color::WHITE {
@@ -700,9 +704,6 @@ pub fn update_mooks(
                 } else if let Some(turkey) = attracted_turkey.take() {
                     ex.mind.attract(turkey, seed);
                 }
-                if mook.stun > BLINDS && !is_frozen {
-                    ex.mind.blind();
-                }
                 let is_sent = led.is_some() && !ex.mind.is_busy();
                 thinks = !(stunned || dancing || acting.is_some() || is_sent || lure.is_some());
             }
@@ -719,6 +720,7 @@ pub fn update_mooks(
                     heroes: &heroes,
                     others: &others,
                     is_touched,
+                    is_blind,
                     seed,
                 };
                 deed = Some(ex.mind.step(nature, &senses, mook.facing, dt));
@@ -1040,6 +1042,10 @@ pub fn update_mooks(
             mook.facing = -ex.blast_x.signum();
         }
 
+        if is_blind && kind != MookKind::AlienBrute {
+            // Only the others feel the bites of a blind one (`firingPlayerNum`).
+            (touches_hero, touches_rider) = (false, false);
+        }
         if touches_hero && !piloted_tank {
             if hero_metal && kind.is_dog() {
                 // `Brominator.Damage`: the bite scares the dog itself.
@@ -1166,7 +1172,7 @@ pub fn update_mooks(
                 && let Some(led) = led.as_deref()
             {
                 led.gait.speed
-            } else if panicking || burning {
+            } else if panicking || burning || is_blind && kind.is_dog() {
                 scared
             } else if alert || is_ball {
                 alerted
@@ -1447,7 +1453,7 @@ pub fn update_mooks(
         } else {
             // `ScoutMook.AnimateRunning`.
             let waves = led.as_deref().is_some_and(|led| led.waves);
-            (panicking || burning || waves).then(|| kind.panic_cycle(burning))
+            (panicking || burning || is_blind || waves).then(|| kind.panic_cycle(burning))
         };
         let airborne = !mook.grounded && !on_chute && !climbs;
         let stands = !moving && mook.grounded && !dancing;
@@ -1527,7 +1533,7 @@ pub fn update_mooks(
             && moving
             && mook.grounded
             && kind.kicks_dust()
-            && (is_pig || !(panicking || burning || charges || is_ball))
+            && (is_pig || !(panicking || burning || is_blind || charges || is_ball))
         {
             emit_vfx(&mut vfx, run_dust(pos, mook.facing, bloody));
             emit_tread(&mut treads, Walker::Unit(kind), Move::Step, pos);
@@ -1640,7 +1646,7 @@ pub fn update_mooks(
                 }
                 let muzzle = pos + Vec2::new(mook.facing * 17.0, 9.0);
                 let spread_y = ((mook.frame as f32 * 37.0 + pos.x * 0.7).sin() * 22.5) + 7.5;
-                commands.spawn((
+                let mut shot = commands.spawn((
                     EnemyBullet {
                         vel: Vec2::new(mook.facing * ENEMY_BULLET_SPEED, spread_y),
                         life: ENEMY_BULLET_LIFE,
@@ -1655,6 +1661,9 @@ pub fn update_mooks(
                     },
                     Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET),
                 ));
+                if is_blind {
+                    shot.insert(Stray(entity));
+                }
                 emit_sfx(&mut sfx, Sfx::Rifle);
                 emit_vfx(
                     &mut vfx,
@@ -1701,7 +1710,7 @@ pub fn update_mooks(
             } else {
                 mook.gun_frame = 3;
                 let muzzle = pos + Vec2::new(mook.facing * 10.0, 8.0);
-                commands.spawn((
+                let mut shot = commands.spawn((
                     EnemyBullet {
                         vel: Vec2::new(mook.facing * ENEMY_BULLET_SPEED, 0.0),
                         life: ENEMY_BULLET_LIFE,
@@ -1716,6 +1725,9 @@ pub fn update_mooks(
                     },
                     Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET),
                 ));
+                if is_blind {
+                    shot.insert(Stray(entity));
+                }
                 emit_sfx(&mut sfx, Sfx::Rifle);
                 emit_vfx(
                     &mut vfx,

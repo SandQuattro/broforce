@@ -9,7 +9,7 @@ use crate::cutscene::CutsceneState;
 use crate::doodads::checkpoints::{Checkpoint, update_checkpoint_flags, update_checkpoints};
 use crate::doodads::enemy_bullets::{EnemyBullet, update_enemy_bullets};
 use crate::doodads::hits::resolve_doodad_hits;
-use crate::doodads::mooks::Mook;
+use crate::doodads::mooks::{Mook, MookExtra};
 use crate::doodads::pulses::{apply_flash_stun, apply_freeze_pulse};
 use crate::doodads::pure_evil::PureEvil;
 use crate::parallax::TILE;
@@ -428,7 +428,7 @@ fn xebro_sword_hitbox_hits_multiple_mooks() {
 }
 
 #[test]
-fn flashbang_stun_pulse_blinds_nearby_mooks() {
+fn a_stun_pulse_reaches_nearby_mooks() {
     let Some(level) = real_level() else {
         return;
     };
@@ -451,6 +451,7 @@ fn flashbang_stun_pulse_blinds_nearby_mooks() {
                 gun,
                 stun: 0.0,
             },
+            MookExtra::default(),
             Transform::from_xyz(pos.x, pos.y + 2.0, 0.0),
         ))
         .id();
@@ -460,6 +461,7 @@ fn flashbang_stun_pulse_blinds_nearby_mooks() {
     app.add_systems(Update, apply_flash_stun);
     app.update();
     assert_eq!(app.world().get::<Mook>(mook_e).unwrap().stun, 3.0);
+    assert_eq!(app.world().get::<MookExtra>(mook_e).unwrap().dazed, 3.0);
 }
 
 #[test]
