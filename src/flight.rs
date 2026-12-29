@@ -725,7 +725,6 @@ mod tests {
         // What is left of the last level.
         let world = app.world_mut();
         world.resource_mut::<ExtractionState>().phase = ExtractionPhase::Won;
-        world.resource_mut::<MusicState>().heli_playing = true;
         let mut waves = world.resource_mut::<DistortionWaves>();
         waves.spawn_noisy_wobble(Vec2::ZERO);
         frames(&mut app, FRAME);
@@ -740,7 +739,6 @@ mod tests {
         assert_eq!(view, Vec3::new(0.0, 0.0, 5.0));
         let phase = world.resource::<ExtractionState>().phase;
         assert_eq!(phase, ExtractionPhase::Inactive);
-        assert!(!world.resource::<MusicState>().heli_playing);
         assert!(world.resource::<DistortionWaves>().waves.is_empty());
         let mut covers = world.query::<&Reveal>();
         assert_eq!(covers.iter(world).count(), 1);

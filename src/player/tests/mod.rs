@@ -64,6 +64,7 @@ mod grenadier;
 mod ground;
 mod hanging;
 mod hearing;
+mod helicopter;
 mod hell_air;
 mod hell_brute;
 mod hell_props;

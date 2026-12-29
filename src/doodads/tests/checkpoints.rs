@@ -99,7 +99,7 @@ fn final_checkpoint_calls_extraction_helicopter_and_emits_sfx() {
 
     assert_eq!(
         app.world().resource::<ExtractionState>().phase,
-        crate::extraction::ExtractionPhase::Approaching,
+        crate::extraction::ExtractionPhase::Called,
         "activating the final checkpoint summons the extraction helicopter"
     );
     let sfx: Vec<_> = app

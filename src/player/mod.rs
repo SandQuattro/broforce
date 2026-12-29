@@ -17,7 +17,7 @@ use crate::assets::bro_defs::{self, BroDef};
 use crate::assets::{HudSprites, PlayerSprites, local_assets_dir};
 use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::CutsceneState;
-use crate::extraction::ExtractionState;
+use crate::extraction::{ExtractionState, FlightView};
 use crate::footsteps::Tread;
 use crate::hearing::Whisper;
 use crate::hud::{HudAvatar, HudGrenadePip};
@@ -1722,6 +1722,10 @@ pub fn update_player_bubble(
     }
 }
 
+/// `ClampPosition` of a camera that follows a helicopter, and the speed of `PanUpward`.
+const FLIGHT_VIEW: Vec2 = Vec2::new(8000.0, 10000.0);
+const RISING_VIEW: f32 = 60.0;
+
 /// Camera follow matching the original view bounds (`SortOfFollow` subset):
 /// horizontal lead/clamp at the 454-unit width and vertical clamp within the
 /// level height so the camera never shows empty void beyond map edges. The zoom
@@ -1787,10 +1791,16 @@ pub fn follow_camera(
     // scripted `CameraMove` triggers, or otherwise the hero's feet position.
     let scripted = triggers.as_deref().and_then(|tr| tr.camera_target());
     let boss = triggers.as_deref().and_then(|tr| tr.boss_view);
-    let wreck = extraction.and_then(|end| end.wreck);
+    let wreck = extraction.as_deref().and_then(|end| end.wreck);
+    let flight = extraction.as_deref().and_then(|end| end.view);
+    let carried = match flight {
+        Some(FlightView::Follows(at)) => Some(at),
+        _ => None,
+    };
     let feet = scripted
         .or(boss)
         .or(wreck)
+        .or(carried)
         .or_else(|| remote_q.iter().next().map(|tf| tf.translation.truncate()))
         .unwrap_or_else(|| {
             let mut raw = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
@@ -1804,8 +1814,15 @@ pub fn follow_camera(
             }
         });
     let min_x = grid.left_edge() + half_width;
-    let max_x = (world.x - half_width).max(min_x);
-    let max_y = (world.y - half_height).max(half_height);
+    // `GameModeController.IsHelicopterVictory`.
+    let (max_x, max_y) = if carried.is_some() {
+        FLIGHT_VIEW.into()
+    } else {
+        (
+            (world.x - half_width).max(min_x),
+            (world.y - half_height).max(half_height),
+        )
+    };
     let target = Vec2::new(feet.x.clamp(min_x, max_x), feet.y.clamp(half_height, max_y));
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     let prev_shake = shake
@@ -1818,7 +1835,9 @@ pub fn follow_camera(
     if way_back.is_none() {
         *followed = cam.translation.truncate() - prev_shake;
     }
-    *followed = if scripted.is_some() {
+    *followed = if flight == Some(FlightView::Rises) {
+        *followed + Vec2::Y * RISING_VIEW * dt
+    } else if scripted.is_some() {
         target
     } else if boss.is_some() {
         followed.lerp(target, dt * 0.5)

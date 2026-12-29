@@ -1600,6 +1600,260 @@ pub const BONE_GIBS: [GibPart; 5] = [
     },
 ];
 
+/// `Helicopter`.
+pub const HELICOPTER_GIBS: [GibPart; 25] = [
+    GibPart {
+        sprite: Piece {
+            rect: [13.0, 5.0, 6.0, 8.0],
+            at: [-0.92, 17.90],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [13.0, 5.0, 6.0, 8.0],
+            at: [-24.31, 19.59],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [20.0, 17.0, 11.0, 13.0],
+            at: [-12.39, 19.37],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [32.0, 20.0, 15.0, 10.0],
+            at: [14.31, 10.86],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [20.0, 31.0, 19.0, 13.0],
+            at: [-8.69, 13.76],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [0.0, 31.0, 19.0, 13.0],
+            at: [-23.14, 31.01],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [0.0, 0.0, 11.0, 13.0],
+            at: [-46.79, 24.44],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [27.0, 0.0, 20.0, 15.0],
+            at: [-44.00, 26.25],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [5.0, 23.0, 5.0, 4.0],
+            at: [-18.78, 22.32],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [5.0, 23.0, 5.0, 4.0],
+            at: [-7.80, 25.93],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [5.0, 23.0, 5.0, 4.0],
+            at: [4.32, 11.84],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [5.0, 23.0, 5.0, 4.0],
+            at: [-30.08, 19.54],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [7.0, 15.0, 3.0, 4.0],
+            at: [-13.06, 23.37],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [7.0, 15.0, 3.0, 4.0],
+            at: [-0.72, 25.64],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [7.0, 15.0, 3.0, 4.0],
+            at: [5.23, 20.39],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [7.0, 15.0, 3.0, 4.0],
+            at: [10.62, 21.81],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [7.0, 16.0, 3.0, 2.0],
+            at: [11.76, 21.38],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [7.0, 16.0, 3.0, 2.0],
+            at: [0.41, 22.94],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [7.0, 16.0, 3.0, 2.0],
+            at: [4.52, 18.26],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [7.0, 16.0, 3.0, 2.0],
+            at: [11.47, 15.85],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [7.0, 16.0, 3.0, 2.0],
+            at: [15.44, 16.70],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [7.0, 16.0, 3.0, 2.0],
+            at: [9.63, 26.20],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [7.0, 16.0, 3.0, 2.0],
+            at: [5.66, 26.63],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [41.0, 33.0, 21.0, 3.0],
+            at: [1.97, 38.82],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [43.0, 38.0, 21.0, 3.0],
+            at: [-23.98, 39.25],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+];
+
 /// The head of the bone worm, relative to its joint.
 pub const WORM_HEAD_GIBS: [GibPart; 10] = [
     GibPart {

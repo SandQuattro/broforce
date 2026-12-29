@@ -160,10 +160,6 @@ pub fn update_checkpoints(
         .filter(|ground| feet.y > ground + 48.0);
     let shadow = ground.map(|ground| Vec2::new(feet.x, ground + 32.0));
     let dt = time.delta_secs().clamp(0.0, 0.05);
-    let world_size = grid
-        .as_deref()
-        .map(TerrainGrid::world_size)
-        .unwrap_or(Vec2::new(76.0 * TILE, 38.0 * TILE));
     for mut cp in &mut checkpoint_q {
         if cp.activated {
             cp.rise = (cp.rise + FLAG_RAISE_SPEED * dt).min(FLAG_RAISE);
@@ -211,7 +207,7 @@ pub fn update_checkpoints(
         } else if cp.is_final
             && let Some(ext) = extraction.as_deref_mut()
         {
-            ext.call(cp.cell, world_size);
+            ext.call(cp.cell);
         }
     }
 }

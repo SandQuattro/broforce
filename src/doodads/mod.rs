@@ -212,6 +212,8 @@ pub struct DoodadSprites {
     pub beehive: Handle<Image>,
     pub beehive_rope: Handle<Image>,
     pub mouth_gibs: Handle<Image>,
+    pub helicopter_gibs: Handle<Image>,
+    pub black_smoke: [Handle<Image>; 2],
     pub bone_trap: Handle<Image>,
     /// By the [`crate::bone_trap::Stain`].
     pub bone_gibs: [Handle<Image>; 3],
@@ -352,6 +354,8 @@ impl DoodadSprites {
             beehive: load("biomes/interactive/beehive.rgba", images),
             beehive_rope: load("biomes/interactive/beehive_rope.rgba", images),
             mouth_gibs: load("vfx/mouth_gibs.rgba", images),
+            helicopter_gibs: load("vfx/helicopter_gibs.rgba", images),
+            black_smoke: [1, 2].map(|i| load(&format!("vfx/black_smoke_{i}.rgba"), images)),
             bone_trap: load("biomes/interactive/bone_trap.rgba", images),
             bone_gibs: ["bone_gibs", "bone_gibs_red", "bone_gibs_green"]
                 .map(|name| load(&format!("vfx/{name}.rgba"), images)),

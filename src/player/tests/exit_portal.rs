@@ -10,10 +10,10 @@ use crate::doodads::{
 };
 use crate::exit_portal::{
     ExitPortal, Part, PortalArt, SelfLitMaterial, Sucked, TendrilsMaterial, Zap,
-    blow_to_exit_portal, blow_up_hell, draw_exit_portal, draw_portals, dress_portals,
-    enter_exit_portal, run_exit_portal, strike_exit_portal,
+    blow_to_exit_portal, draw_exit_portal, draw_portals, dress_portals, enter_exit_portal,
+    run_exit_portal, strike_exit_portal,
 };
-use crate::extraction::{ExtractionState, update_extraction};
+use crate::extraction::{ExtractionState, blow_up_level, update_extraction};
 use crate::flow::MissionFail;
 use crate::gore::{BloodDrop, burst_bodies, fly_drops, spawn_gore};
 use crate::level::{BiomeTheme, LevelMeta};
@@ -68,7 +68,7 @@ fn cave() -> App {
             draw_exit_portal,
             draw_portals,
             enter_exit_portal,
-            blow_up_hell,
+            blow_up_level,
             update_extraction,
             burst_bodies,
             spawn_gore,
@@ -392,7 +392,7 @@ fn the_hero_spins_away_and_the_level_ends() {
     step_app(&mut app, PlayerInput::default());
     let end = |app: &App| {
         let end = app.world().resource::<ExtractionState>();
-        (end.is_over(), end.is_boarded(), end.heli_active())
+        (end.is_over(), end.is_boarded(), end.flights > 0)
     };
     assert_eq!(end(&app), (false, false, false), "it is 25 px away");
     let frame = |app: &App| app.world().get::<PlayerBubble>(bubble).unwrap().frame;

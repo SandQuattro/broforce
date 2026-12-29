@@ -60,6 +60,15 @@ impl MookCorpse {
         self.is_hurt = true;
     }
 
+    /// `Damage` with the `Knock` of a blade.
+    pub fn strike(&mut self, damage: i32, force: Vec2) {
+        self.hurt(damage);
+        self.blow = force;
+        let reach = Vec2::new(200.0, 400.0);
+        self.vel = (self.vel + force * Vec2::new(0.5, 1.0)).clamp(-reach, reach);
+        self.grounded = false;
+    }
+
     /// `AnimateFallingDeath` and `AnimateActualDeath`.
     pub fn cell(&self, lies: bool) -> Rect {
         let frame = |time: f32| (self.time / time) as usize;

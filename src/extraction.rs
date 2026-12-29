@@ -1,14 +1,6 @@
-//! End-of-mission extraction helicopter, fortress demolition chain, and
-//! original `"AREA LIBERATED"` victory screen (`LevelOverScreen.cs` +
-//! `UnlockDisplay.cs` + `End level screen` prefab).
-//!
-//! Prefab layout reversed from `Helicopter` (`path_id = 4156422247645084611`):
-//! - Body: `Helicopter_spin` (96x64 frames, `offset = (0, 34)`). Frame 5 faces
-//!   left (inbound), frames 5..=11 spin to face right with the US flag visible.
-//! - Top rotor: `Helicopter_Rotor_Spin` (96x16, 4 frames @ 0.0167 s), local `(0, 41)`.
-//! - Tail rotor: `Mookcopter_SideBlade` (32x32, `ObjectRotate.speed = 3000 deg/s`),
-//!   local `(+34, 29.76)` when facing left / `(-34, 29.76)` when facing right.
-//! - Rope ladder: 7 rungs of `helicopter_ropeladder` (8x8) at local `(8, -0.95 - i*8)`.
+//! The end of a mission: the call of the helicopter ([`crate::helicopter`]), the
+//! explosions behind the hero, and the original `"AREA LIBERATED"` victory screen
+//! (`LevelOverScreen.cs` + `UnlockDisplay.cs` + `End level screen` prefab).
 //!
 //! Victory screen layout reversed from `End level screen` (`LevelOverScreen.cs`):
 //! - `TopTear` (`VictoryScreenTearTop`) & `BottomTear` (`VictoryScreenTearBottom`)
@@ -35,31 +27,20 @@ use crate::assets::{HudSprites, bro_defs, local_assets_dir, read_rgba_file, rgba
 use crate::audio::{Sfx, emit_sfx};
 use crate::flight::Flight;
 use crate::flow::MissionFail;
+use crate::hanging::cell_of;
+use crate::helicopter::Helicopter;
 use crate::input::PlayerInput;
 use crate::menu::GameScreen;
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::{
-    BroUnlocks, Explosion, GunVisual, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
-};
+use crate::player::{BroUnlocks, Explosion, Player, PlayerLife, SPRITE_OFFSET_Y};
 use crate::save::CampaignProgress;
 use crate::terrain::TerrainGrid;
-use crate::triggers::{HIDDEN_EXPLOSIVES, LevelCue};
+use crate::triggers::{HIDDEN_EXPLOSIVES, LevelCue, view_half};
+use crate::vfx::{VfxEvent, emit_vfx, next_unit};
 use crate::world_map::progress::{Journey, next_mission};
 
 pub const Z_HELI: f32 = -70.0;
 
-const HELI_FRAME_W: f32 = 96.0;
-const HELI_FRAME_H: f32 = 64.0;
-const ROTOR_FRAME_W: f32 = 96.0;
-const ROTOR_FRAME_H: f32 = 16.0;
-const ROTOR_FRAMES: usize = 4;
-const ROTOR_FRAME_TIME: f32 = 0.0167;
-const TAIL_ROTATE_RAD_PER_SEC: f32 = 3000.0_f32.to_radians();
-const LADDER_RUNGS: usize = 7;
-const LADDER_X: f32 = 8.0;
-const LADDER_TOP_Y: f32 = -0.95;
-const LADDER_STEP_Y: f32 = 8.0;
-const LEAVE_MOVEMENT_M: f32 = 1.5;
 /// `winTimer`.
 const BANNER_DELAY: f32 = 2.0;
 const VICTORY_AUTO_RESTART: f32 = 14.0;
@@ -73,26 +54,11 @@ const WRECK_VIEW_SPEED: f32 = 60.0;
 const SHADOW_TILE_W: f32 = 512.0;
 const MAX_KILL_ICONS: usize = 20;
 
-/// Deterministic offsets around the Satan fortress for the getaway demolition.
-const BASE_BLASTS: [(f32, f32, f32); 12] = [
-    (-24.0, 4.0, 42.0),
-    (20.0, 12.0, 46.0),
-    (-56.0, -8.0, 44.0),
-    (48.0, 0.0, 48.0),
-    (-8.0, -16.0, 50.0),
-    (-84.0, 8.0, 40.0),
-    (68.0, -12.0, 44.0),
-    (-40.0, 24.0, 42.0),
-    (12.0, -24.0, 52.0),
-    (-72.0, -20.0, 44.0),
-    (36.0, 20.0, 46.0),
-    (0.0, 6.0, 56.0),
-];
-
-#[derive(Resource, Clone)]
+#[derive(Resource, Clone, Default)]
 pub struct ExtractionSprites {
     pub body: Handle<Image>,
     pub rotor: Handle<Image>,
+    pub rotor_bloody: Handle<Image>,
     pub tail_blade: Handle<Image>,
     pub ladder_rung: Handle<Image>,
     pub area_liberated: Handle<Image>,
@@ -121,6 +87,7 @@ impl ExtractionSprites {
         Self {
             body: load("props/heli_spin_sheet.rgba", images),
             rotor: load("props/heli_rotor_sheet.rgba", images),
+            rotor_bloody: load("props/heli_rotor_bloody.rgba", images),
             tail_blade: load("props/heli_tail_blade.rgba", images),
             ladder_rung: load("props/heli_ladder_rung.rgba", images),
             area_liberated: load("props/area_liberated.rgba", images),
@@ -140,25 +107,42 @@ impl ExtractionSprites {
 pub enum ExtractionPhase {
     #[default]
     Inactive,
-    Approaching,
-    Hovering,
+    /// A helicopter flies to the last checkpoint or waits there.
+    Called,
+    /// The hero hangs on its ladder.
     Leaving,
     /// The level is over without a helicopter.
     Won,
 }
 
+/// `Helicopter.Enter`: where a helicopter is called to, and when it sets out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeliOrder {
+    pub pickup: Vec2,
+    pub delay: f32,
+}
+
+/// What the camera looks at when the hero has left, also beyond the level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FlightView {
+    /// `HeroController.GetGetFollowPosition`.
+    Follows(Vec2),
+    /// `CameraFollowMode.PanUpward`.
+    Rises,
+}
+
 #[derive(Resource, Default)]
 pub struct ExtractionState {
     pub phase: ExtractionPhase,
-    pub checkpoint: Vec2,
-    pub hover_pos: Vec2,
     pub timer: f32,
-    pub rotor_time: f32,
-    pub turn_frame: f32,
-    pub next_boom: f32,
-    pub booms_fired: usize,
     pub overlay_spawned: bool,
-    pub heli_spawned: bool,
+    /// The next helicopter.
+    pub order: Option<HeliOrder>,
+    /// `Map.helicopterCallCount`.
+    pub flights: u32,
+    pub view: Option<FlightView>,
+    /// `Map.StartLevelEndExplosions`.
+    blows_up: bool,
     /// Seconds until the level is over.
     ends_in: Option<f32>,
     /// `SetAllHeroesInvulnerable`, which the hero has not got yet.
@@ -195,24 +179,41 @@ impl ExtractionState {
         matches!(self.phase, ExtractionPhase::Leaving | ExtractionPhase::Won)
     }
 
-    pub fn call(&mut self, checkpoint: Vec2, world_size: Vec2) {
-        if self.phase != ExtractionPhase::Inactive {
-            return;
+    /// `CheckPoint` of the last one.
+    pub fn call(&mut self, checkpoint: Vec2) {
+        if self.phase == ExtractionPhase::Inactive {
+            self.phase = ExtractionPhase::Called;
+            self.order = Some(HeliOrder {
+                pickup: checkpoint - Vec2::X * 10.0,
+                delay: 0.0,
+            });
         }
-        self.phase = ExtractionPhase::Approaching;
-        self.checkpoint = checkpoint;
-        // Hover just above the final checkpoint so the 56 px rope ladder
-        // dangles ~15 px off the platform surface and is easy to jump onto.
-        let hover_x = (checkpoint.x + 24.0).clamp(64.0, (world_size.x - 64.0).max(64.0));
-        let hover_y = (checkpoint.y + 56.0).min((world_size.y - 72.0).max(checkpoint.y + 40.0));
-        self.hover_pos = Vec2::new(hover_x, hover_y);
+    }
+
+    /// `HeroController.AttachHeroToHelicopter` and `LevelFinish`.
+    pub fn fly_away(&mut self, feet: Vec2) {
+        self.phase = ExtractionPhase::Leaving;
         self.timer = 0.0;
-        self.rotor_time = 0.0;
-        self.turn_frame = 5.0;
-        self.next_boom = 0.12;
-        self.booms_fired = 0;
-        self.overlay_spawned = false;
-        self.heli_spawned = false;
+        self.blows_up = true;
+        self.view = Some(FlightView::Follows(feet));
+        self.protect(f32::INFINITY);
+    }
+
+    /// `HeroController.DetachHeroFromHelicopter`: the level stays won.
+    pub fn fall_off(&mut self) {
+        self.phase = ExtractionPhase::Won;
+    }
+
+    /// `HeroController.GetGetFollowPosition` with a hero on a helicopter.
+    pub fn look_after(&mut self, hero: Vec2, dt: f32) {
+        let speed = if self.timer < 2.0 { 2.0 } else { 15.0 };
+        if let Some(FlightView::Follows(view)) = &mut self.view {
+            if self.timer < 0.5 {
+                view.y += 12.0 * dt;
+            } else {
+                *view = view.lerp(hero + Vec2::new(192.0, 32.0), dt * speed);
+            }
+        }
     }
 
     /// `SuckIntoPortal` and `LevelFinish`.
@@ -220,11 +221,8 @@ impl ExtractionState {
         self.phase = ExtractionPhase::Won;
         self.timer = 0.0;
         self.in_portal = true;
+        self.blows_up = true;
         self.protect(f32::INFINITY);
-    }
-
-    pub fn is_in_portal(&self) -> bool {
-        self.in_portal
     }
 
     /// The hero hangs on the ladder or spins in the portal.
@@ -232,29 +230,10 @@ impl ExtractionState {
         self.phase == ExtractionPhase::Leaving || self.in_portal
     }
 
-    pub fn heli_active(&self) -> bool {
-        !matches!(self.phase, ExtractionPhase::Inactive | ExtractionPhase::Won)
-    }
-
     pub fn reset(&mut self) {
         *self = Self::default();
     }
 }
-
-#[derive(Component)]
-pub struct ExtractionHeli;
-
-#[derive(Component)]
-pub struct ExtractionHeliBody;
-
-#[derive(Component)]
-pub struct ExtractionRotor;
-
-#[derive(Component)]
-pub struct ExtractionTailBlade;
-
-#[derive(Component)]
-pub struct ExtractionLadder;
 
 #[derive(Component)]
 pub struct VictoryOverlay;
@@ -286,16 +265,6 @@ pub struct VictoryPrompt {
 #[derive(Component)]
 pub struct VictoryPixelFlag;
 
-fn heli_body_rect(frame: usize) -> Rect {
-    let f = frame.min(11) as f32;
-    Rect::new(
-        f * HELI_FRAME_W,
-        0.0,
-        (f + 1.0) * HELI_FRAME_W,
-        HELI_FRAME_H,
-    )
-}
-
 fn format_clock(secs: f32) -> String {
     let total = secs.max(0.0);
     let mins = (total / 60.0).floor() as u32;
@@ -319,68 +288,6 @@ pub(crate) fn patriotic_cycle_color(elapsed: f32) -> Color {
         WHITE.lerp(RED, phase - 3.0)
     };
     Color::srgb(rgb.x, rgb.y, rgb.z)
-}
-
-fn spawn_helicopter(commands: &mut Commands, sprites: &ExtractionSprites, start: Vec2) {
-    commands
-        .spawn((
-            Transform::from_xyz(start.x, start.y, Z_HELI),
-            Visibility::Inherited,
-            ExtractionHeli,
-        ))
-        .with_children(|p| {
-            // Body (`offset = (0, 34)`).
-            p.spawn((
-                Sprite {
-                    image: sprites.body.clone(),
-                    rect: Some(heli_body_rect(5)),
-                    custom_size: Some(Vec2::new(HELI_FRAME_W, HELI_FRAME_H)),
-                    ..default()
-                },
-                Transform::from_xyz(0.0, 34.0, 0.0),
-                ExtractionHeliBody,
-            ));
-            // Main top rotor (`local = (0, 44)` sits cleanly atop the mast).
-            p.spawn((
-                Sprite {
-                    image: sprites.rotor.clone(),
-                    rect: Some(Rect::new(0.0, 0.0, ROTOR_FRAME_W, ROTOR_FRAME_H)),
-                    custom_size: Some(Vec2::new(ROTOR_FRAME_W, ROTOR_FRAME_H)),
-                    flip_x: true,
-                    ..default()
-                },
-                Transform::from_xyz(0.0, 44.0, 0.2),
-                ExtractionRotor,
-            ));
-            // Tail rotor (`local = (34, 29.76)` when facing left; `offset.z = -42`
-            // draws in front of body `-40`).
-            p.spawn((
-                Sprite {
-                    image: sprites.tail_blade.clone(),
-                    custom_size: Some(Vec2::splat(32.0)),
-                    ..default()
-                },
-                Transform::from_xyz(34.0, 29.76, 0.25),
-                ExtractionTailBlade,
-            ));
-            // 7-rung rope ladder (`local = (8, -0.95 - i*8)`), hidden while inbound.
-            for i in 0..LADDER_RUNGS {
-                p.spawn((
-                    Sprite {
-                        image: sprites.ladder_rung.clone(),
-                        custom_size: Some(Vec2::splat(8.0)),
-                        ..default()
-                    },
-                    Transform::from_xyz(
-                        LADDER_X,
-                        LADDER_TOP_Y - i as f32 * LADDER_STEP_Y,
-                        -0.1 - i as f32 * 0.005,
-                    ),
-                    Visibility::Hidden,
-                    ExtractionLadder,
-                ));
-            }
-        });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -779,30 +686,23 @@ fn spawn_victory_overlay(
     });
 }
 
-/// Optional offscreen verification hook: `BF_EXTRACT=1` calls the helicopter
-/// immediately above the final checkpoint; `BF_EXTRACT=2` boards immediately
-/// to test the getaway demolition and `AREA LIBERATED` overlay; `BF_EXTRACT=demo`
-/// also seeds representative kill/rescue/time stats for full visual verification.
+/// Optional offscreen verification hook: `BF_EXTRACT=1` calls the helicopter to the
+/// last checkpoint of the first level; `BF_EXTRACT=2` holds the hero at its ladder until
+/// he takes it; `BF_EXTRACT=demo` also seeds representative kill/rescue/time stats.
 pub fn debug_trigger_extraction(
-    grid: Res<TerrainGrid>,
     mut extraction: ResMut<ExtractionState>,
     mut stats: Option<ResMut<crate::menu::MissionStats>>,
+    helicopters: Query<&Transform, (With<Helicopter>, Without<Player>)>,
+    mut heroes: Query<&mut Transform, With<Player>>,
     mut done: Local<bool>,
 ) {
-    if *done {
-        return;
-    }
     let Ok(mode) = std::env::var("BF_EXTRACT") else {
         return;
     };
-    *done = true;
-    let cp = Vec2::new(49.0 * TILE, 27.0 * TILE);
-    extraction.call(cp, grid.world_size());
-    let m = mode.trim();
-    if m == "2" || m == "demo" {
-        extraction.phase = ExtractionPhase::Leaving;
-        extraction.timer = 0.0;
-        if m == "demo"
+    let mode = mode.trim();
+    if !std::mem::replace(&mut *done, true) {
+        extraction.call(Vec2::new(49.0 * TILE, 27.0 * TILE));
+        if mode == "demo"
             && let Some(st) = stats.as_deref_mut()
         {
             st.kills = 14;
@@ -810,6 +710,14 @@ pub fn debug_trigger_extraction(
             st.rescues = 2;
             st.elapsed = 83.47;
         }
+    }
+    if mode != "1"
+        && extraction.phase == ExtractionPhase::Called
+        && let (Some(heli), Ok(mut hero)) = (helicopters.iter().next(), heroes.single_mut())
+    {
+        let feet = heli.translation.truncate() - Vec2::Y * 40.0;
+        hero.translation.x = feet.x;
+        hero.translation.y = feet.y + SPRITE_OFFSET_Y;
     }
 }
 
@@ -862,9 +770,61 @@ impl ExtractionMenu<'_> {
     }
 }
 
-/// Drives the extraction helicopter approach, rope-ladder boarding, getaway
-/// spin/ascent, base demolition chain, and `"AREA LIBERATED"` victory flow.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+/// `Map.DoLevelEndExplosions` with its `HiddenExplosives`.
+#[allow(clippy::too_many_arguments)]
+pub fn blow_up_level(
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    end: Res<ExtractionState>,
+    cameras: Query<&Transform, With<ParallaxCamera>>,
+    mut booms: MessageWriter<Explosion>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut wait: Local<f32>,
+    mut rng: Local<u32>,
+) {
+    let Some(view) = cameras.iter().next().filter(|_| end.blows_up) else {
+        return;
+    };
+    *wait -= time.delta_secs();
+    if *wait > 0.0 {
+        return;
+    }
+    *wait = 0.1 + 0.3 * next_unit(&mut rng);
+    let mut any = || {
+        let share = Vec2::new(next_unit(&mut rng), next_unit(&mut rng)) * 2.8 - 1.4;
+        view.translation.truncate() + share * view_half(view)
+    };
+    let burns = |at: &Vec2| {
+        let (col, row) = (cell_of(at.x), cell_of(at.y));
+        let is_inside = grid.cells.get(row as usize).is_some_and(|cells| {
+            // A negative number becomes a great one.
+            (col as usize) < cells.len()
+        });
+        is_inside
+            && (grid.is_solid(col, row)
+                || grid.is_solid(col, row - 2)
+                || grid.is_ladder(col, row)
+                || grid.back_raw(col, row) != 0)
+    };
+    if let Some(pos) = (0..50).map(|_| any()).find(burns) {
+        booms.write(Explosion {
+            pos,
+            radius: 58.0,
+            damage: 20,
+            units: HIDDEN_EXPLOSIVES,
+            ..default()
+        });
+        let plumes = VfxEvent::Plumes {
+            pos,
+            count: 3 + (next_unit(&mut rng) * 2.0) as u8,
+            speed: 450.0,
+        };
+        emit_vfx(&mut vfx, plumes);
+    }
+}
+
+/// The end of a level and its `"AREA LIBERATED"` victory screen.
+#[allow(clippy::too_many_arguments)]
 pub fn update_extraction(
     mut commands: Commands,
     time: Res<Time>,
@@ -877,33 +837,15 @@ pub fn update_extraction(
     mut extraction: ResMut<ExtractionState>,
     mut fail: ResMut<MissionFail>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
-    mut booms: MessageWriter<Explosion>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
-    mut set: ParamSet<(
-        Query<&mut Transform, With<ExtractionHeli>>,
-        Query<&mut Sprite, With<ExtractionHeliBody>>,
-        Query<&mut Sprite, With<ExtractionRotor>>,
-        Query<&mut Transform, With<ExtractionTailBlade>>,
-        Query<&mut Visibility, With<ExtractionLadder>>,
-        Query<
-            (
-                &mut Player,
-                &mut Transform,
-                &mut Sprite,
-                Option<&PlayerIntro>,
-                Option<&mut PlayerLife>,
-            ),
-            Without<ExtractionHeli>,
-        >,
-        Query<&mut Visibility, With<GunVisual>>,
-    )>,
+    mut lives: Query<&mut PlayerLife>,
 ) {
     if fail.active {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     if extraction.shield > 0.0
-        && let Ok((.., Some(mut life))) = set.p5().single_mut()
+        && let Ok(mut life) = lives.single_mut()
     {
         life.invuln = life.invuln.max(extraction.shield);
         extraction.shield = 0.0;
@@ -915,171 +857,12 @@ pub fn update_extraction(
             extraction.timer = 0.0;
         }
     }
-    if extraction.phase == ExtractionPhase::Inactive {
-        return;
-    }
-    extraction.rotor_time += dt;
-
-    if extraction.heli_active() && !extraction.heli_spawned {
-        extraction.heli_spawned = true;
-        if let Some(sprites) = sprites.as_deref() {
-            let start = if extraction.phase == ExtractionPhase::Leaving {
-                extraction.hover_pos
-            } else {
-                extraction.hover_pos + Vec2::new(260.0, 96.0)
-            };
-            spawn_helicopter(&mut commands, sprites, start);
-        }
-        return;
-    }
-
-    // Spin top & tail rotors whenever the helicopter is active.
-    let rotor_idx = ((extraction.rotor_time / ROTOR_FRAME_TIME) as usize) % ROTOR_FRAMES;
-    for mut r in &mut set.p2() {
-        r.rect = Some(Rect::new(
-            rotor_idx as f32 * ROTOR_FRAME_W,
-            0.0,
-            (rotor_idx + 1) as f32 * ROTOR_FRAME_W,
-            ROTOR_FRAME_H,
-        ));
-    }
-    for mut tail in &mut set.p3() {
-        tail.rotate_z(TAIL_ROTATE_RAD_PER_SEC * dt);
-    }
-
-    match extraction.phase {
-        ExtractionPhase::Inactive => {}
-        ExtractionPhase::Won => {
-            extraction.timer += dt;
-            if let Some(wreck) = &mut extraction.wreck {
-                wreck.y += WRECK_VIEW_SPEED * dt;
-            }
-        }
-        ExtractionPhase::Approaching => {
-            let target = extraction.hover_pos;
-            let mut arrived = false;
-            if let Ok(mut htf) = set.p0().single_mut() {
-                let pos = htf.translation.truncate();
-                let diff = target - pos;
-                let dist = diff.length();
-                let step = (150.0 * dt).min(dist);
-                if dist <= 3.0 {
-                    htf.translation.x = target.x;
-                    htf.translation.y = target.y;
-                    arrived = true;
-                } else {
-                    let next = pos + diff / dist * step;
-                    htf.translation.x = next.x;
-                    htf.translation.y = next.y;
-                }
-            }
-            if arrived {
-                extraction.phase = ExtractionPhase::Hovering;
-                extraction.timer = 0.0;
-                for mut vis in &mut set.p4() {
-                    *vis = Visibility::Inherited;
-                }
-            }
-        }
-        ExtractionPhase::Hovering => {
-            extraction.timer += dt;
-            let bob = (extraction.timer * 3.0).sin() * 3.0;
-            let heli_pos = extraction.hover_pos + Vec2::new(0.0, bob);
-            if let Ok(mut htf) = set.p0().single_mut() {
-                htf.translation.x = heli_pos.x;
-                htf.translation.y = heli_pos.y;
-            }
-            for mut vis in &mut set.p4() {
-                *vis = Visibility::Inherited;
-            }
-            // Check if the living hero touches the dangling rope ladder.
-            let ladder_x = heli_pos.x + LADDER_X;
-            let ladder_top = heli_pos.y + LADDER_TOP_Y + 8.0;
-            let ladder_bot = heli_pos.y + LADDER_TOP_Y - (LADDER_RUNGS as f32) * LADDER_STEP_Y;
-            let boarded = set
-                .p5()
-                .single()
-                .ok()
-                .is_some_and(|(_, ptf, _, intro, life)| {
-                    if intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead) {
-                        return false;
-                    }
-                    let feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-                    (feet.x - ladder_x).abs() <= 14.0
-                        && feet.y + 19.0 >= ladder_bot
-                        && feet.y <= ladder_top
-                });
-            if boarded {
-                extraction.phase = ExtractionPhase::Leaving;
-                extraction.timer = 0.0;
-                extraction.turn_frame = 5.0;
-                extraction.next_boom = 0.12;
-                extraction.booms_fired = 0;
-                for mut gv in &mut set.p6() {
-                    *gv = Visibility::Hidden;
-                }
-            }
-        }
-        ExtractionPhase::Leaving => {
-            extraction.timer += dt;
-            for mut vis in &mut set.p4() {
-                *vis = Visibility::Inherited;
-            }
-            // Spin from left-facing frame 5 to right-facing frame 11 (US flag).
-            if extraction.turn_frame < 11.0 {
-                extraction.turn_frame = (extraction.turn_frame + dt * 15.0).min(11.0);
-                let frame = extraction.turn_frame.round() as usize;
-                for mut body in &mut set.p1() {
-                    body.rect = Some(heli_body_rect(frame));
-                }
-                if frame >= 8 {
-                    for mut tail in &mut set.p3() {
-                        tail.translation.x = -34.0;
-                    }
-                }
-            }
-
-            // Ascend and fly away to the right (`leaveMovementM = 1.5`).
-            let mut heli_pos = extraction.hover_pos;
-            if let Ok(mut htf) = set.p0().single_mut() {
-                let ramp = (extraction.timer / 0.5).min(1.0);
-                htf.translation.x += 80.0 * LEAVE_MOVEMENT_M * ramp * dt;
-                htf.translation.y += 26.0 * LEAVE_MOVEMENT_M * ramp * dt;
-                heli_pos = htf.translation.truncate();
-            }
-
-            // Attach the hero to the rope ladder (hanging/climbing frame).
-            if let Ok((mut player, mut ptf, mut psprite, _, _)) = set.p5().single_mut() {
-                player.vel = Vec2::ZERO;
-                player.facing = 1.0;
-                ptf.translation.x = heli_pos.x + LADDER_X;
-                ptf.translation.y = heli_pos.y - 36.0 + SPRITE_OFFSET_Y;
-                psprite.flip_x = false;
-                psprite.rect = Some(Rect::new(0.0, 5.0 * 32.0, 32.0, 6.0 * 32.0));
-            }
-            for mut gv in &mut set.p6() {
-                *gv = Visibility::Hidden;
-            }
-
-            // Chain-reaction demolition across the Satan fortress below.
-            if extraction.booms_fired < BASE_BLASTS.len()
-                && extraction.timer >= extraction.next_boom
-            {
-                let (dx, dy, radius) = BASE_BLASTS[extraction.booms_fired];
-                booms.write(Explosion {
-                    pos: extraction.checkpoint + Vec2::new(dx, dy),
-                    radius,
-                    damage: 25,
-                    units: HIDDEN_EXPLOSIVES,
-                    ..default()
-                });
-                extraction.booms_fired += 1;
-                extraction.next_boom += 0.15;
-            }
-        }
-    }
     if !extraction.is_over() {
         return;
+    }
+    extraction.timer += dt;
+    if let Some(wreck) = &mut extraction.wreck {
+        wreck.y += WRECK_VIEW_SPEED * dt;
     }
 
     // Spawn the `"AREA LIBERATED"` victory screen.
@@ -1256,28 +1039,9 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    fn test_sprites() -> ExtractionSprites {
-        ExtractionSprites {
-            body: Handle::default(),
-            rotor: Handle::default(),
-            tail_blade: Handle::default(),
-            ladder_rung: Handle::default(),
-            area_liberated: Handle::default(),
-            tear_top: Handle::default(),
-            tear_bottom: Handle::default(),
-            panel: Handle::default(),
-            flag_bright: Handle::default(),
-            flag_shadows: Handle::default(),
-            pixel_flag: Handle::default(),
-            mook_body: Handle::default(),
-            satan_body: Handle::default(),
-        }
-    }
-
     #[test]
-    fn extraction_approaches_hovers_boards_explodes_base_and_finishes() {
+    fn a_flight_ends_with_the_victory_screen_and_the_next_mission() {
         let mut app = App::new();
-        app.add_message::<Explosion>();
         app.insert_resource(Time::<()>::default());
         app.insert_resource(ExtractionState::default());
         app.insert_resource(MissionFail::default());
@@ -1291,46 +1055,10 @@ mod tests {
         app.insert_resource(BroUnlocks::default());
         app.insert_resource(CampaignProgress::default());
         app.insert_resource(crate::level::CampaignState::default());
-        app.insert_resource(test_sprites());
-        let cp = Vec2::new(49.0 * TILE, 27.0 * TILE);
+        app.init_resource::<ExtractionSprites>();
         app.world_mut()
             .resource_mut::<ExtractionState>()
-            .call(cp, Vec2::new(76.0 * TILE, 38.0 * TILE));
-
-        let hover = app.world().resource::<ExtractionState>().hover_pos;
-        // Spawn hero right under the helicopter's rope ladder.
-        let player_e = app
-            .world_mut()
-            .spawn((
-                Sprite::default(),
-                Transform::from_xyz(hover.x + LADDER_X, hover.y - 36.0 + SPRITE_OFFSET_Y, 0.0),
-                Player {
-                    spawn: cp,
-                    vel: Vec2::ZERO,
-                    facing: 1.0,
-                    grounded: true,
-                    ducking: false,
-                    on_ladder: false,
-                    wall_dir: 0,
-                    action: crate::player::Action::Idle,
-                    frame: 0,
-                    frame_counter: 0.0,
-                    frame_rate: 0.0667,
-                    coyote: 0.0,
-                    jump_buffer: 0.0,
-                    jump_hold: 0.0,
-                    fire_counter: 0.0,
-                    was_fire: false,
-                    gun_frame: 0,
-                    gun_counter: 0.0,
-                    knife_hand: 0,
-                    last_knife_stab_y: 0.0,
-                    special_ammo: 6,
-                    using_special: false,
-                    special_thrown: false,
-                },
-            ))
-            .id();
+            .fly_away(Vec2::ZERO);
         app.world_mut()
             .spawn((ParallaxCamera, Transform::default()));
         app.add_systems(
@@ -1345,50 +1073,9 @@ mod tests {
                 .chain(),
         );
 
-        // Helicopter spawns, flies in to hover, and hero boards the ladder.
-        for _ in 0..160 {
-            app.update();
-            if app.world().resource::<ExtractionState>().phase == ExtractionPhase::Leaving {
-                break;
-            }
-        }
-        assert_eq!(
-            app.world().resource::<ExtractionState>().phase,
-            ExtractionPhase::Leaving,
-            "hero boarded hovering helicopter"
-        );
-        let start_x = app
-            .world()
-            .get::<Transform>(player_e)
-            .unwrap()
-            .translation
-            .x;
-
-        // Fly away, detonate base, display AREA LIBERATED + animate panels.
-        let mut total_booms = 0usize;
         for _ in 0..180 {
             app.update();
-            for boom in app
-                .world_mut()
-                .resource_mut::<Messages<Explosion>>()
-                .drain()
-            {
-                assert_eq!(boom.units, HIDDEN_EXPLOSIVES);
-                total_booms += 1;
-            }
         }
-        let end_x = app
-            .world()
-            .get::<Transform>(player_e)
-            .unwrap()
-            .translation
-            .x;
-        assert!(end_x > start_x + 100.0, "helicopter carried hero away");
-        assert_eq!(
-            total_booms,
-            BASE_BLASTS.len(),
-            "all base demolition blasts fired"
-        );
         assert!(
             app.world().resource::<ExtractionState>().overlay_spawned,
             "AREA LIBERATED overlay spawned"
