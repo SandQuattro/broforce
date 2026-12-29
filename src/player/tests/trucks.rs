@@ -1,6 +1,7 @@
 //! Trucks with troopers (`MookTruck`, `MookTruckPolyAI`) and the alerted
 //! bombers of the `SpawnMooks` events.
 
+use super::blast_throws::wrecks;
 use super::hero_truck::{fill, is_alive, soldier};
 use super::*;
 use crate::doodads::{
@@ -164,10 +165,18 @@ fn a_truck_waits_until_it_is_near_the_picture() {
     }
 }
 
+/// `Tank.MakeEffectsDeath`, and `MookTruck.GiveHeroesDeathGrace` that gives none.
 #[test]
-fn a_dead_truck_throws_out_nobody() {
+fn a_dead_truck_blows_up_and_throws_out_nobody() {
     let (mut app, truck) = road(48.0, 560.0);
     app.world_mut().get_mut::<MookTruck>(truck).unwrap().hp = 0;
+    let wreck = WreckBlast {
+        pos: Vec2::new(TRUCK, FLOOR),
+        damage: 12,
+        units: UnitBlast::new(48.0, 32.0, 200.0, 120.0),
+        gives_grace: false,
+    };
+    assert_eq!(wrecks(&mut app, 0.1), [wreck]);
     wait(&mut app, 6.0);
     assert_eq!(feet(&app, truck).x, TRUCK);
     assert_eq!(troopers(&mut app).len(), 0);

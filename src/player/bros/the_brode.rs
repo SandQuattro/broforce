@@ -48,7 +48,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::Blaze;
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::specials::DelayExplosion;
+use super::super::specials::{DelayExplosion, UnitBlast};
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, Player, RUN_FRAME_RATE, Z_BULLET,
 };
@@ -201,6 +201,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
                 timer: EXPLODING_HEART_FUSE,
                 radius: EXPLODING_HEART_RADIUS,
                 damage: EXPLODING_HEART_DAMAGE,
+                units: UnitBlast::new(90.0, 60.0, 200.0, 120.0),
                 blaze: Some(Blaze::new(EXPLODING_HEART_RADIUS, 1)),
             },
             Transform::from_xyz(hit_pos.x, hit_pos.y + 8.0, 0.0),

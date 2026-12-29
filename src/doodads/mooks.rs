@@ -32,7 +32,7 @@ use crate::lurker::Lurker;
 use crate::melter;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::rider::OnBack;
-use crate::player::{Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
+use crate::player::{BOMBER_BLAST, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
 use crate::scenes::{Acting, Stance};
 use crate::scout::{Led, Scout};
 use crate::terrain::{
@@ -246,7 +246,7 @@ pub(super) fn crush(
     }
 }
 
-pub(super) fn trigger_suicide_detonation(
+pub(crate) fn trigger_suicide_detonation(
     commands: &mut Commands,
     who: Victim,
     pos: Vec2,
@@ -262,15 +262,15 @@ pub(super) fn trigger_suicide_detonation(
     let blast_pos = pos + Vec2::new(0.0, 10.0);
     if let Some(b) = booms.as_deref_mut() {
         b.write(crate::player::Explosion {
-            pos: blast_pos,
+            pos,
             radius: 40.0,
             damage: SUICIDE_DAMAGE,
-            ..default()
+            units: BOMBER_BLAST,
         });
     }
     if let Some(eb) = enemy_booms.as_deref_mut() {
         eb.write(crate::player::EnemyExplosion {
-            pos: blast_pos,
+            pos,
             radius: 40.0,
             damage: SUICIDE_DAMAGE,
         });

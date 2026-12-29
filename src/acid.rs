@@ -14,8 +14,8 @@ use crate::doodads::{
 use crate::hanging::{chance, is_frozen};
 use crate::input::PlayerInput;
 use crate::player::{
-    AcidExplosion, Action, ActiveBroDef, GunVisual, Player, PlayerIntro, PlayerLife, PlayerMelee,
-    SPRITE_OFFSET_Y, Z_PLAYER,
+    AcidExplosion, Action, ActiveBroDef, GunVisual, HERO_MIDDLE, Player, PlayerIntro, PlayerLife,
+    PlayerMelee, SPRITE_OFFSET_Y, Z_PLAYER,
 };
 use crate::terrain::quarter_turns;
 use crate::undead::Undead;
@@ -568,7 +568,7 @@ pub fn splash_heroes(
     } in blasts.read()
     {
         for (hero, tf, intro, life) in &heroes {
-            let middle = feet_of(tf, SPRITE_OFFSET_Y) + Vec2::new(0.0, 8.0);
+            let middle = feet_of(tf, SPRITE_OFFSET_Y) + HERO_MIDDLE;
             let is_safe =
                 life.invuln > 0.0 || clock.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
             if is_in_play(&clock, intro, Some(life))

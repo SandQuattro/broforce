@@ -70,7 +70,8 @@ pub use mook_mind::{Foe, Nature};
 pub(crate) use mook_spawn::{MOOK_CANOPY, canopy_sprite, spawn_parachute};
 pub use mook_spawn::{spawn_mook_entity, spawn_mook_with_vel};
 pub(crate) use mooks::{
-    MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, SUICIDE_DAMAGE, settle, unit_in_reach, wall_ahead,
+    MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, SUICIDE_DAMAGE, settle, trigger_suicide_detonation,
+    unit_in_reach, wall_ahead,
 };
 pub use mooks::{Mook, MookExtra, MookGun, update_mooks};
 pub use pulses::{apply_flash_stun, apply_freeze_pulse, apply_panic_pulses};

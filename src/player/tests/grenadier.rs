@@ -362,7 +362,7 @@ fn a_blast_kills_the_hero_nearby_and_throws_up_one_farther_away() {
         let mut app = range();
         let hero = at(25, 1);
         place_hero(&mut app, hero);
-        blow_up(&mut app, hero + Vec2::new(-away, 9.5));
+        blow_up(&mut app, hero + Vec2::new(-away, 3.0));
         assert_eq!(is_dead(&mut app), dies, "{away}");
         if dies {
             continue;
@@ -392,7 +392,7 @@ fn a_blast_does_not_move_a_hero_who_cannot_be_hurt() {
         let mut app = range();
         let hero = at(25, 1);
         place_hero(&mut app, hero);
-        put(&mut app, hero + Vec2::new(-50.0, 9.5), Vec2::ZERO, 0.0);
+        put(&mut app, hero + Vec2::new(-50.0, 3.0), Vec2::ZERO, 0.0);
         let world = app.world_mut();
         if in_tank {
             let tank = world.spawn_empty().id();

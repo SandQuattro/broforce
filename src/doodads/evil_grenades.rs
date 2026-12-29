@@ -12,8 +12,8 @@ use crate::flame_worm::enemy_step;
 use crate::hanging::{cell_of, chance};
 use crate::parallax::ParallaxCamera;
 use crate::player::{
-    BODY, EnemyExplosion, Explosion, GRENADE_FORCE, GRENADE_LIFT, Grenade, GrenadeBlast, HeroThrow,
-    PlayerFeedback, launch_out_of_wall, warn_of_grenade,
+    EnemyExplosion, Explosion, GRENADE_FORCE, GRENADE_LIFT, Grenade, GrenadeBlast, PlayerFeedback,
+    UnitBlast, launch_out_of_wall, warn_of_grenade,
 };
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vehicles::is_near;
@@ -245,22 +245,21 @@ pub fn run_evil_grenades(
                     pos: at,
                     radius,
                     damage,
-                    // The second one. The first one has killed whoever is nearer.
-                    throw: HeroThrow::new(radius * 1.5, GRENADE_FORCE, GRENADE_LIFT),
+                    // The second one of the two.
+                    units: UnitBlast::new(radius * 1.5, radius * 1.33, GRENADE_FORCE, GRENADE_LIFT),
                 });
             }
             if let Some(blasts) = blasts.as_deref_mut() {
                 blasts.write(GrenadeBlast {
                     pos: at,
                     radius,
-                    lift: GRENADE_LIFT,
                     is_evil: true,
                 });
             }
             if let Some(booms) = enemy_booms.as_deref_mut() {
                 booms.write(EnemyExplosion {
                     pos: at,
-                    radius: radius - BODY,
+                    radius,
                     damage,
                 });
             }

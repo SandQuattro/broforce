@@ -109,6 +109,7 @@ pub struct DelayExplosion {
     pub timer: f32,
     pub radius: f32,
     pub damage: i32,
+    pub units: UnitBlast,
     pub blaze: Option<Blaze>,
 }
 
@@ -232,31 +233,40 @@ pub struct TeleportFx {
 #[derive(Message, Clone, Copy, Debug, Default)]
 pub struct Explosion {
     pub pos: Vec2,
+    /// Of what it shows, digs, and breaks.
     pub radius: f32,
     pub damage: i32,
-    pub throw: HeroThrow,
+    /// By default it touches nobody.
+    pub units: UnitBlast,
 }
 
-/// `Map.ExplodeUnits` and a hero whom it does not hurt: how it throws him.
+/// What `Map.ExplodeUnits` does to the units: it hurts the enemies nearby, and it throws
+/// the others and the heroes whom it does not hurt.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct HeroThrow {
-    /// How near his middle must be: `killRange` of his own blast, which spares the one
-    /// who has caused it farther away (`damageSender`), and `range` of any other.
-    pub reach: f32,
+pub struct UnitBlast {
+    /// How near the middle of a unit must be.
+    pub range: f32,
+    /// `killRange`: nearer than that it hurts the enemies.
+    pub kill: f32,
     pub force: f32,
     /// `yI`.
     pub lift: f32,
     /// How far its middle is above that of the [`Explosion`].
     pub rise: f32,
+    /// The hero is its `damageSender`, whom it throws only within `killRange`.
+    pub is_own: bool,
 }
 
-impl HeroThrow {
-    pub const fn new(reach: f32, force: f32, lift: f32) -> Self {
+impl UnitBlast {
+    /// In the order of `Map.ExplodeUnits`.
+    pub const fn new(range: f32, kill: f32, force: f32, lift: f32) -> Self {
         Self {
-            reach,
+            range,
+            kill,
             force,
             lift,
             rise: 0.0,
+            is_own: false,
         }
     }
 
@@ -264,11 +274,39 @@ impl HeroThrow {
         Self { rise, ..self }
     }
 
-    /// What a blast at `pos` does to a hero at `feet`.
-    pub fn force_on(&self, pos: Vec2, feet: Vec2) -> Option<Vec2> {
-        let way = feet + Vec2::new(0.0, 9.5 - self.rise) - pos;
+    pub const fn own(self) -> Self {
+        Self {
+            is_own: true,
+            ..self
+        }
+    }
+
+    /// How a blast at `pos` throws a hero whom it does not hurt.
+    pub fn force_on_hero(&self, pos: Vec2, feet: Vec2) -> Option<Vec2> {
+        let way = feet + HERO_MIDDLE - Vec2::Y * self.rise - pos;
         let force = way / way.length().max(65.0) * self.force + Vec2::Y * self.lift;
-        (way.length() < self.reach).then_some(force)
+        let reach = if self.is_own { self.kill } else { self.range };
+        (way.length() < reach && self.force > 0.0).then_some(force)
+    }
+}
+
+/// `Map.ExplodeUnits` of the end of a vehicle: it touches only the units and hurts only
+/// the enemies.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct WreckBlast {
+    pub pos: Vec2,
+    pub damage: i32,
+    pub units: UnitBlast,
+    /// `GiveHeroesDeathGrace`.
+    pub gives_grace: bool,
+}
+
+impl WreckBlast {
+    pub const fn giving_grace(self) -> Self {
+        Self {
+            gives_grace: true,
+            ..self
+        }
     }
 }
 
@@ -281,24 +319,22 @@ pub struct EnemyExplosion {
     pub damage: i32,
 }
 
-/// `MookSuicide.Gib` and `MookJetpack.Gib` of one whom the hero kills, from his feet.
-pub const BOMBER_THROW: HeroThrow = HeroThrow::new(40.0, 800.0, 300.0);
+/// `MookSuicide.MakeEffects` and `MookJetpack.Explode`, from his feet.
+pub const BOMBER_BLAST: UnitBlast = UnitBlast::new(40.0, 40.0, 800.0, 300.0);
 
-/// [`EnemyExplosion`] adds the half of a body to its radius, unlike the original.
-pub const BODY: f32 = 7.5;
+/// `unit.height / 2` of every hero and villager, from the feet.
+pub const HERO_MIDDLE: Vec2 = Vec2::new(0.0, 3.0);
 
 /// `blastForce` of all grenades.
 pub const GRENADE_FORCE: f32 = 50.0;
 /// `yI` of `Map.ExplodeUnits` in `Grenade.Death`.
 pub const GRENADE_LIFT: f32 = 400.0;
 
-/// `Grenade.Death` in the middle of its [`Explosion`]: how it throws the units.
+/// `Grenade.Death` in the middle of its [`Explosion`]: how it looks and sounds.
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct GrenadeBlast {
     pub pos: Vec2,
     pub radius: f32,
-    /// `yI`.
-    pub lift: f32,
     /// `friendlyFire`: it strikes the enemies near it twice, and those farther away once.
     pub is_evil: bool,
 }
@@ -310,15 +346,15 @@ pub(crate) fn blow_up_grenade(
     boom: Explosion,
     lift: f32,
 ) {
+    let units = UnitBlast::new(boom.radius * 1.3, boom.radius, GRENADE_FORCE, lift);
     booms.write(Explosion {
-        throw: HeroThrow::new(boom.radius, GRENADE_FORCE, lift),
+        units: units.own(),
         ..boom
     });
     if let Some(grenades) = grenades.as_deref_mut() {
         grenades.write(GrenadeBlast {
             pos: boom.pos,
             radius: boom.radius,
-            lift,
             is_evil: false,
         });
     }
@@ -332,8 +368,6 @@ pub struct NoisyExplosion(pub Explosion);
 #[derive(Message, Clone, Copy, Debug)]
 pub struct AcidExplosion {
     pub blast: Explosion,
-    /// How far and how hard it throws the others.
-    pub knock: (f32, f32),
     /// How near the heroes must be.
     pub heroes: f32,
     /// Its middle for the ground, the range of `MapController.DamageGround`, and
@@ -2123,7 +2157,7 @@ pub fn update_barrel_explosions(
             if let Some(blasts) = enemy_booms.as_deref_mut() {
                 blasts.write(EnemyExplosion {
                     pos: pos - Vec2::new(0.0, 4.0),
-                    radius: 20.0 - BODY,
+                    radius: 20.0,
                     damage: 1,
                 });
             }
@@ -2148,9 +2182,8 @@ pub fn update_barrel_explosions(
                         pos: pos - Vec2::new(0.0, 6.0),
                         radius: 32.0,
                         damage: 12,
-                        throw: HeroThrow::new(44.8, 200.0, 300.0),
+                        units: UnitBlast::new(44.8, 32.0, 200.0, 300.0),
                     },
-                    knock: (44.8, 200.0),
                     heroes: 32.0,
                     ground: (pos, 32.0, 12),
                 });
@@ -2181,7 +2214,7 @@ pub fn update_barrel_explosions(
             pos,
             radius,
             damage: BARREL_DAMAGE,
-            throw: HeroThrow::new(radius * 1.2, 200.0, 300.0),
+            units: UnitBlast::new(radius * 1.2, radius, 200.0, 300.0),
         };
         if is_acid {
             // `BarrelAcidBlock.Explode`.
@@ -2191,7 +2224,6 @@ pub fn update_barrel_explosions(
                         pos: pos + Vec2::new(0.0, 8.0),
                         ..blast
                     },
-                    knock: (radius * 1.2, 200.0),
                     heroes: radius,
                     ground: (pos, radius, 12),
                 });
@@ -2216,7 +2248,7 @@ pub fn update_barrel_explosions(
         }
         // `Y - 6f`.
         booms.write(Explosion {
-            throw: blast.throw.raised(-6.0),
+            units: blast.units.raised(-6.0),
             ..blast
         });
         // `BarrelOil 1` is not a `fullExplosion`.
@@ -2231,7 +2263,7 @@ pub fn update_barrel_explosions(
         if let Some(eb) = enemy_booms.as_deref_mut() {
             eb.write(EnemyExplosion {
                 pos: pos - Vec2::new(0.0, 6.0),
-                radius: radius - BODY,
+                radius,
                 damage: 1,
             });
         }
@@ -2243,6 +2275,7 @@ pub fn update_barrel_explosions(
                         timer: 0.2 * step as f32,
                         radius: 24.0,
                         damage: 10,
+                        units: UnitBlast::default(),
                         blaze: None,
                     },
                     Transform::from_xyz(pos.x, pos.y, 0.0),
@@ -2277,7 +2310,7 @@ pub fn update_delay_explosions(
                 pos: tf.translation.truncate(),
                 radius: d.radius,
                 damage: d.damage,
-                ..default()
+                units: d.units,
             });
             if let Some(blaze) = d.blaze {
                 commands.spawn(blaze.at(tf.translation.truncate()));

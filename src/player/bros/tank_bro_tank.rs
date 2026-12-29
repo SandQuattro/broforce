@@ -30,7 +30,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::apply_ground_friction;
 use super::super::parachute::{Parachute, knock_hero};
-use super::super::specials::{BOMBER_THROW, Explosion, HeroThrow};
+use super::super::specials::{BOMBER_BLAST, Explosion, UnitBlast};
 use super::super::{
     BroEntityEnv, Bullet, GRAVITY, GunVisual, MAX_DT, Player, PlayerLife, SPRITE_OFFSET_Y,
     Z_BULLET, Z_PLAYER,
@@ -487,10 +487,10 @@ fn damage_mooks_in_rect(
             if is_suicide {
                 if let Some(bm) = booms.as_deref_mut() {
                     bm.write(Explosion {
-                        pos: mpos,
+                        pos: mpos - Vec2::Y * MookKind::Suicide.frame_dims().2,
                         radius: 40.0,
                         damage: crate::doodads::SUICIDE_DAMAGE,
-                        throw: BOMBER_THROW.raised(-MookKind::Suicide.frame_dims().2),
+                        units: BOMBER_BLAST,
                     });
                 }
             } else {
@@ -690,8 +690,9 @@ pub fn update_tankbro_tank(
                     let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
                     // Nobody has fired the first one yet: both `ExplodeUnits` throw him.
                     let times = if size == BLAST_MIN_SIZE { 2.0 } else { 1.0 };
-                    let throw = HeroThrow::new(size.min(50.0), BLAST_FORCE.x, BLAST_FORCE.y);
-                    if let Some(force) = throw.force_on(pos, feet) {
+                    let reach = size.min(50.0);
+                    let blast = UnitBlast::new(reach, reach, BLAST_FORCE.x, BLAST_FORCE.y);
+                    if let Some(force) = blast.force_on_hero(pos, feet) {
                         let (fb, life) = (&mut env.fb, life.as_deref_mut());
                         let (bro, buffs) = (env.active_bro.as_deref(), fb.buffs.as_deref_mut());
                         knock_hero(&mut hero, &mut chute, bro, buffs, life, force * times);
@@ -1498,7 +1499,7 @@ pub fn update_tankbro_tank(
                 pos: tfeet + Vec2::new(0.0, 12.0),
                 radius,
                 damage: 20,
-                throw: HeroThrow::new(radius, 200.0, 150.0).raised(-6.0),
+                units: UnitBlast::new(radius, 32.0, 200.0, 150.0).raised(-6.0),
             });
         }
         if let Some(sh) = env.fb.shake.as_deref_mut() {

@@ -10,7 +10,7 @@ use crate::player::bros::rambro::RambroFragGrenade;
 use crate::player::specials::{ClusterChild, ClusterWaves};
 
 /// The middle of the hero above his feet.
-pub(super) const MIDDLE: Vec2 = Vec2::new(0.0, 9.5);
+pub(super) const MIDDLE: Vec2 = Vec2::new(0.0, 3.0);
 
 /// The grenades of the heroes.
 #[derive(Clone, Copy, Debug, PartialEq)]

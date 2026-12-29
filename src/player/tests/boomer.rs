@@ -1,6 +1,6 @@
 //! The boomer of Hell (`MookHellBoomer`, `BoomerAI`, and `SlimeDrop`).
 
-use super::blast_throws::last_throw;
+use super::blast_throws::last_units;
 use super::hanging::{furnish, hall};
 use super::*;
 use crate::acid::Acid;
@@ -242,9 +242,9 @@ fn a_dead_boomer_swells_and_bursts_into_bombers_and_maggots() {
 
     let (time, blast) = blast(&mut app, 2.0).unwrap();
     assert!((1.1..1.3).contains(&time), "{time}");
-    assert_eq!((blast.radius, blast.damage), (38.5, 9));
-    let throw = HeroThrow::new(57.5, 460.0, 200.0).raised(-8.0);
-    assert_eq!(last_throw(&app), throw);
+    assert_eq!((blast.radius, blast.damage), (46.0, 9));
+    let units = UnitBlast::new(57.5, 46.0, 460.0, 200.0).raised(-8.0);
+    assert_eq!(last_units(&app), units);
     assert!((blast.pos - Vec2::new(place, FLOOR)).length() < 1.0);
     step_app(&mut app, PlayerInput::default());
     let world = app.world_mut();
@@ -277,9 +277,9 @@ fn a_soul_catcher_bursts_into_souls_at_the_sight_of_the_hero() {
 
     let (time, blast) = blast(&mut app, 2.0).unwrap();
     assert!((0.3..0.5).contains(&time), "{time}");
-    assert_eq!((blast.radius, blast.damage), (24.5, 9));
-    let throw = HeroThrow::new(40.0, 460.0, 200.0).raised(-8.0);
-    assert_eq!(last_throw(&app), throw);
+    assert_eq!((blast.radius, blast.damage), (32.0, 9));
+    let units = UnitBlast::new(40.0, 32.0, 460.0, 200.0).raised(-8.0);
+    assert_eq!(last_units(&app), units);
     assert!((blast.pos - Vec2::new(place, FLOOR)).length() < 1.0);
     step_app(&mut app, PlayerInput::default());
     let world = app.world_mut();

@@ -17,6 +17,7 @@ use crate::extraction::{ExtractionState, update_extraction};
 use crate::flow::MissionFail;
 use crate::gore::{BloodDrop, burst_bodies, fly_drops, spawn_gore};
 use crate::level::{BiomeTheme, LevelMeta};
+use crate::triggers::HIDDEN_EXPLOSIVES;
 use crate::vehicles::Engine;
 use crate::vfx::VfxSprites;
 use crate::warlock::{Lifted, Portal, run_portals};
@@ -430,7 +431,16 @@ fn hell_blows_up_behind_the_hero() {
     wait(&mut app, 2.0);
     assert_eq!(pits(&mut app), 0);
     place_hero(&mut app, PORTAL);
-    wait(&mut app, 4.0);
+    let mut blasts = 0;
+    for _ in 0..240 {
+        app.update();
+        let booms = app.world().resource::<Messages<Explosion>>();
+        for boom in booms.iter_current_update_messages() {
+            assert_eq!(boom.units, HIDDEN_EXPLOSIVES);
+            blasts += 1;
+        }
+    }
+    assert!(blasts > 3);
     assert!(pits(&mut app) > 3);
 }
 

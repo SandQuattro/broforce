@@ -1,11 +1,13 @@
 //! Motorbikes with a driver and a bomber (`MookMotorBike`).
 
+use super::blast_throws::wrecks;
 use super::trucks::{FLOOR, empty_road};
 use super::*;
 use crate::doodads::{
     DoodadSprites, EnemyBullet, Mook, MookExtra, MookKind, spawn_mook_entity, update_enemy_bullets,
 };
 use crate::motorbike::{MotorBike, ride_motorbikes, spawn_motorbike, strike_motorbikes};
+use crate::vehicles::wreck_at;
 
 const BIKE: f32 = 640.0;
 
@@ -96,6 +98,24 @@ fn a_bike_blows_up_at_a_wall_and_throws_its_riders_off() {
     let wreck = bike_of(&app, bike);
     assert_eq!(wreck.feet.y, FLOOR, "it lies there");
     assert_eq!(wreck.vel, Vec2::ZERO);
+}
+
+/// `Tank.MakeEffectsDeath`: the driver and the bomber are not among the units yet.
+#[test]
+fn a_bike_blows_up_and_does_not_hurt_its_riders() {
+    let (mut app, bike) = ride(48.0, 600.0);
+    let near = Vec2::new(BIKE + 20.0, FLOOR);
+    let kind = MookKind::Regular;
+    let sprites = DoodadSprites::default();
+    let world = app.world_mut();
+    spawn_mook_entity(&mut world.commands(), &sprites, near, kind, false, false);
+    world.flush();
+    wait(&mut app, 0.1);
+    app.world_mut().get_mut::<MotorBike>(bike).unwrap().armor.hp = 0;
+    let feet = bike_of(&app, bike).feet;
+    assert_eq!(wrecks(&mut app, 0.1), [wreck_at(feet)]);
+    let kinds: Vec<_> = riders(&mut app).iter().map(|rider| rider.0).collect();
+    assert_eq!(kinds, [MookKind::Regular, MookKind::Suicide]);
 }
 
 /// `IsPlayerNearby(X - 16, Y, 56, 32)`.

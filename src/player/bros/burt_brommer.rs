@@ -46,7 +46,7 @@ use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::raycast_solid_terrain;
-use super::super::weapons::{spawn_primary_shot, throw_of};
+use super::super::weapons::{spawn_primary_shot, units_of};
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, Explosion, GUN_ANIM_STEP, Player, Z_BULLET,
 };
@@ -864,7 +864,7 @@ pub(crate) fn step_satchel(
                 pos,
                 radius,
                 damage: bullet.def.damage.max(SATCHEL_DAMAGE),
-                throw: throw_of(bullet.def.class, radius, 0.0),
+                units: units_of(bullet.def.class, radius, 0.0),
             });
             commands.spawn(Blaze::new(radius * 1.1, 5).at(pos));
             commands.spawn((

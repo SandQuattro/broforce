@@ -1,6 +1,7 @@
 //! The cars of the City (`DoodadDestroyable`), and what else carries the hero.
 
 use super::beefy_satan::place_hero;
+use super::blast_throws::wrecks;
 use super::*;
 use crate::assets::decor_prefabs::Bits;
 use crate::cars::{Car, run_cars};
@@ -8,7 +9,7 @@ use crate::decor::{spawn_decor, strike_decor};
 use crate::doodads::{DoodadSprites, Mook};
 use crate::level::Doodad;
 use crate::parallax::ParallaxCamera;
-use crate::vehicles::ride_roofs;
+use crate::vehicles::{ride_roofs, wreck_at};
 
 const EARTH: u8 = 1;
 const OUTDOOR: u16 = 11;
@@ -207,6 +208,25 @@ fn a_wrecked_car_blows_up_the_enemies_around() {
     );
     let world = app.world_mut();
     assert!(!world.query::<&PlayerLife>().single(world).unwrap().dead);
+}
+
+/// `CreateExplosion`.
+#[test]
+fn the_end_of_a_car_throws_everybody() {
+    let mut app = street(TAXI, Vec2::new(-80.0, -8.0));
+    shoot(&mut app, 1);
+    let place = AT + car(&mut app).1;
+    app.world_mut().write_message(Explosion {
+        pos: AT,
+        radius: 1.0,
+        damage: 11,
+        ..default()
+    });
+    let wreck = WreckBlast {
+        units: UnitBlast::new(48.0, 32.0, 200.0, 300.0),
+        ..wreck_at(place)
+    };
+    assert_eq!(wrecks(&mut app, 0.5), [wreck]);
 }
 
 /// `StartFalling`, `Land`: it shakes for 0.3 s, and the fall wrecks it.

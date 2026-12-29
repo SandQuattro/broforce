@@ -27,7 +27,8 @@ use crate::menu::{GameScreen, is_playing};
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::pathing::Cell;
 use crate::player::{
-    Explosion, HeroThrow, Player, PlayerIntro, PlayerLife, PlayerLives, SPRITE_OFFSET_Y,
+    EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, PlayerLives, SPRITE_OFFSET_Y,
+    UnitBlast,
 };
 use crate::scenes::{Acting, Call, Role};
 use crate::tanks::MookTank;
@@ -36,6 +37,8 @@ use crate::trucks::{Z_TRUCK, spawn_truck};
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
 use crate::weather::Weather;
 
+/// `HiddenExplosives`.
+pub const HIDDEN_EXPLOSIVES: UnitBlast = UnitBlast::new(69.6, 58.0, 640.0, 300.0);
 const VIEW_HALF_HEIGHT: f32 = 135.0;
 /// `SortOfFollow.IsItSortOfVisible`.
 const SIGHT_MARGIN: f32 = 28.0;
@@ -366,6 +369,7 @@ pub struct TriggerWorld<'w> {
     pub doodad_sprites: Option<Res<'w, DoodadSprites>>,
     pub extraction: Option<ResMut<'w, ExtractionState>>,
     pub booms: Option<ResMut<'w, Messages<Explosion>>>,
+    pub enemy_booms: Option<ResMut<'w, Messages<EnemyExplosion>>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub cutscenes: Option<ResMut<'w, CutsceneQueue>>,
@@ -522,13 +526,21 @@ pub fn update_triggers(
             TriggerActionDef::Explosion {
                 col, row, damage, ..
             } => {
+                let pos = Vec2::new(col as f32, row as f32) * TILE;
+                let radius = HIDDEN_EXPLOSIVES.kill;
                 if let Some(booms) = world.booms.as_deref_mut() {
                     booms.write(Explosion {
-                        pos: Vec2::new(col as f32 * TILE, row as f32 * TILE),
-                        radius: 44.0,
-                        damage: damage.max(30),
-                        // `HiddenExplosives.Explode`.
-                        throw: HeroThrow::new(69.6, 640.0, 300.0),
+                        pos,
+                        radius,
+                        damage,
+                        units: HIDDEN_EXPLOSIVES,
+                    });
+                }
+                if let Some(booms) = world.enemy_booms.as_deref_mut() {
+                    booms.write(EnemyExplosion {
+                        pos,
+                        radius,
+                        damage,
                     });
                 }
             }

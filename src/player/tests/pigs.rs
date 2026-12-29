@@ -349,7 +349,7 @@ fn a_blast_knocks_a_pig_up_without_a_somersault() {
         pos: at(19, 1),
         radius: 14.0,
         damage: 1,
-        ..default()
+        units: UnitBlast::new(18.0, 14.0, 200.0, 300.0),
     };
     app.world_mut().write_message(blast);
     let flies = |app: &mut App| feet(app, pig).y > at(0, 1).y + 5.0;

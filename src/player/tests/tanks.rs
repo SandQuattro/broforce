@@ -1,6 +1,7 @@
 //! The tanks of the mooks (`Tank`, `TankWeapon`, `TankPolyAI`): how they patrol,
 //! turn, fire, and die, and what carries the hero on them.
 
+use super::blast_throws::wrecks;
 use super::hero_truck::{fill, is_alive, soldier};
 use super::trucks::{FLOOR, empty_road};
 use super::*;
@@ -11,7 +12,7 @@ use crate::tanks::{
     MookTank, RocketHole, TankKind, TankTurret, dress_tanks, drive_tanks, spawn_tank, strike_tanks,
 };
 use crate::terrain::OneWayPlatforms;
-use crate::vehicles::ride_roofs;
+use crate::vehicles::{ride_roofs, wreck_at};
 
 /// The middle of a road of 60 cells.
 const TANK: f32 = 640.0;
@@ -197,9 +198,9 @@ fn the_hero_goes_down_with_a_tank() {
 #[test]
 fn a_wreck_stays_where_it_is_and_carries_the_hero() {
     let (mut app, tank) = road(TankKind::Rocket, Vec2::new(0.0, 62.0));
-    wait(&mut app, 0.6);
-    let near = soldier(&mut app, Vec2::new(TANK - 40.0, FLOOR));
+    let near = soldier(&mut app, Vec2::new(TANK - 30.0, FLOOR));
     let far = soldier(&mut app, Vec2::new(TANK - 70.0, FLOOR));
+    wait(&mut app, 0.6);
     let ground = app.world().resource::<TerrainGrid>().cells.clone();
     wreck(&mut app, tank);
     wait(&mut app, 0.1);
@@ -422,6 +423,20 @@ fn the_boss_has_more_health() {
         wait(&mut app, 0.1);
         assert_eq!(healths(&app, tank), expected, "{hard} {is_boss}");
     }
+}
+
+/// `Tank.MakeEffectsDeath` and `TankWeapon.MakeEffectsDeath`.
+#[test]
+fn the_ends_of_the_hull_and_of_the_turret_throw_everybody() {
+    let (mut app, tank) = road(TankKind::Rocket, Vec2::new(-200.0, 0.0));
+    wreck(&mut app, tank);
+    let place = Vec2::new(TANK, FLOOR);
+    let turret = WreckBlast {
+        units: UnitBlast::new(32.0, 16.0, 200.0, 300.0),
+        ..wreck_at(place + Vec2::Y * 31.0)
+    };
+    let hull = wreck_at(place).giving_grace();
+    assert_eq!(wrecks(&mut app, 0.8), [hull, turret]);
 }
 
 /// The turret is 31 px above the ground and reaches 32 px to the sides and 16 px

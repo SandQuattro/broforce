@@ -1,5 +1,6 @@
 //! Blimps that drop troopers (`MookBlimp`).
 
+use super::blast_throws::wrecks;
 use super::trucks::{FLOOR, empty_road};
 use super::*;
 use crate::blimp::{
@@ -10,6 +11,7 @@ use crate::doodads::{
     update_thrown_mooks,
 };
 use crate::terrain::OneWayPlatforms;
+use crate::vehicles::wreck_at;
 
 const BLIMP: Vec2 = Vec2::new(640.0, 120.0);
 /// Its right edge does not reach the blimp.
@@ -213,24 +215,43 @@ fn a_burning_blimp_loses_ten_troopers() {
     assert!(app.world().get_entity(blimp).is_err());
 }
 
-/// `ExplodeBlimp`.
+/// `Tank.MakeEffectsDeath` and `MookBlimp.Gib`.
+#[test]
+fn a_blimp_blows_up_in_the_air_and_on_the_ground() {
+    let (mut app, blimp) = sky(48.0, FAR);
+    wait(&mut app, 0.1);
+    let feet = blimp_of(&app, blimp).feet;
+    app.world_mut().get_mut::<Blimp>(blimp).unwrap().armor.hp = 0;
+    assert_eq!(wrecks(&mut app, 0.5), [wreck_at(feet).giving_grace()]);
+    let end = WreckBlast {
+        pos: Vec2::new(BLIMP.x, FLOOR),
+        damage: 45,
+        units: UnitBlast::new(96.0, 70.0, 350.0, 300.0),
+        gives_grace: false,
+    };
+    assert_eq!(wrecks(&mut app, 3.0), [end]);
+}
+
+/// `ExplodeBlimp`: `killRange` of 70, also for the hero.
 #[test]
 fn a_burning_blimp_explodes_on_the_ground() {
-    let (mut app, blimp) = sky(BLIMP.x - 50.0, FAR);
-    app.add_systems(Update, update_enemy_bullets.after(update_bullets));
-    app.world_mut().resource_mut::<TerrainGrid>().cells[0].fill(1);
-    app.world_mut().get_mut::<Blimp>(blimp).unwrap().armor.hp = 0;
-    let is_dead = |app: &mut App| {
-        let world = app.world_mut();
-        world.query::<&PlayerLife>().single(world).unwrap().dead
-    };
-    let fall = BLIMP.y - FLOOR - 18.0;
-    wait(&mut app, 0.3 + 0.6 + fall / 60.0 - 0.2);
-    assert!(!is_dead(&mut app));
-    wait(&mut app, 0.4);
-    assert!(is_dead(&mut app));
-    assert!(app.world().get_entity(blimp).is_err());
-    assert!(app.world().resource::<OneWayPlatforms>().0.is_empty());
-    let grid = app.world().resource::<TerrainGrid>();
-    assert!(!grid.is_solid(40, 0) && grid.is_solid(44, 0));
+    for (away, kills) in [(68.0, true), (72.0, false)] {
+        let (mut app, blimp) = sky(BLIMP.x - away, FAR);
+        app.add_systems(Update, update_enemy_bullets.after(update_bullets));
+        app.world_mut().resource_mut::<TerrainGrid>().cells[0].fill(1);
+        app.world_mut().get_mut::<Blimp>(blimp).unwrap().armor.hp = 0;
+        let is_dead = |app: &mut App| {
+            let world = app.world_mut();
+            world.query::<&PlayerLife>().single(world).unwrap().dead
+        };
+        let fall = BLIMP.y - FLOOR - 18.0;
+        wait(&mut app, 0.3 + 0.6 + fall / 60.0 - 0.2);
+        assert!(!is_dead(&mut app));
+        wait(&mut app, 0.4);
+        assert_eq!(is_dead(&mut app), kills, "{away}");
+        assert!(app.world().get_entity(blimp).is_err());
+        assert!(app.world().resource::<OneWayPlatforms>().0.is_empty());
+        let grid = app.world().resource::<TerrainGrid>();
+        assert!(!grid.is_solid(40, 0) && grid.is_solid(44, 0));
+    }
 }

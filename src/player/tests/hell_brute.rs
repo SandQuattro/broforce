@@ -133,6 +133,30 @@ fn the_flames_kill_the_hero_and_other_enemies_but_not_the_brute() {
     assert_eq!(app.world().get::<MookExtra>(brute).unwrap().hp, 40);
 }
 
+/// `Map.HitUnits` adds the half of him to its 12 px: he burns 17 px away from the middle
+/// of the nearest flame, but not 20.
+#[test]
+fn the_flames_reach_the_side_of_the_hero() {
+    for (x, gap) in [(47.0, 17.0), (44.0, 4.0)] {
+        let mut app = cave();
+        let world = app.world_mut();
+        let mut heroes = world.query_filtered::<&mut Transform, With<Player>>();
+        heroes.single_mut(world).unwrap().translation.x = x;
+        enemy(&mut app, MookKind::HellBigGuy, 150.0);
+        let mut nearest = f32::MAX;
+        for _ in 0..300 {
+            step_app(&mut app, PlayerInput::default());
+            let blasts = app.world().resource::<Messages<EnemyExplosion>>();
+            let gaps = blasts.iter_current_update_messages().map(|b| b.pos.x - x);
+            nearest = gaps.fold(nearest, f32::min);
+            if is_dead(&mut app) {
+                break;
+            }
+        }
+        assert_eq!((is_dead(&mut app), nearest), (true, gap));
+    }
+}
+
 /// `MookHellBigGuy.Damage`.
 #[test]
 fn more_than_7_damage_stuns_a_brute() {

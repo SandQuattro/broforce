@@ -41,7 +41,7 @@ fn is_solid(app: &App, col: i32) -> bool {
 /// `explodeAtDeath` with an `explosionRange` of 32.
 #[test]
 fn a_ball_of_satan_blows_up_at_the_ground() {
-    let mut app = thrown(FireKind::Ball, Vec2::new(80.0, 40.0), DOWN);
+    let mut app = thrown(FireKind::Ball, Vec2::new(78.0, 40.0), DOWN);
     wait(&mut app, 0.1);
     assert_eq!(count::<Fireball>(&mut app), 1);
     assert!(is_solid(&app, 5) && !is_dead(&mut app));

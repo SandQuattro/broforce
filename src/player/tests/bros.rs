@@ -2024,7 +2024,8 @@ fn dredd_remote_rocket_4way_steer_double_speed_boost_fire_detonate_and_camera_fo
     );
     assert_eq!(booms[0].damage, 30);
     assert_eq!(booms[0].radius, 44.0);
-    assert_eq!(booms[0].throw, HeroThrow::new(44.0, 500.0, 300.0));
+    let units = UnitBlast::new(66.0, 44.0, 500.0, 300.0).own();
+    assert_eq!(booms[0].units, units);
     assert!(
         app.world()
             .resource::<ActiveSpecialBuffs>()
@@ -3924,18 +3925,13 @@ fn brominator_custom_melee_uppercut_chains_and_air_meteor_smash_craters_floor() 
             "airborne melee triggers row 10 T-800 Meteor Smash"
         );
     }
-    let mut saw_smash_wave = false;
+    let smash = UnitBlast::new(64.0, 20.0, 300.0, 240.0);
+    let mut saw_smash = false;
     let mut saw_distortion = false;
     for _ in 0..35 {
         step_app(&mut app, PlayerInput::default());
-        if app
-            .world_mut()
-            .query::<&Bullet>()
-            .iter(app.world())
-            .any(|b| b.def.class == "BrominatorSmashWave" && b.def.damage == 10)
-        {
-            saw_smash_wave = true;
-        }
+        let blasts = app.world().resource::<Messages<Explosion>>();
+        saw_smash |= (blasts.iter_current_update_messages()).any(|blast| blast.units == smash);
         for ev in app
             .world_mut()
             .resource_mut::<Messages<crate::vfx::VfxEvent>>()
@@ -3947,8 +3943,8 @@ fn brominator_custom_melee_uppercut_chains_and_air_meteor_smash_craters_floor() 
         }
     }
     assert!(
-        saw_smash_wave,
-        "MakeSmashBlast spawns 64 px / 10 dmg enemy crush shockwave on landing"
+        saw_smash,
+        "MakeSmashBlast hurts the enemies within 20 px and throws those within 64 px on landing"
     );
     assert!(
         saw_distortion,
@@ -5695,10 +5691,14 @@ fn snake_hologram_floor_activation_flipping_off_teleport_and_lethal_autosave() {
         {
             saw_ghost = true;
         }
+        let feet = app.world().get::<Transform>(pe).unwrap().translation.y - SPRITE_OFFSET_Y;
         let mut br = app.world_mut().resource_mut::<Messages<Explosion>>();
         for ev in br.drain() {
             if (ev.radius - 16.0).abs() < 0.01 && ev.damage == 20 {
                 saw_telefrag = true;
+                assert_eq!(ev.units.kill, 16.0, "it hurts the enemies as far");
+                let middle = ev.pos.y + ev.units.rise;
+                assert_eq!(middle, feet, "from his feet");
             }
         }
     }
@@ -11781,7 +11781,7 @@ fn bronnar_drives_the_car_and_explodes_it_on_the_second_press() {
         hero_mid.x
     );
 
-    // Wait to ~0.8 s, place a Mook 30 px from the car, and press Fire to detonate.
+    // Wait to ~0.8 s, place Mooks 10 and 30 px from the car, and press Fire to detonate.
     run_for(&mut app, 0.3, PlayerInput::default());
     let car_pos_before_boom = app
         .world_mut()
@@ -11792,7 +11792,9 @@ fn bronnar_drives_the_car_and_explodes_it_on_the_second_press() {
         .1
         .translation
         .truncate();
-    let mook = spawn_mook(&mut app, Vec2::new(car_pos_before_boom.x + 30.0, 8.0), 5);
+    let near = |dx: f32| Vec2::new(car_pos_before_boom.x + dx, 8.0);
+    let mook = spawn_mook(&mut app, near(10.0), 5);
+    let far_mook = spawn_mook(&mut app, near(30.0), 5);
 
     step_app(
         &mut app,
@@ -11812,8 +11814,10 @@ fn bronnar_drives_the_car_and_explodes_it_on_the_second_press() {
     );
     assert!(
         app.world().get::<crate::doodads::Mook>(mook).is_none(),
-        "RC car detonation (damage 50, range 50) must kill a Mook 30 px away (RemoteControlExplosiveCar.cs:92-112)"
+        "RC car detonation (damage 50) must kill a Mook within 40 px of the point 32 px below it (RemoteControlExplosiveCar.cs:92-112)"
     );
+    let far_mook = app.world().get::<crate::doodads::Mook>(far_mook).unwrap();
+    assert!(far_mook.vel.y > 150.0, "it only throws the others");
 }
 
 #[test]

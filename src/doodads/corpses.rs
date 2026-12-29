@@ -125,7 +125,7 @@ pub(crate) fn spawn_mook_corpse(
     if rises_again {
         corpse.insert(Undead::default());
     }
-    if matches!(kind, MookKind::UndeadBomber | MookKind::AlienMelter) {
+    if kind.is_bomber() || kind == MookKind::AlienMelter {
         corpse.insert(Fuse::new(kind, rises.unwrap_or(0)));
     }
     if kind == MookKind::LostSoul {

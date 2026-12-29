@@ -30,8 +30,8 @@ use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, Z_VFX, emit_vfx};
 
 use super::super::{
-    BroEntityEnv, EnemyExplosion, Flee, FreezePulse, MAX_DT, Player, PlayerFeedback, PlayerLife,
-    SPRITE_OFFSET_Y, emit_missile_hit, emit_panic,
+    BroEntityEnv, EnemyExplosion, Flee, FreezePulse, HERO_MIDDLE, MAX_DT, Player, PlayerFeedback,
+    PlayerLife, SPRITE_OFFSET_Y, emit_missile_hit, emit_panic,
 };
 use super::{damage_ground_range, damage_single_cell, demolition_bro, spawn_strike};
 
@@ -1156,7 +1156,7 @@ fn flush_burn_blocks(
     }
 }
 
-/// `Map.HitUnits` with a range of 12 from the middle of a cell.
+/// About as far as `Map.HitUnits` with a range of 12 from the middle of a cell.
 fn scorch_hero(
     enemy_booms: &mut Option<MessageWriter<EnemyExplosion>>,
     wall: &mut FlameWallExplosion,
@@ -1164,8 +1164,8 @@ fn scorch_hero(
     for cell in wall.scorched.drain(..) {
         if let Some(booms) = enemy_booms {
             booms.write(EnemyExplosion {
-                pos: cell - Vec2::new(0.0, 5.0),
-                radius: UNIT_HIT_RADIUS,
+                pos: cell - HERO_MIDDLE,
+                radius: UNIT_HIT_RADIUS + 7.0,
                 damage: wall.params.damage,
             });
         }

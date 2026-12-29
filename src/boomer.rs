@@ -19,7 +19,7 @@ use crate::maggots::spawn_maggots;
 use crate::parallax::TILE;
 use crate::player::bros::seth_brondle::{SlimeEnv, slime_damage_cell};
 use crate::player::{
-    EnemyExplosion, Explosion, HeroThrow, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
+    EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, UnitBlast,
     raycast_solid_terrain, ring_at_wall,
 };
 use crate::slime::burst_drop;
@@ -70,15 +70,10 @@ const DIG_DAMAGE: i32 = 15;
 struct Burst {
     /// `warningTime`.
     swell_time: f32,
-    /// The range of `MapController.DamageGround`: 1.33 x `explosionRange`.
-    dig_range: f32,
-    /// How near the enemies must be.
-    enemy_radius: f32,
-    /// `explosionRange` from his feet to the middle of the hero, without the
-    /// half width of the hero.
-    unit_radius: f32,
-    /// 1.25 x `explosionRange`.
-    throw_radius: f32,
+    /// `explosionRange`.
+    range: f32,
+    /// Of the [`Explosion`].
+    radius: f32,
     /// `mookSpawnPrefabs`.
     young: MookKind,
     /// `SpawnMooksOnDeath`: the places from his feet and the speeds.
@@ -87,10 +82,8 @@ struct Burst {
 
 const BOOMER: Burst = Burst {
     swell_time: 1.2,
-    dig_range: 63.84,
-    enemy_radius: 40.0,
-    unit_radius: 38.5,
-    throw_radius: 57.5,
+    range: 46.0,
+    radius: 40.0,
     young: MookKind::UndeadBomber,
     leaps: &[
         (-10.0, 3.0, Vec2::new(-200.0, 250.0)),
@@ -100,10 +93,8 @@ const BOOMER: Burst = Burst {
 };
 const SOUL_CATCHER: Burst = Burst {
     swell_time: 0.4,
-    dig_range: 42.56,
-    enemy_radius: 29.3,
-    unit_radius: 24.5,
-    throw_radius: 40.0,
+    range: 32.0,
+    radius: 29.3,
     young: MookKind::LostSoul,
     leaps: &[
         (-10.0, 3.0, Vec2::new(-200.0, 250.0)),
@@ -684,7 +675,7 @@ pub fn burst_boomers(
         }
         let center = feet + Vec2::new(0.0, 8.0);
         if let Some(hp) = terrain_hp.as_deref_mut() {
-            let destroyed = blast_ground(&mut grid, hp, center, burst.dig_range, DIG_DAMAGE);
+            let destroyed = blast_ground(&mut grid, hp, center, burst.range * 1.33, DIG_DAMAGE);
             show_debris(&destroyed, center, &mut sfx, &mut vfx);
             if let Some(dirty) = dirty.as_deref_mut() {
                 dirty.0 |= !destroyed.is_empty();
@@ -693,15 +684,15 @@ pub fn burst_boomers(
         if let Some(booms) = booms.as_deref_mut() {
             booms.write(Explosion {
                 pos: center,
-                radius: burst.enemy_radius,
+                radius: burst.radius,
                 damage: BLAST_DAMAGE,
-                throw: HeroThrow::new(burst.throw_radius, 460.0, 200.0).raised(-8.0),
+                units: UnitBlast::new(burst.range * 1.25, burst.range, 460.0, 200.0).raised(-8.0),
             });
         }
         if let Some(booms) = enemy_booms.as_deref_mut() {
             booms.write(EnemyExplosion {
                 pos: feet,
-                radius: burst.unit_radius,
+                radius: burst.range,
                 damage: BLAST_DAMAGE,
             });
         }

@@ -127,6 +127,11 @@ impl MookKind {
         !self.is_heavy() && !matches!(self, Self::AlienBrute | Self::AlienXenomorph | Self::Pig)
     }
 
+    /// `Mook.canTumble`.
+    pub(super) fn tumbles_over(self) -> bool {
+        self.lands_on_face() || self == Self::RiotShield
+    }
+
     /// `Mook.canLandOnFace`. The others hop once after a throw and go on.
     pub(super) fn lands_on_face(self) -> bool {
         !matches!(

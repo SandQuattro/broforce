@@ -14,6 +14,7 @@ use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::{damage_ground_range, damage_single_cell};
 use crate::player::{
     ActiveSpecialBuffs, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, TERRAIN_HALF,
+    UnitBlast, WreckBlast,
 };
 use crate::save::GameSettings;
 use crate::terrain::{
@@ -28,10 +29,6 @@ pub const GRAVITY: f32 = 800.0;
 pub const OUT_OF_MAP: f32 = -100.0;
 /// `lastDamageTime`.
 const BLOW_PAUSE: f32 = 0.096;
-/// `MakeEffectsDeath`.
-const BLAST_DAMAGE: i32 = 12;
-const BLAST_REACH: Vec2 = Vec2::new(48.0, 32.0);
-const BLAST_LIFT: f32 = 200.0;
 
 /// The rays of `GetGroundHeight`.
 const RAY_HEIGHT: f32 = 6.0;
@@ -97,46 +94,26 @@ impl Armor {
     }
 }
 
-/// `Tank.MakeEffectsDeath`: it hurts only the other enemies.
-pub fn blow_up(
-    commands: &mut Commands,
-    fb: &mut PlayerFeedback,
-    enemy_booms: &mut Option<ResMut<Messages<EnemyExplosion>>>,
-    sprites: Option<&DoodadSprites>,
-    mooks: &mut Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
-    at: Vec2,
-) {
-    let force = (BLAST_REACH, BLAST_LIFT);
-    blow_up_around(commands, fb, enemy_booms, sprites, mooks, at, force);
+/// `Tank.MakeEffectsDeath` of a truck.
+pub const fn wreck_at(pos: Vec2) -> WreckBlast {
+    WreckBlast {
+        pos,
+        damage: 12,
+        units: UnitBlast::new(48.0, 32.0, 200.0, 120.0),
+        gives_grace: false,
+    }
 }
 
-/// The same with another reach and another speed to throw the enemies up.
-pub fn blow_up_around(
-    commands: &mut Commands,
-    fb: &mut PlayerFeedback,
-    enemy_booms: &mut Option<ResMut<Messages<EnemyExplosion>>>,
-    sprites: Option<&DoodadSprites>,
-    mooks: &mut Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
-    at: Vec2,
-    (reach, lift): (Vec2, f32),
-) {
-    let blow = (BLAST_DAMAGE, Vec2::new(0.0, lift));
-    strike_all(
-        commands,
-        fb,
-        enemy_booms,
-        sprites,
-        mooks,
-        None,
-        blow,
-        |kind, feet| unit_in_reach(at, reach, feet, kind.unit_size()),
-    );
+pub fn blow_up(fb: &mut PlayerFeedback, wreck: WreckBlast) {
     let blast = VfxEvent::Explosion {
-        pos: at + Vec2::new(0.0, 12.0),
+        pos: wreck.pos + Vec2::new(0.0, 12.0),
         radius: 24.0,
     };
     emit_vfx(&mut fb.vfx, blast);
     emit_sfx(&mut fb.sfx, Sfx::Explosion);
+    if let Some(wrecks) = fb.wrecks.as_deref_mut() {
+        wrecks.write(wreck);
+    }
 }
 
 /// Where the rays of `GetGroundHeight` meet the ground below a truck.

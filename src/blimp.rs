@@ -9,14 +9,16 @@ use crate::doodads::{
     DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, ThrownMook, feet_of, spawn_mook_with_vel,
     spawn_parachute,
 };
-use crate::flame_worm::{enemy_step, strike_all};
+use crate::flame_worm::enemy_step;
 use crate::hanging::chance;
 use crate::parallax::ParallaxCamera;
 use crate::player::bros::damage_ground_range;
-use crate::player::{EnemyExplosion, Player, PlayerFeedback, Z_PLAYER, raycast_solid_terrain};
+use crate::player::{
+    EnemyExplosion, Player, PlayerFeedback, UnitBlast, WreckBlast, Z_PLAYER, raycast_solid_terrain,
+};
 use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, move_and_collide};
 use crate::triggers::view_half;
-use crate::vehicles::{Armor, THINK_MARGIN, blow_up, is_near};
+use crate::vehicles::{Armor, THINK_MARGIN, blow_up, is_near, wreck_at};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const HEALTH: i32 = 24;
@@ -71,7 +73,7 @@ const FLAME_PAUSE: f32 = 0.035;
 const LAST_TROOPERS: u32 = 10;
 /// `Gib`.
 const BLAST_DAMAGE: i32 = 45;
-const BLAST_REACH: f32 = 70.0;
+const BLAST: UnitBlast = UnitBlast::new(96.0, 70.0, 350.0, 300.0);
 const DIG: (f32, i32) = (64.0, 25);
 /// The balloon is out of the map here.
 const OUT_OF_MAP: f32 = -200.0;
@@ -300,7 +302,6 @@ pub fn fly_blimps(
     cameras: Query<&Transform, (With<ParallaxCamera>, Without<Blimp>)>,
     mut fb: PlayerFeedback,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
-    mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
     mut blimps: Query<(Entity, &mut Blimp, &mut Transform), (Without<Player>, Without<Mook>)>,
     mut parts: Query<&mut Sprite>,
 ) {
@@ -324,14 +325,7 @@ pub fn fly_blimps(
                     sprite.rect = Some(gondola_rect(BURNT_LEFT, top));
                 }
             }
-            blow_up(
-                &mut commands,
-                &mut fb,
-                &mut enemy_booms,
-                Some(sprites),
-                &mut mooks,
-                blimp.feet,
-            );
+            blow_up(&mut fb, wreck_at(blimp.feet).giving_grace());
         }
 
         let mut shake = 0.0;
@@ -354,16 +348,7 @@ pub fn fly_blimps(
                 blimp.clock += dt * 2.0;
             }
             if lands {
-                explode(
-                    &mut commands,
-                    &mut grid,
-                    &mut fb,
-                    &mut enemy_booms,
-                    sprites,
-                    &mut mooks,
-                    hero,
-                    feet,
-                );
+                explode(&mut grid, &mut fb, &mut enemy_booms, feet);
             }
             if lands || feet.y < OUT_OF_MAP {
                 commands.entity(entity).try_despawn();
@@ -408,31 +393,28 @@ pub fn fly_blimps(
 }
 
 /// `ExplodeBlimp`.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn explode(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     enemy_booms: &mut Option<ResMut<Messages<EnemyExplosion>>>,
-    sprites: &DoodadSprites,
-    mooks: &mut Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
-    hero: Option<Vec2>,
     at: Vec2,
 ) {
     damage_ground_range(grid, fb, at, DIG.0, DIG.1);
-    strike_all(
-        commands,
-        fb,
-        enemy_booms,
-        Some(sprites),
-        mooks,
-        hero,
-        (BLAST_DAMAGE, Vec2::new(0.0, 300.0)),
-        |kind, feet| {
-            let middle = feet + Vec2::new(0.0, kind.unit_size().y * 0.5);
-            middle.distance(at) < BLAST_REACH
-        },
-    );
+    if let Some(wrecks) = fb.wrecks.as_deref_mut() {
+        wrecks.write(WreckBlast {
+            pos: at,
+            damage: BLAST_DAMAGE,
+            units: BLAST,
+            gives_grace: false,
+        });
+    }
+    if let Some(booms) = enemy_booms.as_deref_mut() {
+        booms.write(EnemyExplosion {
+            pos: at,
+            radius: BLAST.kill,
+            damage: BLAST_DAMAGE,
+        });
+    }
     let blasts = [
         (0.0, 8.0, 64.0),
         (-40.0, 32.0, 40.0),

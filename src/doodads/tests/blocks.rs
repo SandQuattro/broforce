@@ -619,7 +619,7 @@ fn barrel_explosion_kills_player_while_own_explosion_only_knocks_self() {
             pos: Vec2::new(50.0, 8.0),
             radius: 48.0,
             damage: 25,
-            throw: crate::player::HeroThrow::new(48.0, 400.0, 300.0),
+            units: crate::player::UnitBlast::new(48.0, 48.0, 400.0, 300.0),
         });
     app.world_mut()
         .resource_mut::<Time>()

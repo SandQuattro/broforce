@@ -1,5 +1,6 @@
 //! Drill carriers that come up out of the ground (`DrillCarrier`).
 
+use super::blast_throws::wrecks;
 use super::trucks::empty_road;
 use super::*;
 use crate::doodads::{
@@ -9,6 +10,7 @@ use crate::doodads::{
 use crate::drill_carrier::{
     DrillCarrier, run_drill_carriers, spawn_drill_carrier, strike_drill_carriers,
 };
+use crate::vehicles::wreck_at;
 
 /// The column of the carrier and its middle.
 const COL: usize = 40;
@@ -205,6 +207,17 @@ fn a_drill_carrier_falls_when_the_ground_beside_it_is_gone() {
         let count = if falls { 1 } else { 3 };
         assert_eq!(troopers(&mut app).len(), count, "{left:?} {right:?}");
     }
+}
+
+/// `Tank.MakeEffectsDeath`.
+#[test]
+fn a_drill_carrier_blows_up() {
+    let mut app = earth(48.0, 600.0);
+    let drill = bury(&mut app);
+    wait(&mut app, RISE + 0.1);
+    let mut carrier = app.world_mut().get_mut::<DrillCarrier>(drill).unwrap();
+    carrier.armor.hp = 0;
+    assert_eq!(wrecks(&mut app, 0.1), [wreck_at(Vec2::new(DRILL, STOP))]);
 }
 
 #[test]
