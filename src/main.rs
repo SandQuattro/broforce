@@ -254,9 +254,9 @@ use player::{
     lower_hanging_body, spawn_player, update_barrel_explosions, update_boondock_companions,
     update_brobocop_targeting, update_brochete_machetes, update_brodator_targeting,
     update_broveheart_sword, update_bullets, update_delay_explosions, update_desperabro_band,
-    update_electric_zaps, update_flame_walls, update_grenades, update_ground_waves,
-    update_hologram_decoys, update_player, update_player_bubble, update_player_life,
-    update_rc_cars, update_revived_allies, update_rider, update_special_buffs,
+    update_electric_zaps, update_flame_walls, update_flex_teleport, update_grenades,
+    update_ground_waves, update_hologram_decoys, update_player, update_player_bubble,
+    update_player_life, update_rc_cars, update_revived_allies, update_rider, update_special_buffs,
     update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
 use rain::fall_rain;
@@ -411,6 +411,7 @@ fn main() {
                     (
                         update_special_retriggers,
                         update_player,
+                        update_flex_teleport,
                         melt_heroes,
                         lower_hanging_body,
                         update_special_buffs,

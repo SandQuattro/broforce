@@ -140,6 +140,23 @@ pub fn loose_sprite(
         TYRE => return (cut(&art.tyre, 0, 0), Anchor::CENTER),
         12 | 17 => None,
         HEAVY => art.crate_doodads.get(variant),
+        18 if variant >= FLEX_CRATE_BASE => {
+            let piece = art.sets.wood.get(AMMO_CRATE);
+            let cell = Vec2::splat(TILE);
+            let (image, size) = match piece {
+                Some(p) => (p.image.clone(), p.size),
+                None => (Handle::default(), cell),
+            };
+            return (
+                Sprite {
+                    image,
+                    color: Color::srgb(1.0, 0.88, 0.35),
+                    custom_size: Some(size),
+                    ..default()
+                },
+                Anchor::CENTER,
+            );
+        }
         18 if variant >= SUPPLY_CRATE_BASE => {
             if let Some(img) = art.crate_supply.get(variant - SUPPLY_CRATE_BASE) {
                 return (
@@ -218,6 +235,9 @@ pub const AMMO_CRATE: usize = 1;
 /// Base variant index on `raw == 18` wood crates for Covert Mission supply drops
 /// (`TimeSlow`, `RemoteControlCar`, `Airstrike`, `MechDrop`, `AlienPheromones`, `Steroids`).
 pub const SUPPLY_CRATE_BASE: usize = 20;
+/// Base variant index on `raw == 18` wood crates for Muscle Temple Flex Prize crates
+/// (`GoldenLight`, `Invulnerability`, `AirJump`, `Teleport`).
+pub const FLEX_CRATE_BASE: usize = 30;
 /// `Doodad Small Crate 1` among the prefabs, and its look with ammo in it.
 pub(super) const SMALL_CRATE: usize = 1;
 /// `Doodad Small Crate 3 Explosives` and its flashing frame (`ammoCrateLowerLeftY = 64`).

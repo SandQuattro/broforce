@@ -13,11 +13,12 @@ use crate::flame_worm::enemy_step;
 use crate::hanging::{cell_of, chance};
 use crate::parallax::TILE;
 use crate::player::bros::brolander;
+use crate::player::flex::FlexPower;
 use crate::player::{
     ActiveBroDef, ActiveSpecialBuffs, Player, PlayerFeedback, PlayerIntro, PlayerLife,
     SPRITE_OFFSET_Y, starting_ammo,
 };
-use crate::terrain::{AMMO_CRATE, SUPPLY_CRATE_BASE, TerrainGrid};
+use crate::terrain::{AMMO_CRATE, FLEX_CRATE_BASE, SUPPLY_CRATE_BASE, TerrainGrid};
 use crate::vfx::{DustKind, VfxEvent, emit_vfx, puff_dust};
 use crate::villagers::{AMMO_FULL, Bubble, RISING, Z_BUBBLE, spawn_bubble};
 
@@ -48,6 +49,7 @@ pub enum SupplyDrop {
     MechDrop,
     AlienPheromones,
     Steroids,
+    Flex(FlexPower),
 }
 
 impl SupplyDrop {
@@ -61,13 +63,17 @@ impl SupplyDrop {
             Self::MechDrop => 5,
             Self::AlienPheromones => 6,
             Self::Steroids => 7,
+            Self::Flex(FlexPower::AirJump) => 10,
+            Self::Flex(FlexPower::Invulnerability) => 11,
+            Self::Flex(FlexPower::GoldenLight) => 12,
+            Self::Flex(FlexPower::Teleport) => 13,
         }
     }
 
     /// `0..6` index into `L1TerrainSprites::crate_supply` and `SupplySprites::hud_icons`.
     pub const fn special_index(self) -> Option<usize> {
         match self {
-            Self::Standard => None,
+            Self::Standard | Self::Flex(_) => None,
             Self::TimeSlow => Some(0),
             Self::RemoteControlCar => Some(1),
             Self::Airstrike => Some(2),
@@ -79,6 +85,9 @@ impl SupplyDrop {
 
     /// Encodes this drop as a `Rolled::variant` on a `raw == 18` wood crate.
     pub const fn crate_variant(self) -> usize {
+        if let Self::Flex(power) = self {
+            return FLEX_CRATE_BASE + power.hud_frame();
+        }
         match self.special_index() {
             Some(idx) => SUPPLY_CRATE_BASE + idx,
             None => AMMO_CRATE,
@@ -89,6 +98,12 @@ impl SupplyDrop {
     pub const fn from_crate_variant(variant: usize) -> Option<Self> {
         if variant == AMMO_CRATE {
             return Some(Self::Standard);
+        }
+        if let Some(idx) = variant.checked_sub(FLEX_CRATE_BASE) {
+            return match FlexPower::from_index(idx) {
+                Some(power) => Some(Self::Flex(power)),
+                None => None,
+            };
         }
         match variant.checked_sub(SUPPLY_CRATE_BASE) {
             Some(0) => Some(Self::TimeSlow),
@@ -138,6 +153,9 @@ pub struct SupplySprites {
     pub grenade_pheromones: Handle<Image>,
     pub rc_car: Handle<Image>,
     pub airstrike_rocket: Handle<Image>,
+    pub flex_power_icon: Handle<Image>,
+    pub golden_light: Handle<Image>,
+    pub teleport_target: Handle<Image>,
 }
 
 impl SupplySprites {
@@ -161,6 +179,9 @@ impl SupplySprites {
             grenade_pheromones: load("biomes/interactive/grenade_pheromones.rgba"),
             rc_car: load("special/43.rgba"),
             airstrike_rocket: load("special/7.rgba"),
+            flex_power_icon: load("biomes/interactive/flex_power_icon.rgba"),
+            golden_light: load("biomes/interactive/golden_light.rgba"),
+            teleport_target: load("biomes/interactive/teleport_target.rgba"),
         }
     }
 
@@ -173,6 +194,7 @@ impl SupplySprites {
 pub struct AmmoSprites {
     ammo: Handle<Image>,
     special: [Handle<Image>; 6],
+    golden_prize: Handle<Image>,
     full: Handle<Image>,
     taken: Handle<Image>,
 }
@@ -190,12 +212,16 @@ impl AmmoSprites {
                 load("ammo_box_pheromones"),
                 load("ammo_box_steroids"),
             ],
+            golden_prize: load("golden_prize"),
             full: load("ammo_full_bubble"),
             taken: load("ammo_bubble"),
         }
     }
 
     fn sheet(&self, drop: SupplyDrop) -> Handle<Image> {
+        if matches!(drop, SupplyDrop::Flex(_)) {
+            return self.golden_prize.clone();
+        }
         match drop.special_index() {
             Some(idx) => self.special[idx].clone(),
             None => self.ammo.clone(),
@@ -272,10 +298,13 @@ fn launch(commands: &mut Commands, sheets: &AmmoSprites, at: Vec2, drop: SupplyD
     let z = Z_BOX + 0.9 * chance(at.x + at.y * 0.37);
     let over = Vec3::new(0.0, 17.0, Z_BUBBLE - z);
     let bubble = spawn_bubble(commands, sheets.full.clone(), &AMMO_FULL, over);
+    let is_flex = matches!(drop, SupplyDrop::Flex(_));
+    let cell = if is_flex { 8.0 } else { CELL };
+    let draw = if is_flex { 12.0 } else { CELL };
     let sprite = Sprite {
         image: sheets.sheet(drop),
-        rect: Some(frame_rect(0, 0, CELL)),
-        custom_size: Some(Vec2::splat(CELL)),
+        rect: Some(frame_rect(0, 0, cell)),
+        custom_size: Some(Vec2::splat(draw)),
         ..default()
     };
     let ammo = AmmoBox {
@@ -332,14 +361,26 @@ pub fn run_ammo_boxes(
     let mut hero = hero.single_mut().ok().filter(|(_, _, intro, life)| {
         !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
     });
-    if !*debug_spawned
-        && let Ok(spec) = std::env::var("BF_SUPPLY")
-        && let Some(drop) = SupplyDrop::from_env(&spec)
-        && let Some((_, hero_tf, ..)) = &hero
-    {
-        *debug_spawned = true;
-        let at = feet_of(hero_tf, SPRITE_OFFSET_Y) + Vec2::new(24.0, 12.0);
-        launch(&mut commands, &sheets, at, drop);
+    if !*debug_spawned && hero.is_some() {
+        let mut did = false;
+        if let Ok(spec) = std::env::var("BF_SUPPLY")
+            && let Some(drop) = SupplyDrop::from_env(&spec)
+            && let Some((_, hero_tf, ..)) = &hero
+        {
+            let at = feet_of(hero_tf, SPRITE_OFFSET_Y) + Vec2::new(24.0, 12.0);
+            launch(&mut commands, &sheets, at, drop);
+            did = true;
+        }
+        if let Ok(spec) = std::env::var("BF_FLEX")
+            && let Some(power) = FlexPower::from_env(&spec)
+            && let Some(b) = fb.buffs.as_deref_mut()
+        {
+            b.flex.power = Some(power);
+            did = true;
+        }
+        if did {
+            *debug_spawned = true;
+        }
     }
     if !grid.spilled.is_empty() {
         for (at, drop) in std::mem::take(&mut grid.spilled) {
@@ -363,8 +404,13 @@ pub fn run_ammo_boxes(
         }
         (tf.translation.x, tf.translation.y) = (ammo.at.x + ammo.sway(), ammo.at.y);
         ammo.age += dt;
-        let frame = (ammo.age / FRAME_TIME) as usize % FRAMES;
-        sprite.rect = Some(frame_rect(frame, 0, CELL));
+        if matches!(ammo.drop, SupplyDrop::Flex(_)) {
+            let frame = (ammo.age / 0.04) as usize % 32;
+            sprite.rect = Some(frame_rect(frame, 0, 8.0));
+        } else {
+            let frame = (ammo.age / FRAME_TIME) as usize % FRAMES;
+            sprite.rect = Some(frame_rect(frame, 0, CELL));
+        }
 
         let Some((player, hero_tf, ..)) = &mut hero else {
             continue;
@@ -375,6 +421,15 @@ pub fn run_ammo_boxes(
         }
         let collected = match ammo.drop {
             SupplyDrop::Standard => refill(player, &bro.0, fb.buffs.as_deref_mut()),
+            SupplyDrop::Flex(power) => {
+                if let Some(b) = fb.buffs.as_deref_mut() {
+                    b.flex.power = Some(power);
+                    if power == FlexPower::AirJump {
+                        b.flex.air_jumps_left = 1;
+                    }
+                }
+                true
+            }
             pocketed => {
                 if let Some(b) = fb.buffs.as_deref_mut() {
                     b.pocketed_specials.push(pocketed);

@@ -182,6 +182,7 @@ pub use bros::toll_broad::DragonPellet;
 #[cfg(test)]
 pub use bros::xebro::ChakramState;
 pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits, spares_doodads};
+pub use flex::{FlexPower, update_flex_teleport};
 pub use rider::update_rider;
 pub use specials::Grenade;
 pub use specials::{
@@ -527,8 +528,20 @@ impl ActiveSpecialBuffs {
         self.metal_timer > 0.0
             || self.rampage_timer > 0.0
             || self.brade_dash_timer > 0.0
+            || self.flex.invuln_timer > 0.0
             || self.broden.teleport_frame.is_some()
             || self.brofessional.teleport != bros::brofessional::TeleportPhase::None
+    }
+
+    /// Resets transient bro modes while keeping the player's earned Flex Power
+    /// across live bro rescues (`PlayerInventory.flexPowers[playerNum]`).
+    pub fn clear_modes_preserving_flex(&mut self) {
+        let power = self.flex.power;
+        self.clear_modes();
+        self.flex.power = power;
+        if power == Some(FlexPower::AirJump) {
+            self.flex.air_jumps_left = 1;
+        }
     }
 
     pub fn clear_modes(&mut self) {
@@ -1632,7 +1645,11 @@ pub fn apply_bro_switch(
     active.0 = def;
     if let Some(b) = buffs.as_deref_mut() {
         bros::burt_brommer::despawn_markers(&mut commands, &mut b.burt_brommer);
-        b.clear_modes();
+        if at_spawn {
+            b.clear_modes();
+        } else {
+            b.clear_modes_preserving_flex();
+        }
     }
     let root = local_assets_dir();
     *sprites = PlayerSprites::load(&root, &mut images, &def);

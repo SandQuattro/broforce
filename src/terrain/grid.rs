@@ -281,6 +281,8 @@ impl TerrainGrid {
             .map_or(0, |d| d.subsec_nanos());
         let pool = unlocked_supply_pool(level, progress, mode, in_campaign);
         grid.hide_ammo_with_pool(level, nanos % 145, &pool);
+        let flex_pool = crate::player::flex::unlocked_flex_powers(progress);
+        grid.hide_flex_prize(level, nanos, &flex_pool);
         grid.roll_barrels(level, nanos as usize / 1000 % 100);
         grid
     }
@@ -419,6 +421,51 @@ impl TerrainGrid {
                     wide.look = WIDE_AMMO_CRATE;
                 }
             }
+        }
+    }
+
+    /// Places one Muscle Temple Flex Prize crate in the level when any Flex Power
+    /// has been unlocked (`DoodadCrate.SetupBlockAtStart` / `PickupableController`).
+    pub fn hide_flex_prize(
+        &mut self,
+        level: &LevelData,
+        seed: u32,
+        flex_pool: &[crate::player::flex::FlexPower],
+    ) {
+        if flex_pool.is_empty() {
+            return;
+        }
+        let power = flex_pool[(seed as usize) % flex_pool.len()];
+        let variant = SupplyDrop::Flex(power).crate_variant();
+        // Convert explicit `cratePerk` (`AmmoCrate(8)`) in Muscle Temples first.
+        let mut placed = false;
+        for d in &level.doodads {
+            if d.dtype == 59 && d.variation == 8 {
+                let at = (d.x as usize, d.y as usize);
+                if self.cells.get(at.1).and_then(|r| r.get(at.0)) == Some(&18) {
+                    self.rolled.insert(at, Rolled { variant, turns: 0 });
+                    placed = true;
+                }
+            }
+        }
+        if placed {
+            return;
+        }
+        // Otherwise pick one unmarked wood crate with open space above it (`DoodadCrate.cs:62`).
+        let mut candidates: Vec<(usize, usize)> = Vec::new();
+        for x in 0..level.width {
+            for (y, row) in level.raw_terrain.iter().enumerate() {
+                if row[x] == 18
+                    && !self.rolled.contains_key(&(x, y))
+                    && !self.is_solid(x as i32, y as i32 + 1)
+                {
+                    candidates.push((x, y));
+                }
+            }
+        }
+        if !candidates.is_empty() {
+            let pick = candidates[(seed as usize / 7) % candidates.len()];
+            self.rolled.insert(pick, Rolled { variant, turns: 0 });
         }
     }
 

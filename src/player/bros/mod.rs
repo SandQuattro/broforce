@@ -558,7 +558,10 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
 /// Returning `true` replaces the hero's input with `PlayerInput::default()` while
 /// `ctx.input` keeps the real input.
 pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
-    if b.bronnar_jensen.car.is_some() || b.bronnar_jensen.lock_time > 0.0 {
+    if b.bronnar_jensen.car.is_some()
+        || b.bronnar_jensen.lock_time > 0.0
+        || b.flex.teleport_target.is_some()
+    {
         return true;
     }
     match id {
