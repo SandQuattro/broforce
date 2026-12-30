@@ -393,6 +393,10 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         delay,
                         count: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                     }),
+                    "Specials" => Some(TriggerActionDef::Specials {
+                        delay,
+                        count: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
                     "Orders" => Some(TriggerActionDef::Orders {
                         delay,
                         cell: cell_of(&mut parts),
@@ -408,6 +412,11 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         })
                     }
                     "CallHelicopter" => Some(TriggerActionDef::CallHelicopter {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
+                    "CallFakeHelicopter" => Some(TriggerActionDef::CallFakeHelicopter {
                         delay,
                         col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                         row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),

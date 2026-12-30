@@ -1,6 +1,6 @@
 # Broforce-like · Roadmap
 
-**December 30, 2026** · From-scratch rewrite of Broforce in Rust + Bevy `0.20.1` (macOS / Apple Silicon / Metal) with 1-to-1 parity against `/Applications/Broforce.app` and `Assembly-CSharp.dll` across all 48 playable bros, all 16 3D World Map territories, all 76 story campaign missions (100% main campaign), 24 cutscenes, and 2,706 automated tests.
+**December 30, 2026** · From-scratch rewrite of Broforce in Rust + Bevy `0.20.1` (macOS / Apple Silicon / Metal) with 1-to-1 parity against `/Applications/Broforce.app` and `Assembly-CSharp.dll` across all 48 playable bros, 22 3D World Map territories (all 16 story + all 6 Covert Missions), 82 playable campaign missions, 30 cutscenes, and 2,716 automated tests.
 
 ## Completed Milestones
 
@@ -212,6 +212,10 @@ Bringing each playable bro to exact C# + serialized Unity prefab parity (primary
 - [x] **150. Complete Philippines & White House — 100% Main Campaign (`76 / 76` Story Missions, `16 / 16` 3D World Map Territories).**
   - **Philippines (`WM_Village1(mouse)[0..=3]`, `4/4` + `Territory::Philippines`):** Built a zero-dependency pure-Python MS-NRBF (`.NET BinaryFormatter`) parser (`scripts/nrbf.py`) supporting `MAGIC_BINARY_V1 (2424242410)` and parsed all 4 missions (`level_ph_village`, `level_ph_mookdoor`, `level_ph_knife_suicide`, `level_ph_dolph_boss`, `1,509,299/1,509,299` bytes, zero `"not ported"` warnings). Ported **`DolfBoss`** (`src/bosses/dolf.rs`, `DolphLundrenSoldier` + `DolfLundgrenAI`, `Miniboss(9, 2)`, siege rockets, medium grenades, super-jump slam, 11-shell airstrikes, invincible revive loop, pit slow-mo death, 34 voice clips), **`Intro_Boss_Dolf (101)`** & **`SuicideMookCutscene (300)`**, `TimeSlowdown (9)`, `SpawnMooksAction` BigGuy fix, and `philippinesTerrain` (`turn: 5`, `Ruby` threat) — emptying `MISSING_TURNS` (`[]`).
   - **White House Epilogue (`WM_Whitehouse[0]`, `1/1` + `Territory::WhiteHouse` + `BiomeTheme::America`):** Ported `usaTerrain` (`is_white_house: true`, unlocking on the 3D World Map immediately once Hell/`America` is liberated), **`BiomeTheme::America` (`LevelTheme.America = 5`)** (49 composed America parallax/tree/fog prefabs, `AMERICA_ROAD`, White House facade, Oval Office backdrop with Lincoln & Washington portraits, Resolute Desk, cheering crowd `Villager 0..=7`, Bill Clinton `Villager 8`, 4 FBI agents `Villager 9`, `AmericaTvScreen`, and `SpriteBase.CalcEdges` anchor fix), `MusicTrack::StarSpangledBanner` (`BossPulseType.StarSpangledBanner = 11`), `TeleportBros (25)`, `PlayerStun`, `SilentlyFinishWorldMapCampaign (28)`, `forced_bros`, and all 3 ending cutscenes **`205` (`FinalCutscene_Intro`)**, **`301` (`FinalCutscene_Normal`)**, and **`302` (`KilledPresident`)** with baked `HUDSONNY_BROFORCE` subtitles and `finish_mission` completion.
+- [x] **151. Streamlined Main Menu & All 6 Broforce Forever Covert Missions (`Challenge_Ammo`, `Challenge_Dash`, `Challenge_MacBrover`, `Challenge_Mech1`, `Challenge_TimeBro`, `Challenge_Alien` + 6 Covert World Map Territories + Cutscenes `250`, `252..=256`).**
+  - **Main Menu Cleanup (`src/menu.rs`):** Removed `MISSION` (level select) and `SELECT BRO` pickers from the Main Menu since the campaign is now played sequentially via the 3D World Map, leaving a clean 6-item menu (`PLAY CAMPAIGN`, `MODE`, `VOLUME`, `CONTROLS`, `RESET PROGRESS`, `QUIT`) while keeping `BF_LEVEL`/`BF_BRO` CLI overrides intact.
+  - **6 Covert World Map Territories & `HeroType` Mapping (`src/assets/mod.rs`, `src/world_map/`):** Added exact `hero_type_to_bro_id` mapping for all 48 bros (`HeroType.cs` -> `BROS`), wired all 6 Covert territories (`CovertAmmo`, `CovertDash`, `CovertMacBrover`, `CovertMech`, `CovertTimeBro`, `CovertAlien`) with orange Covert icons, `TurnCount` invariance, `required_hero` / `required_pickup` / `unlocked_pickup` gating, and `!ironbro` lockout.
+  - **6 Covert Missions & Unlock Cutscenes (`src/bosses/`, `src/doodads/pure_evil.rs`, `src/helicopter.rs`, `src/boss_cutscene.rs`):** Extracted all 6 levels (`level_covert_{ammo,dash,macbrover,mech,timebro,alien}`) with zero `"not ported"` warnings. Ported `PureEvil(2)` (`MookGeneral` calling 3 parachuted mooks), `CallFakeHelicopter (20)`, `BroChange` (`ACTION Specials`), `TUTORIAL_ARROWS` (`56` vars `1..=12`), `BossPulseType.War (7)` (`music_war_pulse.wav`) & `VictorySting (14)`, `flagUS` waving flag support (`flagus.rgba`), `Text3D.AnchorPoint (0..=8)`, `CutsceneFinishCampaign`, and all 6 unlock cutscenes **`250` (`CutsceneAmmo`)**, **`252` (`CutscenePheromones`)**, **`253` (`CutsceneMech`)**, **`254` (`CutsceneVitamins`)**, **`255` (`CutsceneRacecar`)**, and **`256` (`CutsceneTimeslow`)**.
 
 ## Next Up
 
@@ -222,10 +226,10 @@ All `16 / 16` story territories on the 3D World Map are complete: **Vietnam** (`
 - [ ] **Post-campaign scrolling credits screen.** Dedicated scrolling credits sequence after the White House ending cutscene.
 - [ ] **Local 2–4 player co-op.** Multi-hero `PlayerIndex` queries, dynamic shared camera framing/zoom, split HUD portraits, cage-revive for fallen teammates, and co-op ally buffs (Time Bro, Broniversal, Broheart).
 
-### Optional Broforce Forever World Map Missions (`0 / 13`)
+### Optional Broforce Forever World Map Missions (`6 / 13`)
 
-- [ ] **Covert Missions (`6` challenge levels):** `Challenge_Ammo`, `Challenge_Dash`, `Challenge_MacBrover`, `Challenge_Mech1`, `Challenge_TimeBro`, `Challenge_Alien` (1 level each; `MacBrover` and `TimeBro` use `.NET BinaryFormatter`).
-- [ ] **Muscle Temples (`7` levels across 4 temples):** `MuscleTemple_1` (`1`), `MuscleTemple_2` (`2`), `MuscleTemple_3` (`2`), `MuscleTemple_4` (`2`) (`.NET BinaryFormatter`).
+- [x] **Covert Missions (`6 / 6` complete):** `Challenge_Ammo`, `Challenge_Dash`, `Challenge_MacBrover`, `Challenge_Mech1`, `Challenge_TimeBro`, `Challenge_Alien` + 6 orange World Map territories & 6 unlock cutscenes.
+- [ ] **Muscle Temples (`0 / 7` levels across 4 temples):** `MuscleTemple_1` (`1`), `MuscleTemple_2` (`2`), `MuscleTemple_3` (`2`), `MuscleTemple_4` (`2`) + `BiomeTheme::Desert` (`LevelTheme.Desert = 6`) + Flex cutscenes `270..=273`.
 
 ## Verification
 

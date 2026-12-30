@@ -353,19 +353,25 @@ pub fn restart_level(
         .settings
         .as_deref()
         .is_some_and(|s| s.mode.is_ironbro());
-    let forced = assets.level.meta.forced_bros();
+    let forced: Vec<usize> = assets
+        .level
+        .meta
+        .forced_bros()
+        .iter()
+        .filter_map(|&ht| crate::assets::hero_type_to_bro_id(ht as i32))
+        .collect();
     let next = if !forced.is_empty() {
-        let cur = state.active.0.id as u8;
+        let cur = state.active.0.id;
         let pick_id =
             if std::mem::take(&mut state.menu.keep_bro_on_restart) && forced.contains(&cur) {
-                cur as usize
+                cur
             } else {
                 let next_idx = forced
                     .iter()
                     .position(|&id| id == cur)
                     .map(|i| (i + 1) % forced.len())
                     .unwrap_or(0);
-                forced[next_idx] as usize
+                forced[next_idx]
             };
         *crate::assets::bro_defs::by_id(pick_id).unwrap_or(&crate::assets::bro_defs::BROS[0])
     } else if std::mem::take(&mut state.menu.keep_bro_on_restart) {

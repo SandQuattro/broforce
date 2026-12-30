@@ -1018,6 +1018,17 @@ def helicopter_wreck(shared) -> list[str]:
     ]
 
 
+def tutorial_arrows(shared) -> list[str]:
+    """`Tutorial Arrow Sign` prefabs (`DoodadType.TutorialObject`, vars 1..=12)."""
+    roots = [root_of(shared, ptr) for ptr in shared.read_typetree()["tutorialObjects"][1:13]]
+    rows = ",\n".join(decor(root, {}) for root in roots)
+    return [
+        "",
+        "/// `Tutorial Arrow Sign` prefabs (`DoodadType.TutorialObject`, vars 1..=12).",
+        f"pub const TUTORIAL_ARROWS: &[DecorDef] = &[\n{rows}\n];",
+    ]
+
+
 def ashes_car() -> list[str]:
     """What falls out of the portal to Hell together with Ash."""
     portal, tree = find_script("ashesCar")
@@ -1104,6 +1115,7 @@ def main() -> None:
     consts += pile
     consts += blood_fall(hell)
     consts += helicopter_wreck(shared)
+    consts += tutorial_arrows(shared)
     consts += ashes_car()
     consts += ziplines(theme, "", "")
     consts += ziplines(hell, "HELL_", " of Hell")

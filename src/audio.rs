@@ -428,6 +428,7 @@ pub struct SoundBank {
     pub music_swiss_army_pulse: Handle<AudioSource>,
     pub music_forest_boss: Handle<AudioSource>,
     pub music_star_spangled: Handle<AudioSource>,
+    pub music_war_pulse: Handle<AudioSource>,
     pub heart_beat: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
     pub music_flight: Handle<AudioSource>,
@@ -495,6 +496,7 @@ impl SoundBank {
             music_swiss_army_pulse: clip("music_swiss_army_pulse"),
             music_forest_boss: clip("music_forest_boss"),
             music_star_spangled: clip("music_star_spangled"),
+            music_war_pulse: clip("music_war_pulse"),
             heart_beat: clip("heart_beat"),
             music_victory: clip("victory"),
             music_flight: clip("music_flight"),
@@ -1277,6 +1279,8 @@ pub enum MusicTrack {
     ForestBoss,
     /// `BossPulseType.StarSpangledBanner` (`WM_Whitehouse`, `LevelEvent(17, 11)`).
     StarSpangledBanner,
+    /// `BossPulseType.War` (`Heavy` pulse, `LevelEvent(17, 7)`).
+    WarPulse,
 }
 
 #[derive(Resource, Default)]
@@ -1322,7 +1326,9 @@ impl MusicState {
             (17, 8) => (Some(MusicTrack::AlienPulse), 0.0, 0.0),
             (17, 1) => (Some(MusicTrack::MechPulse), 0.0, 0.0),
             (17, 0) => (Some(MusicTrack::SoldierPulse), 1.0, -0.1),
+            (17, 7) => (Some(MusicTrack::WarPulse), 0.0, 0.0),
             (17, 11) => (Some(MusicTrack::StarSpangledBanner), 0.0, 0.0),
+            (17, 14) => (Some(MusicTrack::Victory), 0.0, 0.0),
             // `Sound.FadeInMusic`: `fadeSpeed = musicVolume`.
             (11, _) => (self.ordered, self.hush, -1.0),
             (12, _)
@@ -1389,7 +1395,8 @@ pub fn update_music(
         | MusicTrack::SoldierPulse
         | MusicTrack::AlienCreepy
         | MusicTrack::AlienPulse
-        | MusicTrack::SwissArmyPulse => 0.31,
+        | MusicTrack::SwissArmyPulse
+        | MusicTrack::WarPulse => 0.31,
         MusicTrack::Silent | MusicTrack::None => 0.0,
     };
     let has_satan = !satan.is_empty();
@@ -1476,6 +1483,7 @@ pub fn update_music(
             MusicTrack::SwissArmyPulse => Some(&bank.music_swiss_army_pulse),
             MusicTrack::ForestBoss => Some(&bank.music_forest_boss),
             MusicTrack::StarSpangledBanner => Some(&bank.music_star_spangled),
+            MusicTrack::WarPulse => Some(&bank.music_war_pulse),
             MusicTrack::Silent | MusicTrack::None => None,
         };
         let playback = match desired {
@@ -1523,6 +1531,7 @@ pub(crate) mod tests {
             music_swiss_army_pulse: Handle::default(),
             music_forest_boss: Handle::default(),
             music_star_spangled: Handle::default(),
+            music_war_pulse: Handle::default(),
             heart_beat: Handle::default(),
             music_victory: Handle::default(),
             music_flight: Handle::default(),

@@ -264,6 +264,11 @@ pub enum TriggerActionDef {
         delay: f32,
         count: u32,
     },
+    /// `BroChangeAction`: sets special ammo count (`HeroController.SetSpecialAmmo`).
+    Specials {
+        delay: f32,
+        count: u32,
+    },
     /// `CharacterAction`: what the unit of the cell does in a scene.
     Orders {
         delay: f32,
@@ -278,6 +283,12 @@ pub enum TriggerActionDef {
     },
     /// `LevelEventActionType.CallHelicopter`: summons extraction over `(col, row)`.
     CallHelicopter {
+        delay: f32,
+        col: i32,
+        row: i32,
+    },
+    /// `LevelEventActionType.CallFakeHelicopter` (20): summons `HelicopterFake` over `(col, row)`.
+    CallFakeHelicopter {
         delay: f32,
         col: i32,
         row: i32,
@@ -408,9 +419,11 @@ impl TriggerActionDef {
             | Self::AmmoCrate { delay, .. }
             | Self::Walk { delay, .. }
             | Self::Lives { delay, .. }
+            | Self::Specials { delay, .. }
             | Self::Orders { delay, .. }
             | Self::Call { delay, .. }
             | Self::CallHelicopter { delay, .. }
+            | Self::CallFakeHelicopter { delay, .. }
             | Self::CallHellPortal { delay, .. }
             | Self::DamageUnit { delay, .. }
             | Self::SpawnAlien { delay, .. }

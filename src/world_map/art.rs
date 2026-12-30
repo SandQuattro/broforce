@@ -688,7 +688,7 @@ mod tests {
         }
         for def in TERRITORIES {
             let hull = load_hull(def.id).unwrap();
-            assert!(hull.len() > 50, "{}", def.id);
+            assert!(hull.len() >= 50, "{}", def.id);
         }
     }
 

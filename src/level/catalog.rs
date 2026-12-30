@@ -33,13 +33,23 @@ pub enum Territory {
     Amazon,
     Ukraine,
     WhiteHouse,
+    CovertAmmo,
+    CovertDash,
+    CovertMacBrover,
+    CovertMech,
+    CovertTimeBro,
+    CovertAlien,
 }
 
 impl Territory {
     /// `properties.theme`.
     pub fn theme(self) -> BiomeTheme {
         match self {
-            Self::HongKong | Self::SouthKorea => BiomeTheme::City,
+            Self::HongKong
+            | Self::SouthKorea
+            | Self::CovertMacBrover
+            | Self::CovertMech
+            | Self::CovertTimeBro => BiomeTheme::City,
             Self::India | Self::NewGuinea => BiomeTheme::BurningJungle,
             Self::America => BiomeTheme::Hell,
             Self::Ukraine | Self::Kazakhstan => BiomeTheme::Forest,
@@ -52,7 +62,7 @@ impl Territory {
     pub fn sky(self) -> Sky {
         match self {
             Self::India | Self::NewGuinea | Self::Kazakhstan => Sky::Burning,
-            Self::America => Sky::Overcast,
+            Self::America | Self::CovertAmmo => Sky::Overcast,
             _ => Sky::Day,
         }
     }
@@ -591,6 +601,48 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         display_name: "76. THE WHITE HOUSE",
         file: "levels/level_whitehouse.full",
         territory: Territory::WhiteHouse,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_covert_ammo",
+        display_name: "77. COVERT: AMMO",
+        file: "levels/level_covert_ammo.full",
+        territory: Territory::CovertAmmo,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_covert_dash",
+        display_name: "78. COVERT: DASH",
+        file: "levels/level_covert_dash.full",
+        territory: Territory::CovertDash,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_covert_macbrover",
+        display_name: "79. COVERT: MACBROVER",
+        file: "levels/level_covert_macbrover.full",
+        territory: Territory::CovertMacBrover,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_covert_mech",
+        display_name: "80. COVERT: MECH DROP",
+        file: "levels/level_covert_mech.full",
+        territory: Territory::CovertMech,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_covert_timebro",
+        display_name: "81. COVERT: TIME BRO",
+        file: "levels/level_covert_timebro.full",
+        territory: Territory::CovertTimeBro,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_covert_alien",
+        display_name: "82. COVERT: ALIEN HIVE",
+        file: "levels/level_covert_alien.full",
+        territory: Territory::CovertAlien,
         stage: 0,
     },
 ];

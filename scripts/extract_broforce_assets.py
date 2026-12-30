@@ -224,6 +224,7 @@ AUDIO_FROM_MAIN: dict[str, str] = {
     "audio/music_alien_boss.wav": "Alien - Boss Fight (TO USE)",
     "audio/music_swiss_army_pulse.wav": "Swiss Army",
     "audio/music_forest_boss.wav": "Boss Fight ALPHA - Full",
+    "audio/music_war_pulse.wav": "Heavy",
 }
 
 AUDIO_FROM_THEMEHOLDERS: dict[str, str] = {
@@ -343,6 +344,7 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "mookSuicidebig_anim": ("props/mook_suicide_big.rgba", None),
         "mookbig_anim": ("props/mook_big.rgba", None),
         "mookbig_gun_anim": ("props/mook_big_gun.rgba", None),
+        "mookGeneral_anim": ("props/mook_general.rgba", None),
         "mookDog_anim": ("props/mook_dog.rgba", None),
         "mook_shield_anim": ("props/mook_shield.rgba", None),
         "mookScout_anim": ("props/mook_scout.rgba", None),

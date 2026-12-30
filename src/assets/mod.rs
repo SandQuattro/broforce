@@ -42,6 +42,64 @@ use crate::weather::Sky;
 
 pub const BRGA_MAGIC: &[u8; 4] = b"BRGA";
 
+/// Maps Broforce's `HeroType` enum integer (`HeroType.cs`, used by campaign
+/// `forcedBros` and World Map `RequiredHeroType`) to our internal `BROS` ID
+/// (`0..48` in `src/assets/bro_defs.rs`).
+pub const fn hero_type_to_bro_id(hero_type: i32) -> Option<usize> {
+    match hero_type {
+        0 => Some(0),   // Rambro
+        1 => Some(1),   // Brommando
+        2 => Some(2),   // BaBroracus -> Broracus
+        3 => Some(3),   // BrodellWalker -> Brodell
+        4 => Some(6),   // Blade -> Brade
+        5 => Some(5),   // McBrover -> MacBrover
+        6 => Some(8),   // Brononymous -> BroInBlack
+        7 => Some(11),  // Brobocop
+        8 => Some(7),   // BroDredd
+        9 => Some(4),   // BroHard
+        10 => Some(23), // MadMaxBrotansky -> BroMax
+        11 => Some(9),  // SnakeBroSkin -> Snake
+        12 => Some(10), // Brominator
+        13 => Some(12), // IndianaBrones -> Indiana
+        14 => Some(13), // AshBrolliams -> Ash
+        15 => Some(14), // Nebro -> Anderbro
+        16 => Some(15), // BoondockBros -> Boondock
+        17 => Some(16), // Brochete
+        18 => Some(17), // BronanTheBrobarian -> Bronan
+        19 => Some(18), // EllenRipbro -> Ripbro
+        20 => Some(22), // CherryBroling -> Cherry
+        21 => Some(19), // TimeBroVanDamme -> TimeBro
+        22 => Some(21), // ColJamesBroddock -> Broddock
+        23 => Some(20), // BroniversalSoldier -> Broniversal
+        24 => Some(41), // BroneyRoss
+        25 => Some(42), // LeeBroxmas
+        26 => Some(43), // BronnarJensen
+        27 => Some(44), // HaleTheBro -> BroCaesar
+        28 => Some(47), // TrentBroser
+        29 => Some(45), // Broc -> BroctorDeath
+        30 => Some(46), // TollBroad
+        31 => Some(24), // TheBrode
+        32 => Some(23), // BroMax
+        33 => Some(25), // DoubleBroSeven
+        34 => Some(26), // Predabro -> Brodator
+        35 => Some(29), // TheBrofessional -> Brofessional
+        36 => Some(38), // BrondleFly -> SethBrondle
+        37 => Some(28), // BroveHeart -> Broheart
+        38 => Some(27), // TheBrocketeer -> Brocketeer
+        39 => Some(33), // TankBro
+        40 => Some(30), // Broden
+        41 => Some(31), // TheBrolander -> Brolander
+        42 => Some(34), // BroLee
+        43 => Some(32), // DirtyHarry -> DirtyBrory
+        45 => Some(35), // Xebro
+        47 => Some(39), // Broffy
+        48 => Some(40), // Desperabro
+        49 => Some(37), // BroGummer -> BurtBrommer
+        51 => Some(36), // DemolitionBro
+        _ => None,
+    }
+}
+
 pub fn local_assets_dir() -> PathBuf {
     let cwd_dir = PathBuf::from("assets/local");
     if cwd_dir.exists() {

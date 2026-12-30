@@ -2,9 +2,12 @@
 
 use bevy::prelude::*;
 
+use super::mook_kinds::MookKind;
+use super::mook_spawn::spawn_mook_entity;
 use super::mooks::{MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL};
 use super::{DoodadSprites, EnemyClock, Z_ENEMY, feet_of, frame_rect};
 use crate::audio::{Sfx, emit_sfx};
+use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{Player, SPRITE_OFFSET_Y};
 use crate::scenes::{Acting, Stance};
@@ -12,7 +15,7 @@ use crate::terrain::{
     OneWayPlatforms, TerrainGrid, move_on_floors, standing_on_floor, sweep_solid_centered,
 };
 use crate::vehicles::is_near;
-use crate::vfx::{VfxEvent, emit_vfx, run_dust};
+use crate::vfx::{VfxEvent, emit_vfx, next_unit, run_dust};
 use crate::villagers::ACTIVE_MARGIN;
 
 /// `speed`.
@@ -24,6 +27,17 @@ pub struct PureEvil {
     pub alive: bool,
     pub vel_y: f32,
     pub anim_counter: f32,
+}
+
+/// `MookGeneral` (`PureEvil` variation 2, `MookGeneral.cs`): evil commander who
+/// uses `SatanAI`, blocks checkpoints (`IsEvil() => true`), and calls 3
+/// parachuted alert mook reinforcements during `AnimateSpecial` (row 6, cols
+/// `0..4` at `0.0667 s/frame`, 3 s cooldown).
+#[derive(Component, Debug, Clone, Copy)]
+pub struct MookGeneral {
+    pub cooldown: f32,
+    pub spawned_in_cycle: bool,
+    pub seed: u32,
 }
 
 /// Authentic `Satan` (`PureEvil`) + `SatanAI` state (`Satan.cs` + `SatanAI.cs`):
@@ -96,6 +110,39 @@ pub(super) fn spawn_pure_evil(
     spawn_satan(commands, sprites, pos, ground_y, false, &mut None)
 }
 
+/// `Map.PlaceDoodad` (`DoodadType.PureEvil`, variation `2` → `activeTheme.mookGeneral`).
+pub fn spawn_mook_general(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    pos: Vec2,
+    ground_y: f32,
+) -> Entity {
+    let seed = ((pos.x as u32).wrapping_mul(73856093) ^ (pos.y as u32).wrapping_mul(19349663)) | 1;
+    commands
+        .spawn((
+            Sprite {
+                image: sprites.mook_general.clone(),
+                rect: Some(frame_rect(0, 0, 32.0)),
+                custom_size: Some(Vec2::splat(32.0)),
+                ..default()
+            },
+            Transform::from_xyz(pos.x, ground_y + SPRITE_OFFSET_Y, Z_ENEMY),
+            PureEvil {
+                health: 3,
+                alive: true,
+                vel_y: 0.0,
+                anim_counter: 0.0,
+            },
+            SatanAi::new(pos.x),
+            MookGeneral {
+                cooldown: 0.0,
+                spawned_in_cycle: false,
+                seed,
+            },
+        ))
+        .id()
+}
+
 /// `Satan.Start` / `Satan.FadeInMysteriously`: spawns `PureEvil` (`ZSatan`) on
 /// `ground_y`; when `fade_in` is true, plays the 18-frame row-1 materialization
 /// (`Satan.cs:26-38, 222-233`) with 3 `EvilSpunk` wisps.
@@ -146,6 +193,7 @@ pub fn update_pure_evil(
     mut commands: Commands,
     time: Res<Time>,
     (grid, platforms): (Option<Res<TerrainGrid>>, Option<Res<OneWayPlatforms>>),
+    (sprites, level): (Option<Res<DoodadSprites>>, Option<Res<LevelData>>),
     clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
@@ -155,6 +203,7 @@ pub fn update_pure_evil(
         Entity,
         &mut PureEvil,
         Option<&mut SatanAi>,
+        Option<&mut MookGeneral>,
         Option<&mut Acting>,
         &mut Transform,
         &mut Sprite,
@@ -172,13 +221,21 @@ pub fn update_pure_evil(
     let player_pos = player_q.single().ok().map(|tf| tf.translation.truncate());
     let view = cameras.single().ok();
     let floors = platforms.as_deref().map_or(&[][..], |all| &all.0);
-    for (entity, mut evil, mut ai_opt, acting, mut tf, mut sprite) in &mut evil_q {
+    for (entity, mut evil, mut ai_opt, mut general_opt, acting, mut tf, mut sprite) in &mut evil_q {
         let mut feet = feet_of(&tf, SPRITE_OFFSET_Y);
+        if let Some(general) = general_opt.as_deref_mut() {
+            general.cooldown = (general.cooldown - dt).max(0.0);
+        }
 
         // `Satan.AnimateDeath` (`Satan.cs:135-169`): dead Satan falls (col 4),
         // lies flat for 6 frames (col 5), then plays the 22-frame soul-leaving
         // disintegration (`cols 25..45`) shooting dark `EvilSpunk` wisps!
+        // `MookGeneral` dies without Satan's soul disintegration.
         if !evil.alive {
+            if general_opt.is_some() {
+                commands.entity(entity).try_despawn();
+                continue;
+            }
             let Some(ai) = ai_opt.as_deref_mut() else {
                 commands.entity(entity).try_despawn();
                 continue;
@@ -329,7 +386,14 @@ pub fn update_pure_evil(
                     );
                 }
                 if deed.laughs {
-                    emit_sfx(&mut sfx, Sfx::SatanLaugh);
+                    emit_sfx(
+                        &mut sfx,
+                        if general_opt.is_some() {
+                            Sfx::MookAlert
+                        } else {
+                            Sfx::SatanLaugh
+                        },
+                    );
                     emit_vfx(
                         &mut vfx,
                         VfxEvent::AlertBubble {
@@ -339,7 +403,14 @@ pub fn update_pure_evil(
                 }
                 if (deed.fires || deed.special) && !ai.using_special {
                     ai.start_laughing();
-                    emit_sfx(&mut sfx, Sfx::SatanLaugh);
+                    emit_sfx(
+                        &mut sfx,
+                        if general_opt.is_some() {
+                            Sfx::MookAlert
+                        } else {
+                            Sfx::SatanLaugh
+                        },
+                    );
                 }
                 ai.vel_x = deed.side * SPEED;
                 if deed.side != 0.0 {
@@ -367,7 +438,14 @@ pub fn update_pure_evil(
                         ai.facing = dx.signum();
                     }
                 }
-                emit_sfx(&mut sfx, Sfx::SatanLaugh);
+                emit_sfx(
+                    &mut sfx,
+                    if general_opt.is_some() {
+                        Sfx::MookAlert
+                    } else {
+                        Sfx::SatanLaugh
+                    },
+                );
             } else {
                 // Calm rooftop patrol near the final checkpoint.
                 ai.patrol_timer -= dt;
@@ -429,23 +507,79 @@ pub fn update_pure_evil(
 
         if let Some(ai) = ai_opt.as_deref_mut() {
             if ai.using_special {
-                // `Satan.AnimateSpecial` (`Satan.cs:54-73`): `frameRate = 0.0333`,
-                // cols `17..20`, 15 frames per cycle x 8 cycles.
-                evil.anim_counter += dt;
-                while evil.anim_counter >= 0.0333 {
-                    evil.anim_counter -= 0.0333;
-                    let col = 17 + (ai.laugh_frame % 4) as usize;
-                    sprite.rect = Some(frame_rect(col, 0, 32.0));
-                    ai.laugh_frame += 1;
-                    if ai.laugh_frame >= 15 {
-                        ai.laugh_frame = 0;
-                        ai.laugh_count += 1;
-                        if ai.laugh_count > 8 {
+                if let Some(general) = general_opt.as_deref_mut() {
+                    // `MookGeneral.AnimateSpecial` (`MookGeneral.cs:40-51`):
+                    // `frameRate = 0.0667`, row 6 (`spritePixelHeight * 7`), cols `0..4`,
+                    // calls `UseSpecial()` on `frame % 4 == 2` (3 s cooldown, 3 paradropped mooks).
+                    evil.anim_counter += dt;
+                    while evil.anim_counter >= 0.0667 {
+                        evil.anim_counter -= 0.0667;
+                        let step = (ai.laugh_frame % 4) as usize;
+                        sprite.rect = Some(frame_rect(step, 6, 32.0));
+                        if step == 2 {
+                            if !general.spawned_in_cycle && general.cooldown <= 0.0 {
+                                general.spawned_in_cycle = true;
+                                general.cooldown = 3.0;
+                                emit_sfx(&mut sfx, Sfx::MookAlert);
+                                if let Some(sprites) = sprites.as_deref() {
+                                    let offset =
+                                        (next_unit(&mut general.seed) * 128.0 - 64.0).round();
+                                    let base_x = tf.translation.x + offset;
+                                    let drop_y = view
+                                        .map(|cam| cam.translation.y + 180.0)
+                                        .unwrap_or(tf.translation.y + 180.0);
+                                    let suicide_prob =
+                                        level.as_deref().map_or(0.0, |l| l.meta.suicide_mook_prob);
+                                    for i in 0..3 {
+                                        let kind = if next_unit(&mut general.seed) < suicide_prob {
+                                            MookKind::Suicide
+                                        } else {
+                                            MookKind::Regular
+                                        };
+                                        let mx = base_x - 16.0 + 16.0 * i as f32;
+                                        spawn_mook_entity(
+                                            &mut commands,
+                                            sprites,
+                                            Vec2::new(mx, drop_y),
+                                            kind,
+                                            true,
+                                            true,
+                                        );
+                                    }
+                                }
+                            }
+                        } else {
+                            general.spawned_in_cycle = false;
+                        }
+                        ai.laugh_frame += 1;
+                        if ai.laugh_frame >= 16 {
                             ai.using_special = false;
-                            ai.laugh_count = 0;
-                            ai.patrol_timer = 0.4;
+                            ai.laugh_frame = 0;
+                            general.spawned_in_cycle = false;
+                            ai.patrol_timer = 0.5;
                             sprite.rect = Some(frame_rect(0, 0, 32.0));
                             break;
+                        }
+                    }
+                } else {
+                    // `Satan.AnimateSpecial` (`Satan.cs:54-73`): `frameRate = 0.0333`,
+                    // cols `17..20`, 15 frames per cycle x 8 cycles.
+                    evil.anim_counter += dt;
+                    while evil.anim_counter >= 0.0333 {
+                        evil.anim_counter -= 0.0333;
+                        let col = 17 + (ai.laugh_frame % 4) as usize;
+                        sprite.rect = Some(frame_rect(col, 0, 32.0));
+                        ai.laugh_frame += 1;
+                        if ai.laugh_frame >= 15 {
+                            ai.laugh_frame = 0;
+                            ai.laugh_count += 1;
+                            if ai.laugh_count > 8 {
+                                ai.using_special = false;
+                                ai.laugh_count = 0;
+                                ai.patrol_timer = 0.4;
+                                sprite.rect = Some(frame_rect(0, 0, 32.0));
+                                break;
+                            }
                         }
                     }
                 }

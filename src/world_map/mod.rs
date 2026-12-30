@@ -28,6 +28,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::sprite_render::Material2dPlugin;
 
+use crate::assets::hero_type_to_bro_id;
 use crate::assets::world_map::{
     EMBERS, FIRE, MAGIC, PIECES, SMOKE, TERRITORIES, TerritoryDef, VARIANTS,
 };
@@ -38,6 +39,7 @@ use crate::layers::OffStage;
 use crate::level::CampaignState;
 use crate::menu::{GameScreen, MenuState, update_menu_and_pause};
 use crate::parallax::ParallaxCamera;
+use crate::player::BroUnlocks;
 use crate::save::{CampaignProgress, GameSettings};
 use crate::vfx::next_unit;
 use art::{Art, MapMaterial, Shelf, load_hull};
@@ -51,7 +53,10 @@ use meter::{Kind, Meter, draw_meter, spawn_meter};
 use panel::{General, HALF_HEIGHT, Icon, Spot, View};
 use particles::{Cloud, move_clouds, sources, spawn_cloud};
 use portal::{Swirl, bend_picture, open_portal};
-use progress::{Journey, State, States, music, next_mission, seen_before, start, states, turn};
+use progress::{
+    Journey, State, States, is_covert, music, next_mission, seen_before_with, start_with,
+    states_with, turn,
+};
 
 /// The layers after those of [`crate::layers::Layer`].
 const GLOBE: usize = 4;
@@ -231,14 +236,35 @@ fn any_direction(seed: &mut u32) -> Vec3 {
 fn debug_start(
     journey: &mut Journey,
     progress: &mut CampaignProgress,
+    mut unlocks: Option<&mut BroUnlocks>,
+    ironbro: bool,
 ) -> Option<&'static TerritoryDef> {
     let id = std::env::var("BF_MAP").ok()?;
     let norm = id.replace('_', "");
     let start = TERRITORIES
         .iter()
         .find(|def| def.id == id || def.id == norm)?;
-    for def in TERRITORIES.iter().filter(|def| def.turn < start.turn) {
-        journey.seen = Some(states(progress));
+    if let (Some(hero_type), Some(u)) = (start.required_hero, unlocks.as_deref_mut())
+        && let Some(bro_id) = hero_type_to_bro_id(hero_type)
+    {
+        u.ensure_unlocked(bro_id);
+    }
+    if start.required_pickup != 0 {
+        for def in TERRITORIES
+            .iter()
+            .filter(|def| def.unlocked_pickup == start.required_pickup)
+        {
+            while let Some(mission) = next_mission(def.territory, progress) {
+                progress.completed_missions.push(mission);
+            }
+        }
+    }
+    let bros = unlocks.as_deref().map(|u| u.unlocked.as_slice());
+    for def in TERRITORIES
+        .iter()
+        .filter(|def| !is_covert(def) && !def.is_white_house && def.turn < start.turn)
+    {
+        journey.seen = Some(states_with(progress, bros, ironbro));
         while let Some(mission) = next_mission(def.territory, progress) {
             progress.completed_missions.push(mission);
         }
@@ -251,6 +277,8 @@ fn open(
     mut commands: Commands,
     mut journey: ResMut<Journey>,
     mut progress: ResMut<CampaignProgress>,
+    mut unlocks: Option<ResMut<BroUnlocks>>,
+    settings: Option<Res<GameSettings>>,
     mut remains: Remains,
     mut art: Art,
     mut speaker: Speaker,
@@ -265,9 +293,17 @@ fn open(
             sleepers.push(entity);
         }
     }
-    let start = debug_start(&mut journey, &mut progress).or_else(|| start(*journey, &progress));
-    let now = states(&progress);
-    let seen = journey.seen.unwrap_or_else(|| seen_before(&progress));
+    let ironbro = settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
+    let start =
+        debug_start(&mut journey, &mut progress, unlocks.as_deref_mut(), ironbro).or_else(|| {
+            let bros = unlocks.as_deref().map(|u| u.unlocked.as_slice());
+            start_with(*journey, &progress, bros, ironbro)
+        });
+    let bros = unlocks.as_deref().map(|u| u.unlocked.as_slice());
+    let now = states_with(&progress, bros, ironbro);
+    let seen = journey
+        .seen
+        .unwrap_or_else(|| seen_before_with(&progress, bros, ironbro));
     let shown = shown_before(&seen, &now);
     journey.seen = Some(shown);
     let hulls = TERRITORIES.iter().map(|def| {
@@ -411,7 +447,7 @@ fn thing(mesh: Handle<Mesh>, material: Handle<MapMaterial>) -> impl Bundle {
 
 fn spawn_globe(commands: &mut Commands, art: &mut Art, seen: &States) {
     for (group, material) in PIECES {
-        let owner = group.split_once('_').and_then(|(id, kind)| {
+        let owner = group.rsplit_once('_').and_then(|(id, kind)| {
             let index = TERRITORIES.iter().position(|def| def.id == id)?;
             Some((index, kind))
         });
@@ -560,9 +596,12 @@ const NUMBER: f32 = 30.0 / 4.5;
 
 fn spawn_icon(commands: &mut Commands, art: &mut Art, territory: usize) {
     let def = &TERRITORIES[territory];
-    let face = match def.is_infested {
-        true => "worldmap_terror_icon_purple",
-        false => "worldmap_terror_icon",
+    let face = if is_covert(def) {
+        "worldmap_terror_icon_orange"
+    } else if def.is_infested {
+        "worldmap_terror_icon_purple"
+    } else {
+        "worldmap_terror_icon"
     };
     let size = Vec2::splat(8.0);
     let face = image(art.sprite(face, false), size);
@@ -1034,7 +1073,7 @@ mod tests {
         let journey = Journey {
             is_on: true,
             freed: Some(freed),
-            seen: Some(states(&progress)),
+            seen: Some(progress::states(&progress)),
         };
         progress.completed_missions.extend(missions(freed));
         map_on_the_way(progress.completed_missions, journey)

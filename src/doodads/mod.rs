@@ -85,7 +85,9 @@ pub(crate) use mooks::{
 pub use mooks::{Mook, MookExtra, MookGun, update_mooks};
 pub use pulses::{apply_freeze_pulse, apply_panic_pulses};
 pub(crate) use pulses::{disarm_shield, scare};
-pub use pure_evil::{PureEvil, SatanAi, update_pure_evil};
+#[cfg(test)]
+pub use pure_evil::MookGeneral;
+pub use pure_evil::{PureEvil, SatanAi, spawn_mook_general, update_pure_evil};
 pub use shocks::{Shock, plasma_after, run_shocks};
 pub(crate) use tear_gas::burst_gas;
 pub use tear_gas::{GAS_GRENADE, run_tear_gas};
@@ -140,6 +142,7 @@ pub const Z_ENEMY_BULLET: f32 = -84.0;
 #[derive(Resource, Clone, Default)]
 pub struct DoodadSprites {
     pub satan: Handle<Image>,
+    pub mook_general: Handle<Image>,
     pub mook_body: Handle<Image>,
     pub mook_gun: Handle<Image>,
     pub mook_suicide: Handle<Image>,
@@ -334,6 +337,7 @@ impl DoodadSprites {
         let mook_gun = load("enemies/mook_gun.rgba", images);
         Self {
             satan: load("enemies/satan_body.rgba", images),
+            mook_general: load("props/mook_general.rgba", images),
             mook_skinless: load_opt("biomes/enemies/mook_skinless.rgba", images, &mook_body),
             mook_skinless_gun: load_opt("biomes/enemies/mook_skinless_gun.rgba", images, &mook_gun),
             mook_undead: load("biomes/enemies/mook_undead.rgba", images),
@@ -559,7 +563,11 @@ pub fn spawn_doodads(
                         ground = ground.max(top);
                     }
                 }
-                let evil = spawn_pure_evil(commands, sprites, pos, ground);
+                let evil = if d.variation == 2 {
+                    spawn_mook_general(commands, sprites, pos, ground)
+                } else {
+                    spawn_pure_evil(commands, sprites, pos, ground)
+                };
                 commands.entity(evil).insert(role);
             }
             5 => {

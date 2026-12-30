@@ -123,6 +123,8 @@ pub enum ExtractionPhase {
 pub struct HeliOrder {
     pub pickup: Vec2,
     pub delay: f32,
+    /// `HelicopterFake`: summoned by `LevelEventActionType.CallFakeHelicopter (20)`.
+    pub fake: bool,
 }
 
 /// What the camera looks at when the hero has left, also beyond the level.
@@ -195,8 +197,23 @@ impl ExtractionState {
             self.order = Some(HeliOrder {
                 pickup: point,
                 delay: 0.0,
+                fake: false,
             });
         }
+    }
+
+    /// `LevelEventActionType.CallFakeHelicopter (20)`: `Map.CallFakeHelicopter`
+    /// summons `HelicopterFake` over `point` (does not respawn if shot down and
+    /// does not finish the level on board).
+    pub fn call_fake_at(&mut self, point: Vec2) {
+        if self.phase == ExtractionPhase::Inactive {
+            self.phase = ExtractionPhase::Called;
+        }
+        self.order = Some(HeliOrder {
+            pickup: point,
+            delay: 0.0,
+            fake: true,
+        });
     }
 
     /// `HeroController.AttachHeroToHelicopter` and `LevelFinish`.

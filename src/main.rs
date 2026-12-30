@@ -894,7 +894,13 @@ fn setup(
     let bro_id = std::env::var("BF_BRO")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
-        .or_else(|| level.meta.forced_bros().first().map(|&id| id as usize))
+        .or_else(|| {
+            level
+                .meta
+                .forced_bros()
+                .iter()
+                .find_map(|&ht| assets::hero_type_to_bro_id(ht as i32))
+        })
         .unwrap_or(0);
     let bro_def = *bro_defs::by_id(bro_id).unwrap_or(&bro_defs::BROS[0]);
     let rambro = PlayerSprites::load(&root, &mut images, &bro_def);

@@ -107,6 +107,11 @@ fn the_first_levels_of_the_campaign_have_no_ammo_in_their_crates() {
             "level2",
             "level_trucks",
             "level_panama_prelude",
+            "level_covert_ammo",
+            "level_covert_macbrover",
+            "level_covert_mech",
+            "level_covert_timebro",
+            "level_covert_alien",
         ]
     );
 }
