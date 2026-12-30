@@ -18,7 +18,7 @@ use crate::idle::Idle;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::pathing::{Cell, Keys, Place, Skills, cell_at};
 use crate::player::{HologramDecoy, Player, PlayerFeedback};
-use crate::scenes::Acting;
+use crate::scenes::{Acting, Order, Stance};
 use crate::scout::{Errand, Led, is_distracted};
 use crate::terrain::TerrainGrid;
 use crate::vehicles::is_near;
@@ -75,6 +75,7 @@ const LANDING_REST: f32 = 0.4;
 const CRY_REACH: Vec2 = Vec2::new(80.0, 32.0);
 
 /// The numbers of the prefab.
+#[derive(Clone, Copy)]
 struct Nature {
     /// `sightRangeX` and `sightRangeY`.
     sight: Vec2,
@@ -601,7 +602,7 @@ pub fn run_climbers(
         (Or<(With<HologramDecoy>, With<Villager>)>, Without<Mook>),
     >,
     sides: Option<Res<Sides>>,
-    held: Query<(), Or<(With<ThrownMook>, With<Strung>, With<Lifted>, With<Acting>)>>,
+    held: Query<(), Or<(With<ThrownMook>, With<Strung>, With<Lifted>)>>,
     mut aliens: Query<
         (
             Entity,
@@ -609,6 +610,7 @@ pub fn run_climbers(
             (&mut Mook, &mut MookExtra),
             (&mut Transform, &mut Sprite, &mut Anchor),
             Option<&mut Dangling>,
+            Option<&mut Acting>,
             Has<Leap>,
         ),
         (
@@ -646,7 +648,7 @@ pub fn run_climbers(
         is_hero: false,
     }));
     let view = cameras.single().ok();
-    for (alien, minds, body, look, mut grip, leaps) in &mut aliens {
+    for (alien, minds, body, look, mut grip, mut acting, leaps) in &mut aliens {
         let (mut climber, mut led, mut idle) = minds;
         let (mut mook, mut ex) = body;
         let (mut tf, mut sprite, mut anchor) = look;
@@ -659,9 +661,14 @@ pub fn run_climbers(
         (led.keys, led.bites) = (None, false);
         let landed_with = led.landed_with.take();
         let is_held = held.contains(alien);
+        let is_scripted = acting.is_some() || matches!(climber.mind, Mind::Comes(..));
         mook.grounded &= grip.is_none();
         let is_still = mook.grounded || grip.is_some();
-        if is_still && !is_held && view.is_some_and(|view| !is_near(view, feet, ACTIVE_MARGIN)) {
+        if is_still
+            && !is_held
+            && !is_scripted
+            && view.is_some_and(|view| !is_near(view, feet, ACTIVE_MARGIN))
+        {
             continue;
         }
         let hold = grip.as_deref().map(|grip| grip.hold);
@@ -680,16 +687,11 @@ pub fn run_climbers(
         // `Launch` out of an egg.
         let is_launched = leaps && climber.is_calm();
         let mut keys = Keys::default();
+        let mut led_by_scene = false;
         if is_upset {
             climber.pause();
-        } else if rolls {
-            // From here on [`crate::doodads::update_mooks`] leads it.
-            match std::mem::replace(&mut climber.mind, Mind::Calm) {
-                Mind::Calm => {}
-                Mind::Drops => (ex.suicide_armed, ex.suicide_timer) = (true, 0.0),
-                _ => ex.roused = true,
-            }
-        } else if !is_launched {
+        } else if let Some(script) = acting.as_deref_mut() {
+            led_by_scene = true;
             let me = Me {
                 id: alien,
                 grid: &grid,
@@ -707,31 +709,102 @@ pub fn run_climbers(
                 prey: &prey,
                 nature,
             };
-            let clock = (time.elapsed_secs(), dt);
-            keys = climber.act(&me, &mut idle, &mut mook.facing, &mut fb, clock);
-            if std::mem::take(&mut climber.winds_up) {
-                commands
-                    .entity(alien)
-                    .insert(Leap::wind_up(climber.prey.is_hero));
-                emit_sfx(&mut fb.sfx, Sfx::HuggerWindup);
+            match script.front() {
+                None => {
+                    commands.entity(alien).remove::<Acting>();
+                    led_by_scene = false;
+                }
+                Some(Order::Path(goal)) => {
+                    script.pop_front();
+                    climber.mind = Mind::Comes(Errand::to(goal, me.nature.skills), COMING_TIME);
+                    // `Mind::Comes` handles climbing to `goal` and noticing enemies on arrival.
+                    if matches!(script.front(), None | Some(Order::Look)) {
+                        commands.entity(alien).remove::<Acting>();
+                    }
+                    led_by_scene = false;
+                }
+                Some(Order::Look) => {
+                    script.pop_front();
+                    if let Some(target) = me.notices() {
+                        climber.alert(target);
+                    }
+                    if script.is_empty() {
+                        commands.entity(alien).remove::<Acting>();
+                    }
+                    led_by_scene = false;
+                }
+                Some(_) => {
+                    climber.pause();
+                    let stance = Stance {
+                        feet,
+                        facing: mook.facing,
+                        grounded: mook.grounded,
+                        half_width: Some(HALF_WIDTH),
+                    };
+                    if let Some(deed) = script.step(&grid, stance, dt) {
+                        keys.left = deed.side < 0.0;
+                        keys.right = deed.side > 0.0;
+                        if deed.side != 0.0 {
+                            mook.facing = deed.side;
+                        }
+                    } else {
+                        commands.entity(alien).remove::<Acting>();
+                    }
+                }
             }
-            led.gait.jump = if climber.strike > 0.0 {
-                me.nature.lunge
-            } else {
-                me.nature.jump
-            };
+        }
+        if !led_by_scene && !is_upset {
+            if rolls {
+                // From here on [`crate::doodads::update_mooks`] leads it.
+                match std::mem::replace(&mut climber.mind, Mind::Calm) {
+                    Mind::Calm => {}
+                    Mind::Drops => (ex.suicide_armed, ex.suicide_timer) = (true, 0.0),
+                    _ => ex.roused = true,
+                }
+            } else if !is_launched {
+                let me = Me {
+                    id: alien,
+                    grid: &grid,
+                    kind,
+                    feet,
+                    facing: mook.facing,
+                    place: Place {
+                        feet,
+                        grounded: mook.grounded,
+                        airborne: !mook.grounded && hold != Some(Hold::Roof),
+                        on_wall: matches!(hold, Some(Hold::Left | Hold::Right)),
+                        on_roof: hold == Some(Hold::Roof),
+                    },
+                    hold,
+                    prey: &prey,
+                    nature,
+                };
+                let clock = (time.elapsed_secs(), dt);
+                keys = climber.act(&me, &mut idle, &mut mook.facing, &mut fb, clock);
+                if std::mem::take(&mut climber.winds_up) {
+                    commands
+                        .entity(alien)
+                        .insert(Leap::wind_up(climber.prey.is_hero));
+                    emit_sfx(&mut fb.sfx, Sfx::HuggerWindup);
+                }
+                led.gait.jump = if climber.strike > 0.0 {
+                    me.nature.lunge
+                } else {
+                    me.nature.jump
+                };
+            }
         }
         led.bites = match climber.mind {
             Mind::Drops => true,
             _ => (0.0..BITE_TIME).contains(&climber.strike) && climber.strike > 0.0,
         };
-        let is_calm = climber.is_calm();
+        let is_calm = climber.is_calm() && !led_by_scene;
         led.hurries = !is_calm;
         if mook.grounded {
             let (calm, alerted, _) = kind.run_speeds();
             led.gait.speed = if is_calm { calm } else { alerted };
         }
-        if !matches!(climber.mind, Mind::Calm) {
+        if !matches!(climber.mind, Mind::Calm) || led_by_scene {
             idle.forget();
             led.keys = (!is_upset).then_some(Keys {
                 up: false,

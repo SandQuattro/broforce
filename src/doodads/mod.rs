@@ -231,6 +231,7 @@ pub struct DoodadSprites {
     /// By the [`crate::bone_trap::Stain`].
     pub bone_gibs: [Handle<Image>; 3],
     pub motorbike: Handle<Image>,
+    pub artillery_truck: Handle<Image>,
     pub dump_truck: Handle<Image>,
     pub gun_placement: Handle<Image>,
     pub gun_placement_gun: Handle<Image>,
@@ -377,6 +378,7 @@ impl DoodadSprites {
             bone_gibs: ["bone_gibs", "bone_gibs_red", "bone_gibs_green"]
                 .map(|name| load(&format!("vfx/{name}.rgba"), images)),
             motorbike: load("biomes/interactive/motorbike.rgba", images),
+            artillery_truck: load("biomes/interactive/artillery_truck.rgba", images),
             dump_truck: load("props/mook_dump_truck.rgba", images),
             gun_placement: load("props/mook_gun_placement.rgba", images),
             gun_placement_gun: load("props/mook_gun_placement_gun.rgba", images),
@@ -567,6 +569,7 @@ pub fn spawn_doodads(
                 };
                 let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
                 let alien = spawn_mook_entity(commands, sprites, feet, kind, false, false);
+                commands.entity(alien).insert(role);
                 if matches!(kind, MookKind::AlienFaceHugger | MookKind::AlienMelter) {
                     cling(commands, grid, alien, pos - Vec2::new(0.0, TILE * 0.5));
                 }
@@ -614,7 +617,7 @@ pub fn spawn_doodads(
             }
             42 => {
                 let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
-                let villager = place_villager(commands, sprites, d, feet);
+                let villager = place_villager(commands, sprites, d, feet, grid.is_city);
                 commands.entity(villager).insert(role);
             }
             57 if matches!(d.variation, 0 | 5) => {

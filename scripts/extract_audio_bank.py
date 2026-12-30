@@ -781,6 +781,9 @@ EXTRA_BANKS: dict[str, list[str]] = {
     # `chokeSounds` of the enemies, and `deathSounds` of the `TearGasExplosion`.
     "WORLD_CHOKE": ["Bluuh1", "Bluuh2", "Pfft1", "Pfft2", "Spit1", "Spit2", "Spit4"],
     "WORLD_TEAR_GAS": ["Firework02", "Firework03"],
+    # `MookArtilleryTruck`: `attackSounds` (`SoundHolder Car`) and `engineSettleClip`.
+    "WORLD_ARTILLERY_FIRE": ["Howitzer2_Short", "Howitzer3_v_short", "Howitzer4_v_short"],
+    "WORLD_ARTILLERY_UNFOLD": ["Dump_Servo_MultiStop_ShortV3"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

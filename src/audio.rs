@@ -174,6 +174,8 @@ pub enum Sfx {
     SawGrind,
     SawBreak,
     TruckStop,
+    ArtilleryFire,
+    ArtilleryUnfold,
     TankTurn,
     TankSettle,
     HeroTruckStop,
@@ -622,6 +624,8 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::SawGrind => bro_audio::WORLD_SAW_GRIND,
         Sfx::SawBreak => bro_audio::WORLD_SAW_BREAK,
         Sfx::TruckStop => bro_audio::WORLD_TRUCK_STOP,
+        Sfx::ArtilleryFire => bro_audio::WORLD_ARTILLERY_FIRE,
+        Sfx::ArtilleryUnfold => bro_audio::WORLD_ARTILLERY_UNFOLD,
         Sfx::TankTurn => bro_audio::WORLD_TANK_TURN,
         Sfx::TankSettle => bro_audio::WORLD_TANK_SETTLE,
         Sfx::HeroTruckStop => bro_audio::WORLD_HERO_TRUCK_STOP,
@@ -928,10 +932,13 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::SkullBreak
         | Sfx::PotBreak
         | Sfx::BoneArmed
+        | Sfx::ArtilleryFire
         | Sfx::BottleBreak => 0.4,
         Sfx::TurretBreak | Sfx::AmmoLaunch => 0.33,
         Sfx::TurretRise | Sfx::NeckSquirt | Sfx::DoorBreak => 0.45,
-        Sfx::DogLeap | Sfx::DogHowl | Sfx::HellDogJump | Sfx::TruckStop => 0.5,
+        Sfx::DogLeap | Sfx::DogHowl | Sfx::HellDogJump | Sfx::TruckStop | Sfx::ArtilleryUnfold => {
+            0.5
+        }
         Sfx::WormSpit | Sfx::TurretStop | Sfx::TurretShot | Sfx::AmmoTaken | Sfx::Behead => 0.5,
         Sfx::TankTurn | Sfx::TankSettle => 0.56,
         Sfx::WormPanic => 0.58,

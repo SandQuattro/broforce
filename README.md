@@ -23,7 +23,7 @@ BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs   # Bridge Ambush as Bro in Bla
 
 ## What's Playable Today
 
-### Thirty-Two Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_Hell`)
+### Thirty-Eight Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_Hell`)
 
 Parsed directly from the original binary `Campaign` and `MapData` files, with **Mission 1 (`Level1a`) verified byte-for-byte** against `/Applications/Broforce.app`:
 
@@ -66,6 +66,7 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 35 | **Bunker Islands** | `34` / `level_bunker_islands` | Ukraine Mission 2 (`WM_KazakhstanRainy(mouse)[1]`): `146×147` Forest island bunker chain with 6 linked ziplines, a pilotable **MookMech**, 2 `WallOfGuns` bunkers, Rocket Tank, bouncy tyre, 4 rescue cages & suicide-bomber ambushes (completing Ukraine 4/4) |
 | 36 | **Panama Start** | `35` / `level_panama_start` | Panama Mission 1 (`WM_AlienMission1(mouse)[0]`): `179×76` Jungle village with thatch huts, 2 Jungle villagers, 2 pigs, 3 crucifixes (2 live `Torture DoodadCrucifix` + 1 skeleton), `Overcast` + `Drizzle` rain shift & `"Zoom Crucifix"` Satan cutscene |
 | 37 | **Panama Prelude** | `36` / `level_panama_prelude` | Panama Mission 2 (`WM_AlienMission1(mouse)[1]`): `205×41` Overcast rainy Jungle battlefield aftermath with 35 `QuietDeath` corpses, Vault ruins, 21 boulders, 10 alien worms, `FadeOutMusic`, and `CallHelicopter` extraction trigger |
+| 38 | **Panama Aliens at End** | `37` / `level_panama_aliens` | Panama Mission 3 (`WM_AlienMission1(mouse)[2]`): `256×74` rainy Jungle push with 2 unfolding **`MookArtilleryTruck`**s firing arcing `HeavyShell` volleys, 3 `QuietDeath` Jungle villagers, 2 crucifixes, `"Carnage Scene"` Xenomorph ambush, `"Alien Rise"` cave-climbing aliens & Satan finale |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -137,7 +138,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads/`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling crates and slabs, wood and fuel that burn and pass the fire on, blast-swaying foliage, gore ballistics, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 2576 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 2,607 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

@@ -32,6 +32,7 @@ use crate::saw_blade::mount_blade;
 use crate::soul_turret::sink_soul_turret;
 use crate::spikes::{SHORT, SWORDS, WIRE, plant_spikes};
 use crate::terrain::{TerrainGrid, move_and_collide};
+use crate::vehicles::artillery::spawn_artillery_truck;
 use crate::vehicles::blimp::spawn_blimp;
 use crate::vehicles::drill_carrier::{Z_DRILL_CARRIER, spawn_drill_carrier};
 use crate::vehicles::dump_truck::spawn_dump_truck;
@@ -118,8 +119,11 @@ pub struct EnemyRocket {
     pub fuse: f32,
     /// Time left of the red flash of a hit.
     pub hurt: f32,
-    /// `ShellBombardment`.
+    /// `ShellBombardment` or `HeavyShell`.
     pub is_shell: bool,
+    /// `HeavyShell.dipCounter`: `Some(dip)` for arcing artillery shells, `None` for
+    /// straight-line rockets and falling `ShellBombardment`.
+    pub artillery_dip: Option<f32>,
 }
 
 impl EnemyRocket {
@@ -134,6 +138,7 @@ impl EnemyRocket {
             fuse: 0.0,
             hurt: 0.0,
             is_shell: false,
+            artillery_dip: None,
         }
     }
 
@@ -142,6 +147,16 @@ impl EnemyRocket {
             health: 3,
             is_shell: true,
             ..Self::new(vel, 5.0)
+        }
+    }
+
+    /// `Shell Heavy` (`HeavyShell`): arcing artillery mortar fired by `MookArtilleryTruck`.
+    pub fn artillery(vel: Vec2) -> Self {
+        Self {
+            health: 3,
+            is_shell: true,
+            artillery_dip: Some(0.0),
+            ..Self::new(vel, 6.0)
         }
     }
 
@@ -409,6 +424,10 @@ pub fn spawn_world_hazards_and_bosses(
                 let z = next_z(Z_DRILL_CARRIER, &mut seq);
                 let ground = Vec2::new(pos.x, ground_top_at(grid, pos));
                 spawn_drill_carrier(commands, sprites, grid, ground, z);
+            }
+            7 if d.variation == 5 => {
+                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                spawn_artillery_truck(commands, sprites, feet, next_z(Z_TRUCK, &mut seq));
             }
             7 if d.variation == 7 => {
                 spawn_blimp(commands, sprites, pos, next_z(Z_VEHICLE, &mut seq));
@@ -1086,6 +1105,27 @@ pub fn update_rockets(
         let next = tf.translation.truncate() + rk.vel * dt;
         tf.translation.x = next.x;
         tf.translation.y = next.y;
+        if let Some(dip) = rk.artillery_dip {
+            let dip = dip + dt;
+            rk.artillery_dip = Some(dip);
+            if dip < 0.1 {
+                if rk.smoke_tick <= 0.0 {
+                    rk.smoke_tick = 0.0334;
+                    emit_vfx(&mut io.vfx, VfxEvent::RocketSmoke { pos: next });
+                }
+            } else if dip < 0.35 {
+                if rk.smoke_tick <= 0.0 {
+                    rk.smoke_tick = 0.0334;
+                    emit_vfx(&mut io.vfx, VfxEvent::RocketSmoke { pos: next });
+                }
+                let k = (dip - 0.1) / 0.25;
+                rk.vel *= 1.0 - dt * 1.5 * k;
+            } else {
+                let k = (1.0 - (dip - 0.35) / 0.4).clamp(0.0, 1.0);
+                rk.vel *= 1.0 - dt * 1.5 * k;
+                rk.vel.y -= 600.0 * dt * (1.0 - k);
+            }
+        }
         let speed = rk.vel.length();
         if let Some(seek) = &mut rk.seek {
             let hero = hero_feet.filter(|_| !hero_hides);
@@ -1113,13 +1153,39 @@ pub fn update_rockets(
         let out = next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
         let timed_out = rk.life <= 0.0 || shot_down && rk.fuse <= 0.0;
         if rk.is_shell {
-            // It comes from far above the level.
+            // It comes from far above the level, or arcs from a `MookArtilleryTruck`.
             let ground = bombardment::ground_ahead(&io.grid, next, rk.vel, dt);
             if timed_out || hits_unit || ground.is_some() {
                 commands.entity(re).try_despawn();
                 let at = ground.unwrap_or(next);
-                let (booms, enemy_booms) = (&mut io.booms, &mut io.enemy_booms);
-                bombardment::burst(&mut commands, booms, enemy_booms, &mut io.vfx, at);
+                if rk.artillery_dip.is_some() {
+                    // `HeavyShell.MakeEffects`: `range = 36`, `damage = 10`, force `(350, 300)`.
+                    io.booms.write(Explosion {
+                        pos: at,
+                        radius: 36.0,
+                        damage: 10,
+                        units: UnitBlast::new(36.0, 36.0, 350.0, 300.0),
+                        ..default()
+                    });
+                    if !shot_down {
+                        io.enemy_booms.write(EnemyExplosion {
+                            pos: at,
+                            radius: 36.0,
+                            damage: 10,
+                        });
+                    }
+                    emit_vfx(
+                        &mut io.vfx,
+                        VfxEvent::Explosion {
+                            pos: at,
+                            radius: 36.0,
+                        },
+                    );
+                    emit_sfx(&mut io.sfx, Sfx::Explosion);
+                } else {
+                    let (booms, enemy_booms) = (&mut io.booms, &mut io.enemy_booms);
+                    bombardment::burst(&mut commands, booms, enemy_booms, &mut io.vfx, at);
+                }
             }
             continue;
         }

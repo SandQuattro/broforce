@@ -43,6 +43,10 @@ pub enum Order {
     Wait(f32),
     Fire(f32),
     Move(Cell),
+    /// `CharacterCommandType.Move`: navigate via `PathAgent` (used by climbing aliens).
+    Path(Cell),
+    /// `EnemyActionType.LookForEnemy`: scan for heroes or NPC enemies and alert if seen.
+    Look,
     /// The column to look at.
     Face(i32, f32),
     /// `EnemyActionType.UseSpecial` (e.g. Satan laughing in `"Zoom Crucifix"`).
@@ -61,6 +65,8 @@ impl Order {
             "wait" => Self::Wait(first.parse().ok()?),
             "fire" => Self::Fire(first.parse().ok()?),
             "move" => Self::Move((first.parse().ok()?, second.parse().ok()?)),
+            "path" => Self::Path((first.parse().ok()?, second.parse().ok()?)),
+            "look" => Self::Look,
             "face" => Self::Face(first.parse().ok()?, second.parse().ok()?),
             "special" => Self::Special(first.parse().ok()?),
             "alert" => Self::Alert,
@@ -118,6 +124,19 @@ impl Acting {
         }
     }
 
+    pub fn front(&self) -> Option<Order> {
+        self.orders.front().copied()
+    }
+
+    pub fn pop_front(&mut self) -> Option<Order> {
+        (self.clock, self.at_wall, self.on_spot) = (0.0, 0.0, 0.0);
+        self.orders.pop_front()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.orders.is_empty()
+    }
+
     /// `GetInput` and `RunQueue`. None: he is free again.
     pub fn step(&mut self, grid: &TerrainGrid, stance: Stance, dt: f32) -> Option<Deed> {
         /// `FacePoint` ends this much later than it says.
@@ -158,7 +177,7 @@ impl Acting {
                 }
                 self.clock > time + LOOKS_ON
             }
-            Order::Move((col, row)) => {
+            Order::Move((col, row)) | Order::Path((col, row)) => {
                 let way = col as f32 * TILE - feet.x;
                 if grounded && way.abs() > 1.0 {
                     deed.side = way.signum();
@@ -178,6 +197,7 @@ impl Acting {
                     || self.at_wall > WALL_TIME
                     || self.on_spot > SPOT_TIME
             }
+            Order::Look => true,
             Order::Alert => {
                 self.is_alerted = true;
                 true

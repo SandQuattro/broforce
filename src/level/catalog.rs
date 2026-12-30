@@ -314,6 +314,13 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::Panama,
         stage: 1,
     },
+    CampaignMission {
+        id: "level_panama_aliens",
+        display_name: "38. PANAMA ALIENS AT END",
+        file: "levels/level_panama_aliens.full",
+        territory: Territory::Panama,
+        stage: 2,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
