@@ -111,9 +111,15 @@ fn fire_in(grid: &mut TerrainGrid, (x, y): Cell) -> &mut Fire {
 /// `setGroundAlight` of `Map.BurnUnitsAround_Local`, and `SetAlight_Local`.
 pub fn light_blocks(grid: &mut TerrainGrid, at: Vec2, radius: f32) {
     for cell in cells_in_circle(grid, at, radius) {
-        // `AlienEggExplosive.SetAlight_Local`.
+        // `AlienEggExplosive.SetAlight_Local` & `DoodadCrate.fullOfExplosiveAmmunition`.
         if grid.cells[cell.1][cell.0] == ACID_EGG {
             grid.light_barrel(cell.0, cell.1);
+        }
+        if let Some(ci) = grid.crate_at(cell.0, cell.1)
+            && grid.crates[ci].is_explosive()
+        {
+            let doodad = grid.crates[ci].doodad;
+            grid.ignite_explosive_crate(doodad);
         }
         let block = grid.whole_block(cell);
         if !is_flammable(grid, block) {
@@ -239,10 +245,18 @@ fn cells_of(grid: &TerrainGrid, (x, y): Cell) -> Vec<Cell> {
     }
 }
 
-/// `BurnSurroundingBlocks`.
+/// `BurnSurroundingBlocks` + `Map.DamageDoodads` for adjacent static decorations.
 fn pass_on(grid: &mut TerrainGrid, fb: &mut PlayerFeedback, block: Cell) {
     for (x, y) in cells_of(grid, block) {
-        for near in blocks_beside(grid, Vec2::new(x as f32, y as f32) * TILE) {
+        let center = Vec2::new(x as f32, y as f32) * TILE;
+        crate::player::bros::blow_doodads(fb, center);
+        for near in blocks_beside(grid, center) {
+            if let Some(ci) = grid.crate_at(near.0, near.1)
+                && grid.crates[ci].is_explosive()
+            {
+                let doodad = grid.crates[ci].doodad;
+                grid.ignite_explosive_crate(doodad);
+            }
             catch_fire(grid, fb, near);
         }
     }
@@ -357,4 +371,40 @@ fn force_burn(grid: &mut TerrainGrid, fb: &mut PlayerFeedback, block: Cell, rng:
     fire.damage += 1;
     let left = fire.bursts_past(point);
     wear(grid, fb, block, left);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::level::{Doodad, LevelData, LevelMeta};
+
+    #[test]
+    fn fire_ignites_explosive_ammo_crate() {
+        let mut raw_terrain = vec![vec![0u8; 10]; 6];
+        raw_terrain[0].fill(1);
+        let level = LevelData {
+            width: 10,
+            height: 6,
+            meta: LevelMeta {
+                theme: 1, // City -> variation 5 is EXPLOSIVE_CRATE
+                ..Default::default()
+            },
+            raw_back: vec![vec![0u8; 10]; 6],
+            raw_terrain,
+            doodads: vec![Doodad {
+                dtype: 46, // Crate
+                variation: 5,
+                x: 4,
+                y: 1,
+            }],
+            ..Default::default()
+        };
+        let mut grid = TerrainGrid::from_level(&level);
+        assert!(grid.cooking_crates.is_empty());
+        light_blocks(&mut grid, Vec2::new(4.0 * TILE, 1.0 * TILE), 20.0);
+        assert!(
+            !grid.cooking_crates.is_empty(),
+            "fire near an explosive ammo crate must start its cook-off"
+        );
+    }
 }

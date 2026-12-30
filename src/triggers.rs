@@ -196,7 +196,7 @@ impl CameraView {
         self.goal = zoom;
     }
 
-    fn advance(&mut self, dt: f32) {
+    pub(crate) fn advance(&mut self, dt: f32) {
         if !self.locked {
             self.size = match &self.snap_back {
                 Some(snap) => snap.size.lerp(self.goal, snap.progress()),

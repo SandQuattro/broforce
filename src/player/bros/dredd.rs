@@ -679,7 +679,7 @@ pub(crate) fn tick_tazer_melee(
             Vec2::splat(3.5),
         ) && let Some(hp) = fb.terrain_hp.as_deref_mut()
         {
-            match strike_terrain_cell(grid, hp, tx, ty, 1) {
+            match strike_terrain_cell(grid, hp, tx, ty, 2) {
                 CellDamageResult::IgnitedBarrel => {}
                 CellDamageResult::Destroyed(raw) => {
                     if let Some(d) = fb.dirty.as_deref_mut() {

@@ -290,6 +290,7 @@ pub fn update_brute_charges(
         return;
     }
     let mut charges = vec![];
+    let mut slams = vec![];
     for (entity, mut mook, mut ex, tf) in &mut mooks {
         if !mook.alive || ex.kind != MookKind::AlienBrute {
             continue;
@@ -297,11 +298,14 @@ pub fn update_brute_charges(
         let feet = feet_of(tf, ex.kind.frame_dims().2);
         let mut blows = vec![];
         if std::mem::take(&mut ex.brute.slam) {
-            // `DamageGroundBelow`: 8 px around two points 11 px to the sides.
+            // `DamageGroundBelow`: 8 px around two points 11 px to the sides,
+            // plus `Map.HitUnits(this, 15, Crush, 8f, X±4, Y+4, 0, -200)`.
             blows.extend([-17.0, -5.0, 5.0, 17.0].map(|x| {
                 let under = ((feet + Vec2::new(x, -1.0)) / TILE).round();
                 (under.x as i32, under.y as i32, 10)
             }));
+            slams.push((entity, feet));
+            crate::player::bros::blow_doodads(&mut fb, feet);
         }
         if ex.brute.charge > 0.0 && mook.grounded {
             let walls = [10.0, 23.0].map(|height| {
@@ -311,6 +315,10 @@ pub fn update_brute_charges(
             let mut walls = walls.into_iter().flatten().peekable();
             if walls.peek().is_some() {
                 ex.brute.shake = 0.5;
+                crate::player::bros::blow_doodads(
+                    &mut fb,
+                    feet + Vec2::new(mook.facing * BRUTE_HALF_WIDTH, 8.0),
+                );
             }
             for (col, row) in walls {
                 blows.push((col, row, 15));
@@ -341,6 +349,41 @@ pub fn update_brute_charges(
             let away = (feet - camera.translation.truncate()).abs() / Vec2::new(250.0, 160.0);
             let near = (Vec2::splat(2.0) - away).clamp(Vec2::ZERO, Vec2::ONE);
             sh.trauma = sh.trauma.max((shake * near.x * near.y * 0.8).sqrt());
+        }
+    }
+    for (brute, landing_feet) in slams {
+        let victims: Vec<Entity> = mooks
+            .iter()
+            .filter_map(|(entity, mook, ex, tf)| {
+                if entity == brute || !mook.alive {
+                    return None;
+                }
+                let feet = feet_of(tf, ex.kind.frame_dims().2);
+                let hit = [-4.0_f32, 4.0].iter().any(|&dx| {
+                    unit_in_reach(
+                        landing_feet + Vec2::new(dx, 4.0),
+                        Vec2::splat(8.0),
+                        feet,
+                        ex.kind.unit_size(),
+                    )
+                });
+                hit.then_some(entity)
+            })
+            .collect();
+        for victim in victims {
+            if let Ok((_, mut mook, mut ex, tf)) = mooks.get_mut(victim)
+                && mook.alive
+            {
+                batter_mook(
+                    &mut commands,
+                    &mut fb,
+                    &mut enemy_booms,
+                    sprites.as_deref(),
+                    (victim, &mut mook, &mut ex, tf),
+                    15,
+                    Vec2::new(0.0, -200.0),
+                );
+            }
         }
     }
     for (brute, from, side) in charges {
@@ -386,4 +429,93 @@ fn daze_brute(brute: &mut Mook, ex: &mut MookExtra) {
     brute.stun = brute.stun.max(1.2);
     brute.vel = Vec2::new(-70.0 * brute.facing, 50.0);
     brute.grounded = false;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::blows::DoodadBlow;
+    use crate::level::LevelData;
+
+    #[test]
+    fn brute_slam_crushes_units_under_him_and_emits_doodad_blow() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        let mut raw_terrain = vec![vec![0u8; 16]; 8];
+        raw_terrain[0].fill(1);
+        let level = LevelData {
+            width: 16,
+            height: 8,
+            raw_back: vec![vec![0u8; 16]; 8],
+            raw_terrain,
+            ..Default::default()
+        };
+        app.insert_resource(TerrainGrid::from_level(&level));
+        app.add_message::<DoodadBlow>();
+        app.add_systems(Update, update_brute_charges);
+
+        let brute_feet = Vec2::new(80.0, 8.0);
+        let mut brute_extra = MookExtra {
+            kind: MookKind::AlienBrute,
+            hp: 40,
+            ..Default::default()
+        };
+        brute_extra.brute.slam = true;
+        app.world_mut().spawn((
+            Mook {
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: true,
+                alive: true,
+                stun: 0.0,
+                fire_timer: 0.0,
+                fire_anim: 0.0,
+                gun_frame: 0,
+                frame: 0,
+                frame_counter: 0.0,
+                gun: Entity::PLACEHOLDER,
+            },
+            brute_extra,
+            Transform::from_xyz(
+                brute_feet.x,
+                brute_feet.y + MookKind::AlienBrute.frame_dims().2,
+                -90.0,
+            ),
+        ));
+
+        let victim = app
+            .world_mut()
+            .spawn((
+                Mook {
+                    vel: Vec2::ZERO,
+                    facing: -1.0,
+                    grounded: true,
+                    alive: true,
+                    stun: 0.0,
+                    fire_timer: 0.0,
+                    fire_anim: 0.0,
+                    gun_frame: 0,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    gun: Entity::PLACEHOLDER,
+                },
+                MookExtra {
+                    kind: MookKind::Regular,
+                    hp: 1,
+                    ..Default::default()
+                },
+                Transform::from_xyz(brute_feet.x + 4.0, brute_feet.y + 15.0, -90.0),
+            ))
+            .id();
+
+        app.update();
+        assert!(
+            app.world().get_entity(victim).is_err(),
+            "AlienBrute hard landing must crush enemies under him"
+        );
+        assert!(
+            !app.world().resource::<Messages<DoodadBlow>>().is_empty(),
+            "AlienBrute slam must emit DoodadBlow to damage static doodads"
+        );
+    }
 }

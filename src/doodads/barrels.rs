@@ -469,6 +469,42 @@ fn can_roll(
         && !occupied.contains(&(to as usize, row))
 }
 
+/// `Map.CanRollOntoUnits`: returns `true` when a living heavy enemy
+/// (`BigGuy`, `HellBigGuy`, `HellBoomer`, `SuicideBig`, `AlienBrute`) occupies
+/// `(col, row)`, stopping barrels and crates from rolling onto them.
+fn heavy_blocks_cell(
+    mooks: &Query<
+        (Entity, &mut Mook, Option<&mut MookExtra>, &Transform),
+        (
+            Without<crate::terrain::RollingBarrel>,
+            Without<Player>,
+            Without<Bullet>,
+        ),
+    >,
+    col: i32,
+    row: i32,
+) -> bool {
+    if col < 0 || row < 0 {
+        return false;
+    }
+    let bx = col as f32 * TILE;
+    let by = row as f32 * TILE;
+    mooks.iter().any(|(_, mook, extra, tf)| {
+        let Some(ex) = extra else {
+            return false;
+        };
+        if !mook.alive || !(ex.kind.is_heavy() || ex.kind == MookKind::AlienBrute) {
+            return false;
+        }
+        let (_, _, offset_y) = ex.kind.frame_dims();
+        let feet = feet_of(tf, offset_y);
+        let size = ex.kind.unit_size();
+        let dx = (feet.x - bx).abs();
+        let dy = (feet.y + size.y * 0.5 + 3.0 - by).abs();
+        dx - 8.0 < size.x && dy - 12.0 < size.y
+    })
+}
+
 /// Pushable, rolling, ladder-falling, impact-exploding barrels, crates, and boulders
 /// (`BarrelBlock.cs:145-153`, `FallingBlock.cs:270-315, 985-1200`).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -565,7 +601,10 @@ pub fn update_rolling_barrels(
         if tx >= 0 && ty >= 0 && (tx as usize) < env.grid.width && (ty as usize) < env.grid.height {
             let cell = (tx as usize, ty as usize);
             let (col, row) = env.grid.tank_under(tx, ty).unwrap_or(cell);
-            if can_roll(&env.grid, &occupied, (col, row), push_dir) {
+            let dest_col = col as i32 + push_dir;
+            if can_roll(&env.grid, &occupied, (col, row), push_dir)
+                && !heavy_blocks_cell(&mooks, dest_col, row as i32)
+            {
                 pushed_this_frame = true;
                 if env.push_state.cell != Some((col, row)) {
                     env.push_state.cell = Some((col, row));
@@ -582,7 +621,9 @@ pub fn update_rolling_barrels(
         }
     }
     for ((col, row), push_dir) in rolls {
-        if !can_roll(&env.grid, &occupied, (col, row), push_dir) {
+        if !can_roll(&env.grid, &occupied, (col, row), push_dir)
+            || heavy_blocks_cell(&mooks, col as i32 + push_dir, row as i32)
+        {
             continue;
         }
         let raw = env.grid.cells[row][col];
@@ -1016,5 +1057,69 @@ pub fn update_explosive_crates(
         emit_sfx(&mut fb.sfx, Sfx::Explosion);
         emit_vfx(&mut fb.vfx, VfxEvent::Explosion { pos, radius: 32.0 });
         emit_vfx(&mut fb.vfx, VfxEvent::BarrelSparks { pos });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::level::LevelData;
+
+    #[test]
+    fn heavy_enemies_stop_rolling_barrels() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        let mut raw_terrain = vec![vec![0u8; 12]; 6];
+        raw_terrain[0].fill(1);
+        raw_terrain[1][4] = 16; // barrel at (4, 1)
+        let level = LevelData {
+            width: 12,
+            height: 6,
+            raw_back: vec![vec![0u8; 12]; 6],
+            raw_terrain,
+            ..Default::default()
+        };
+        let mut grid = TerrainGrid::from_level(&level);
+        grid.shoved.push(((4, 1), 1)); // try to roll barrel right into (5, 1)
+        let hp = crate::terrain::TerrainHealth::from_grid(&grid);
+        app.insert_resource(grid);
+        app.insert_resource(hp);
+        app.init_resource::<crate::terrain::BarrelPushState>();
+        app.init_resource::<crate::terrain::TerrainDirty>();
+        app.add_systems(Update, update_rolling_barrels);
+
+        // Place a heavy BigGuy in (5, 1) blocking the roll.
+        app.world_mut().spawn((
+            Mook {
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                grounded: true,
+                alive: true,
+                stun: 0.0,
+                fire_timer: 0.0,
+                fire_anim: 0.0,
+                gun_frame: 0,
+                frame: 0,
+                frame_counter: 0.0,
+                gun: Entity::PLACEHOLDER,
+            },
+            MookExtra {
+                kind: MookKind::BigGuy,
+                hp: 25,
+                ..Default::default()
+            },
+            Transform::from_xyz(5.0 * TILE, 1.0 * TILE + SPRITE_OFFSET_Y, -90.0),
+        ));
+
+        app.update();
+        assert_eq!(
+            app.world_mut()
+                .query::<&crate::terrain::RollingBarrel>()
+                .iter(app.world())
+                .count(),
+            0,
+            "heavy enemy in target cell must block rolling barrel (Map.CanRollOntoUnits)"
+        );
+        assert_eq!(app.world().resource::<TerrainGrid>().cells[1][4], 16);
     }
 }
