@@ -47,7 +47,7 @@ const LOOK_STEP: f32 = 8.0;
 const WAYS: [f32; 4] = [45.0, 75.0, 25.0, 90.0];
 
 /// Its `BoxCollider`.
-const SHELL: (Vec2, Vec2) = (Vec2::new(4.0, 20.0), Vec2::new(20.0, 12.15));
+pub(crate) const SHELL: (Vec2, Vec2) = (Vec2::new(4.0, 20.0), Vec2::new(20.0, 12.15));
 /// The hub of the rotor and how far it cuts.
 const HUB: Vec2 = Vec2::new(0.0, 34.0);
 const CUTS: Vec2 = Vec2::new(23.0, 5.0);
@@ -55,10 +55,10 @@ const CUT_DAMAGE: i32 = 20;
 const CUT_FORCE: Vec2 = Vec2::new(300.0, 250.0);
 
 /// The middle of the falling body: where it touches the ground and blows up.
-const MIDDLE: Vec2 = Vec2::new(0.0, 24.0);
-const BODY_RADIUS: f32 = 24.0;
-const FALL: f32 = 120.0;
-const SMOKE_PAUSE: f32 = 0.0334;
+pub(crate) const MIDDLE: Vec2 = Vec2::new(0.0, 24.0);
+pub(crate) const BODY_RADIUS: f32 = 24.0;
+pub(crate) const FALL: f32 = 120.0;
+pub(crate) const SMOKE_PAUSE: f32 = 0.0334;
 /// `Death`.
 const BLAST_DAMAGE: i32 = 15;
 const BLAST: UnitBlast = UnitBlast::new(128.0, 48.0, 200.0, 10.0);
@@ -259,10 +259,16 @@ fn best_way(grid: &TerrainGrid, from: Vec2, side: f32) -> Vec2 {
         .unwrap_or(Vec2::Y)
 }
 
-/// `Damage` of anybody's shots and blasts.
-pub fn strike_helicopters(mut blows: Blows, mut helicopters: Query<(&mut Helicopter, &Transform)>) {
+/// `Damage` of anybody's shots and blasts (covers both extraction and drop-off helicopters).
+pub fn strike_helicopters(
+    mut blows: Blows,
+    mut helicopters: Query<(&mut Helicopter, &Transform)>,
+    mut intro_helis: Query<&mut crate::intro::IntroHeli, Without<Helicopter>>,
+) {
     let mut helicopters: Vec<_> = helicopters.iter_mut().collect();
-    let shells: Vec<_> = helicopters
+    let mut intro_helis: Vec<_> = intro_helis.iter_mut().collect();
+    let split = helicopters.len();
+    let mut shells: Vec<_> = helicopters
         .iter()
         .map(|(_, tf)| Shell {
             center: tf.translation.truncate() + SHELL.0,
@@ -270,8 +276,17 @@ pub fn strike_helicopters(mut blows: Blows, mut helicopters: Query<(&mut Helicop
             round: 0.0,
         })
         .collect();
+    shells.extend(intro_helis.iter().map(|heli| Shell {
+        center: heli.pos + SHELL.0,
+        half: SHELL.1,
+        round: 0.0,
+    }));
     for (i, damage) in blows.at(&shells) {
-        helicopters[i].0.health -= damage;
+        if i < split {
+            helicopters[i].0.health -= damage;
+        } else {
+            intro_helis[i - split].health -= damage;
+        }
     }
 }
 
@@ -528,7 +543,27 @@ fn blow_up(
 ) {
     let pos = at + MIDDLE;
     damage_ground_range(grid, fb, pos, DIG, BLAST_DAMAGE);
-    if let Some(wrecks) = fb.wrecks.as_deref_mut() {
+    explode_crash_fx(
+        &mut fb.wrecks,
+        enemy_booms,
+        &mut fb.vfx,
+        &mut fb.sfx,
+        &mut fb.shake,
+        at,
+    );
+}
+
+/// Shared crash blast VFX/SFX/damage for both extraction and drop-off helicopters.
+pub(crate) fn explode_crash_fx(
+    wrecks: &mut Option<ResMut<Messages<WreckBlast>>>,
+    enemy_booms: &mut Option<ResMut<Messages<EnemyExplosion>>>,
+    vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+    sfx: &mut Option<ResMut<Messages<Sfx>>>,
+    shake: &mut Option<ResMut<crate::vfx::CameraShake>>,
+    at: Vec2,
+) {
+    let pos = at + MIDDLE;
+    if let Some(wrecks) = wrecks.as_deref_mut() {
         wrecks.write(WreckBlast {
             pos,
             damage: BLAST_DAMAGE,
@@ -545,7 +580,7 @@ fn blow_up(
     }
     for x in [24.0, 24.0, -24.0, -24.0] {
         let pos = pos + Vec2::X * x;
-        emit_vfx(&mut fb.vfx, VfxEvent::Explosion { pos, radius: 24.0 });
+        emit_vfx(vfx, VfxEvent::Explosion { pos, radius: 24.0 });
     }
     let gibs = VfxEvent::DoodadGibs {
         doodad: Breakable::Helicopter,
@@ -553,11 +588,15 @@ fn blow_up(
         force: Vec2::splat(100.0),
         vel: Vec2::Y * 100.0,
     };
-    emit_vfx(&mut fb.vfx, gibs);
-    emit_sfx(&mut fb.sfx, Sfx::Explosion);
-    if let Some(camera) = fb.shake.as_deref_mut() {
+    emit_vfx(vfx, gibs);
+    emit_sfx(sfx, Sfx::Explosion);
+    if let Some(camera) = shake.as_deref_mut() {
         camera.add(0.5);
     }
+}
+
+pub(crate) fn crash_dig_radius() -> (f32, i32) {
+    (DIG, BLAST_DAMAGE)
 }
 
 /// The hero on the ladder (`AttachHeroToHelicopter`).
