@@ -858,6 +858,7 @@ def main() -> None:
                 1: "level_panama_prelude",
                 2: "level_panama_aliens",
                 3: "level_panama_facehuggers",
+                4: "level_panama_cliff",
                 5: "level_sandworm",
             },
         ),

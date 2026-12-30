@@ -1,6 +1,6 @@
 # Broforce-like · Roadmap
 
-**December 30, 2026** · From-scratch rewrite of Broforce in Rust + Bevy `0.20.1` (macOS / Apple Silicon / Metal) with 1-to-1 parity against `/Applications/Broforce.app` and `Assembly-CSharp.dll` across all 48 playable bros, the 3D World Map, 39 playable campaign missions, and 2,609 automated tests.
+**December 30, 2026** · From-scratch rewrite of Broforce in Rust + Bevy `0.20.1` (macOS / Apple Silicon / Metal) with 1-to-1 parity against `/Applications/Broforce.app` and `Assembly-CSharp.dll` across all 48 playable bros, the 3D World Map, 40 playable campaign missions, and 2,611 automated tests.
 
 ## Completed Milestones
 
@@ -201,15 +201,15 @@ Bringing each playable bro to exact C# + serialized Unity prefab parity (primary
 - [x] **139. Panama Mission 2 — `Prelude` (`WM_AlienMission1(mouse)[1]` -> `level_panama_prelude`), `Call::QuietDeath` & `CallHelicopter` trigger.** Extracted `level_panama_prelude.full` (`205×41`, Overcast rainy Jungle aftermath with 35 `"Dead"` mooks, Vault blocks, 21 boulders, 10 alien worms, zipline, Rocket Tank, `FadeOutMusic`, and `CallHelicopter` exit trigger). Implemented `Call::QuietDeath` (`Unit.QuietDeath` silent corpse conversion with zero scream/blast/kill credit) and `TriggerActionDef::CallHelicopter` (`LevelEventActionType.CallHelicopter (8)` -> `ExtractionState::call_at`) and wired Panama stage-1 progression (`level_panama_start` → `level_panama_prelude` → `level_sandworm`).
 - [x] **140. Panama Mission 3 — `AliensAtEnd` (`WM_AlienMission1(mouse)[2]` -> `level_panama_aliens`), `MookArtilleryTruck`, arcing `HeavyShell`, Jungle `Villager(-1)` & scripted `Alien` scenes.** Extracted `level_panama_aliens.full` (`256×74`, Overcast -> rainy Jungle with 2 `MookArtilleryTruck`s, 3 `QuietDeath` Jungle villagers, 2 Jungle crucifixes, 6 Xenomorphs, `"Carnage Scene"`, `"Alien Rise"`, and Satan finale), `Artillery_truck` (`4096×512`) and `Howitzer`/`Dump_Servo` audio clips. Implemented `MookArtilleryTruck` (`src/vehicles/artillery.rs`, 59-frame unfold, 3-shell volley, turning, roof carry, `Brotality`), arcing `HeavyShell` drag/gravity (`600 px/s²`, `36 px` blast), Jungle `Villager` `variation == -1` selection + `Villager` `QuietDeath`, and climbing `Alien` `Role`/`Acting` support for `Order::Path` (`CharacterCommandType.Move`) and `Order::Look` (`EnemyActionType.LookForEnemy`).
 - [x] **141. Panama Mission 4 — `Introduce Face Huggers` (`WM_AlienMission1(mouse)[3]` -> `level_panama_facehuggers`) & `SpawnResource` alien triggers.** Extracted `level_panama_facehuggers.full` (`256×33`, Overcast -> rainy/stormy Jungle with 17 Facehuggers, 10 Xenomorphs, 12 boulders, 2 crucifixes, 6 villagers, collapsing cave traps, and `"End Level"` `SpawnResource` Xenomorph wave). Implemented `TriggerActionDef::SpawnAlien` (`SpawnResourceAction` for `"Aliens/ZAlien*"` with `Role((col, row))` so delayed `Orders` target both static and dynamically spawned aliens) and `Order::Alert` handling for climbing aliens, and wired Panama stage-3 progression (`level_panama_start` → `level_panama_prelude` → `level_panama_aliens` → `level_panama_facehuggers` → `level_sandworm`).
+- [x] **142. Panama Mission 5 — `alien8 and cliff chase` (`WM_AlienMission1(mouse)[4]` -> `level_panama_cliff`) & `BossPulseType.Soldier` (`Dolph`) music.** Completes the entire Panama territory (`6/6` missions). Extracted `level_panama_cliff.full` (`193×53`, Jungle hive & cliff chase with 13 Facehuggers, 13 Xenomorphs, 8 `AlienEgg`s, 11 boulders, alarm tower, 4 cave/hive ambush triggers, weather/rain shift + `FadeOutMusic`, `"Music Creepy"` `LevelEvent(17, 0)`, and Satan finale) and `audio/music_soldier_pulse.wav` (`Dolph`). Added `MusicTrack::SoldierPulse` in `src/audio.rs` and wired Panama stage-4 progression (`level_panama_start` → `level_panama_prelude` → `level_panama_aliens` → `level_panama_facehuggers` → `level_panama_cliff` → `level_sandworm`).
 
 ## Next Up
 
-### Main Campaign Parity (`39 / 76` story missions complete · `37` remaining)
+### Main Campaign Parity (`40 / 76` story missions complete · `36` remaining)
 
-Completed territories (`7 / 11` currently on the World Map): **Vietnam** (`4/4`), **Cambodia** (`4/4`), **Indonesia** (`4/4`), **Hong Kong** (`4/4`), **India** (`3/3`), **South Korea** (`5/5`), **Ukraine** (`4/4`).
+Completed territories (`8 / 11` currently on the World Map): **Vietnam** (`4/4`), **Cambodia** (`4/4`), **Indonesia** (`4/4`), **Hong Kong** (`4/4`), **India** (`3/3`), **South Korea** (`5/5`), **Ukraine** (`4/4`), **Panama** (`6/6`).
 
-- [ ] **Remaining missions in the 4 active World Map territories (`19` left):**
-  - **Panama** (`WM_AlienMission1(mouse)`, `5/6` done): `[4] alien8 and cliff chase` (`193×53`).
+- [ ] **Remaining missions in the 3 active World Map territories (`18` left):**
   - **Congo** (`WM_AlienMission2(mouse)`, `1/5` done): `[0] Cave Elevator` (`175×53`), `[1] Cave Deeper` (`195×32`), `[2] Back To Back` (`156×32`), `[3] Brute & Spikes` (`184×32`).
   - **Amazon** (`WM_AlienMission4(mouse)`, `1/5` done): `[0] Alien0` (`197×37`), `[2] Mosquitoes Intro` (`189×37`), `[3] alien3 Mosquitoes` (`188×35`), `[4] Mosquito Boss` (`172×32`).
   - **America / Hell** (`WM_Hell`, `4/14` done): `[0] Portal Intro Zip` (`206×80`), `[1] Intro  Zip` (`243×99`), `[3] Tomb of unf Zip` (`256×62`), `[4] Temple` (`229×38`), `[5] Trench - no souls` (`187×76`), `[6] Satan taunt Mouse No Souls` (`216×73`), `[8] Deep Throat Mouse` (`146×109`), `[9] Gates - with souls` (`200×88`), `[10] Worm Trap Mouse` (`217×90`), `[12] Satan Run` (`241×44`).

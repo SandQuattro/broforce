@@ -405,6 +405,7 @@ pub struct SoundBank {
     pub music_satan_chant: Handle<AudioSource>,
     pub music_hell_chase: Handle<AudioSource>,
     pub music_mech_pulse: Handle<AudioSource>,
+    pub music_soldier_pulse: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
     pub music_flight: Handle<AudioSource>,
     pub flight_engine: Handle<AudioSource>,
@@ -462,6 +463,7 @@ impl SoundBank {
             music_satan_chant: clip("music_satan_chant"),
             music_hell_chase: clip("music_hell_chase"),
             music_mech_pulse: clip("music_mech_pulse"),
+            music_soldier_pulse: clip("music_soldier_pulse"),
             music_victory: clip("victory"),
             music_flight: clip("music_flight"),
             flight_engine: clip("flight_engine"),
@@ -1207,6 +1209,8 @@ pub enum MusicTrack {
     HellChase,
     /// `BossPulseType.Mech` (`Goliath` pulse, e.g. `Ziplines` `Ominous` trigger).
     MechPulse,
+    /// `BossPulseType.Soldier` (`Dolph` pulse, e.g. `alien8 and cliff chase` `Music Creepy`).
+    SoldierPulse,
 }
 
 #[derive(Resource, Default)]
@@ -1236,6 +1240,7 @@ impl MusicState {
             (17, 10) if has_satan => (Some(MusicTrack::SatanChant), 1.0, -0.1),
             (17, 13) if has_satan => (Some(MusicTrack::HellChase), 0.0, 0.0),
             (17, 1) => (Some(MusicTrack::MechPulse), 0.0, 0.0),
+            (17, 0) => (Some(MusicTrack::SoldierPulse), 1.0, -0.1),
             // `Sound.FadeInMusic`: `fadeSpeed = musicVolume`.
             (11, _) => (self.ordered, self.hush, -1.0),
             (12, _) if has_satan || has_fade_in || self.ordered.is_some() => {
@@ -1290,7 +1295,7 @@ pub fn update_music(
         MusicTrack::Action => 0.28,
         MusicTrack::Victory => 0.55,
         MusicTrack::Satan | MusicTrack::HellChase => 0.47,
-        MusicTrack::SatanChant | MusicTrack::MechPulse => 0.31,
+        MusicTrack::SatanChant | MusicTrack::MechPulse | MusicTrack::SoldierPulse => 0.31,
         MusicTrack::Silent | MusicTrack::None => 0.0,
     };
     let has_satan = !satan.is_empty();
@@ -1362,6 +1367,7 @@ pub fn update_music(
             MusicTrack::SatanChant => Some(&bank.music_satan_chant),
             MusicTrack::HellChase => Some(&bank.music_hell_chase),
             MusicTrack::MechPulse => Some(&bank.music_mech_pulse),
+            MusicTrack::SoldierPulse => Some(&bank.music_soldier_pulse),
             MusicTrack::Silent | MusicTrack::None => None,
         };
         let playback = match desired {
@@ -1400,6 +1406,7 @@ pub(crate) mod tests {
             music_satan_chant: Handle::default(),
             music_hell_chase: Handle::default(),
             music_mech_pulse: Handle::default(),
+            music_soldier_pulse: Handle::default(),
             music_victory: Handle::default(),
             music_flight: Handle::default(),
             flight_engine: Handle::default(),
