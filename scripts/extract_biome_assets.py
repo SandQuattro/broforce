@@ -504,8 +504,9 @@ def extract_biome_tiles_and_enemies() -> int:
         ("beehive", "jungle_destructables"),
         ("beehive_rope", "jungle_Beehive_Rope"),
         ("bone_trap", "ProctolSpike"),
-        # `MookMotorBike`, `MookDrillCarrier` and `MookBlimpAuto`.
+        # `MookMotorBike`, `MookDrillCarrier`, `MookBlimpAuto`, and `MookArtilleryTruck`.
         ("motorbike", "MookMotorBike"),
+        ("artillery_truck", "Artillery_truck"),
         ("drill_carrier", "MookDrillCarrier"),
         ("drill_top", "MookDrillTop"),
         ("drill_top_bloody", "MookDrillTopBloody"),

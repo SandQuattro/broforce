@@ -228,6 +228,10 @@ fn panama_world_map_plays_start_before_sandworm_boss() {
         .iter()
         .position(|m| m.id == "level_panama_prelude")
         .unwrap();
+    let aliens = CAMPAIGN_MISSIONS
+        .iter()
+        .position(|m| m.id == "level_panama_aliens")
+        .unwrap();
     let sandworm = CAMPAIGN_MISSIONS
         .iter()
         .position(|m| m.id == "level_sandworm")
@@ -238,6 +242,8 @@ fn panama_world_map_plays_start_before_sandworm_boss() {
     progress.mark_completed(start);
     assert_eq!(next_mission(Territory::Panama, &progress), Some(prelude));
     progress.mark_completed(prelude);
+    assert_eq!(next_mission(Territory::Panama, &progress), Some(aliens));
+    progress.mark_completed(aliens);
     assert_eq!(next_mission(Territory::Panama, &progress), Some(sandworm));
     progress.mark_completed(sandworm);
     assert_eq!(next_mission(Territory::Panama, &progress), None);

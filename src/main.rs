@@ -263,6 +263,7 @@ use triggers::{
 };
 use undead::{animate_rising, raise_undead};
 use undead_bomber::{burn_fuses, spark_fuses};
+use vehicles::artillery::{drive_artillery_trucks, strike_artillery_trucks};
 use vehicles::blimp::{fly_blimps, lay_blimp_platforms, open_parachutes, strike_blimps};
 use vehicles::drill_carrier::{run_drill_carriers, strike_drill_carriers};
 use vehicles::dump_truck::{drive_dump_trucks, strike_dump_trucks};
@@ -463,6 +464,8 @@ fn main() {
                                 drive_trucks,
                                 run_giant_elevator,
                                 run_elevators,
+                                strike_artillery_trucks,
+                                drive_artillery_trucks,
                                 strike_dump_trucks,
                                 drive_dump_trucks,
                                 strike_gun_placements,

@@ -211,6 +211,11 @@ impl Villager {
         self.state.vel
     }
 
+    #[cfg(test)]
+    pub fn person(&self) -> usize {
+        self.look.person
+    }
+
     /// `ArmVillagerRPC`.
     fn arm(&mut self) {
         self.look.armed = true;
@@ -447,8 +452,11 @@ pub fn place_villager(
     sprites: &DoodadSprites,
     doodad: &Doodad,
     feet: Vec2,
+    is_city: bool,
 ) -> Entity {
     let person = match doodad.variation {
+        v if v < 0 && !is_city => MAN + doodad.variant_index(2),
+        v if v < 0 => doodad.variant_index(MAN),
         0 => MAN,
         1 => WOMAN,
         v => usize::try_from(v - 2).unwrap_or_default() % MAN,
@@ -906,6 +914,28 @@ fn kill(
         facing,
         kind,
         Some(1 - damage),
+    );
+    commands.entity(entity).try_despawn();
+}
+
+/// `Unit.QuietDeath`: turns a living villager silently into a lying corpse with no
+/// scream, blood burst, or kill credit.
+pub fn kill_quietly(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    entity: Entity,
+    villager: &Villager,
+    body: Vec2,
+) {
+    let kind = MookKind::Villager(villager.look);
+    fell_mook(
+        commands,
+        sprites,
+        body,
+        Vec2::ZERO,
+        villager.state.facing,
+        kind,
+        Some(0),
     );
     commands.entity(entity).try_despawn();
 }

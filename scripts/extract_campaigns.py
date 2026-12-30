@@ -569,14 +569,14 @@ def quick_trigger(d: dict) -> list[str]:
     ]
 
 
-# Doodads whose units take the orders of a `CharacterAction`: Satan, the mooks, and
-# the villagers. The elevator and Satan have functions that an event calls.
-ACTORS = (4, 5, 42)
+# Doodads whose units take the orders of a `CharacterAction`: Satan, the mooks,
+# the aliens, and the villagers.
+ACTORS = (4, 5, 6, 42)
 CALLS = {
     "GoUp": (48,),
     "DestroyUnit": (4,),
-    "DestroyCharacter": (4, 5),
-    "QuietDeath": (5,),
+    "DestroyCharacter": (4, 5, 6),
+    "QuietDeath": (5, 42),
 }
 
 
@@ -586,14 +586,17 @@ def doodads_tagged(lvl: dict, tag: str, kinds: tuple[int, ...]) -> list[dict]:
 
 
 def order(command: dict) -> str | None:
-    """`EnemyActionType` of a `CharacterCommand`; None if it is not ported."""
+    """`CharacterCommandType` / `EnemyActionType`; None if it is not ported."""
+    (col, row), seconds = command["target"], command["max_time"]
+    if command["cmd_type"] == 0:  # CharacterCommandType.Move (PathAgent)
+        return f"path:{col},{row}"
     if command["cmd_type"] != 2:  # AICommand
         return None
-    (col, row), seconds = command["target"], command["max_time"]
     return {
         0: f"wait:{seconds}",
         1: f"fire:{seconds}",
         2: f"move:{col},{row}",
+        3: "look",
         6: f"face:{col},{seconds}",
         7: "idle",
         8: f"special:{seconds}",
@@ -831,7 +834,12 @@ def main() -> None:
         ),
         (
             "WM_AlienMission1(mouse)",
-            {0: "level_panama_start", 1: "level_panama_prelude", 5: "level_sandworm"},
+            {
+                0: "level_panama_start",
+                1: "level_panama_prelude",
+                2: "level_panama_aliens",
+                5: "level_sandworm",
+            },
         ),
         ("WM_AlienMission2(mouse)", {4: "level_alienqueen"}),
         ("WM_AlienMission4(mouse)", {1: "level_alien1"}),

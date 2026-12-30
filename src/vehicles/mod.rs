@@ -1,5 +1,6 @@
 //! What the vehicles of the enemies have in common (`Tank`, `PolymorphicAI`).
 
+pub mod artillery;
 pub mod blimp;
 pub mod drill_carrier;
 pub mod dump_truck;

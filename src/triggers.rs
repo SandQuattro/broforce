@@ -39,6 +39,7 @@ use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, crush_terrain_cel
 use crate::vehicles::tanks::MookTank;
 use crate::vehicles::trucks::{Z_TRUCK, spawn_truck};
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
+use crate::villagers::{Villager, kill_quietly};
 use crate::weather::Weather;
 
 /// `HiddenExplosives`.
@@ -393,6 +394,7 @@ type QuietVictim = (
     Option<&'static mut MookExtra>,
     &'static Transform,
 );
+type QuietVillager = (&'static Villager, &'static Transform);
 type NotHeroOrCam = (Without<Player>, Without<ParallaxCamera>);
 
 /// Those whom the events of the level can call.
@@ -401,6 +403,7 @@ pub struct Cast<'w, 's> {
     roles: Query<'w, 's, (Entity, &'static Role)>,
     elevators: Query<'w, 's, &'static mut Elevator>,
     mooks: Query<'w, 's, QuietVictim, NotHeroOrCam>,
+    villagers: Query<'w, 's, QuietVillager, NotHeroOrCam>,
 }
 
 impl Cast<'_, '_> {
@@ -791,6 +794,14 @@ pub fn update_triggers(
                             );
                             commands.entity(mook.gun).try_despawn();
                             commands.entity(actor).try_despawn();
+                        } else if let Ok((villager, tf)) = cast.villagers.get(actor) {
+                            kill_quietly(
+                                &mut commands,
+                                world.doodad_sprites.as_deref(),
+                                actor,
+                                villager,
+                                tf.translation.truncate(),
+                            );
                         }
                     }
                 }
