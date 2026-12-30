@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn territories_open_by_turns() {
         use Territory::*;
-        let steps: [(&[Territory], &[Territory]); 11] = [
+        let steps: [(&[Territory], &[Territory]); 12] = [
             (&[], &[Vietnam]),
             (&[Vietnam], &[Cambodia, Indonesia]),
             (&[Cambodia], &[Indonesia]),
@@ -174,8 +174,9 @@ mod tests {
             (&[NewGuinea], &[Kazakhstan, Ukraine]),
             (&[Kazakhstan], &[Ukraine]),
             (&[Ukraine], &[Panama]),
-            (&[Panama], &[Congo]),
-            (&[Congo], &[Amazon]),
+            (&[Panama], &[Congo, Hawaii]),
+            (&[Congo], &[Hawaii]),
+            (&[Hawaii], &[Amazon]),
         ];
         let mut free = Vec::new();
         for (next, expected) in steps {
@@ -215,6 +216,7 @@ mod tests {
         assert_eq!(all_but(India), State::Burning);
         assert_eq!(all_but(NewGuinea), State::Burning);
         assert_eq!(all_but(Congo), State::Infested);
+        assert_eq!(all_but(Hawaii), State::Infested);
         assert_eq!(all_but(America), State::Hell);
         assert_eq!(all_but(Kazakhstan), State::Terrorists);
         assert_eq!(all_but(Panama), State::Terrorists);

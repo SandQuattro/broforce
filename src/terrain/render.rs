@@ -1021,6 +1021,7 @@ pub fn spawn_terrain(
             let earth = match raw {
                 1 if !is_city => Some((&sets.earth_fg, true)),
                 1 | 57 => Some((&sets.city_earth, true)),
+                27 => Some((&sets.earth_fg, false)),
                 21 if !is_city => Some((&sets.cave_rock_fg, false)),
                 21 | 78 => Some((&sets.city_road, true)),
                 43 if !is_hell => Some((&sets.cave_earth_fg, false)),

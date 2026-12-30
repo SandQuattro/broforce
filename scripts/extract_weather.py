@@ -60,7 +60,7 @@ JUNGLE = -2817327561457268070
 WEATHERS = {
     "jungle": ("overcast",),
     "city": ("burning", "damp_cave"),
-    "forest": ("overcast", "night", "burning"),
+    "forest": ("overcast", "night", "burning", "damp_cave"),
     "hell": ("overcast", "burning", "night"),
 }
 

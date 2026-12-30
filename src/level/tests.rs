@@ -24,12 +24,13 @@ fn a_territory_looks_like_its_levels() {
             )
         })
         .collect();
-    // The Amazon is a jungle on the map and a forest in its levels.
+    // The Amazon and Hawaii are jungle on the map and forest in their levels.
     assert!(!others.is_empty());
     assert!(
-        others.iter().all(
-            |&(territory, theme)| territory == Territory::Amazon && theme == BiomeTheme::Forest
-        ),
+        others.iter().all(|&(territory, theme)| matches!(
+            territory,
+            Territory::Amazon | Territory::Hawaii
+        ) && theme == BiomeTheme::Forest),
         "{others:?}"
     );
 }

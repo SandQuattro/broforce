@@ -26,7 +26,11 @@ pub enum Call {
     DestroyUnit,
     /// `Unit.QuietDeath`: turns a living mook silently into a corpse on the ground.
     QuietDeath,
-    /// `AlienMinibossSandWorm.Activate`: enables and awakens a buried worm.
+    /// `Mook.Death()`: kills a mook with death vocal and leaves a corpse.
+    Death,
+    /// `Mook.Gib()`: instantly gibs a mook into gore chunks.
+    Gib,
+    /// `AlienMinibossSandWorm.Activate` / `AlarmSystem.Activate` / `WallOfGuns.Activate`.
     Activate,
     /// `AlienMinibossSandWorm.Deactivate`: resets and disables a worm until activated.
     Deactivate,
@@ -39,6 +43,8 @@ impl Call {
             "GoDown" => Some(Self::GoDown),
             "DestroyUnit" | "DestroyCharacter" => Some(Self::DestroyUnit),
             "QuietDeath" => Some(Self::QuietDeath),
+            "Death" => Some(Self::Death),
+            "Gib" => Some(Self::Gib),
             "Activate" => Some(Self::Activate),
             "Deactivate" => Some(Self::Deactivate),
             _ => None,

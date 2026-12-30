@@ -9,6 +9,7 @@ use std::collections::{HashMap, VecDeque};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::alarms::AlarmTower;
 use crate::ambush::Ambush;
 use crate::assets::L1TerrainSprites;
 use crate::audio::{Sfx, emit_sfx};
@@ -16,7 +17,10 @@ use crate::beheading::Victim;
 use crate::bombardment::Bombardment;
 use crate::bone_worm::BoneWorm;
 use crate::boss_cutscene;
-use crate::bosses::{Elevator, GiantElevator, WallOfGunsTurret};
+use crate::bosses::{
+    AlienGiantBossSandworm, AlienGiantSandWorm, BroodWorm, Elevator, GiantElevator,
+    WallOfGunsTurret,
+};
 use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{
@@ -278,6 +282,14 @@ struct ActiveTextDisplay {
     template: String,
 }
 
+/// Active `SandwormCallAction`: waits until `pos` is visible (`-80, +48` buffer)
+/// and an `AlienGiantSandWorm` is available to reposition and restart.
+#[derive(Debug, Clone, Copy)]
+struct PendingSandwormCall {
+    pos: Vec2,
+    direction: i32,
+}
+
 /// Runtime state of all triggers on the active level.
 #[derive(Resource, Debug)]
 pub struct TriggerRuntime {
@@ -306,6 +318,7 @@ pub struct TriggerRuntime {
     walk: Option<Walk>,
     bombardments: Vec<Bombardment>,
     ambushes: Vec<Ambush>,
+    sandworm_calls: Vec<PendingSandwormCall>,
     /// `TriggerManager.triggerVariables`.
     variables: HashMap<String, f32>,
     variable_rates: Vec<VariableRate>,
@@ -333,6 +346,7 @@ impl Default for TriggerRuntime {
             walk: None,
             bombardments: Vec::new(),
             ambushes: Vec::new(),
+            sandworm_calls: Vec::new(),
             variables: HashMap::new(),
             variable_rates: Vec::new(),
             text_displays: Vec::new(),
@@ -461,6 +475,10 @@ pub struct Cast<'w, 's> {
     villagers: Query<'w, 's, QuietVillager, NotHeroOrCam>,
     evils: Query<'w, 's, TaggedEvil, NotHeroOrCam>,
     worms: Query<'w, 's, &'static mut BoneWorm>,
+    brood_worms: Query<'w, 's, &'static mut BroodWorm>,
+    alarms: Query<'w, 's, &'static mut AlarmTower>,
+    giant_worms: Query<'w, 's, &'static mut AlienGiantSandWorm>,
+    boss_worms: Query<'w, 's, &'static AlienGiantBossSandworm>,
     walls_of_guns: Query<'w, 's, &'static mut WallOfGunsTurret>,
 }
 
@@ -598,6 +616,14 @@ pub fn update_triggers(
                             any_dead = true;
                         } else if let Ok(worm) = cast.worms.get(actor)
                             && !worm.is_alive()
+                        {
+                            any_dead = true;
+                        } else if let Ok(worm) = cast.brood_worms.get(actor)
+                            && !worm.is_alive()
+                        {
+                            any_dead = true;
+                        } else if let Ok(boss) = cast.boss_worms.get(actor)
+                            && !boss.is_alive()
                         {
                             any_dead = true;
                         }
@@ -1012,9 +1038,63 @@ pub fn update_triggers(
                             );
                         }
                     }
+                    Call::Death => {
+                        if let Ok((mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
+                            && mook.alive
+                        {
+                            mook.alive = false;
+                            if let Some(para) =
+                                extra.as_deref_mut().and_then(|e| e.parachute.take())
+                            {
+                                commands.entity(para).try_despawn();
+                            }
+                            let who = Victim::of(extra.as_deref());
+                            let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
+                            let vx = -3.0 + 6.0 * next_unit(&mut rng);
+                            spawn_mook_corpse(
+                                &mut commands,
+                                world.doodad_sprites.as_deref(),
+                                tf.translation.truncate(),
+                                Vec2::new(vx, 0.0),
+                                mook.facing,
+                                who,
+                                Some(0),
+                            );
+                            emit_sfx(&mut world.sfx, kind.voice(Sfx::MookDeath));
+                            commands.entity(mook.gun).try_despawn();
+                            commands.entity(actor).try_despawn();
+                        }
+                    }
+                    Call::Gib => {
+                        if let Ok((mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
+                            && mook.alive
+                        {
+                            mook.alive = false;
+                            if let Some(para) =
+                                extra.as_deref_mut().and_then(|e| e.parachute.take())
+                            {
+                                commands.entity(para).try_despawn();
+                            }
+                            let pos = tf.translation.truncate();
+                            emit_sfx(&mut world.sfx, Sfx::GibSplat);
+                            emit_vfx(
+                                &mut world.vfx,
+                                VfxEvent::GibSplat {
+                                    pos,
+                                    vel: Vec2::ZERO,
+                                },
+                            );
+                            commands.entity(mook.gun).try_despawn();
+                            commands.entity(actor).try_despawn();
+                        }
+                    }
                     Call::Activate => {
                         if let Ok(mut worm) = cast.worms.get_mut(actor) {
                             worm.activate(&mut world.sfx);
+                        } else if let Ok(mut brood) = cast.brood_worms.get_mut(actor) {
+                            brood.activate(&mut world.sfx);
+                        } else if let Ok(mut alarm) = cast.alarms.get_mut(actor) {
+                            alarm.activate();
                         } else if let Ok(mut turret) = cast.walls_of_guns.get_mut(actor) {
                             turret.activate(&mut world.sfx);
                         }
@@ -1022,6 +1102,8 @@ pub fn update_triggers(
                     Call::Deactivate => {
                         if let Ok(mut worm) = cast.worms.get_mut(actor) {
                             worm.deactivate();
+                        } else if let Ok(mut brood) = cast.brood_worms.get_mut(actor) {
+                            brood.deactivate();
                         }
                     }
                 }
@@ -1193,6 +1275,17 @@ pub fn update_triggers(
                     }
                 }
             },
+            TriggerActionDef::CallSandworm {
+                col,
+                row,
+                direction,
+                ..
+            } => {
+                rt.sandworm_calls.push(PendingSandwormCall {
+                    pos: Vec2::new(col as f32 * TILE, row as f32 * TILE),
+                    direction,
+                });
+            }
             TriggerActionDef::LevelEvent {
                 action_type,
                 cutscene,
@@ -1250,6 +1343,26 @@ pub fn update_triggers(
         }
     }
     rt.ambushes.retain(|ambush| ambush.count > 0);
+    // Tick pending `SandwormCallAction`s (`SortOfFollow.IsItSortOfVisible(pos, -80, 48)`).
+    rt.sandworm_calls.retain(|call| {
+        let visible = cam.is_none_or(|c| {
+            let mid = c.translation.truncate();
+            let half = view_half(c);
+            let dx = (call.pos.x - mid.x).abs();
+            let dy = (call.pos.y - mid.y).abs();
+            dx <= (half.x - 80.0).max(0.0) && dy <= half.y + 48.0
+        });
+        if !visible {
+            return true;
+        }
+        for mut worm in &mut cast.giant_worms {
+            if worm.is_available_for_call(cam) {
+                worm.reposition_and_restart(call.pos.x, call.pos.y, call.direction);
+                return false;
+            }
+        }
+        true
+    });
     rt.view.advance(dt);
 }
 

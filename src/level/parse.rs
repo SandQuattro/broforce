@@ -491,6 +491,12 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         .next()
                         .and_then(BroCall::parse)
                         .map(|function| TriggerActionDef::CallBros { delay, function }),
+                    "CallSandworm" => Some(TriggerActionDef::CallSandworm {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        direction: parts.next().and_then(|v| v.parse().ok()).unwrap_or(5),
+                    }),
                     _ => None,
                 };
                 if let Some(a) = action {

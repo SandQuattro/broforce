@@ -207,6 +207,10 @@ pub const PIECES: &[(&str, &str)] = &[
     ("congo_land", "continentsnormal"),
     ("congo_normal", "worldtree"),
     ("congo_outline", "mapborder"),
+    ("hawaii_alien", "worldpropsalien_no_lightmap"),
+    ("hawaii_land", "continentsnormal"),
+    ("hawaii_normal", "worldtree"),
+    ("hawaii_outline", "mapborder"),
     ("hongkong_land", "continentsnormal"),
     ("hongkong_outline", "mapborder"),
     ("india_burning", "worldprops_no_lightmap"),
@@ -502,6 +506,27 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         enemies: &[[-0.34447, -3.77805, -3.27348], [0.21997, -3.6713, -3.39715]],
     },
     TerritoryDef {
+        territory: Territory::Hawaii,
+        id: "hawaii",
+        turn: 11,
+        terror: 300,
+        is_burning: false,
+        is_infested: true,
+        centre: [-2.772, -1.938, 4.123],
+        landing: [-2.58, -1.93301, 3.85602],
+        flag: (
+            [-2.465, -1.61203, 4.16407],
+            [0.30454, -0.09398, -0.62997, 0.70821],
+            0.7000,
+        ),
+        fall: [[-5.35371, -3.36125, 8.61791], [-2.465, -1.61203, 4.16407]],
+        enemies: &[
+            [-2.86425, -1.83921, 3.66319],
+            [-2.43534, -2.16456, 3.7937],
+            [-2.5421, -2.14477, 3.73462],
+        ],
+    },
+    TerritoryDef {
         territory: Territory::Amazon,
         id: "amazon",
         turn: 13,
@@ -540,9 +565,9 @@ pub const TERRITORIES: &[TerritoryDef] = &[
     },
 ];
 
-/// `becomeTerrorBaseAtTurn` of the story territories that the port lacks:
-/// the Philippines and Hawaii.
-pub const MISSING_TURNS: [u32; 2] = [5, 11];
+/// `becomeTerrorBaseAtTurn` of the story territory that the port lacks:
+/// the Philippines.
+pub const MISSING_TURNS: [u32; 1] = [5];
 
 /// The sounds with variants, `<name>_<n>.wav`.
 pub const VARIANTS: &[(&str, u32)] = &[

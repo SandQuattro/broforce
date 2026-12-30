@@ -510,6 +510,10 @@ def extract_biome_tiles_and_enemies() -> int:
         ("wall_of_guns_destroyed", "WallOfGuns Destroiyed 2"),
         ("sandworm_face", "alien_wurmface_anim"),
         ("sandworm_body", "wurm_sheet"),
+        ("brood_worm_head", "alien_Wurm_Facehugger_face_anim"),
+        ("brood_worm_body", "alien_Wurm_Facehugger_sheet"),
+        ("brood_worm_destroyed", "alien_Wurm_Facehugger_sheet_Destroyed"),
+        ("sandworm_body_destroyed", "wurm_sheet Destroyed"),
         ("mammoth_tank", "mook_tank_mammoth_chassis"),
         # Remaining iconic campaign bosses (Goliath Mech, Alien Queen, Beefy Satan, Mega Satan)
         ("goliath_mech", "mechMook_turn_anim_new"),

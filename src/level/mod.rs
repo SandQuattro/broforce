@@ -327,6 +327,14 @@ pub enum TriggerActionDef {
         delay: f32,
         function: BroCall,
     },
+    /// `SandwormCallAction` (`CallSandwormDoodad`): repositions and restarts
+    /// an available `AlienGiantSandWorm` at `(col, row)` with `direction` (`4` = Left, `5` = Right).
+    CallSandworm {
+        delay: f32,
+        col: i32,
+        row: i32,
+        direction: i32,
+    },
 }
 
 /// `ExecuteFunctionAction` methods invoked on all active heroes (`callFunctionOnBros`).
@@ -382,7 +390,8 @@ impl TriggerActionDef {
             | Self::TextDisplayContinuous { delay, .. }
             | Self::StopTriggerAction { delay, .. }
             | Self::CallLaserBeam { delay, .. }
-            | Self::CallBros { delay, .. } => delay,
+            | Self::CallBros { delay, .. }
+            | Self::CallSandworm { delay, .. } => delay,
             Self::Ambush(ambush) => ambush.delay,
         }
     }

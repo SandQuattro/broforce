@@ -50,6 +50,7 @@ CARDS = {
     120: "Intro_Boss_Satan",
 }
 SCENES = {
+    100: "CutsceneAlienWurm",
     103: "CutsceneFirstWurm",
     107: "CutsceneHomunculus",
     109: "CutsceneMookLauncher",

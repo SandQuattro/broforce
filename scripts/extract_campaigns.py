@@ -636,7 +636,9 @@ CALLS = {
     "DestroyUnit": (4,),
     "DestroyCharacter": (4, 5, 6),
     "QuietDeath": (5, 42),
-    "Activate": (47, 74),
+    "Death": (5,),
+    "Gib": (5,),
+    "Activate": (25, 44, 47, 74),
     "Deactivate": (74,),
 }
 SPAWN_RESOURCES = {
@@ -675,6 +677,7 @@ def order(command: dict) -> str | None:
         7: "idle",
         8: f"special:{seconds}",
         12: "sound",
+        13: f"path:{col},{row}",
         14: "alert",
         15: f"panic:{seconds}",
         20: "laugh",
@@ -865,7 +868,13 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                     continue
                 callees = doodads_tagged(lvl, a["entity"], CALLS.get(a["function"], ()))
                 if not callees:
-                    print(f"  not ported: {a['function']} of {a['entity']!r} of {lvl['name']!r}")
+                    want = a["entity"].upper()
+                    has_any = any(
+                        d["tag"] and d["tag"].upper() == want and not d["only_hard"]
+                        for d in lvl["doodads"]
+                    )
+                    if a["function"] not in CALLS or has_any:
+                        print(f"  not ported: {a['function']} of {a['entity']!r} of {lvl['name']!r}")
                 for d in callees:
                     lines.append(f"ACTION Call {delay} {d['col']} {d['row']} {a['function']}")
             elif t == "BroChange" and a["lives"] > 0:
@@ -887,6 +896,9 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                     f"{kind} {a['spawn_count']} {a['spawn_rate']} "
                     f"{int(a['check_screen'])} {int(a['spawn_offscreen'])}"
                 )
+            elif t == "CallSandworm":
+                col, row = a["pos"] or (0, 0)
+                lines.append(f"ACTION CallSandworm {delay} {col} {row} {a['direction']}")
             elif t == "Variable":
                 lines.append(
                     f"ACTION Variable {delay} {a['manipulation']} {a['alter_by']} {a['variable_name']}"
@@ -939,6 +951,12 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
     for d in lvl["doodads"]:
         if d["type_id"] in (55, 82) and not d["only_hard"]:
             lines += quick_trigger(d)
+        elif d["type_id"] == 72 and d["variation"] in (3, 4) and not d["only_hard"]:
+            # `CallSandwormDoodad.Setup` (`CallSandwormTriggerObjectRight/Left`: 2x26, dir=5/4).
+            col, row = d["col"], d["row"]
+            direction = 5 if d["variation"] == 3 else 4
+            lines.append(f"TRIGGER Area {col - 1} {row - 13} {col + 1} {row + 13} 0 0")
+            lines.append(f"ACTION CallSandworm 0.0 {col} {row} {direction}")
     # Doodad-attached entity triggers (e.g. `AltarBase` on `DoodadType.Switch`).
     for d in lvl["doodads"]:
         tr = d.get("trigger")
@@ -1061,6 +1079,16 @@ def main() -> None:
                 2: "level_congo_backtoback",
                 3: "level_congo_brute",
                 4: "level_alienqueen",
+            },
+        ),
+        (
+            "WM_AlienMission3(mouse)",
+            {
+                0: "level_hi_sawblades",
+                1: "level_hi_melters",
+                2: "level_hi_broodworms",
+                3: "level_hi_worm_diving",
+                4: "level_hi_worm_boss",
             },
         ),
         (

@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::beefy_satan::Satan;
-use crate::bosses::{BossTankBoss, RailBoss};
+use crate::bosses::{AlienGiantBossSandworm, BossTankBoss, RailBoss};
 use crate::parallax::ParallaxCamera;
 use crate::triggers::{LevelCue, TriggerRuntime};
 
@@ -96,6 +96,7 @@ pub fn update_health_bar(
     satan: Query<&Satan>,
     boss_tank: Query<&BossTankBoss>,
     rail_boss: Query<&RailBoss>,
+    boss_worm: Query<&AlienGiantBossSandworm>,
     camera: Query<Entity, With<ParallaxCamera>>,
     mut bars: Query<(&mut HealthBar, &mut Visibility)>,
     mut gauges: Query<(&HealthGauge, &mut Sprite)>,
@@ -106,7 +107,8 @@ pub fn update_health_bar(
         .ok()
         .map(|s| s.health())
         .or_else(|| boss_tank.single().ok().map(|b| b.health_percentage()))
-        .or_else(|| rail_boss.single().ok().map(|b| b.health_percentage()));
+        .or_else(|| rail_boss.single().ok().map(|b| b.health_percentage()))
+        .or_else(|| boss_worm.single().ok().map(|w| w.health_percentage()));
     let Some(health) = health else {
         return;
     };

@@ -16,6 +16,7 @@ use crate::input::PlayerInput;
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{ActiveSpecialBuffs, PlayerFeedback};
+use crate::scenes::Role;
 use crate::scout::Scout;
 use crate::terrain::TerrainGrid;
 use crate::triggers::view_half;
@@ -153,6 +154,14 @@ impl AlarmTower {
         self.is_on
     }
 
+    /// `AlarmSystem.Activate`: switches the alarm on from a level trigger
+    /// (`activatedPlayerNum = -1`, so it calls enemy paratroopers).
+    pub fn activate(&mut self) {
+        self.is_on = true;
+        self.is_used = true;
+        self.is_hacked = false;
+    }
+
     pub fn switch_at(&self) -> Vec2 {
         center(self.cell) + SWITCH
     }
@@ -226,7 +235,7 @@ pub fn equip_tower(
     let [left, right] = megaphones;
     commands
         .entity(tower)
-        .insert((alarm, Visibility::Inherited))
+        .insert((Role(cell), alarm, Visibility::Inherited))
         .add_children(&[left, right, button, bubble]);
 }
 
