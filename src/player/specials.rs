@@ -2355,6 +2355,108 @@ pub(super) fn execute_special_release(
     if player.using_special {
         if player.frame >= 4 && !player.special_thrown {
             player.special_thrown = true;
+            // `BroBase.UsePockettedSpecial`: pocketed supply drops take priority
+            // over the bro's native special and refill native special ammo after use!
+            if let Some(drop) = fb
+                .buffs
+                .as_deref_mut()
+                .and_then(|b| b.using_pocketed_special.take())
+            {
+                let sign = player.facing.signum();
+                let supply = fb.supply.as_deref().cloned();
+                match drop {
+                    crate::ammo_box::SupplyDrop::Standard => {}
+                    crate::ammo_box::SupplyDrop::TimeSlow => {
+                        if let Some(ts) = fb.time_slow.as_deref_mut() {
+                            ts.timer = ts.timer.max(1.2);
+                        }
+                        if let Some(b) = fb.buffs.as_deref_mut() {
+                            b.time_bro.boost_time = b.time_bro.boost_time.max(1.5);
+                        }
+                        emit_sfx(&mut fb.sfx, Sfx::Electric);
+                        emit_vfx(
+                            &mut fb.vfx,
+                            VfxEvent::PuffRing {
+                                pos: new_pos + Vec2::Y * 8.0,
+                            },
+                        );
+                    }
+                    crate::ammo_box::SupplyDrop::Airstrike => {
+                        let sdef = crate::assets::bro_defs::BROS[3].special;
+                        let rocket_img = supply.as_ref().map(|s| s.airstrike_rocket.clone());
+                        super::bros::brodell::spawn_airstrike_beacon_with_rocket(
+                            commands,
+                            player,
+                            sdef,
+                            sprites.grenade.clone(),
+                            rocket_img,
+                            fb,
+                            new_pos,
+                            sign,
+                        );
+                    }
+                    crate::ammo_box::SupplyDrop::RemoteControlCar => {
+                        let img = supply
+                            .as_ref()
+                            .map(|s| s.rc_car.clone())
+                            .unwrap_or_else(|| sprites.grenade.clone());
+                        super::bros::bronnar_jensen::spawn_pocketed_rc_car(
+                            commands, img, fb, new_pos, sign,
+                        );
+                    }
+                    crate::ammo_box::SupplyDrop::MechDrop => {
+                        emit_sfx(&mut fb.sfx, Sfx::Melee);
+                        crate::ammo_box::spawn_mech_drop_beacon(
+                            commands,
+                            sprites.grenade.clone(),
+                            player.ducking,
+                            player.grounded,
+                            new_pos,
+                            sign,
+                        );
+                    }
+                    crate::ammo_box::SupplyDrop::AlienPheromones => {
+                        emit_sfx(&mut fb.sfx, Sfx::Melee);
+                        let img = supply
+                            .as_ref()
+                            .map(|s| s.grenade_pheromones.clone())
+                            .unwrap_or_else(|| sprites.grenade.clone());
+                        crate::ammo_box::spawn_pheromone_lure(
+                            commands,
+                            img,
+                            player.ducking,
+                            player.grounded,
+                            new_pos,
+                            sign,
+                        );
+                    }
+                    crate::ammo_box::SupplyDrop::Steroids => {
+                        // `HeroController.AllBrosUseSteroids` + `BroBase.UseSteroids` (`10 s`).
+                        if let Some(b) = fb.buffs.as_deref_mut() {
+                            b.steroids_timer = 10.0;
+                            b.steroids_counter = 0.0;
+                            b.steroids_grunts = 0;
+                        }
+                        if let Some(ts) = fb.time_slow.as_deref_mut() {
+                            ts.timer = ts.timer.max(0.4);
+                        }
+                        emit_sfx(&mut fb.sfx, Sfx::BroFlex);
+                        emit_vfx(
+                            &mut fb.vfx,
+                            VfxEvent::PuffRing {
+                                pos: new_pos + Vec2::Y * 8.0,
+                            },
+                        );
+                    }
+                }
+                if let Some(b) = fb.buffs.as_deref_mut() {
+                    b.pocketed_specials.pop();
+                }
+                // `BroBase.cs:1386`: `ResetSpecialAmmo()` refills the bro's own special.
+                player.special_ammo = super::starting_ammo(def);
+                *pos_out = new_pos;
+                return;
+            }
             if def.id == 9
                 && fb
                     .buffs

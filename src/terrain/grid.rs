@@ -15,6 +15,7 @@ use super::health::{block_health, collapse_point, explosive_fuse, promote_collap
 use super::*;
 use crate::alien_earth::Wound;
 use crate::alien_flesh::{ALIEN_FLESH, Flesh};
+use crate::ammo_box::SupplyDrop;
 use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::big_blocks::{self, BIG_BRICK, STATUE};
 use crate::block_fires::BlockFires;
@@ -81,8 +82,8 @@ pub struct TerrainGrid {
     pub pipes: Pipes,
     /// `otherBigBlockPieces`: what breaks with a cell of a big block or a statue.
     pub joined: HashMap<(i32, i32), Vec<(i32, i32)>>,
-    /// Where broken crates threw their ammo out.
-    pub spilled: Vec<Vec2>,
+    /// Where broken crates threw their ammo/supply drops out.
+    pub spilled: Vec<(Vec2, SupplyDrop)>,
     /// Where broken cages let their prisoners go.
     pub freed: Vec<Vec2>,
     /// The closed doors, and the glass that is whole.
@@ -189,7 +190,9 @@ impl TerrainGrid {
             if let Some(cell) = grid.cells.get_mut(at.1).and_then(|row| row.get_mut(at.0)) {
                 *cell = block;
                 if block == 18 {
-                    grid.rolled.entry(at).or_default().variant = AMMO_CRATE;
+                    let variant = SupplyDrop::from_doodad_var(d.variation)
+                        .map_or(AMMO_CRATE, SupplyDrop::crate_variant);
+                    grid.rolled.entry(at).or_default().variant = variant;
                 }
             }
         }
@@ -264,6 +267,24 @@ impl TerrainGrid {
         grid
     }
 
+    /// Loads the level with exact campaign supply-drop unlock gating
+    /// (`CrateBlock.cs:122-205`, `Map.IsMapOpenAboveCrate`).
+    pub fn load_for_campaign(
+        level: &LevelData,
+        progress: &crate::save::CampaignProgress,
+        mode: crate::save::GameMode,
+        in_campaign: bool,
+    ) -> Self {
+        let mut grid = Self::from_level(level);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos());
+        let pool = unlocked_supply_pool(level, progress, mode, in_campaign);
+        grid.hide_ammo_with_pool(level, nanos % 145, &pool);
+        grid.roll_barrels(level, nanos as usize / 1000 % 100);
+        grid
+    }
+
     /// Chooses the kind of every barrel by the odds of the level
     /// (`Map.PlaceGround`), when `count` of them went before: 0 ordinary, 1 oil,
     /// 2 propane, 3 acid.
@@ -321,32 +342,82 @@ impl TerrainGrid {
         true
     }
 
+    /// `Map.IsMapOpenAboveCrate` (`Map.cs:8900-8924`): returns `false` when more
+    /// than 4 solid non-ladder/non-bridge cells occupy the top 9 rows of `col`.
+    pub fn is_map_open_above_crate(&self, col: usize, row: usize) -> bool {
+        if col >= self.width {
+            return false;
+        }
+        if row + 3 >= self.height {
+            return true;
+        }
+        let mut solid = 0usize;
+        let start_y = self.height.saturating_sub(9);
+        for row_cells in &self.cells[start_y..self.height] {
+            let raw = row_cells[col];
+            if raw != 0 && raw != 6 && !is_bridge(raw) {
+                solid += 1;
+                if solid > 4 {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     /// Puts special ammo into some of the crates (`Map.PlaceGround`,
     /// `DoodadCrate.SetupBlockAtStart`), when `count` of them went before.
-    pub fn hide_ammo(&mut self, level: &LevelData, mut count: u32) {
-        if !level.meta.ammo_crates {
+    pub fn hide_ammo(&mut self, level: &LevelData, count: u32) {
+        self.hide_ammo_with_pool(level, count, &[SupplyDrop::Standard]);
+    }
+
+    /// Marks wood crates and wide crates with ammo/supply drops drawn from `pool`
+    /// (`CrateBlock.cs:166-205`). When `pool` is empty (Normal campaign before
+    /// liberating `Covert: Ammo`), no random crates receive drops.
+    pub fn hide_ammo_with_pool(&mut self, level: &LevelData, mut count: u32, pool: &[SupplyDrop]) {
+        if !level.meta.ammo_crates || pool.is_empty() {
             return;
         }
+        let mut seed = count.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
+            ^ (level.width as u32).wrapping_mul(31);
+        let mut next_idx = |len: usize| -> usize {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((seed >> 16) as usize) % len
+        };
         for x in 0..level.width {
             for (y, row) in level.raw_terrain.iter().enumerate() {
-                if row[x] != 18 {
+                if row[x] != 18 || self.rolled.contains_key(&(x, y)) {
                     continue;
                 }
                 count += 1;
                 if count.is_multiple_of(23) {
                     count += (x * y % 8) as u32;
+                    let open_sky = self.is_map_open_above_crate(x, y);
+                    let choices: Vec<SupplyDrop> = pool
+                        .iter()
+                        .copied()
+                        .filter(|d| {
+                            open_sky || !matches!(d, SupplyDrop::MechDrop | SupplyDrop::Airstrike)
+                        })
+                        .collect();
+                    if choices.is_empty() {
+                        continue;
+                    }
+                    let drop = choices[next_idx(choices.len())];
                     let ammo = Rolled {
-                        variant: AMMO_CRATE,
+                        variant: drop.crate_variant(),
                         turns: 0,
                     };
                     self.rolled.insert((x, y), ammo);
                 }
             }
         }
-        for wide in self.crates.iter_mut().filter(|w| w.look == SMALL_CRATE) {
-            count += 1;
-            if count.is_multiple_of(11) {
-                wide.look = WIDE_AMMO_CRATE;
+        if pool.contains(&SupplyDrop::Standard) {
+            for wide in self.crates.iter_mut().filter(|w| w.look == SMALL_CRATE) {
+                count += 1;
+                if count.is_multiple_of(11) {
+                    wide.look = WIDE_AMMO_CRATE;
+                }
             }
         }
     }
@@ -496,7 +567,7 @@ impl TerrainGrid {
         if wide.look == WIDE_AMMO_CRATE {
             // `ammoXOffset`: half a cell.
             let middle = Vec2::new(wide.col as f32 + 0.5, wide.row as f32);
-            self.spilled.push(middle * TILE);
+            self.spilled.push((middle * TILE, SupplyDrop::Standard));
         }
     }
 
@@ -531,10 +602,12 @@ impl TerrainGrid {
 
     /// What was in a crate or a small cage that breaks.
     pub fn spill(&mut self, raw: u8, variant: usize, at: Vec2) {
-        match (raw, variant) {
-            (18, AMMO_CRATE) => self.spilled.push(at),
-            (SMALL_CAGE, _) => self.freed.push(at),
-            _ => {}
+        if raw == 18
+            && let Some(drop) = SupplyDrop::from_crate_variant(variant)
+        {
+            self.spilled.push((at, drop));
+        } else if raw == SMALL_CAGE {
+            self.freed.push(at);
         }
     }
 
@@ -1229,4 +1302,81 @@ impl TerrainGrid {
     pub fn world_size(&self) -> Vec2 {
         Vec2::new(self.width as f32 * TILE, self.height as f32 * TILE)
     }
+}
+
+/// Returns whether a level contains alien enemies (`Map.hasAliens`, `CrateBlock.cs:179`).
+pub fn level_has_aliens(level: &LevelData) -> bool {
+    level.meta.theme == 5
+        || level
+            .doodads
+            .iter()
+            .any(|d| matches!(d.dtype, 22 | 35 | 44 | 58))
+}
+
+/// Exact `CrateBlock.CreatePickupable` supply-drop pool (`CrateBlock.cs:122-203`).
+pub fn unlocked_supply_pool(
+    level: &LevelData,
+    progress: &crate::save::CampaignProgress,
+    mode: crate::save::GameMode,
+    in_campaign: bool,
+) -> Vec<SupplyDrop> {
+    use crate::world_map::progress::{is_pickup_unlocked, turn};
+
+    let has_aliens = level_has_aliens(level);
+    let ironbro = mode.is_ironbro();
+    let mut pool = Vec::new();
+    if !in_campaign {
+        pool.push(SupplyDrop::Standard);
+        if ironbro || is_pickup_unlocked(SupplyDrop::Airstrike.pickup_id(), progress) {
+            pool.push(SupplyDrop::Airstrike);
+        }
+        if ironbro || is_pickup_unlocked(SupplyDrop::RemoteControlCar.pickup_id(), progress) {
+            pool.push(SupplyDrop::RemoteControlCar);
+        }
+        if has_aliens && is_pickup_unlocked(SupplyDrop::AlienPheromones.pickup_id(), progress) {
+            pool.push(SupplyDrop::AlienPheromones);
+            pool.push(SupplyDrop::AlienPheromones);
+        }
+        if is_pickup_unlocked(SupplyDrop::MechDrop.pickup_id(), progress) {
+            pool.push(SupplyDrop::MechDrop);
+        }
+        if is_pickup_unlocked(SupplyDrop::Steroids.pickup_id(), progress) {
+            pool.push(SupplyDrop::Steroids);
+        }
+        if is_pickup_unlocked(SupplyDrop::TimeSlow.pickup_id(), progress) {
+            pool.push(SupplyDrop::TimeSlow);
+        }
+    } else {
+        let cur_turn = turn(progress);
+        if ironbro || is_pickup_unlocked(SupplyDrop::Standard.pickup_id(), progress) {
+            pool.push(SupplyDrop::Standard);
+        }
+        if ironbro || is_pickup_unlocked(SupplyDrop::Airstrike.pickup_id(), progress) {
+            pool.push(SupplyDrop::Airstrike);
+        }
+        if ironbro || is_pickup_unlocked(SupplyDrop::RemoteControlCar.pickup_id(), progress) {
+            pool.push(SupplyDrop::RemoteControlCar);
+        }
+        if has_aliens
+            && ((cur_turn > 9 && ironbro)
+                || is_pickup_unlocked(SupplyDrop::AlienPheromones.pickup_id(), progress))
+        {
+            pool.push(SupplyDrop::AlienPheromones);
+            pool.push(SupplyDrop::AlienPheromones);
+        }
+        if (cur_turn > 8 && ironbro)
+            || is_pickup_unlocked(SupplyDrop::MechDrop.pickup_id(), progress)
+        {
+            pool.push(SupplyDrop::MechDrop);
+        }
+        if is_pickup_unlocked(SupplyDrop::Steroids.pickup_id(), progress) {
+            pool.push(SupplyDrop::Steroids);
+        }
+        if (cur_turn > 8 && ironbro)
+            || is_pickup_unlocked(SupplyDrop::TimeSlow.pickup_id(), progress)
+        {
+            pool.push(SupplyDrop::TimeSlow);
+        }
+    }
+    pool
 }

@@ -93,6 +93,7 @@ pub struct AirstrikeBeacon {
     pub pulse_count: u32,
     pub glow_showing: bool,
     pub seed: u32,
+    pub rocket_image: Option<Handle<Image>>,
 }
 
 /// Marker on each diagonal `RocketBombardment` missile summoned by Brodell.
@@ -193,6 +194,20 @@ pub(crate) fn spawn_airstrike_beacon(
     pos: Vec2,
     dir: f32,
 ) {
+    spawn_airstrike_beacon_with_rocket(commands, player, sdef, simage, None, fb, pos, dir);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spawn_airstrike_beacon_with_rocket(
+    commands: &mut Commands,
+    player: &Player,
+    sdef: SpecialDef,
+    simage: Handle<Image>,
+    rocket_image: Option<Handle<Image>>,
+    fb: &mut PlayerFeedback,
+    pos: Vec2,
+    dir: f32,
+) {
     emit_sfx(&mut fb.sfx, Sfx::Melee);
     let (gx, gy, vx, vy) = if player.ducking && player.grounded {
         (pos.x + dir * 6.0, pos.y + 3.0, dir * 30.0, 70.0)
@@ -212,6 +227,7 @@ pub(crate) fn spawn_airstrike_beacon(
         },
         AirstrikeBeacon {
             seed,
+            rocket_image,
             ..Default::default()
         },
         Sprite {
@@ -276,7 +292,16 @@ pub(crate) fn step_airstrike_beacon(
         next.x < -32.0 || next.y < -64.0 || next.x > world.x + 32.0 || next.y > world.y + 64.0;
     if g.life <= 0.0 || out {
         if g.life <= 0.0 {
-            summon_patriot_airstrike(commands, next, grid, sprites, &mut beacon.seed, sfx, vfx);
+            summon_patriot_airstrike(
+                commands,
+                next,
+                grid,
+                sprites,
+                beacon.rocket_image.clone(),
+                &mut beacon.seed,
+                sfx,
+                vfx,
+            );
         }
         commands.entity(entity).try_despawn();
         return;
@@ -323,6 +348,7 @@ fn summon_patriot_airstrike(
     beacon_pos: Vec2,
     grid: &TerrainGrid,
     sprites: Option<&PlayerSprites>,
+    rocket_override: Option<Handle<Image>>,
     seed: &mut u32,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
@@ -344,8 +370,8 @@ fn summon_patriot_airstrike(
         },
     );
 
-    let rocket_img = sprites
-        .and_then(|s| s.alt_special.clone().or_else(|| s.special.clone()))
+    let rocket_img = rocket_override
+        .or_else(|| sprites.and_then(|s| s.alt_special.clone().or_else(|| s.special.clone())))
         .unwrap_or_default();
     let bomb_def = bro_defs::ProjectileDef {
         class: "RocketBombardment",

@@ -622,6 +622,10 @@ pub fn run_climbers(
         (&Transform, Option<&Villager>),
         (Or<(With<HologramDecoy>, With<Villager>)>, Without<Mook>),
     >,
+    lures: Query<
+        (&Transform, &crate::ammo_box::AlienPheromoneLure),
+        (Without<Mook>, Without<HologramDecoy>, Without<Villager>),
+    >,
     sides: Option<Res<Sides>>,
     held: Query<(), Or<(With<ThrownMook>, With<Strung>, With<Lifted>)>>,
     mut aliens: Query<
@@ -668,6 +672,12 @@ pub fn run_climbers(
         at: soldier.feet,
         is_hero: false,
     }));
+    let active_lures: Vec<Vec2> = lures
+        .iter()
+        .filter(|(_, lure)| lure.is_active())
+        .map(|(tf, _)| tf.translation.truncate())
+        .collect();
+    prey.extend(active_lures.iter().map(|&at| Prey { at, is_hero: false }));
     let view = cameras.single().ok();
     for (alien, minds, body, look, mut grip, mut acting, leaps) in &mut aliens {
         let (mut climber, mut led, mut idle) = minds;
@@ -679,6 +689,19 @@ pub fn run_climbers(
         };
         let offset = kind.frame_dims().2;
         let mut feet = feet_of(&tf, offset);
+        // `Map.AttractAliens` (`GrenaderAlienPheromones.cs:35`): draws nearby aliens
+        // within `128 × 96` px around `lure + (0, 32)`.
+        for &lure_pos in &active_lures {
+            let center = lure_pos + Vec2::Y * crate::ammo_box::PHEROMONE_Y_OFFSET;
+            let dx = (feet.x - center.x).abs();
+            let dy = (feet.y + offset - center.y).abs();
+            if dx < crate::ammo_box::PHEROMONE_X_RANGE && dy < crate::ammo_box::PHEROMONE_Y_RANGE {
+                climber.become_alert(Prey {
+                    at: lure_pos,
+                    is_hero: false,
+                });
+            }
+        }
         (led.keys, led.bites) = (None, false);
         let landed_with = led.landed_with.take();
         let is_held = held.contains(alien);

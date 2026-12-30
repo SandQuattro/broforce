@@ -131,7 +131,7 @@ use alien_flesh::{push_off_flesh, regrow_flesh, show_growth, wobble_flesh};
 use alien_war::{Sides, muster, wage_war};
 use ambience::{flap_flags, play_ambience};
 use ambush::run_nests;
-use ammo_box::run_ammo_boxes;
+use ammo_box::{SupplySprites, run_ammo_boxes, update_supply_beacons};
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use audio::{ClipSfx, MusicState, Sfx, SoundBank, play_clips, play_sfx, update_music};
@@ -658,7 +658,14 @@ fn main() {
                         update_flame_walls,
                         update_desperabro_band,
                         update_revived_allies,
-                        (free_prisoners, run_villagers, run_ammo_boxes, run_bubbles).chain(),
+                        (
+                            free_prisoners,
+                            run_villagers,
+                            run_ammo_boxes,
+                            update_supply_beacons,
+                            run_bubbles,
+                        )
+                            .chain(),
                         update_brodator_targeting,
                         update_tankbro_tank,
                     )
@@ -921,7 +928,25 @@ fn setup(
     let menu_assets = MenuAssets::load(&root, &mut images);
     let sound_bank = SoundBank::load(&asset_server);
     commands.insert_resource(CountdownArt::load(&root, &mut images));
-    let grid = TerrainGrid::load(&level);
+    commands.insert_resource(SupplySprites::load(&root, &mut images));
+    let saved = load_initial_save();
+    let settings = saved
+        .as_ref()
+        .map(|s| GameSettings {
+            volume_pct: s.volume_pct,
+            mode: s.mode,
+            keys: s.keys,
+        })
+        .unwrap_or_default();
+    let progress = saved
+        .as_ref()
+        .map(|s| CampaignProgress {
+            completed_missions: s.completed_missions.clone(),
+            truck: s.truck,
+            dirty: false,
+        })
+        .unwrap_or_default();
+    let grid = TerrainGrid::load_for_campaign(&level, &progress, settings.mode, false);
     let terrain_hp = TerrainHealth::from_grid(&grid);
 
     // Optional static camera override (`BF_CAM="x,y"`) is applied immediately
@@ -1011,7 +1036,6 @@ fn setup(
     commands.insert_resource(bg);
     commands.insert_resource(terrain_art);
     commands.insert_resource(rambro);
-    let saved = load_initial_save();
     let unlocks = if let Some(ref s) = saved {
         player::BroUnlocks::from_save(
             s.freed_bros,
@@ -1022,28 +1046,12 @@ fn setup(
     } else {
         player::BroUnlocks::new_with_starting(bro_def.id)
     };
-    let settings = saved
-        .as_ref()
-        .map(|s| GameSettings {
-            volume_pct: s.volume_pct,
-            mode: s.mode,
-            keys: s.keys,
-        })
-        .unwrap_or_default();
     spawn_level_force_fields(
         &mut commands,
         field_art.as_deref(),
         &level,
         settings.mode.is_hard(),
     );
-    let progress = saved
-        .as_ref()
-        .map(|s| CampaignProgress {
-            completed_missions: s.completed_missions.clone(),
-            truck: s.truck,
-            dirty: false,
-        })
-        .unwrap_or_default();
     commands.insert_resource(ActiveBroDef(bro_def));
     commands.insert_resource(unlocks);
     commands.insert_resource(settings);

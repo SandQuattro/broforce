@@ -524,6 +524,9 @@ pub struct L1TerrainSprites {
     pub mouth: Handle<Image>,
     pub pipe_bulge: Handle<Image>,
     pub steel_block: Handle<Image>,
+    /// `CrateBlock.ammoMaterial*` (`16×16`) for TimeSlow, RCCar, Airstrike,
+    /// MechDrop, AlienPheromones, and Steroids.
+    pub crate_supply: [Handle<Image>; 6],
 }
 
 impl L1TerrainSprites {
@@ -638,6 +641,38 @@ impl L1TerrainSprites {
             mouth: sheet("mouth", images),
             pipe_bulge: sheet("mouth_pipe_bulge", images),
             steel_block: images.add(load_image(root, "props/steel_block.rgba", false)),
+            crate_supply: [
+                images.add(load_image(
+                    root,
+                    "biomes/interactive/crate_timeslow.rgba",
+                    false,
+                )),
+                images.add(load_image(
+                    root,
+                    "biomes/interactive/crate_rccar.rgba",
+                    false,
+                )),
+                images.add(load_image(
+                    root,
+                    "biomes/interactive/crate_airstrike.rgba",
+                    false,
+                )),
+                images.add(load_image(
+                    root,
+                    "biomes/interactive/crate_mechdrop.rgba",
+                    false,
+                )),
+                images.add(load_image(
+                    root,
+                    "biomes/interactive/crate_pheromones.rgba",
+                    false,
+                )),
+                images.add(load_image(
+                    root,
+                    "biomes/interactive/crate_steroids.rgba",
+                    false,
+                )),
+            ],
         }
     }
 }

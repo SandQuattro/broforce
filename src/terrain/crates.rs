@@ -140,6 +140,19 @@ pub fn loose_sprite(
         TYRE => return (cut(&art.tyre, 0, 0), Anchor::CENTER),
         12 | 17 => None,
         HEAVY => art.crate_doodads.get(variant),
+        18 if variant >= SUPPLY_CRATE_BASE => {
+            if let Some(img) = art.crate_supply.get(variant - SUPPLY_CRATE_BASE) {
+                return (
+                    Sprite {
+                        image: img.clone(),
+                        custom_size: Some(Vec2::splat(TILE)),
+                        ..default()
+                    },
+                    Anchor::CENTER,
+                );
+            }
+            art.sets.wood.get(AMMO_CRATE)
+        }
         18 => art.sets.wood.get(variant),
         _ => art.sets.barrels.get(variant),
     };
@@ -202,6 +215,9 @@ pub struct FallingBlock {
 
 /// `blockPrefabWood[1]`: the variant of a crate with special ammo in it.
 pub const AMMO_CRATE: usize = 1;
+/// Base variant index on `raw == 18` wood crates for Covert Mission supply drops
+/// (`TimeSlow`, `RemoteControlCar`, `Airstrike`, `MechDrop`, `AlienPheromones`, `Steroids`).
+pub const SUPPLY_CRATE_BASE: usize = 20;
 /// `Doodad Small Crate 1` among the prefabs, and its look with ammo in it.
 pub(super) const SMALL_CRATE: usize = 1;
 /// `Doodad Small Crate 3 Explosives` and its flashing frame (`ammoCrateLowerLeftY = 64`).

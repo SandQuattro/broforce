@@ -218,6 +218,14 @@ pub struct ActiveSpecialBuffs {
     pub metal_timer: f32,
     pub rampage_timer: f32,
     pub rampage_tick: f32,
+    /// `BroBase.pockettedSpecialAmmo` LIFO stack of supply-drop specials.
+    pub pocketed_specials: Vec<crate::ammo_box::SupplyDrop>,
+    /// Active pocketed special being thrown/triggered during `using_special`.
+    pub using_pocketed_special: Option<crate::ammo_box::SupplyDrop>,
+    /// `BroBase.performanceEnhancedTime`: Vitamins / Steroids buff (`10 s`).
+    pub steroids_timer: f32,
+    pub steroids_counter: f32,
+    pub steroids_grunts: u32,
     /// The zones of `Anderbro`: a dead one still fades while the next one lives.
     /// A dead hero keeps them, so [`Self::clear_modes`] does too.
     pub return_zones: Vec<bros::return_zone::ReturnZone>,
@@ -696,6 +704,11 @@ impl ActiveSpecialBuffs {
         self.bro_caesar = Default::default();
         self.broc_snipes = Default::default();
         self.toll_broad = Default::default();
+        self.pocketed_specials.clear();
+        self.using_pocketed_special = None;
+        self.steroids_timer = 0.0;
+        self.steroids_counter = 0.0;
+        self.steroids_grunts = 0;
     }
 }
 
@@ -1232,6 +1245,7 @@ pub struct PlayerFeedback<'w> {
     pub cutscene: Option<Res<'w, CutsceneState>>,
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
     pub extraction: Option<Res<'w, ExtractionState>>,
+    pub supply: Option<Res<'w, crate::ammo_box::SupplySprites>>,
     pub time_slow: Option<ResMut<'w, TimeSlow>>,
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,

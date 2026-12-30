@@ -698,7 +698,26 @@ pub fn update_player(
         .as_deref_mut()
         .map(|b| std::mem::take(&mut b.retriggered_this_frame))
         .unwrap_or(false);
+    let has_pocketed = fb
+        .buffs
+        .as_deref()
+        .is_some_and(|b| !b.pocketed_specials.is_empty());
     if input.special_just_pressed
+        && !retriggered
+        && !player.using_special
+        && !melee_active
+        && has_pocketed
+        && !brobocop_targeting
+    {
+        if let Some(b) = fb.buffs.as_deref_mut() {
+            b.using_pocketed_special = b.pocketed_specials.last().copied();
+        }
+        player.using_special = true;
+        player.special_thrown = false;
+        player.frame = 0;
+        player.frame_counter = 0.0;
+        player.frame_rate = SPECIAL_FRAME_RATE;
+    } else if input.special_just_pressed
         && !retriggered
         && !player.using_special
         && !melee_active

@@ -31,12 +31,14 @@ pub use collision::{
 };
 pub use crates::{
     AMMO_CRATE, BarrelPhase, BarrelPushState, ExplosiveCook, FallingBlock, LadderLook, Loose,
-    Rolled, RollingBarrel, WIDE_AMMO_CRATE, WideCrate, is_barrel_supported, loose_sprite,
-    quarter_turns, shake_loose_blocks, spawn_rolling_barrel, warning_sprite,
+    Rolled, RollingBarrel, SUPPLY_CRATE_BASE, WIDE_AMMO_CRATE, WideCrate, is_barrel_supported,
+    loose_sprite, quarter_turns, shake_loose_blocks, spawn_rolling_barrel, warning_sprite,
 };
 #[cfg(test)]
 pub use crates::{EXPLOSIVE_CRATE, HELL_CHANDELIER};
 pub use grid::TerrainGrid;
+#[cfg(test)]
+pub use grid::unlocked_supply_pool;
 pub(crate) use health::propane_fuse;
 use health::{BROKEN, BROKEN_EARTH, BROKEN_HELL_BRICK, CITY_BRICK, VAULT, WINDOWS};
 pub use health::{
