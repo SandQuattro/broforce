@@ -261,6 +261,10 @@ fn south_korea_world_map_plays_ziplines_then_big_suicide_then_sky_fortress() {
         .position(|m| m.id == "level_korea_ziplines")
         .unwrap();
     let big_suicide = big_suicide_index();
+    let grenadier_pit = CAMPAIGN_MISSIONS
+        .iter()
+        .position(|m| m.id == "level_grenadier_pit")
+        .unwrap();
     let boss = CAMPAIGN_MISSIONS
         .iter()
         .position(|m| m.id == "level_skyfortress")
@@ -277,6 +281,11 @@ fn south_korea_world_map_plays_ziplines_then_big_suicide_then_sky_fortress() {
         Some(big_suicide)
     );
     progress.mark_completed(big_suicide);
+    assert_eq!(
+        next_mission(Territory::SouthKorea, &progress),
+        Some(grenadier_pit)
+    );
+    progress.mark_completed(grenadier_pit);
     assert_eq!(next_mission(Territory::SouthKorea, &progress), Some(boss));
     progress.mark_completed(boss);
     assert_eq!(next_mission(Territory::SouthKorea, &progress), None);

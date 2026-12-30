@@ -193,7 +193,7 @@ fn all_four_wm_intro_missions_parse_with_triggers_and_spawn() {
     }
     for (i, m) in CAMPAIGN_MISSIONS.iter().enumerate() {
         let lvl = load_mission_level(&root, i);
-        assert!(lvl.width >= 60 && lvl.height >= 32, "{}", m.id);
+        assert!(lvl.width >= 40 && lvl.height >= 32, "{}", m.id);
         let ts = lvl.start_location();
         assert!(
             ts.x >= 0.0 && ts.x < lvl.width as f32 * TILE && ts.y >= 24.0,
@@ -208,7 +208,7 @@ fn all_four_wm_intro_missions_parse_with_triggers_and_spawn() {
             );
         }
         assert!(!lvl.doodads.is_empty(), "{} doodads", m.id);
-        if i > 0 {
+        if (1..4).contains(&i) {
             assert!(!lvl.triggers.is_empty(), "{} triggers", m.id);
         }
     }

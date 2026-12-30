@@ -758,9 +758,14 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
     out_path.write_text("\n".join(lines) + "\n")
 
 
+_STREAMING_ENV = None
+
+
 def load_text_asset_bytes(name: str) -> bytes:
-    env = UnityPy.load(str(STREAMING))
-    for obj in env.objects:
+    global _STREAMING_ENV
+    if _STREAMING_ENV is None:
+        _STREAMING_ENV = UnityPy.load(str(STREAMING))
+    for obj in _STREAMING_ENV.objects:
         if obj.type.name == "TextAsset":
             d = obj.read()
             if getattr(d, "m_Name", None) == name:
@@ -790,7 +795,12 @@ def main() -> None:
         ),
         (
             "WM_City2(mouse)",
-            {0: "level_korea_ziplines", 1: "level_big_suicide", 4: "level_skyfortress"},
+            {
+                0: "level_korea_ziplines",
+                1: "level_big_suicide",
+                2: "level_grenadier_pit",
+                4: "level_skyfortress",
+            },
         ),
         (
             "WM_Bombardment(mouse)",

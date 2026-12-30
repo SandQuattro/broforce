@@ -68,6 +68,7 @@ mod forest_props;
 mod gore;
 mod grenadier;
 mod grenadier_intro;
+mod grenadier_pit;
 mod ground;
 mod hanging;
 mod hearing;

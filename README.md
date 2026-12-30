@@ -2,7 +2,7 @@
 
 **Broforce rebuilt from scratch in Rust + Bevy `0.20.1` for Apple Silicon.**
 
-Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the full campaign boss roster — **Terrorcopter**, **Alien Sandworm**, **Mammoth Tank**, **Mammoth Kopter**, **Alien Queen**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **thirty-one full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
+Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the full campaign boss roster — **Terrorcopter**, **Alien Sandworm**, **Mammoth Tank**, **Mammoth Kopter**, **Alien Queen**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **thirty-two full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
 
 Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model). No original game files live in this repository.
 
@@ -23,7 +23,7 @@ BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs   # Bridge Ambush as Bro in Bla
 
 ## What's Playable Today
 
-### Thirty-One Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_Hell`)
+### Thirty-Two Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_Hell`)
 
 Parsed directly from the original binary `Campaign` and `MapData` files, with **Mission 1 (`Level1a`) verified byte-for-byte** against `/Applications/Broforce.app`:
 
@@ -60,6 +60,7 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 29 | **Drill Bombardment** | `28` / `level_drills_bombardment` | India Mission 2 (`WM_Bombardment(mouse)[1]`): `189×44` Burning Jungle gauntlet with 4 emerging **DrillCarriers**, 3 pilotable **MookMechs**, 3 `MookDoor` bunkers, heat haze & embers, and 10 bombardment/paradrop zones |
 | 30 | **Seoul Ziplines** | `29` / `level_korea_ziplines` | South Korea Mission 1 (`WM_City2(mouse)[0]`): `185×88` DampCave City rooftop & sewer zipline gauntlet with `Preset_DampCave City` grading & backdrops, washing-line & telephone-pole ziplines, elevator shaft, blimp & motorbike, alarm tower, 3 tied captives, and `CheckTerrain` trigger |
 | 31 | **Big Suicide Intro** | `30` / `level_big_suicide` | South Korea Mission 2 (`WM_City2(mouse)[1]`): `252×51` DampCave City push introducing 25 HP **MookSuicideBig** heavy bombers (`60 px` blast, `explodeOnLand`), `Urban BathroomBGTile` & Desert earth/brick backwalls, `FadeOutMusic`/`FadeInMusic` bombardment ambush, `MookDumpTruck`, `MookGunplacement`, blimp, motorbike & sewage pools |
+| 32 | **Grenadier Pit** | `31` / `level_grenadier_pit` | South Korea Mission 3 (`WM_City2(mouse)[2]`): `47×180` vertical DampCave City pit descent with `Helicopter` drop-off intro, 12 **MookGrenadiers**, 3 **MookSuicideBig** bruisers, 2 pilotable **MookMechs**, 25 spike pits, 12 minefields, rolling boulders & bottom Satan summit |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -109,7 +110,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 2583 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 2584 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```

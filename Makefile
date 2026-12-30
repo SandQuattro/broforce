@@ -6,7 +6,7 @@ run: build ## Build release and launch the game from the console
 	./target/release/broforce-rs
 
 verify-level: ## Byte-for-byte check of Level1a world data against Broforce.app
-	uv run --with UnityPy python3 scripts/verify_level1a.py
+	uv run --with 'UnityPy<1.26' python3 scripts/verify_level1a.py
 
 compare: ## Capture original via MCP and diff it against our render (Level1a start)
 	uv run --with Pillow python3 scripts/compare_level1a.py
@@ -15,24 +15,24 @@ decompile: ## Decompile Assembly-CSharp.dll into gitignored assets/local/decompi
 	DOTNET_ROOT="$$(brew --prefix dotnet)/libexec" DOTNET_ROLL_FORWARD=Major PATH="$$HOME/.dotnet/tools:$$PATH" ilspycmd -p -r /Applications/Broforce.app/Contents/Resources/Data/Managed -o assets/local/decompiled /Applications/Broforce.app/Contents/Resources/Data/Managed/Assembly-CSharp.dll
 
 extract-all: ## Dump the complete original Broforce asset catalog (textures, audio, levels) into assets/local/all/
-	uv run --with UnityPy --with Pillow python3 scripts/extract_all_assets.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_all_assets.py
 
 extract-assets: ## Extract sprites, audio WAVs & WM_Intro levels locally from /Applications/Broforce.app (gitignored)
-	uv run --with UnityPy --with Pillow python3 scripts/extract_broforce_assets.py
-	uv run --with UnityPy --with Pillow python3 scripts/extract_level1_prefabs.py
-	uv run --with UnityPy --with Pillow python3 scripts/extract_biome_assets.py
-	uv run --with UnityPy --with Pillow python3 scripts/extract_weather.py
-	uv run --with UnityPy --with Pillow python3 scripts/extract_hanging.py
-	uv run --with UnityPy --with Pillow python3 scripts/extract_decor.py
-	uv run --with UnityPy --with Pillow python3 scripts/extract_countdown.py
-	uv run --with UnityPy --with Pillow python3 scripts/extract_gibs.py
-	uv run --with UnityPy python3 scripts/extract_campaigns.py
-	uv run --with UnityPy --with Pillow python3 scripts/extract_rambro_prefabs.py
-	uv run --with UnityPy --with Pillow python3 scripts/extract_bro_defs.py
-	uv run --with UnityPy --with Pillow python3 scripts/extract_audio_bank.py
-	uv run --with UnityPy --with Pillow python3 scripts/extract_terrain_prefabs.py
-	uv run --with UnityPy --with Pillow --with numpy python3 scripts/extract_boss_cutscenes.py
-	uv run --with UnityPy --with Pillow --with scipy python3 scripts/extract_world_map.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_broforce_assets.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_level1_prefabs.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_biome_assets.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_weather.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_hanging.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_decor.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_countdown.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_gibs.py
+	uv run --with 'UnityPy<1.26' python3 scripts/extract_campaigns.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_rambro_prefabs.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_bro_defs.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_audio_bank.py
+	uv run --with 'UnityPy<1.26' --with Pillow python3 scripts/extract_terrain_prefabs.py
+	uv run --with 'UnityPy<1.26' --with Pillow --with numpy python3 scripts/extract_boss_cutscenes.py
+	uv run --with 'UnityPy<1.26' --with Pillow --with scipy python3 scripts/extract_world_map.py
 
 dev: ## Run the game in debug mode
 	cargo run --locked
