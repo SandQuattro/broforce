@@ -234,6 +234,13 @@ pub enum TriggerActionDef {
         col: i32,
         row: i32,
     },
+    /// `SpawnResourceAction`: spawns an alien unit at `(col, row)` with `Role((col, row))`.
+    SpawnAlien {
+        delay: f32,
+        col: i32,
+        row: i32,
+        kind: u8,
+    },
 }
 
 /// One target of a `CameraMove`.
@@ -263,7 +270,8 @@ impl TriggerActionDef {
             | Self::Lives { delay, .. }
             | Self::Orders { delay, .. }
             | Self::Call { delay, .. }
-            | Self::CallHelicopter { delay, .. } => delay,
+            | Self::CallHelicopter { delay, .. }
+            | Self::SpawnAlien { delay, .. } => delay,
             Self::Ambush(_) => 0.0,
         }
     }

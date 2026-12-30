@@ -811,6 +811,21 @@ pub fn update_triggers(
                     end.call_at(Vec2::new(col as f32 * TILE, row as f32 * TILE));
                 }
             }
+            TriggerActionDef::SpawnAlien { col, row, kind, .. } => {
+                if let Some(sprites) = world.doodad_sprites.as_deref() {
+                    let pos = Vec2::new(col as f32 * TILE, row as f32 * TILE);
+                    let feet = Vec2::new(pos.x, ground_top_at(&world.grid, pos));
+                    let alien_kind = match kind {
+                        0 => MookKind::AlienFaceHugger,
+                        2 => MookKind::AlienBrute,
+                        3 => MookKind::AlienMelter,
+                        _ => MookKind::AlienXenomorph,
+                    };
+                    let alien =
+                        spawn_mook_entity(&mut commands, sprites, feet, alien_kind, false, false);
+                    commands.entity(alien).insert(Role((col, row)));
+                }
+            }
             TriggerActionDef::Lives { count, .. } => {
                 if let Some(lives) = world.lives.as_deref_mut() {
                     lives.0 = count;
