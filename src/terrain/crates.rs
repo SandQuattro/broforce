@@ -125,7 +125,7 @@ pub fn is_barrel_supported(grid: &TerrainGrid, col: usize, row: usize) -> bool {
 
 /// Picture of a block that falls whole, for a transform in the center of its
 /// base cell. A tank is two cells tall.
-pub(super) fn loose_sprite(
+pub fn loose_sprite(
     art: &L1TerrainSprites,
     is_hell: bool,
     raw: u8,

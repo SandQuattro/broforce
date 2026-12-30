@@ -342,7 +342,7 @@ pub fn vomit_at_hero(
             &Transform,
             &mut Sprite,
         ),
-        Without<ThrownMook>,
+        (Without<ThrownMook>, Without<crate::warlock::Lifted>),
     >,
 ) {
     if is_frozen(&clock) {

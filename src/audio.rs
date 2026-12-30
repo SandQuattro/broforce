@@ -407,6 +407,7 @@ pub struct SoundBank {
     pub music_boss: Handle<AudioSource>,
     pub music_satan: Handle<AudioSource>,
     pub music_satan_chant: Handle<AudioSource>,
+    pub music_hell_pulse: Handle<AudioSource>,
     pub music_hell_chase: Handle<AudioSource>,
     pub music_mech_pulse: Handle<AudioSource>,
     pub music_soldier_pulse: Handle<AudioSource>,
@@ -469,6 +470,7 @@ impl SoundBank {
             music_boss: clip("music_boss"),
             music_satan: clip("music_satan"),
             music_satan_chant: clip("music_satan_chant"),
+            music_hell_pulse: clip("music_hell_pulse"),
             music_hell_chase: clip("music_hell_chase"),
             music_mech_pulse: clip("music_mech_pulse"),
             music_soldier_pulse: clip("music_soldier_pulse"),
@@ -1226,6 +1228,8 @@ pub enum MusicTrack {
     /// The fight with Satan, the way to him, and the run from his end.
     Satan,
     SatanChant,
+    /// `BossPulseType.Hell` (`Satan` pulse, `LevelEvent(17, 9)`).
+    HellPulse,
     HellChase,
     /// `BossPulseType.Mech` (`Goliath` pulse, e.g. `Ziplines` `Ominous` trigger).
     MechPulse,
@@ -1272,8 +1276,9 @@ impl MusicState {
             (3, 10) => (Some(MusicTrack::AlienBoss), 0.0, 0.0),
             (3, 0) if is_alien => (Some(MusicTrack::AlienBoss), 0.0, 0.0),
             // `fadeSpeed` of 0.02 up to 0.66 of the volume of 0.3.
+            (17, 9) => (Some(MusicTrack::HellPulse), 1.0, -0.1),
             (17, 10) => (Some(MusicTrack::SatanChant), 1.0, -0.1),
-            (17, 13) if has_satan => (Some(MusicTrack::HellChase), 0.0, 0.0),
+            (17, 13) if has_satan || is_hell => (Some(MusicTrack::HellChase), 0.0, 0.0),
             (17, 12) => (Some(MusicTrack::AlienCreepy), 1.0, -0.1),
             (17, 1) => (Some(MusicTrack::MechPulse), 0.0, 0.0),
             (17, 0) => (Some(MusicTrack::SoldierPulse), 1.0, -0.1),
@@ -1335,6 +1340,7 @@ pub fn update_music(
         MusicTrack::Victory => 0.55,
         MusicTrack::Satan | MusicTrack::HellChase => 0.47,
         MusicTrack::SatanChant
+        | MusicTrack::HellPulse
         | MusicTrack::MechPulse
         | MusicTrack::SoldierPulse
         | MusicTrack::AlienCreepy => 0.31,
@@ -1413,6 +1419,7 @@ pub fn update_music(
             MusicTrack::Victory => Some(&bank.music_victory),
             MusicTrack::Satan => Some(&bank.music_satan),
             MusicTrack::SatanChant => Some(&bank.music_satan_chant),
+            MusicTrack::HellPulse => Some(&bank.music_hell_pulse),
             MusicTrack::HellChase => Some(&bank.music_hell_chase),
             MusicTrack::MechPulse => Some(&bank.music_mech_pulse),
             MusicTrack::SoldierPulse => Some(&bank.music_soldier_pulse),
@@ -1455,6 +1462,7 @@ pub(crate) mod tests {
             music_boss: Handle::default(),
             music_satan: Handle::default(),
             music_satan_chant: Handle::default(),
+            music_hell_pulse: Handle::default(),
             music_hell_chase: Handle::default(),
             music_mech_pulse: Handle::default(),
             music_soldier_pulse: Handle::default(),

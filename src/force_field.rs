@@ -94,6 +94,19 @@ impl ForceField {
         }
     }
 
+    /// `forceFieldWorldDestroyer` (`DoodadType.ForceFieldHell = 87`, `SatanForceField.cs`):
+    /// starts at `startScale = 5.0`, `growSpeed = 3.0`, `maxScale = 256.0`,
+    /// invulnerable (`isWorldDestroyer`), and immediately calls `SetMassive()`.
+    pub fn world_destroyer(is_hard: bool) -> Self {
+        Self {
+            life: f32::INFINITY,
+            scale: 5.0,
+            grow: 3.0 * if is_hard { 1.25 } else { 1.0 },
+            max_scale: 256.0,
+            ..Self::shield()
+        }
+    }
+
     fn is_endless(&self) -> bool {
         self.life.is_infinite()
     }
@@ -118,6 +131,34 @@ impl ForceField {
 
     fn opacity(&self) -> f32 {
         (self.life / FADE_TIME).min(1.0)
+    }
+}
+
+/// `Map.PlaceDoodad` for `DoodadType.ForceFieldHell (87)` (`Map.cs:5144-5154`):
+/// spawns `forceFieldWorldDestroyer` immediately, shifting its column forward by
+/// `first_col - 8` when restarting from a horizontal super checkpoint ahead of it.
+pub fn spawn_level_force_fields(
+    commands: &mut Commands,
+    art: Option<&FieldArt>,
+    level: &crate::level::LevelData,
+    is_hard: bool,
+) {
+    const FORCE_FIELD_HELL: u16 = 87;
+    for d in &level.doodads {
+        if d.dtype != FORCE_FIELD_HELL {
+            continue;
+        }
+        let mut col = d.x;
+        if let Some((sc_col, _)) = level.start
+            && sc_col > col
+        {
+            col += level.first_col as i32 - 8;
+        }
+        let at = Vec2::new(
+            col as f32 * crate::parallax::TILE,
+            d.y as f32 * crate::parallax::TILE,
+        );
+        raise_field(commands, art, at, ForceField::world_destroyer(is_hard));
     }
 }
 
@@ -519,6 +560,6 @@ pub struct ForceFieldPlugin;
 impl Plugin for ForceFieldPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(Material2dPlugin::<FieldMaterial>::default())
-            .add_systems(Startup, load_field);
+            .add_systems(PreStartup, load_field);
     }
 }

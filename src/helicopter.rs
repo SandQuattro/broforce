@@ -352,6 +352,7 @@ fn spawn_helicopter(
 pub fn board_helicopters(
     mut commands: Commands,
     grid: Res<TerrainGrid>,
+    level: Option<Res<crate::level::LevelData>>,
     sprites: Option<Res<ExtractionSprites>>,
     mut end: ResMut<ExtractionState>,
     mut helicopters: Query<(&mut Helicopter, &Transform), Without<Player>>,
@@ -359,13 +360,14 @@ pub fn board_helicopters(
         &mut Player,
         &mut Transform,
         Option<&PlayerIntro>,
-        Option<&PlayerLife>,
+        Option<&mut PlayerLife>,
     )>,
 ) {
     if let (Some(sprites), Some(order)) = (sprites, end.order.take()) {
         spawn_helicopter(&mut commands, &sprites, &grid, order, end.flights == 0);
         end.flights += 1;
     }
+    let only_triggers_win = level.as_deref().is_some_and(|l| l.meta.only_triggers_win);
     let mut hero = heroes.single_mut().ok();
     for (mut heli, tf) in &mut helicopters {
         let at = tf.translation.truncate();
@@ -375,9 +377,17 @@ pub fn board_helicopters(
                 pickup: heli.pickup,
                 delay: NEXT_DELAY,
             });
-            if let (Some(_), Some((_, hero, ..))) = (heli.rider.take(), &mut hero) {
+            if let (Some(_), Some((_, hero, _, life))) = (heli.rider.take(), &mut hero) {
                 hero.translation.z = Z_PLAYER;
-                end.fall_off();
+                if end.phase == ExtractionPhase::FakeRide {
+                    // `HeroController.DetachHeroFromHelicopter`: `SetInvulnerable(0.5f)`.
+                    if let Some(life) = life.as_deref_mut() {
+                        life.invuln = 0.5;
+                    }
+                    end.fall_off_fake();
+                } else {
+                    end.fall_off();
+                }
             }
             if end.is_over() {
                 end.view = Some(FlightView::Rises);
@@ -386,7 +396,7 @@ pub fn board_helicopters(
         let Some((player, hero, intro, life)) = &mut hero else {
             continue;
         };
-        let is_away = intro.is_some_and(|i| i.pending) || life.is_some_and(|life| life.dead);
+        let is_away = intro.is_some_and(|i| i.pending) || life.as_deref().is_some_and(|l| l.dead);
         let feet = feet_of(hero, SPRITE_OFFSET_Y);
         let top = heli.ladder_top(at);
         let is_there = LADDER_ZONE.touches(feet - top, Vec2::ZERO);
@@ -397,7 +407,11 @@ pub fn board_helicopters(
             player.vel.y = 0.0;
             heli.rider = Some(seat - top);
             heli.leave(&grid, at);
-            end.fly_away(feet);
+            if only_triggers_win {
+                end.fly_away_fake(feet);
+            } else {
+                end.fly_away(feet);
+            }
         }
     }
 }

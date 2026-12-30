@@ -519,6 +519,7 @@ def read_map_data(r: Reader) -> dict:
             "acid_barrel": round(acid_barrel_prob, 4),
         },
         "ammo_crates": spawn_ammo_crates,
+        "only_triggers_win": only_triggers_win,
         "fg": fg,
         "bg": bg,
         "triggers": triggers,
@@ -556,29 +557,71 @@ QUICK_TRIGGERS = {
     (55, 4): (8, "SpawnMooks 0.0 {col} {sky} 0 2 1 32 16 0 0"),
     (55, 5): (0, "SpawnMooks 0.0 {col} {sky} 2 0 1 32 16 0 0"),
     (55, 6): (3, "SpawnMooks 0.0 {col} {row} 0 1 0 0 0 1 0"),
+    (55, 7): (0, "AmmoCrate 0.0 {col} {drop_row}"),
+    (82, 0): (0, "SpawnMooks 0.0 {col} {row} 0 4 0 0 0 0 0 1"),
     (82, 3): (0, "Bombardment 0.0 {col} {row} 0 1 0"),
     (82, 4): (5, "Bombardment 0.0 {col} {row} 0 1 0"),
     (82, 5): (0, "Bombardment 0.0 {col} {row} 0 2 0"),
     (82, 6): (5, "Bombardment 0.0 {col} {row} 0 2 0"),
     (82, 7): (-3, "Bombardment 0.0 {col} {row} 0 2 0"),
     (82, 8): (10, "Bombardment 0.0 {col} {row} 0 2 0"),
+    (82, 10): (9, "SpawnMooks 0.04 {col} {row} 0 0 0 0 0 0 0 1 0 1"),
+    (82, 12): (-6, "SpawnMooks 1.0 {col} {row} 0 0 0 0 0 0 0 1 0 1"),
+    (82, 13): (2, "SpawnMooks 2.0 {col} {row} 0 0 0 0 0 0 0 1 0 1"),
+    (82, 15): (5, "SpawnMooks 0.04 {col} {row} 0 0 0 0 0 0 0 1 0 1"),
     (82, 16): (13, "Bombardment 0.0 {col} {row} 0 2 0"),
     (82, 17): (16, "Bombardment 0.0 {col} {row} 0 2 0"),
+}
+# `UndeadMooksDoodad`: `(collumnSize // 2, rowSize // 2)` overrides `(2, 3)` of `BombardmentDoodad`.
+QUICK_TRIGGER_HALF_EXTENTS = {
+    (82, 0): (1, 5),
+    (82, 10): (1, 7),
+    (82, 12): (1, 7),
+    (82, 13): (1, 7),
+    (82, 15): (1, 7),
 }
 # `ParadropDooadad.Setup` runs before the camera, while `SortOfFollow.maxY` is 1000.
 PARADROP_ROW = 65
 
 
 def quick_trigger(d: dict) -> list[str]:
-    """`BombardmentDoodad.Setup` and `ParadropDooadad.Setup`."""
+    """`BombardmentDoodad.Setup`, `ParadropDooadad.Setup`, `UndeadMooksDoodad.Setup`, and `AirdropTriggerDoodad.Setup`."""
     kind = (d["type_id"], d["variation"])
     offset, action = QUICK_TRIGGERS[kind]
+    half_c, half_r = QUICK_TRIGGER_HALF_EXTENTS.get(kind, (2, 3))
     col, row = d["col"], d["row"]
+    if kind == (55, 7):
+        return [
+            f"TRIGGER Area {col - 1} {row - 4} {col + 1} {row + 12} 0 0",
+            "ACTION " + action.format(col=col + offset, drop_row=row + 26),
+        ]
     when = "OnScreen" if kind == (55, 6) else "Area"
+    half_c, half_r = (1, 5) if kind == (82, 0) else (2, 3)
     return [
-        f"TRIGGER {when} {col - 2} {row - 3} {col + 2} {row + 3} 0 0",
+        f"TRIGGER {when} {col - half_c} {row - half_r} {col + half_c} {row + half_r} 0 0",
         "ACTION " + action.format(col=col + offset, row=row, sky=PARADROP_ROW),
     ]
+
+
+def format_spawn_mooks(a: dict) -> str:
+    """Serialize `SpawnMooksActionInfo` preserving compact format for existing levels."""
+    delay = a.get("time_offset", 0.0)
+    para = 1 if a.get("parachute") else 0
+    undead = int(bool(a.get("spawn_undead")))
+    boomer = int(bool(a.get("spawn_boomer")))
+    satan = int(bool(a.get("spawn_satan")))
+    if boomer or satan:
+        tail = f" {undead} {boomer} {satan}"
+    elif undead:
+        tail = " 1"
+    else:
+        tail = ""
+    return (
+        f"ACTION SpawnMooks {delay} {a['col']} {a['row']} "
+        f"{a.get('mooks', 0)} {a.get('suicide_mooks', 0)} {para} "
+        f"{a.get('x_range', 0)} {a.get('y_range', 0)} "
+        f"{int(a['is_alert'])} {int(a['spawn_truck'])}{tail}"
+    )
 
 
 # Doodads whose units take the orders of a `CharacterAction`: Satan, the mooks,
@@ -590,6 +633,8 @@ CALLS = {
     "DestroyUnit": (4,),
     "DestroyCharacter": (4, 5, 6),
     "QuietDeath": (5, 42),
+    "Activate": (74,),
+    "Deactivate": (74,),
 }
 SPAWN_RESOURCES = {
     "Aliens/ZAlienFaceHugger": "AlienFaceHugger",
@@ -681,13 +726,14 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
 
     bloom = " bloom={},{}".format(*lvl["bloom"]) if lvl["bloom"] else ""
     music = f" music={lvl['music_type']}" if lvl["music_type"] else ""
+    only_win = " only_triggers_win=1" if lvl.get("only_triggers_win") else ""
     lines.append(
         f"META theme={lvl['theme']} spawn_mode={lvl['hero_spawn_mode']} "
         f"suicide_mook={lvl['probs']['suicide_mook']} big_mook={lvl['probs']['big_mook']} "
         f"oil={lvl['probs']['oil_barrel']} propane={lvl['probs']['propane']} "
         f"acid={lvl['probs']['acid_barrel']} "
         f"ammo_crates={int(lvl['ammo_crates'])} "
-        f"weather={lvl['weather_type']} ambience={lvl['ambience']}{music}{bloom}"
+        f"weather={lvl['weather_type']} ambience={lvl['ambience']}{music}{bloom}{only_win}"
     )
 
     for d in lvl["doodads"]:
@@ -695,9 +741,22 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             continue
         lines.append(f"DOODAD {d['col']} {d['row']} {d['type_id']} {d['variation']}")
 
-    # The levels never enable a trigger that starts disabled.
-    kinds = ("Area", "OnScreen", "Time", "Entity", "CheckTerrain")
-    triggers = [tr for tr in lvl["triggers"] if tr["type"] in kinds and tr["start_enabled"]]
+    kinds = ("Area", "OnScreen", "Time", "Entity", "CheckTerrain", "Variable")
+    activated_names = {
+        a["trigger_name"].upper()
+        for tr in lvl["triggers"]
+        for a in tr["actions"]
+        if not a.get("only_hard")
+        and a["type"] == "LevelEvent"
+        and a.get("level_action_type") == 4
+        and a.get("trigger_name")
+    }
+    triggers = [
+        tr
+        for tr in lvl["triggers"]
+        if tr["type"] in kinds
+        and (tr["start_enabled"] or tr["name"].upper() in activated_names)
+    ]
     for tr in triggers:
         bl_c, bl_r = tr["bottom_left"]
         ur_c, ur_r = tr["upper_right"]
@@ -712,6 +771,10 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             extra = f" {1 if tr['is_terrain_empty'] else 0}"
         elif tr["type"] == "Entity" and len(tagged) > 1:
             extra = "".join(f" {d['col']} {d['row']}" for d in tagged[1:])
+        elif tr["type"] == "Variable":
+            extra = f" {tr['eval_value']} {1 if tr['eval_smaller'] else 0} {tr['variable_name']}"
+        if not tr["start_enabled"]:
+            extra += " disabled"
         lines.append(
             f"TRIGGER {tr['type']} {bl_c} {bl_r} {ur_c} {ur_r} {once} {brotality}{extra}"
         )
@@ -725,14 +788,7 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             if t in ("Collapse", "Explosion"):
                 lines.append(f"ACTION {t} {delay} {a['col']} {a['row']} {a.get('damage', 0)}")
             elif t == "SpawnMooks":
-                para = 1 if a.get("parachute") else 0
-                undead = " 1" if a.get("spawn_undead") else ""
-                lines.append(
-                    f"ACTION SpawnMooks {delay} {a['col']} {a['row']} "
-                    f"{a.get('mooks', 0)} {a.get('suicide_mooks', 0)} {para} "
-                    f"{a.get('x_range', 0)} {a.get('y_range', 0)} "
-                    f"{int(a['is_alert'])} {int(a['spawn_truck'])}{undead}"
-                )
+                lines.append(format_spawn_mooks(a))
             elif t == "Bombardment":
                 rep = 1 if a.get("repeat") else 0
                 # `CreateScriptedBombardment`: 1 falls aslant, 2 from above.
@@ -757,6 +813,9 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             elif t == "SpawnBlock" and a["ground_type"] == 81:  # StandardCage
                 assert a["disturbed"], "a cage without a parachute is not ported"
                 lines.append(f"ACTION Cage {delay} {a['col']} {a['row']}")
+            elif t == "SpawnBlock" and a["ground_type"] == 73:  # AmmoCrate
+                assert a["disturbed"], "an ammo crate without a parachute is not ported"
+                lines.append(f"ACTION AmmoCrate {delay} {a['col']} {a['row']}")
             elif t == "SpawnResource" and a.get("resource") in SPAWN_RESOURCES:
                 kind = SPAWN_RESOURCES[a["resource"]]
                 lines.append(f"ACTION SpawnAlien {delay} {a['col']} {a['row']} {kind}")
@@ -778,12 +837,27 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                             if cell not in actor_cells:
                                 actor_cells.append(cell)
                 orders = [order(command) for command in a["commands"]]
-                if not actor_cells or None in orders:
+                if None in orders:
                     print(f"  not ported: orders for {a['character_tag']!r} of {lvl['name']!r}")
+                    continue
+                if not actor_cells:
+                    # `CharacterAction.Start`: if no doodad in the level carries the tag at
+                    # all (orphaned editor tag like `FlameMook` in `Gates - with souls`),
+                    # `Map.GetDoodadsByTag` returns empty and the action finishes immediately.
+                    want = a["character_tag"].upper()
+                    has_any = any(
+                        d["tag"] and d["tag"].upper() == want and not d["only_hard"]
+                        for d in lvl["doodads"]
+                    )
+                    if has_any:
+                        print(f"  not ported: orders for {a['character_tag']!r} of {lvl['name']!r}")
                     continue
                 for col, row in actor_cells:
                     lines.append(f"ACTION Orders {delay} {col} {row} {' '.join(orders)}")
             elif t == "ExecuteFunction":
+                if a.get("on_bros") and a.get("function") == "SetImmuneToOutOfBounds":
+                    lines.append(f"ACTION CallBros {delay} {a['function']}")
+                    continue
                 callees = doodads_tagged(lvl, a["entity"], CALLS.get(a["function"], ()))
                 if not callees:
                     print(f"  not ported: {a['function']} of {a['entity']!r} of {lvl['name']!r}")
@@ -828,6 +902,12 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             elif t == "LevelEvent" and a.get("level_action_type") == 19:  # CallHellPortal
                 col, row = a["pos"] or (0, 0)
                 lines.append(f"ACTION CallHellPortal {delay} {col} {row}")
+            elif t == "LevelEvent" and a.get("level_action_type") == 21:  # CallLaserBeam
+                c1, r1 = a["pos"] or (0, 0)
+                c2, r2 = a["pos2"] or (0, 0)
+                lines.append(
+                    f"ACTION CallLaserBeam {delay} {c1} {r1} {c2} {r2} {int(a['target_heli'])}"
+                )
             elif t == "LevelEvent" and a.get("level_action_type") == 22:  # SetCameraZoom
                 lines.append(f"ACTION CameraZoom {delay} {a['value1']} {a['value2']}")
             elif t == "LevelEvent" and a.get("level_action_type") == 23:  # DamageUnit
@@ -842,8 +922,9 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 # SwitchToBossMusic, SwitchToOminousMusic, DamageUnit
                 if a.get("level_action_type") in (3, 17, 23):
                     arg = a["int1"]
-                if a.get("level_action_type") == 5:  # DeactivateTrigger
-                    arg = [x["name"] for x in triggers].index(a["trigger_name"])
+                if a.get("level_action_type") in (4, 5):  # ActivateTrigger / DeactivateTrigger
+                    want = a["trigger_name"].upper()
+                    arg = next(i for i, x in enumerate(triggers) if x["name"].upper() == want)
                 if a.get("level_action_type") == 7:  # LevelEndSuccessSilent
                     arg = int(a.get("instant", False))
                 if a.get("level_action_type") in (26, 27):  # FadeFromBlack / FadeToBlack
@@ -869,14 +950,7 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             t = a["type"]
             delay = a.get("time_offset", 0.0)
             if t == "SpawnMooks":
-                para = 1 if a.get("parachute") else 0
-                undead = " 1" if a.get("spawn_undead") else ""
-                lines.append(
-                    f"ACTION SpawnMooks {delay} {a['col']} {a['row']} "
-                    f"{a.get('mooks', 0)} {a.get('suicide_mooks', 0)} {para} "
-                    f"{a.get('x_range', 0)} {a.get('y_range', 0)} "
-                    f"{int(a['is_alert'])} {int(a['spawn_truck'])}{undead}"
-                )
+                lines.append(format_spawn_mooks(a))
             elif t in ("Collapse", "Explosion"):
                 lines.append(f"ACTION {t} {delay} {a['col']} {a['row']} {a.get('damage', 0)}")
             else:
@@ -944,8 +1018,13 @@ def main() -> None:
                 3: "level_hell_tomb",
                 4: "level_hell_temple",
                 5: "level_hell_trench",
+                6: "level_hell_satan_taunt",
                 7: "level_hell_portal",
+                8: "level_hell_deep_throat",
+                9: "level_hell_gates",
+                10: "level_hell_worm_trap",
                 11: "level_beefysatan",
+                12: "level_hell_satan_run",
                 13: "level_megasatan",
             },
         ),

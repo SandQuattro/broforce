@@ -14,25 +14,26 @@ use crate::assets::L1TerrainSprites;
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::bombardment::Bombardment;
+use crate::bone_worm::BoneWorm;
 use crate::boss_cutscene;
 use crate::bosses::{Elevator, GiantElevator};
 use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{
     Blaze, DoodadSprites, Mook, MookExtra, MookKind, PureEvil, SatanAi, spawn_mook_corpse,
-    spawn_mook_entity, spawn_parachuted_cage,
+    spawn_mook_entity, spawn_parachuted_ammo_crate, spawn_parachuted_cage,
 };
 use crate::enemies::ground_top_at;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
-use crate::level::{LevelData, TriggerActionDef, TriggerDef, TriggerKind};
+use crate::level::{BroCall, LevelData, TriggerActionDef, TriggerDef, TriggerKind};
 use crate::menu::{GameScreen, is_playing};
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::pathing::Cell;
 use crate::player::{
-    EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, PlayerLives, SPRITE_OFFSET_Y,
-    UnitBlast,
+    EnemyExplosion, Explosion, ImmuneToOutOfBounds, Player, PlayerIntro, PlayerLife, PlayerLives,
+    SPRITE_OFFSET_Y, UnitBlast,
 };
 use crate::scenes::{Acting, Call, Role};
 use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, crush_terrain_cell};
@@ -281,6 +282,9 @@ struct ActiveTextDisplay {
 #[derive(Resource, Debug)]
 pub struct TriggerRuntime {
     pub fired: Vec<bool>,
+    /// `Trigger.enabled`: initialized from `TriggerDef.start_enabled` and toggled
+    /// by `LevelEventActionType.ActivateTrigger (4)` / `DeactivateTrigger (5)`.
+    pub enabled: Vec<bool>,
     /// Initial `Map.IsBlockSolid` grid snapshots for `CheckTerrain` triggers
     /// (`TriggerFactory.CreateTrigger`).
     terrain_snapshots: Vec<Option<Vec<bool>>>,
@@ -315,6 +319,7 @@ impl Default for TriggerRuntime {
     fn default() -> Self {
         Self {
             fired: Vec::new(),
+            enabled: Vec::new(),
             terrain_snapshots: Vec::new(),
             entity_seen: Vec::new(),
             pending: Vec::new(),
@@ -407,6 +412,7 @@ impl TriggerRuntime {
         };
         *self = Self {
             fired: triggers.iter().enumerate().map(over).collect(),
+            enabled: triggers.iter().map(|tr| tr.start_enabled).collect(),
             ..default()
         };
     }
@@ -453,6 +459,7 @@ pub struct Cast<'w, 's> {
     mooks: Query<'w, 's, QuietVictim, NotHeroOrCam>,
     villagers: Query<'w, 's, QuietVillager, NotHeroOrCam>,
     evils: Query<'w, 's, TaggedEvil, NotHeroOrCam>,
+    worms: Query<'w, 's, &'static mut BoneWorm>,
 }
 
 impl Cast<'_, '_> {
@@ -491,7 +498,7 @@ pub fn update_triggers(
     fail: Option<Res<MissionFail>>,
     mut world: TriggerWorld,
     mut rng: Local<u32>,
-    player_q: Query<(&Transform, Option<&PlayerIntro>), With<Player>>,
+    player_q: Query<(Entity, &Transform, Option<&PlayerIntro>), With<Player>>,
     cam_q: Query<&Transform, (With<ParallaxCamera>, Without<Player>)>,
     tanks: Query<&MookTank>,
     altars: Query<&crate::hell_temple::BloodAltar>,
@@ -502,6 +509,9 @@ pub fn update_triggers(
     }
     if rt.fired.len() != level.triggers.len() {
         rt.fired.resize(level.triggers.len(), false);
+    }
+    if rt.enabled.len() != level.triggers.len() {
+        rt.enabled = level.triggers.iter().map(|tr| tr.start_enabled).collect();
     }
     if rt.entity_seen.len() != level.triggers.len() {
         rt.entity_seen = level
@@ -537,7 +547,7 @@ pub fn update_triggers(
     rt.letterbox.elapsed += dt;
     rt.advance_cameras(dt);
 
-    let player_feet = player_q.single().ok().and_then(|(tf, intro)| {
+    let player_feet = player_q.single().ok().and_then(|(_, tf, intro)| {
         if intro.is_some_and(|i| i.pending) {
             None
         } else {
@@ -547,9 +557,9 @@ pub fn update_triggers(
     let cam = cam_q.single().ok();
     let cam_pos = cam.map(|tf| tf.translation.truncate());
 
-    // 1) Evaluate unfired triggers.
+    // 1) Evaluate unfired enabled triggers.
     for (idx, tr) in level.triggers.iter().enumerate() {
-        if rt.fired[idx] {
+        if !rt.enabled[idx] || rt.fired[idx] {
             continue;
         }
         let triggered = match &tr.kind {
@@ -584,6 +594,10 @@ pub fn update_triggers(
                             && !mook.alive
                         {
                             any_dead = true;
+                        } else if let Ok(worm) = cast.worms.get(actor)
+                            && !worm.is_alive()
+                        {
+                            any_dead = true;
                         }
                     } else if seen[k] {
                         any_dead = true;
@@ -592,6 +606,15 @@ pub fn update_triggers(
                 any_dead
             }
             TriggerKind::Altar(cell) => altars.iter().any(|a| a.cell == *cell && a.triggered),
+            TriggerKind::Variable {
+                name,
+                value,
+                smaller,
+            } => match rt.variables.get(name) {
+                Some(&cur) if !*smaller => cur >= *value,
+                Some(&cur) => cur <= *value,
+                None => !*smaller && *value < 0.0,
+            },
             TriggerKind::CheckTerrain { is_terrain_empty } => rt
                 .terrain_snapshots
                 .get(idx)
@@ -702,52 +725,98 @@ pub fn update_triggers(
                 alert,
                 truck,
                 undead,
+                boomer,
+                satan,
                 ..
             } => {
                 if undead {
-                    crate::warlock::spawn_portals(
-                        &mut commands,
-                        world.doodad_sprites.as_deref(),
-                        &world.grid,
-                        col,
-                        row,
-                        mooks,
-                        suicide_mooks,
-                        8,
-                        3,
-                        0.333,
-                        &mut rng,
-                    );
-                    continue;
-                }
-                let Some(sprites) = world.doodad_sprites.as_deref() else {
-                    continue;
-                };
-                if truck {
-                    let at = corner((col, row));
-                    if let Some(feet) = cam.and_then(|cam| truck_place(&world.grid, cam, at)) {
-                        // The trucks of the level lie below it.
-                        spawn_truck(&mut commands, sprites, feet, Z_TRUCK + 0.9);
+                    if mooks > 0 || suicide_mooks > 0 {
+                        crate::warlock::spawn_portals(
+                            &mut commands,
+                            world.doodad_sprites.as_deref(),
+                            &world.grid,
+                            col,
+                            row,
+                            mooks,
+                            suicide_mooks,
+                            false,
+                            8,
+                            3,
+                            0.333,
+                            &mut rng,
+                        );
                     }
-                    continue;
-                }
-                let range = Vec2::new(x_range, y_range);
-                // `Mook.Start`: nobody sees a parachute open.
-                let sky = cam.filter(|_| parachute).map(|cam| {
-                    let (middle, half) = (cam.translation.truncate(), view_half(cam));
-                    Rect::from_center_half_size(middle, half)
-                });
-                for (kind, count) in [
-                    (MookKind::Regular, mooks),
-                    (MookKind::Suicide, suicide_mooks),
-                ] {
-                    for i in 0..count {
-                        let mut feet = corner((col, row)) + place_in_row(i, count, range, &mut rng);
-                        if let Some(view) = sky.filter(|v| v.min.x < feet.x && feet.x < v.max.x) {
-                            feet.y = feet.y.max(view.max.y + 4.0);
+                    if boomer {
+                        crate::warlock::spawn_portals(
+                            &mut commands,
+                            world.doodad_sprites.as_deref(),
+                            &world.grid,
+                            col,
+                            row,
+                            0,
+                            0,
+                            true,
+                            2,
+                            0,
+                            0.333,
+                            &mut rng,
+                        );
+                    }
+                } else if truck {
+                    if let Some(sprites) = world.doodad_sprites.as_deref() {
+                        let at = corner((col, row));
+                        if let Some(feet) = cam.and_then(|cam| truck_place(&world.grid, cam, at)) {
+                            // The trucks of the level lie below it.
+                            spawn_truck(&mut commands, sprites, feet, Z_TRUCK + 0.9);
                         }
-                        spawn_mook_entity(&mut commands, sprites, feet, kind, parachute, alert);
                     }
+                } else if let Some(sprites) = world.doodad_sprites.as_deref() {
+                    let range = Vec2::new(x_range, y_range);
+                    // `Mook.Start`: nobody sees a parachute open.
+                    let sky = cam.filter(|_| parachute).map(|cam| {
+                        let (middle, half) = (cam.translation.truncate(), view_half(cam));
+                        Rect::from_center_half_size(middle, half)
+                    });
+                    for (kind, count) in [
+                        (MookKind::Regular, mooks),
+                        (MookKind::Suicide, suicide_mooks),
+                    ] {
+                        for i in 0..count {
+                            let mut feet =
+                                corner((col, row)) + place_in_row(i, count, range, &mut rng);
+                            if let Some(view) = sky.filter(|v| v.min.x < feet.x && feet.x < v.max.x)
+                            {
+                                feet.y = feet.y.max(view.max.y + 4.0);
+                            }
+                            spawn_mook_entity(&mut commands, sprites, feet, kind, parachute, alert);
+                        }
+                    }
+                }
+                // `SpawnMooksAction.Start` (`SpawnMooksAction.cs:145-148`): runs after
+                // `spawnUndead`/`spawnTruck`, spawning `PureEvil` (`ZSatan`).
+                if satan
+                    && mooks == 0
+                    && let Some(sprites) = world.doodad_sprites.as_deref()
+                {
+                    let pos = corner((col, row))
+                        + Vec2::new(
+                            -x_range * 0.5 + x_range * next_unit(&mut rng),
+                            -y_range * 0.5 + y_range * next_unit(&mut rng),
+                        );
+                    let ground = ground_top_at(&world.grid, pos);
+                    let fade_in = cam.is_none_or(|c| {
+                        let (mid, half) = (c.translation.truncate(), view_half(c));
+                        (pos.x - mid.x).abs() <= half.x + 16.0
+                            && (ground - mid.y).abs() <= half.y + 16.0
+                    });
+                    crate::doodads::spawn_satan(
+                        &mut commands,
+                        sprites,
+                        pos,
+                        ground,
+                        fade_in,
+                        &mut world.vfx,
+                    );
                 }
             }
             TriggerActionDef::Bombardment {
@@ -817,14 +886,27 @@ pub fn update_triggers(
                     queue.0 = Some(card.id);
                 }
             }
+            // `LevelEventActionType.ActivateTrigger`.
+            TriggerActionDef::LevelEvent {
+                action_type: 4,
+                cutscene: index,
+                ..
+            } => {
+                if let Some(enabled) = rt.enabled.get_mut(index as usize) {
+                    *enabled = true;
+                }
+                if let Some(fired) = rt.fired.get_mut(index as usize) {
+                    *fired = false;
+                }
+            }
             // `LevelEventActionType.DeactivateTrigger`.
             TriggerActionDef::LevelEvent {
                 action_type: 5,
                 cutscene: index,
                 ..
             } => {
-                if let Some(fired) = rt.fired.get_mut(index as usize) {
-                    *fired = true;
+                if let Some(enabled) = rt.enabled.get_mut(index as usize) {
+                    *enabled = false;
                 }
             }
             TriggerActionDef::Weather {
@@ -854,6 +936,16 @@ pub fn update_triggers(
                     let corner = Vec2::new(col as f32, row as f32) * TILE;
                     spawn_parachuted_cage(&mut commands, sprites, art, corner);
                 }
+            }
+            TriggerActionDef::AmmoCrate { col, row, .. } => {
+                spawn_parachuted_ammo_crate(
+                    &mut commands,
+                    world.doodad_sprites.as_deref(),
+                    world.terrain_art.as_deref(),
+                    world.grid.is_hell,
+                    col,
+                    row,
+                );
             }
             TriggerActionDef::Walk {
                 col, row, seconds, ..
@@ -916,6 +1008,16 @@ pub fn update_triggers(
                                 villager,
                                 tf.translation.truncate(),
                             );
+                        }
+                    }
+                    Call::Activate => {
+                        if let Ok(mut worm) = cast.worms.get_mut(actor) {
+                            worm.activate(&mut world.sfx);
+                        }
+                    }
+                    Call::Deactivate => {
+                        if let Ok(mut worm) = cast.worms.get_mut(actor) {
+                            worm.deactivate();
                         }
                     }
                 }
@@ -1059,6 +1161,25 @@ pub fn update_triggers(
             TriggerActionDef::StopTriggerAction { action_name, .. } => {
                 rt.text_displays.retain(|d| d.action_name != action_name);
             }
+            TriggerActionDef::CallLaserBeam {
+                col,
+                row,
+                col2,
+                row2,
+                target_heli,
+                ..
+            } => {
+                let origin = Vec2::new(col as f32 * TILE, row as f32 * TILE);
+                let aim = Vec2::new(col2 as f32 * TILE, row2 as f32 * TILE);
+                crate::laser_beam::spawn_laser_beam(&mut commands, origin, aim, target_heli, 1.0);
+            }
+            TriggerActionDef::CallBros { function, .. } => match function {
+                BroCall::SetImmuneToOutOfBounds => {
+                    for (entity, ..) in &player_q {
+                        commands.entity(entity).insert(ImmuneToOutOfBounds);
+                    }
+                }
+            },
             TriggerActionDef::LevelEvent {
                 action_type,
                 cutscene,
@@ -1069,6 +1190,10 @@ pub fn update_triggers(
                         kind: action_type,
                         arg: cutscene,
                     });
+                }
+                // `LevelEventActionType.SatanLaugh (30)`: `Announcer.SatanLaugh`.
+                if action_type == 30 {
+                    emit_sfx(&mut world.sfx, Sfx::AnnouncerSatanLaugh);
                 }
                 // `LevelEventActionType.LevelEndSuccess`.
                 if action_type == 0
@@ -1309,6 +1434,7 @@ mod tests {
                 upper_right: (22, 22),
                 only_once: true,
                 needs_brotality: false,
+                start_enabled: true,
                 actions: vec![
                     TriggerActionDef::Collapse {
                         delay: 0.0,
@@ -1456,6 +1582,7 @@ mod tests {
                 upper_right: (0, 0),
                 only_once: true,
                 needs_brotality: false,
+                start_enabled: true,
                 actions,
             }],
             ..default()
@@ -1539,6 +1666,8 @@ mod tests {
             alert: !truck,
             truck,
             undead: false,
+            boomer: false,
+            satan: false,
         }]);
         app.init_resource::<DoodadSprites>();
         app.world_mut().resource_mut::<TerrainGrid>().cells[22].fill(2);
@@ -1559,6 +1688,8 @@ mod tests {
             alert: false,
             truck: false,
             undead: false,
+            boomer: false,
+            satan: false,
         }]);
         app.init_resource::<DoodadSprites>();
         app.update();
@@ -1611,6 +1742,8 @@ mod tests {
             alert,
             truck,
             undead: false,
+            boomer: false,
+            satan: false,
         };
         let levels = [
             (mooks(0, false, false, false), 1),
@@ -1709,6 +1842,8 @@ mod tests {
                 alert: false,
                 truck: false,
                 undead: false,
+                boomer: false,
+                satan: false,
             }]);
             app.init_resource::<DoodadSprites>();
             run(&mut app, 0.1);
@@ -1797,6 +1932,7 @@ mod tests {
                 upper_right: (0, 0),
                 only_once: false,
                 needs_brotality: false,
+                start_enabled: true,
                 actions: vec![boss_camera(false)],
             });
         run(&mut app, 1.5);
@@ -2156,6 +2292,7 @@ mod tests {
             upper_right: (0, 0),
             only_once,
             needs_brotality: false,
+            start_enabled: true,
             actions: vec![],
         };
         let triggers = [trigger(true), trigger(true), trigger(false)];
@@ -2279,6 +2416,7 @@ mod tests {
                 upper_right: (6, 4),
                 only_once: false,
                 needs_brotality: false,
+                start_enabled: true,
                 actions: vec![],
             });
         }

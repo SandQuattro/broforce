@@ -202,6 +202,7 @@ AUDIO_FROM_SHAREDSOUNDS: dict[str, str] = {
     "audio/satan_death.wav": "Beefy Satan Death1",
     "audio/music_action.wav": "Blue Sky Level Music (High Intensity)",
     "audio/music_boss.wav": "ExpendaBros - Level Music (High Intensity)",
+    "audio/music_hell_pulse.wav": "Satan",
 }
 
 AUDIO_FROM_MENUS: dict[str, str] = {

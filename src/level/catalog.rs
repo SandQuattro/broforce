@@ -426,6 +426,41 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::America,
         stage: 5,
     },
+    CampaignMission {
+        id: "level_hell_satan_taunt",
+        display_name: "54. SATAN TAUNT",
+        file: "levels/level_hell_satan_taunt.full",
+        territory: Territory::America,
+        stage: 6,
+    },
+    CampaignMission {
+        id: "level_hell_deep_throat",
+        display_name: "55. DEEP THROAT",
+        file: "levels/level_hell_deep_throat.full",
+        territory: Territory::America,
+        stage: 8,
+    },
+    CampaignMission {
+        id: "level_hell_gates",
+        display_name: "56. GATES OF SOULS",
+        file: "levels/level_hell_gates.full",
+        territory: Territory::America,
+        stage: 9,
+    },
+    CampaignMission {
+        id: "level_hell_worm_trap",
+        display_name: "57. WORM TRAP",
+        file: "levels/level_hell_worm_trap.full",
+        territory: Territory::America,
+        stage: 10,
+    },
+    CampaignMission {
+        id: "level_hell_satan_run",
+        display_name: "58. SATAN RUN",
+        file: "levels/level_hell_satan_run.full",
+        territory: Territory::America,
+        stage: 12,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

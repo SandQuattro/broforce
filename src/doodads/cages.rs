@@ -165,9 +165,21 @@ fn spawn_cage(
 #[derive(Component)]
 pub struct CageCanopy;
 
+/// The parachute canopy over a falling airdropped ammo crate (`CrateBlock.parachute`).
+#[derive(Component)]
+pub struct CrateCanopy;
+
+/// Attached to a falling ammo crate while its parachute was spawned.
+#[derive(Component, Clone, Copy)]
+pub struct CrateParachute {
+    pub canopy: Entity,
+}
+
 /// The middle of the canopy and of its collider over the middle of the cage.
 const CANOPY: Vec2 = Vec2::new(0.0, 24.0);
 const CANOPY_SHELL: Vec2 = Vec2::new(0.0, 28.0);
+/// Canopy offset above a single 16x16 ammo crate (`CrateBlock.parachute`).
+const CRATE_CANOPY: Vec2 = Vec2::new(0.0, 18.0);
 
 /// `TriggerManager.CreateScriptedBlock` of a cage: its upper left cell is at
 /// `corner`.
@@ -191,11 +203,45 @@ pub fn spawn_parachuted_cage(
     commands.entity(cage).add_child(canopy);
 }
 
+/// `AirdropTriggerDoodad` / `TriggerManager.CreateScriptedBlock` (`GroundType.AmmoCrate`,
+/// `disturbed = true`): spawns a falling wooden ammo crate descending under a parachute.
+pub fn spawn_parachuted_ammo_crate(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    terrain: Option<&L1TerrainSprites>,
+    is_hell: bool,
+    col: i32,
+    row: i32,
+) {
+    use crate::terrain::{AMMO_CRATE, FallingBlock, loose_sprite};
+
+    let pos = Vec2::new(col as f32, row as f32) * TILE;
+    let look = terrain.map(|art| loose_sprite(art, is_hell, 18, AMMO_CRATE));
+    let tf = Transform::from_translation(pos.extend(crate::vfx::Z_VFX + 0.45));
+    let canopy_tf = Transform::from_translation(CRATE_CANOPY.extend(-0.002));
+    let canopy_look = sprites.map(canopy_sprite).unwrap_or_default();
+    let canopy = commands.spawn((canopy_look, canopy_tf, CrateCanopy)).id();
+    let crate_ent = commands
+        .spawn((
+            FallingBlock {
+                vel_y: 0.0,
+                raw: 18,
+                variant: AMMO_CRATE,
+                home: (col.max(0) as usize, row.max(0) as usize),
+            },
+            CrateParachute { canopy },
+            look.unwrap_or_default(),
+            tf,
+        ))
+        .id();
+    commands.entity(crate_ent).add_child(canopy);
+}
+
 /// `Parachute.Damage`: without it the cage falls to pieces on the ground. It can also
-/// be shot to pieces on its way.
+/// be shot to pieces on its way. Also detaches `CrateCanopy` on airdropped ammo crates.
 pub fn strike_canopies(
     mut blows: Blows,
-    canopies: Query<(Entity, &GlobalTransform), With<CageCanopy>>,
+    canopies: Query<(Entity, &GlobalTransform), Or<(With<CageCanopy>, With<CrateCanopy>)>>,
     mut cages: Query<(&mut Cage, &GlobalTransform)>,
 ) {
     let mut falling: Vec<_> = cages

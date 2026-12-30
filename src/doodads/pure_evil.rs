@@ -93,10 +93,39 @@ pub(super) fn spawn_pure_evil(
     pos: Vec2,
     ground_y: f32,
 ) -> Entity {
+    spawn_satan(commands, sprites, pos, ground_y, false, &mut None)
+}
+
+/// `Satan.Start` / `Satan.FadeInMysteriously`: spawns `PureEvil` (`ZSatan`) on
+/// `ground_y`; when `fade_in` is true, plays the 18-frame row-1 materialization
+/// (`Satan.cs:26-38, 222-233`) with 3 `EvilSpunk` wisps.
+pub fn spawn_satan(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    pos: Vec2,
+    ground_y: f32,
+    fade_in: bool,
+    vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+) -> Entity {
+    let mut ai = SatanAi::new(pos.x);
+    let rect = if fade_in {
+        ai.fade_in_frames = 18;
+        ai.invuln = 0.2;
+        emit_vfx(
+            vfx,
+            VfxEvent::EvilSpunk {
+                pos: Vec2::new(pos.x, ground_y),
+                count: 3,
+            },
+        );
+        frame_rect(17, 1, 32.0)
+    } else {
+        frame_rect(0, 0, 32.0)
+    };
     let evil = commands.spawn((
         Sprite {
             image: sprites.satan.clone(),
-            rect: Some(frame_rect(0, 0, 32.0)),
+            rect: Some(rect),
             custom_size: Some(Vec2::splat(32.0)),
             ..default()
         },
@@ -107,7 +136,7 @@ pub(super) fn spawn_pure_evil(
             vel_y: 0.0,
             anim_counter: 0.0,
         },
-        SatanAi::new(pos.x),
+        ai,
     ));
     evil.id()
 }

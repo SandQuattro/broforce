@@ -54,12 +54,12 @@ pub use blindness::{BLIND_TIME, BlindPulse, Stray, apply_blind_pulses, run_blind
 pub(crate) use blindness::{blind, stun};
 pub(crate) use brutes::batter_mook;
 pub use brutes::update_brute_charges;
-#[cfg(test)]
-pub use cages::SaveMeBubble;
 pub use cages::{
-    CAGE_HALF, Cage, Rescue, spawn_parachuted_cage, strike_canopies, update_rescue,
-    update_rescue_cages, update_saveme_bubbles,
+    CAGE_HALF, Cage, Rescue, spawn_parachuted_ammo_crate, spawn_parachuted_cage, strike_canopies,
+    update_rescue, update_rescue_cages, update_saveme_bubbles,
 };
+#[cfg(test)]
+pub use cages::{CrateCanopy, CrateParachute, SaveMeBubble};
 #[cfg(test)]
 pub use checkpoints::CheckpointFlag;
 pub use checkpoints::{Checkpoint, update_checkpoint_flags, update_checkpoints};
@@ -126,6 +126,7 @@ use cages::spawn_level_cage;
 use checkpoints::{spawn_air_drop, spawn_checkpoint};
 use mook_spawn::pick_mook_kind;
 use pure_evil::spawn_pure_evil;
+pub use pure_evil::spawn_satan;
 
 pub const Z_DOODAD: f32 = -120.0;
 
@@ -624,8 +625,14 @@ pub fn spawn_doodads(
                     6 => MookKind::HellBigGuy,
                     8 | 9 => MookKind::LostSoul,
                     10 => MookKind::SoulCatcher,
-                    12 => {
-                        bury_bone_worm(commands, sprites, Vec2::new(pos.x, ground));
+                    12 | 13 => {
+                        let worm = bury_bone_worm(
+                            commands,
+                            sprites,
+                            Vec2::new(pos.x, ground),
+                            d.variation == 13,
+                        );
+                        commands.entity(worm).insert(role);
                         continue;
                     }
                     _ => continue,
