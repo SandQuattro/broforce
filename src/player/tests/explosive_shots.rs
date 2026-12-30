@@ -56,6 +56,9 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
         "turret" => e.insert(WallOfGunsTurret {
             hp: 90,
             destroyed: false,
+            open_target: 16.0,
+            is_saw: false,
+            reversed: false,
             base_y: AT.y,
             open_y: AT.y,
             opened: true,

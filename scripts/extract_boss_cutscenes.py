@@ -36,6 +36,7 @@ RS_OUT = ROOT / "src" / "assets" / "boss_cutscenes.rs"
 # we ship. `HellCutscene2` (201, `level_megasatan`) has neither: the original shows
 # nothing for it.
 CARDS = {
+    102: "Intro_Boss_Elevator",
     104: "Intro_Boss_Goliath",
     105: "Intro_Boss_Heavy",
     106: "Intro_Boss_Helicockter",

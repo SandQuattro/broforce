@@ -609,6 +609,16 @@ def extract_biome_tiles_and_enemies() -> int:
         ("blood_altar_skull", "AltarSkull"),
         ("blood_altar_progress", "AltarSkull_BloodRitual_Progress_Anim"),
         ("blood_altar_anim", "AltarSkull_Blood_Anim_long"),
+        # `Vertical Boss Machine` (`ExperimentalTerrainBoss`, 54/0) & `Expendabros Boss Rail Vertical` (49/4).
+        ("boss_rail_vertical", "BossRail Vertical"),
+        ("boss_rail_circles", "Boss_RailCircles"),
+        ("rail_boss_blocks", "FinalBoss_Temp"),
+        ("rail_boss_blocks_destroyed", "FinalBossDestroyed_Temp"),
+        ("rail_boss_sheathed", "sheathedBlock"),
+        ("rail_boss_sheathed_destroyed", "sheathedBlock Destroyed"),
+        ("rail_boss_rocket_battery", "ExperimentalRocketCannonBattery"),
+        ("rail_boss_brovil_tv", "Brovil_TV_01"),
+        ("rail_boss_screen", "televisions2"),
     ]
     for out_name, tex_name in interactive_textures:
         tex = find_texture(tex_name)

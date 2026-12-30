@@ -16,7 +16,7 @@ use crate::beheading::Victim;
 use crate::bombardment::Bombardment;
 use crate::bone_worm::BoneWorm;
 use crate::boss_cutscene;
-use crate::bosses::{Elevator, GiantElevator};
+use crate::bosses::{Elevator, GiantElevator, WallOfGunsTurret};
 use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{
@@ -461,6 +461,7 @@ pub struct Cast<'w, 's> {
     villagers: Query<'w, 's, QuietVillager, NotHeroOrCam>,
     evils: Query<'w, 's, TaggedEvil, NotHeroOrCam>,
     worms: Query<'w, 's, &'static mut BoneWorm>,
+    walls_of_guns: Query<'w, 's, &'static mut WallOfGunsTurret>,
 }
 
 impl Cast<'_, '_> {
@@ -1014,6 +1015,8 @@ pub fn update_triggers(
                     Call::Activate => {
                         if let Ok(mut worm) = cast.worms.get_mut(actor) {
                             worm.activate(&mut world.sfx);
+                        } else if let Ok(mut turret) = cast.walls_of_guns.get_mut(actor) {
+                            turret.activate(&mut world.sfx);
                         }
                     }
                     Call::Deactivate => {

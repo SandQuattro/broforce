@@ -40,6 +40,7 @@ pub enum Lut {
     Hot,
     Lightning,
     DampCaveCity,
+    Factory,
 }
 
 /// On a camera whose picture gets other colours.

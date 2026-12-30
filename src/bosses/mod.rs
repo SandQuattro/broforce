@@ -7,6 +7,7 @@ mod elevators;
 mod giant_elevator;
 mod mammoth;
 mod mech;
+mod rail_boss;
 mod sandworm;
 mod wall_of_guns;
 
@@ -40,6 +41,9 @@ pub use giant_elevator::{
 };
 pub use mammoth::{MammothTankBoss, update_mammoth_tank};
 pub use mech::{MechState, MookMech, PilotedMech, update_pilotable_mechs};
+#[cfg(test)]
+pub use rail_boss::{BossRailSegment, WEAK_SPOT_MAX_HP};
+pub use rail_boss::{RailBoss, strike_rail_boss, update_rail_boss};
 pub use sandworm::{AlienSandwormBoss, SandwormPhase, update_sandworm};
 pub use wall_of_guns::{WallOfGunsTurret, update_walls_of_guns};
 
@@ -91,6 +95,16 @@ pub struct InteractiveSprites {
     pub boss_tank_right_cannon: Handle<Image>,
     pub boss_tank_tread_left: Handle<Image>,
     pub boss_tank_tread_right: Handle<Image>,
+    pub boss_rail_vertical: Handle<Image>,
+    pub boss_rail_circles: Handle<Image>,
+    pub rail_boss_blocks: Handle<Image>,
+    pub rail_boss_blocks_destroyed: Handle<Image>,
+    pub rail_boss_sheathed: Handle<Image>,
+    pub rail_boss_sheathed_destroyed: Handle<Image>,
+    pub rail_boss_rocket_battery: Handle<Image>,
+    pub rail_boss_brovil_tv: Handle<Image>,
+    pub rail_boss_screen: Handle<Image>,
+    pub saw_blade: Handle<Image>,
 }
 
 impl InteractiveSprites {
@@ -147,6 +161,25 @@ impl InteractiveSprites {
             boss_tank_right_cannon: opt("biomes/interactive/boss_tank_right_cannon.rgba", images),
             boss_tank_tread_left: opt("biomes/interactive/boss_tank_tread_left.rgba", images),
             boss_tank_tread_right: opt("biomes/interactive/boss_tank_tread_right.rgba", images),
+            boss_rail_vertical: opt("biomes/interactive/boss_rail_vertical.rgba", images),
+            boss_rail_circles: opt("biomes/interactive/boss_rail_circles.rgba", images),
+            rail_boss_blocks: opt("biomes/interactive/rail_boss_blocks.rgba", images),
+            rail_boss_blocks_destroyed: opt(
+                "biomes/interactive/rail_boss_blocks_destroyed.rgba",
+                images,
+            ),
+            rail_boss_sheathed: opt("biomes/interactive/rail_boss_sheathed.rgba", images),
+            rail_boss_sheathed_destroyed: opt(
+                "biomes/interactive/rail_boss_sheathed_destroyed.rgba",
+                images,
+            ),
+            rail_boss_rocket_battery: opt(
+                "biomes/interactive/rail_boss_rocket_battery.rgba",
+                images,
+            ),
+            rail_boss_brovil_tv: opt("biomes/interactive/rail_boss_brovil_tv.rgba", images),
+            rail_boss_screen: opt("biomes/interactive/rail_boss_screen.rgba", images),
+            saw_blade: opt("biomes/interactive/saw_blade.rgba", images),
         }
     }
 }
@@ -244,11 +277,16 @@ pub fn spawn_interactive_and_bosses(
         match d.dtype {
             48 if d.variation == 1 => giant_elevator::spawn(commands, sprites, grid, (d.x, d.y)),
             48 => elevators::spawn(commands, sprites, grid, (d.x, d.y)),
+            49 if d.variation == 4 => {
+                rail_boss::spawn_rail_segment(commands, sprites, (d.x, d.y), seq);
+                seq += 1;
+            }
+            54 if d.variation == 0 => {
+                rail_boss::spawn(commands, sprites, pos);
+            }
             47 => {
                 let z = next_z(Z_GADGET + 0.2, &mut seq);
-                // Variations 7 & 9 (`*Reversed*`) flip horizontally (`scale.x = -1`).
-                let reversed = matches!(d.variation, 7 | 9);
-                wall_of_guns::spawn(commands, sprites, pos, z, reversed);
+                wall_of_guns::spawn(commands, sprites, (d.x, d.y), pos, z, d.variation);
             }
             5 if d.variation == 6 || d.variation == 22 => {
                 let z = next_z(Z_MECH, &mut seq);

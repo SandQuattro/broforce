@@ -55,6 +55,7 @@ TERRITORIES = [
     ("indiaTerrain", "India"),
     ("southKoreaTerrain", "SouthKorea"),
     ("newGuineaTerrain", "NewGuinea"),
+    ("kazakhstanTerrain", "Kazakhstan"),
     ("ukraineTerrain", "Ukraine"),
     ("panamaTerrain", "Panama"),
     ("congoTerrain", "Congo"),
@@ -65,7 +66,6 @@ TERRITORIES = [
 # waits for Hell and not for a turn.
 MISSING = [
     "philippinesTerrain",
-    "kazakhstanTerrain",
     "hawaiiTerrain",
 ]
 
@@ -587,11 +587,12 @@ def main() -> None:
         )
         print(f"{name:>20} {len(points) // 3:35} triangles")
 
-    # Those of the territories are all convex.
+    # Convex colliders use their hull; non-convex ones (e.g. Kazakhstan) use mesh triangles.
     def collision(name: str, node: Node) -> None:
         collider = node.of("MeshCollider").read_typetree()
         if not collider["m_Convex"]:
-            raise SystemExit(f"the collider of {name} is not convex")
+            save_hit(name, surface(node))
+            return
         handler, _ = mesh_of(node.of("MeshCollider"), collider["m_Mesh"])
         corners = [point(node.world, v[:3]) for v in handler.m_Vertices]
         save_hit(
@@ -914,7 +915,7 @@ def write_table(
         "];",
         "",
         "/// `becomeTerrorBaseAtTurn` of the story territories that the port lacks:",
-        "/// the Philippines, Kazakhstan, and Hawaii.",
+        "/// the Philippines and Hawaii.",
         f"pub const MISSING_TURNS: [u32; {len(turns)}] = {turns};",
         "",
         "/// The sounds with variants, `<name>_<n>.wav`.",

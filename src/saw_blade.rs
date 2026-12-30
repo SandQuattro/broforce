@@ -108,14 +108,42 @@ pub fn mount_blade(
     z: f32,
 ) {
     let pos = Vec2::new(col as f32, row as f32) * TILE;
+    // `attatchToTerrain` is on for the left one alone.
+    let mut below = (row - ATTACH_DEPTH..row).rev().map(|row| (col, row));
+    let block = below.find(|&(col, row)| side < 0.0 && grid.is_solid(col, row));
     let sheet = if grid.is_hell {
         &sprites.saw_blade_hell
     } else {
         &sprites.saw_blade
     };
+    let spin = if grid.is_hell { HELL_SPIN } else { SPIN };
+    spawn_blade_pair(commands, sheet, pos, side, spin, block, z);
+}
+
+/// Mounts a saw blade + holder attached to a moving boss (`Vertical Boss Machine`),
+/// returning `(holder_entity, blade_entity)` so the boss can carry both until detached.
+pub fn mount_attached_blade(
+    commands: &mut Commands,
+    sheet: &Handle<Image>,
+    pos: Vec2,
+    side: f32,
+    z: f32,
+) -> (Entity, Entity) {
+    spawn_blade_pair(commands, sheet, pos, side, SPIN, None, z)
+}
+
+fn spawn_blade_pair(
+    commands: &mut Commands,
+    sheet: &Handle<Image>,
+    pos: Vec2,
+    side: f32,
+    spin: f32,
+    block: Option<(i32, i32)>,
+    z: f32,
+) -> (Entity, Entity) {
     let saw = SawBlade {
         side,
-        spin: (if grid.is_hell { HELL_SPIN } else { SPIN }) * side,
+        spin: spin * side,
         hp: HELD_HP,
         is_loose: false,
         vel: Vec2::ZERO,
@@ -137,20 +165,59 @@ pub fn mount_blade(
     };
     let at = Transform::from_translation(pos.extend(z));
     let blade = commands.spawn((saw, sprite, at)).id();
-    // `attatchToTerrain` is on for the left one alone.
-    let mut below = (row - ATTACH_DEPTH..row).rev().map(|row| (col, row));
-    let block = below.find(|&(col, row)| side < 0.0 && grid.is_solid(col, row));
     let sprite = Sprite {
         image: sheet.clone(),
         rect: Some(Rect::new(0.0, 32.0, 48.0, 48.0)),
         ..default()
     };
     let at = Transform::from_translation(pos.extend(z - 0.002));
-    commands.spawn((SawHolder { blade, block }, sprite, at));
+    let holder = commands
+        .spawn((SawHolder { blade, block }, sprite, at))
+        .id();
+    (holder, blade)
+}
+
+/// `BossBlockSawBlade.FireWeapon`: drops a loose spinning saw blade from a
+/// ceiling-mounted `WallOfGuns` turret (`var 5, 6, 7`).
+pub fn spawn_dropped_blade(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    is_hell: bool,
+    pos: Vec2,
+    side: f32,
+    z: f32,
+) {
+    let sheet = if is_hell {
+        &sprites.saw_blade_hell
+    } else {
+        &sprites.saw_blade
+    };
+    let saw = SawBlade {
+        side,
+        spin: (if is_hell { HELL_SPIN } else { SPIN }) * side,
+        hp: LOOSE_HP,
+        is_loose: true,
+        vel: Vec2::ZERO,
+        from: Vec2::new(cell_of(pos.x) as f32, cell_of(pos.y) as f32),
+        guard: 0.0,
+        tick: 0.0,
+        spark_delay: 0.0,
+        wet: 0.0,
+        look: 0,
+        has_bounced: false,
+        walls: WALLS,
+        last_wall: Vec2::ZERO,
+    };
+    let sprite = Sprite {
+        image: sheet.clone(),
+        rect: Some(frame_rect(0, 0, 32.0)),
+        flip_x: side < 0.0,
+        ..default()
+    };
+    commands.spawn((saw, sprite, Transform::from_translation(pos.extend(z))));
 }
 
 impl SawBlade {
-    #[cfg(test)]
     pub fn is_loose(&self) -> bool {
         self.is_loose
     }

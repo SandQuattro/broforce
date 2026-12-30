@@ -1714,6 +1714,28 @@ mod tests {
     }
 
     #[test]
+    fn kazakhstan_opens_and_accepts_helicopter_landing() {
+        let kz = index_of(Territory::Kazakhstan);
+        let earlier = TERRITORIES[..kz].iter();
+        let mut app = map_after(earlier.flat_map(|def| missions(def.territory)));
+        hear_the_news(&mut app);
+        assert_eq!(garrison(&mut app, Territory::Kazakhstan).len(), 6);
+        fly_to(&mut app, Territory::Kazakhstan);
+        assert_eq!(general_tells(&mut app), Some(Territory::Kazakhstan));
+        press(&mut app, &[KeyCode::KeyZ]);
+        assert_ne!(helicopter(&mut app).phase, Phase::Flying);
+        frames(&mut app, 3.0);
+        while app.world().resource::<Globe>().mission.is_none() {
+            frames(&mut app, FRAME);
+        }
+        let first_kz = CAMPAIGN_MISSIONS
+            .iter()
+            .position(|m| m.id == "level_kz_sawmill")
+            .unwrap();
+        assert_eq!(app.world().resource::<Globe>().mission, Some(first_kz));
+    }
+
+    #[test]
     fn the_rotor_stirs_up_leaves_or_dust_and_the_sea() {
         let mut app = map_after([]);
         let mut stirred_above = |place: [f32; 3]| {

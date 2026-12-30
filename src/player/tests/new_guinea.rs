@@ -116,7 +116,7 @@ fn move_camera(app: &mut App, pos: Vec2) {
 fn new_guinea_world_map_metadata_and_three_stage_progression() {
     assert_eq!(Territory::NewGuinea.theme(), BiomeTheme::BurningJungle);
     assert_eq!(Territory::NewGuinea.sky(), Sky::Burning);
-    assert_eq!(MISSING_TURNS, [5, 8, 11]);
+    assert_eq!(MISSING_TURNS, [5, 11]);
 
     let def = TERRITORIES
         .iter()
