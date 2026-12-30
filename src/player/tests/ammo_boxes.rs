@@ -100,7 +100,14 @@ fn the_first_levels_of_the_campaign_have_no_ammo_in_their_crates() {
         .collect();
     assert_eq!(
         without,
-        ["level1a", "level1", "level2b", "level2", "level_trucks"]
+        [
+            "level1a",
+            "level1",
+            "level2b",
+            "level2",
+            "level_trucks",
+            "level_panama_prelude",
+        ]
     );
 }
 

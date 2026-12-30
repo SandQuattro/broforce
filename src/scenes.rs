@@ -22,6 +22,8 @@ pub enum Call {
     GoUp,
     /// He is gone without a trace.
     DestroyUnit,
+    /// `Unit.QuietDeath`: turns a living mook silently into a corpse on the ground.
+    QuietDeath,
 }
 
 impl Call {
@@ -29,6 +31,7 @@ impl Call {
         match name {
             "GoUp" => Some(Self::GoUp),
             "DestroyUnit" | "DestroyCharacter" => Some(Self::DestroyUnit),
+            "QuietDeath" => Some(Self::QuietDeath),
             _ => None,
         }
     }

@@ -307,6 +307,13 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::Panama,
         stage: 0,
     },
+    CampaignMission {
+        id: "level_panama_prelude",
+        display_name: "37. PANAMA PRELUDE",
+        file: "levels/level_panama_prelude.full",
+        territory: Territory::Panama,
+        stage: 1,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

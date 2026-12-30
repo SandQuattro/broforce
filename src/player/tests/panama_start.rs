@@ -224,6 +224,10 @@ fn panama_start_zoom_crucifix_orders_and_destroys_captors_and_switches_weather()
 #[test]
 fn panama_world_map_plays_start_before_sandworm_boss() {
     let start = panama_start_index();
+    let prelude = CAMPAIGN_MISSIONS
+        .iter()
+        .position(|m| m.id == "level_panama_prelude")
+        .unwrap();
     let sandworm = CAMPAIGN_MISSIONS
         .iter()
         .position(|m| m.id == "level_sandworm")
@@ -232,6 +236,8 @@ fn panama_world_map_plays_start_before_sandworm_boss() {
     let mut progress = CampaignProgress::default();
     assert_eq!(next_mission(Territory::Panama, &progress), Some(start));
     progress.mark_completed(start);
+    assert_eq!(next_mission(Territory::Panama, &progress), Some(prelude));
+    progress.mark_completed(prelude);
     assert_eq!(next_mission(Territory::Panama, &progress), Some(sandworm));
     progress.mark_completed(sandworm);
     assert_eq!(next_mission(Territory::Panama, &progress), None);

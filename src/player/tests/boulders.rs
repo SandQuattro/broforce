@@ -131,7 +131,7 @@ fn every_boulder_and_container_of_the_campaign_is_a_solid_block() {
             assert!(grid.is_solid(d.x, d.y));
         }
     }
-    assert_eq!(found, [233, 11]);
+    assert_eq!(found, [254, 11]);
 }
 
 /// `health`, `collapseHealthPoint`, `collumnWidth`, and `rowHeight`.

@@ -572,7 +572,12 @@ def quick_trigger(d: dict) -> list[str]:
 # Doodads whose units take the orders of a `CharacterAction`: Satan, the mooks, and
 # the villagers. The elevator and Satan have functions that an event calls.
 ACTORS = (4, 5, 42)
-CALLS = {"GoUp": (48,), "DestroyUnit": (4,), "DestroyCharacter": (4, 5)}
+CALLS = {
+    "GoUp": (48,),
+    "DestroyUnit": (4,),
+    "DestroyCharacter": (4, 5),
+    "QuietDeath": (5,),
+}
 
 
 def doodads_tagged(lvl: dict, tag: str, kinds: tuple[int, ...]) -> list[dict]:
@@ -738,6 +743,9 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 lines.append(f"ACTION Lives {delay} {a['lives']}")
             elif t == "Weather":
                 lines.append(f"ACTION Weather {delay} {a['weather']} {a['rain']} {a['ambience']}")
+            elif t == "LevelEvent" and a.get("level_action_type") == 8:  # CallHelicopter
+                col, row = a["pos"] or (0, 0)
+                lines.append(f"ACTION CallHelicopter {delay} {col} {row}")
             elif t == "LevelEvent" and a.get("level_action_type") == 18:  # ChangeImageEffectsIntensity
                 lines.append(f"ACTION Bloom {delay} {a['value1']} {a['value2']}")
             elif t == "LevelEvent" and a.get("level_action_type") == 22:  # SetCameraZoom
@@ -821,7 +829,10 @@ def main() -> None:
                 13: "level_megasatan",
             },
         ),
-        ("WM_AlienMission1(mouse)", {0: "level_panama_start", 5: "level_sandworm"}),
+        (
+            "WM_AlienMission1(mouse)",
+            {0: "level_panama_start", 1: "level_panama_prelude", 5: "level_sandworm"},
+        ),
         ("WM_AlienMission2(mouse)", {4: "level_alienqueen"}),
         ("WM_AlienMission4(mouse)", {1: "level_alien1"}),
         (
