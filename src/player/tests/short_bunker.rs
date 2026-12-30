@@ -162,6 +162,10 @@ fn short_bunker_weather_trigger_switches_forest_to_overcast_drizzle() {
 #[test]
 fn ukraine_world_map_plays_short_bunker_before_turrets_and_goliath() {
     let short_bunker = short_bunker_index();
+    let bunker_islands = CAMPAIGN_MISSIONS
+        .iter()
+        .position(|m| m.id == "level_bunker_islands")
+        .unwrap();
     let turrets = CAMPAIGN_MISSIONS
         .iter()
         .position(|m| m.id == "level_turrets")
@@ -177,6 +181,11 @@ fn ukraine_world_map_plays_short_bunker_before_turrets_and_goliath() {
         Some(short_bunker)
     );
     progress.mark_completed(short_bunker);
+    assert_eq!(
+        next_mission(Territory::Ukraine, &progress),
+        Some(bunker_islands)
+    );
+    progress.mark_completed(bunker_islands);
     assert_eq!(next_mission(Territory::Ukraine, &progress), Some(turrets));
     progress.mark_completed(turrets);
     assert_eq!(next_mission(Territory::Ukraine, &progress), Some(goliath));

@@ -293,6 +293,13 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::Ukraine,
         stage: 0,
     },
+    CampaignMission {
+        id: "level_bunker_islands",
+        display_name: "35. BUNKER ISLANDS",
+        file: "levels/level_bunker_islands.full",
+        territory: Territory::Ukraine,
+        stage: 1,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
