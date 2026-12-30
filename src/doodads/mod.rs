@@ -19,6 +19,7 @@ mod corpses;
 mod enemy_bullets;
 mod evil_grenades;
 mod explosions;
+mod fall_damage;
 mod falling_blocks;
 mod fire;
 mod hits;

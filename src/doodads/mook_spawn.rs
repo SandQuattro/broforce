@@ -188,6 +188,7 @@ pub fn spawn_mook_with_vel(
             parachute: para_entity,
             was_grounded: !parachute && kind != MookKind::AlienMosquito,
             fall_start_y: feet.y,
+            fall_count: 0,
             mind: if alerted {
                 Mind::roused()
             } else {

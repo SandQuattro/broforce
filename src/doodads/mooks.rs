@@ -7,6 +7,7 @@ use super::brutes::{BruteHunt, brute_strikes};
 use super::corpses::spawn_mook_corpse;
 use super::enemy_bullets::{ENEMY_BULLET_LIFE, ENEMY_BULLET_SPEED, EnemyBullet};
 use super::evil_grenades::{self, drop_grenade};
+use super::fall_damage;
 use super::fire::Blaze;
 use super::mook_kinds::MookKind;
 use super::mook_mind::{Foe, Mind, Nature, Senses, Word};
@@ -169,6 +170,8 @@ pub struct MookExtra {
     pub burn_spread: f32,
     pub was_grounded: bool,
     pub fall_start_y: f32,
+    /// `MookDog.fallCount`: in Hard mode dogs take fall damage only on every 2nd fall.
+    pub fall_count: u32,
     pub attracted: bool,
     /// The place to which [`crate::dogs`] leads him. He sees nothing else.
     pub lure: Option<Vec2>,
@@ -1269,7 +1272,7 @@ pub fn update_mooks(
             };
             let (moved, hit_x, hit_y) = move_on_floors(&grid, floors, pos, kind.half(), delta);
             let hit_x = hit_x || held;
-            let landed_with = (hit_y && !mook.grounded).then_some(-mook.vel.y);
+            let landed_with = (hit_y && mook.vel.y < 0.0 && !mook.grounded).then_some(-mook.vel.y);
             if hit_x {
                 mook.vel.x = 0.0;
                 if is_ball && !panicking {
@@ -1310,71 +1313,37 @@ pub fn update_mooks(
         }
         let climbs = led.as_deref().is_some_and(Led::climbs);
 
-        // Fall damage (`Mook.FallDamage`).
-        let mut died_from_fall = false;
+        // Track fall start height for `AlienBrute.Land` (`lastTouchedGroundHeight`).
         if let Some(ex) = extra.as_deref_mut() {
             if ex.was_grounded && !mook.grounded {
                 ex.fall_start_y = pos.y;
-            } else if !on_chute
-                && !ex.was_grounded
-                && mook.grounded
-                && ex.fall_start_y - moved.y >= kind.deadly_fall()
-            {
-                died_from_fall = true;
             }
             ex.was_grounded = mook.grounded;
-            if climbs {
+            if climbs || on_chute {
                 ex.fall_start_y = moved.y;
             }
         }
-        // `MookSuicideUndead.Land` after the start of his charge, and
-        // `MookSuicide.FallDamage` when `explodeOnLand && yI < -220f` (`ZMookSuicideBigGuy`).
-        let has_screamed = (extra.as_deref()).is_some_and(|ex| ex.mind.has_screamed());
-        let ends_charge = (kind == MookKind::UndeadBomber && has_screamed && landed_with.is_some())
-            || (kind == MookKind::SuicideBig && landed_with.is_some_and(|speed| speed > 220.0));
-        if died_from_fall || ends_charge {
-            mook.alive = false;
-            if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
-                commands.entity(para).try_despawn();
-            }
-            commands.entity(entity).try_despawn();
-            commands.entity(mook.gun).try_despawn();
-            if ends_charge {
-                trigger_suicide_detonation(
-                    &mut commands,
-                    who,
-                    moved,
-                    &mut booms,
-                    &mut enemy_booms,
-                    &mut sfx,
-                    &mut vfx,
-                );
-            } else {
-                let hp = extra.as_deref().map_or(1, |ex| ex.hp);
-                let (left, vel) = if kind.is_heavy() {
-                    // `FallDamage` of `MookHellBoomer`, `MookBigGuy`, and
-                    // `MookHellBigGuy`.
-                    let damage = if kind == MookKind::HellBigGuy { 41 } else { 30 };
-                    (hp - damage, Vec2::new(0.0, 450.0))
-                } else {
-                    // `Mook.FallDamage`. `Death` does not touch the speed.
-                    let slide = Vec2::new(mook.vel.x, 0.0);
-                    (hp - 5, slide + gore::thrown_by(Vec2::ZERO))
-                };
-                spawn_mook_corpse(
-                    &mut commands,
-                    Some(&sprites),
-                    moved + Vec2::new(0.0, kind.frame_dims().2),
-                    vel,
-                    mook.facing,
-                    who,
-                    Some(left),
-                );
-                gore::bleed(&mut vfx, kind, moved, vel);
-                emit_sfx(&mut sfx, kind.voice(Sfx::MookDeath));
-            }
+        // Velocity-based `FallDamage` (`Mook.cs`, `MookBigGuy.cs`, `MookSuicide.cs`,
+        // `MookDog.cs`, `MookHellBigGuy.cs`, `MookHellBoomer.cs`, `AlienBrute.cs`).
+        if fall_damage::resolve_landing(
+            &mut commands,
+            &sprites,
+            entity,
+            &mut mook,
+            extra.as_deref_mut(),
+            who,
+            moved,
+            landed_with,
+            on_chute,
+            is_hard,
+            &mut booms,
+            &mut enemy_booms,
+            &mut sfx,
+            &mut vfx,
+        ) {
             continue;
         }
+        let has_screamed = (extra.as_deref()).is_some_and(|ex| ex.mind.has_screamed());
 
         pos = moved;
         if pos.y < -TILE * 3.0 {
