@@ -14,15 +14,22 @@ use crate::cars::throw_ashes_car;
 use crate::doodads::DoodadSprites;
 use crate::enter_portal::EnterPortal;
 use crate::extraction::{ExtractionSprites, ExtractionState, Z_HELI};
+use crate::helicopter::{
+    BODY_RADIUS, FALL, MIDDLE, SMOKE_PAUSE, crash_dig_radius, explode_crash_fx,
+};
+use crate::hell_air::smoulder;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
-    Action, ActiveBroDef, Player, PlayerBubble, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
-    START_SAFE,
+    Action, ActiveBroDef, EnemyExplosion, Player, PlayerBubble, PlayerIntro, PlayerLife,
+    SPRITE_OFFSET_Y, START_SAFE, WreckBlast,
 };
-use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid};
+use crate::terrain::{
+    OneWayPlatform, OneWayPlatforms, TerrainDirty, TerrainGrid, TerrainHealth, blast_ground,
+    cells_in_circle,
+};
 use crate::vehicles::hero_truck::{HeroTruck, spawn_hero_truck, truck_platforms};
-use crate::vfx::next_unit;
+use crate::vfx::{CameraShake, VfxEvent, next_unit};
 use crate::weather::Weather;
 
 const MAX_DT: f32 = 0.0334;
@@ -111,18 +118,24 @@ pub enum HeliDropPhase {
     Approaching,
     Hovering,
     Departing,
+    Crashing,
 }
 
 /// `Helicopter.DropOffHeliInstance`: flies in from upper-left to `destination + (0, 70)`,
 /// hovers briefly while releasing the hero off the dangling rope ladder, then climbs away!
+/// Like the extraction helicopter, it has `3 HP` and can be shot down into a smoking crash.
 #[derive(Component)]
 pub struct IntroHeli {
     pub pos: Vec2,
     pub vel: Vec2,
     pub target: Vec2,
     pub phase: HeliDropPhase,
+    pub health: i32,
     pub timer: f32,
     pub rotor_time: f32,
+    pub smoke: f32,
+    pub spin_frame: usize,
+    pub frame_time: f32,
     pub released: bool,
     pub fx_spawned: bool,
 }
@@ -132,6 +145,9 @@ pub struct IntroHeliTopRotor;
 
 #[derive(Component)]
 pub struct IntroHeliTailRotor;
+
+#[derive(Component)]
+pub struct IntroHeliLadder;
 
 /// `Player.WorkOutSpawnScenario`: the hero stands at the spawn point without a transport.
 #[derive(Component)]
@@ -203,8 +219,12 @@ fn spawn_heli_intro(commands: &mut Commands, ha: &ExtractionSprites, destination
                 vel: Vec2::new(190.0, -120.0),
                 target,
                 phase: HeliDropPhase::Approaching,
+                health: 3,
                 timer: 0.0,
                 rotor_time: 0.0,
+                smoke: 0.0,
+                spin_frame: 0,
+                frame_time: 0.0,
                 released: false,
                 fx_spawned: false,
             },
@@ -238,6 +258,7 @@ fn spawn_heli_intro(commands: &mut Commands, ha: &ExtractionSprites, destination
                     ..default()
                 },
                 Transform::from_xyz(8.0, -34.95 - (i as f32) * 8.0, -0.1 - (i as f32) * 1e-3),
+                IntroHeliLadder,
             ));
         }
     });
@@ -390,9 +411,16 @@ pub struct IntroFx<'w> {
     pub cutscene: Option<Res<'w, crate::cutscene::CutsceneState>>,
     pub weather: Option<ResMut<'w, Weather>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
+    pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub bro: Option<Res<'w, ActiveBroDef>>,
     pub sprites: Option<Res<'w, DoodadSprites>>,
     pub end: Option<ResMut<'w, ExtractionState>>,
+    pub grid: Option<ResMut<'w, TerrainGrid>>,
+    pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
+    pub dirty: Option<ResMut<'w, TerrainDirty>>,
+    pub wrecks: Option<ResMut<'w, Messages<WreckBlast>>>,
+    pub enemy_booms: Option<ResMut<'w, Messages<EnemyExplosion>>>,
+    pub shake: Option<ResMut<'w, CameraShake>>,
 }
 
 /// Steps `HeroSpawnMode::Helicopter` (`IntroHeli`) and `HeroSpawnMode::Portal`
@@ -402,13 +430,48 @@ pub fn update_heli_and_portal_intro(
     time: Res<Time>,
     mut commands: Commands,
     mut fx: IntroFx,
+    mut rng: Local<u32>,
+    mut layer: Local<u32>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     mut heli_q: Query<
-        (Entity, &mut IntroHeli, &mut Transform),
-        (Without<IntroHeliTailRotor>, Without<Player>),
+        (Entity, &mut IntroHeli, &mut Transform, &mut Sprite),
+        (
+            Without<IntroHeliTopRotor>,
+            Without<IntroHeliTailRotor>,
+            Without<IntroHeliLadder>,
+            Without<Player>,
+        ),
     >,
-    mut top_rotor_q: Query<&mut Sprite, With<IntroHeliTopRotor>>,
-    mut tail_rotor_q: Query<&mut Transform, (With<IntroHeliTailRotor>, Without<Player>)>,
+    mut top_rotor_q: Query<
+        (&mut Sprite, &mut Visibility),
+        (
+            With<IntroHeliTopRotor>,
+            Without<IntroHeli>,
+            Without<IntroHeliTailRotor>,
+            Without<IntroHeliLadder>,
+            Without<Player>,
+        ),
+    >,
+    mut tail_rotor_q: Query<
+        (&mut Transform, &mut Visibility),
+        (
+            With<IntroHeliTailRotor>,
+            Without<IntroHeli>,
+            Without<IntroHeliTopRotor>,
+            Without<IntroHeliLadder>,
+            Without<Player>,
+        ),
+    >,
+    mut ladder_q: Query<
+        &mut Visibility,
+        (
+            With<IntroHeliLadder>,
+            Without<IntroHeli>,
+            Without<IntroHeliTopRotor>,
+            Without<IntroHeliTailRotor>,
+            Without<Player>,
+        ),
+    >,
     mut portal_q: Query<
         (Entity, &mut EnterPortal, &Transform),
         (
@@ -436,7 +499,7 @@ pub fn update_heli_and_portal_intro(
     let mut release: Option<(Vec2, Vec2)> = None;
 
     // --- Helicopter Drop-Off (`Helicopter.cs` DropOffHeliInstance) ---
-    for (ent, mut heli, mut tf) in &mut heli_q {
+    for (ent, mut heli, mut tf, mut body_sp) in &mut heli_q {
         if !heli.fx_spawned {
             heli.fx_spawned = true;
             spawn_fx = true;
@@ -444,18 +507,42 @@ pub fn update_heli_and_portal_intro(
                 end.flights += 1;
             }
         }
-        heli.rotor_time += t;
-        let rotor_frame = ((heli.rotor_time / HELI_ROTOR_TIME) as usize) % 4;
-        for mut sp in &mut top_rotor_q {
-            sp.rect = Some(Rect::new(
-                rotor_frame as f32 * HELI_ROTOR_W,
-                0.0,
-                (rotor_frame + 1) as f32 * HELI_ROTOR_W,
-                HELI_ROTOR_H,
-            ));
+        if heli.health <= 0 && heli.phase != HeliDropPhase::Crashing {
+            heli.phase = HeliDropPhase::Crashing;
+            heli.spin_frame = 0;
+            heli.frame_time = 0.0;
+            heli.smoke = 0.0;
+            heli.vel.x *= 0.4;
+            heli.vel.y = heli.vel.y.min(20.0);
+            if !heli.released {
+                heli.released = true;
+                let drop_pos = Vec2::new(heli.pos.x + 8.0, heli.pos.y - 12.0);
+                release = Some((drop_pos, Vec2::new(heli.vel.x, 75.0)));
+            }
+            for (_, mut vis) in &mut top_rotor_q {
+                *vis = Visibility::Hidden;
+            }
+            for (_, mut vis) in &mut tail_rotor_q {
+                *vis = Visibility::Hidden;
+            }
+            for mut vis in &mut ladder_q {
+                *vis = Visibility::Hidden;
+            }
         }
-        for mut rtf in &mut tail_rotor_q {
-            rtf.rotate_z(-HELI_TAIL_SPIN * t);
+        if heli.phase != HeliDropPhase::Crashing {
+            heli.rotor_time += t;
+            let rotor_frame = ((heli.rotor_time / HELI_ROTOR_TIME) as usize) % 4;
+            for (mut sp, _) in &mut top_rotor_q {
+                sp.rect = Some(Rect::new(
+                    rotor_frame as f32 * HELI_ROTOR_W,
+                    0.0,
+                    (rotor_frame + 1) as f32 * HELI_ROTOR_W,
+                    HELI_ROTOR_H,
+                ));
+            }
+            for (mut rtf, _) in &mut tail_rotor_q {
+                rtf.rotate_z(-HELI_TAIL_SPIN * t);
+            }
         }
 
         match heli.phase {
@@ -500,6 +587,55 @@ pub fn update_heli_and_portal_intro(
                 heli.pos += v * t;
                 tf.rotation = Quat::from_rotation_z(-0.11);
                 if heli.pos.distance(heli.target) > 420.0 || heli.timer > 3.5 {
+                    commands.entity(ent).try_despawn();
+                    continue;
+                }
+            }
+            HeliDropPhase::Crashing => {
+                heli.frame_time += t;
+                while heli.frame_time >= 0.066 {
+                    heli.frame_time -= 0.066;
+                    heli.spin_frame = (heli.spin_frame + 1) % 12;
+                }
+                body_sp.rect = Some(Rect::new(
+                    heli.spin_frame as f32 * HELI_FRAME_W,
+                    0.0,
+                    (heli.spin_frame + 1) as f32 * HELI_FRAME_W,
+                    HELI_FRAME_H,
+                ));
+                heli.vel.y -= FALL * t;
+                let v = heli.vel;
+                heli.pos += v * t;
+                tf.rotation = Quat::from_rotation_z(0.0);
+                heli.smoke += t;
+                if heli.smoke > SMOKE_PAUSE
+                    && let Some(sprites) = fx.sprites.as_deref()
+                {
+                    heli.smoke -= SMOKE_PAUSE;
+                    smoulder(&mut commands, sprites, heli.pos, &mut rng, &mut layer);
+                }
+                let hit_ground = fx.grid.as_deref().is_some_and(|g| {
+                    !cells_in_circle(g, heli.pos + MIDDLE, BODY_RADIUS).is_empty()
+                });
+                if hit_ground || heli.pos.y < -TILE * 3.0 {
+                    if let (Some(grid), Some(hp)) =
+                        (fx.grid.as_deref_mut(), fx.terrain_hp.as_deref_mut())
+                    {
+                        let (dig, dmg) = crash_dig_radius();
+                        if !blast_ground(grid, hp, heli.pos + MIDDLE, dig, dmg).is_empty()
+                            && let Some(d) = fx.dirty.as_deref_mut()
+                        {
+                            d.0 = true;
+                        }
+                    }
+                    explode_crash_fx(
+                        &mut fx.wrecks,
+                        &mut fx.enemy_booms,
+                        &mut fx.vfx,
+                        &mut fx.sfx,
+                        &mut fx.shake,
+                        heli.pos,
+                    );
                     commands.entity(ent).try_despawn();
                     continue;
                 }
@@ -927,8 +1063,12 @@ mod tests {
                     vel: Vec2::new(190.0, -120.0),
                     target,
                     phase: HeliDropPhase::Approaching,
+                    health: 3,
                     timer: 0.0,
                     rotor_time: 0.0,
+                    smoke: 0.0,
+                    spin_frame: 0,
+                    frame_time: 0.0,
                     released: false,
                     fx_spawned: false,
                 },
@@ -1068,5 +1208,153 @@ mod tests {
                 mission.id
             );
         }
+    }
+
+    #[test]
+    fn intro_heli_can_be_shot_down_releases_hero_and_crashes_into_ground() {
+        use std::time::Duration;
+
+        use bevy::time::TimeUpdateStrategy;
+
+        use crate::assets::bro_defs::BROS;
+        use crate::audio::Sfx;
+        use crate::helicopter::strike_helicopters;
+        use crate::player::{Bullet, Explosion, WreckBlast};
+        use crate::terrain::TerrainHealth;
+        use crate::vfx::{Breakable, VfxEvent};
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+            1.0 / 60.0,
+        )));
+        let mut raw_terrain = vec![vec![0u8; 24]; 20];
+        raw_terrain[0].fill(1);
+        raw_terrain[1].fill(1);
+        let level = LevelData {
+            width: 24,
+            height: 20,
+            raw_back: vec![vec![0u8; 24]; 20],
+            raw_terrain,
+            ..Default::default()
+        };
+        let grid = TerrainGrid::from_level(&level);
+        let hp = TerrainHealth::from_grid(&grid);
+        app.insert_resource(grid);
+        app.insert_resource(hp);
+        app.init_resource::<crate::terrain::TerrainDirty>();
+        app.add_message::<Explosion>();
+        app.add_message::<EnemyExplosion>();
+        app.add_message::<WreckBlast>();
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.add_systems(
+            Update,
+            (strike_helicopters, update_heli_and_portal_intro).chain(),
+        );
+
+        let hero = app
+            .world_mut()
+            .spawn(test_hidden_player(Vec2::new(160.0, 24.0)))
+            .id();
+        let heli_pos = Vec2::new(160.0, 120.0);
+        app.world_mut().spawn((
+            Sprite::default(),
+            Transform::from_xyz(heli_pos.x, heli_pos.y + 34.0, Z_HELI),
+            IntroHeli {
+                pos: heli_pos,
+                vel: Vec2::new(80.0, -40.0),
+                target: Vec2::new(160.0, 118.0),
+                phase: HeliDropPhase::Approaching,
+                health: 3,
+                timer: 0.0,
+                rotor_time: 0.0,
+                smoke: 0.0,
+                spin_frame: 0,
+                frame_time: 0.0,
+                released: false,
+                fx_spawned: false,
+            },
+        ));
+        app.update();
+
+        // Shoot the intro helicopter for 3 damage via a real Bullet through `strike_helicopters`.
+        let heli_pos = app
+            .world_mut()
+            .query::<&IntroHeli>()
+            .single(app.world())
+            .unwrap()
+            .pos;
+        let mut pdef = BROS[0].projectile;
+        pdef.damage = 3;
+        app.world_mut().spawn((
+            Bullet {
+                vel: Vec2::new(200.0, 0.0),
+                life: 0.5,
+                anim_time: 0.0,
+                def: pdef,
+                pierce_left: 1,
+                hit_cooldown: 0.0,
+            },
+            Transform::from_xyz(heli_pos.x + 4.0, heli_pos.y + 20.0, 0.0),
+        ));
+        app.update();
+
+        // Helicopter enters Crashing and immediately releases the hidden hero so they aren't stranded.
+        let heli_phase = app
+            .world_mut()
+            .query::<&IntroHeli>()
+            .single(app.world())
+            .unwrap()
+            .phase;
+        assert_eq!(heli_phase, HeliDropPhase::Crashing);
+        assert!(
+            !app.world().get::<PlayerIntro>(hero).unwrap().pending,
+            "shooting down the drop-off heli before hover must release the hero"
+        );
+        assert_eq!(
+            *app.world().get::<Visibility>(hero).unwrap(),
+            Visibility::Inherited
+        );
+
+        // Step until the crashing helicopter slams into the ground and explodes into gibs.
+        let mut saw_gibs = false;
+        for _ in 0..180 {
+            app.update();
+            let vfx = app.world().resource::<Messages<VfxEvent>>();
+            let mut reader = vfx.get_cursor();
+            if reader.read(vfx).any(|e| {
+                matches!(
+                    e,
+                    VfxEvent::DoodadGibs {
+                        doodad: Breakable::Helicopter,
+                        ..
+                    }
+                )
+            }) {
+                saw_gibs = true;
+            }
+            if app
+                .world_mut()
+                .query::<&IntroHeli>()
+                .iter(app.world())
+                .count()
+                == 0
+            {
+                break;
+            }
+        }
+        assert_eq!(
+            app.world_mut()
+                .query::<&IntroHeli>()
+                .iter(app.world())
+                .count(),
+            0,
+            "crashing intro helicopter must despawn on ground impact"
+        );
+        assert!(
+            saw_gibs,
+            "crashing intro helicopter must burst into Helicopter gibs"
+        );
     }
 }
