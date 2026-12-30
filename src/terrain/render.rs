@@ -10,7 +10,7 @@ use crate::assets::decor_prefabs::Bits;
 use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, BrickSet, ForegroundSet, PipeSet};
 use crate::assets::{BridgeSprites, L1Piece, L1TerrainSprites};
-use crate::big_blocks::{self, BIG_BRICK, STATUE};
+use crate::big_blocks::{self, BIG_BRICK, SACRED_BIG, STATUE};
 use crate::decor::TREE_DEPTH;
 use crate::level::{BiomeTheme, LevelData};
 use crate::mouth_pipes::MOUTH_PIPE;
@@ -658,7 +658,11 @@ fn spawn_big_block(
             seq,
         );
     } else {
-        let set = &art.sets.big_body;
+        let set = if raw == SACRED_BIG {
+            &art.sets.sacred_big_body
+        } else {
+            &art.sets.big_body
+        };
         let list = match picture {
             (0, 0) => &set.top_left_corner,
             (0, _) => &set.bottom_left_corner,
@@ -668,7 +672,11 @@ fn spawn_big_block(
         spawn_random(commands, list, cell, Z_TERRAIN, rng, seq);
     }
     let gt = ground.grid.block_ground_type(ix, iy);
-    let edges = &art.sets.brick_surf;
+    let edges = if raw == SACRED_BIG {
+        &art.sets.sacred_temple.edges
+    } else {
+        &art.sets.brick_surf
+    };
     dirt_show_foreground(commands, ground, edges, x, y, gt, true, true, rng, seq);
 }
 
@@ -927,6 +935,11 @@ pub fn spawn_terrain(
             const BROKEN_MOUTH_PIPE: u8 = BROKEN | MOUTH_PIPE;
             const BROKEN_VAULT: u8 = BROKEN | VAULT;
             const BROKEN_CITY_BRICK: u8 = BROKEN | CITY_BRICK;
+            const BROKEN_SACRED_TEMPLE: u8 = BROKEN | 58;
+            const BROKEN_DESERT_BRICK: u8 = BROKEN | 60;
+            const BROKEN_OIL_PIPE: u8 = BROKEN | 77;
+            const BROKEN_SACRED_GOLD: u8 = BROKEN | 84;
+            const BROKEN_METAL: u8 = BROKEN | 85;
             let (set, mask) = match back {
                 7 if is_city => (&sets.city_earth_back, earth),
                 7 if is_hell => (&sets.hell_earth_back, earth),
@@ -942,6 +955,10 @@ pub fn spawn_terrain(
                 68 => (&sets.desert_brick_back, earth),
                 BROKEN_SEWER => (&sets.sewer.broken, earth),
                 BROKEN_CITY_BRICK => (&sets.city_brick.broken, earth),
+                BROKEN_SACRED_TEMPLE => (&sets.sacred_temple.broken, earth),
+                BROKEN_DESERT_BRICK => (&sets.desert_brick.broken, earth),
+                BROKEN_SACRED_GOLD => (&sets.sacred_temple_gold.broken, earth),
+                BROKEN_METAL => (&sets.metal.broken, earth),
                 // `rememberOriginalSurrounds`.
                 BROKEN_VAULT => (&sets.vault.broken, solid()),
                 BROKEN_MOUTH_PIPE => (&sets.mouth_pipe.broken, solid()),
@@ -949,6 +966,10 @@ pub fn spawn_terrain(
                 BROKEN_PIPE => {
                     let pipes = surrounds(x, y, |x, y| start.raw(x, y) == PIPE);
                     (&sets.pipe.broken, pipes)
+                }
+                BROKEN_OIL_PIPE => {
+                    let pipes = surrounds(x, y, |x, y| start.raw(x, y) == 77);
+                    (&sets.oil_pipe.broken, pipes)
                 }
                 _ => continue,
             };
@@ -1029,6 +1050,9 @@ pub fn spawn_terrain(
                 43 | 45..=47 => Some((&sets.hell_earth, true)),
                 SKULLS => Some((&sets.skulls, true)),
                 48 => Some((&sets.hell_rock, false)),
+                56 => Some((&sets.desert_earth, true)),
+                75 => Some((&sets.desert_sand, true)),
+                76 => Some((&sets.quicksand, false)),
                 _ => None,
             };
             if let Some((set, is_decorated)) = earth {
@@ -1052,6 +1076,10 @@ pub fn spawn_terrain(
                 3 => Some(&sets.sewer),
                 VAULT => Some(&sets.vault),
                 CITY_BRICK => Some(&sets.city_brick),
+                58 => Some(&sets.sacred_temple),
+                60 => Some(&sets.desert_brick),
+                84 => Some(&sets.sacred_temple_gold),
+                85 => Some(&sets.metal),
                 _ => None,
             };
             if let Some(BrickSet { body, edges, .. }) = brick {
@@ -1089,19 +1117,27 @@ pub fn spawn_terrain(
                     &mut seq,
                 ),
                 6 | 63 | 64 | 65 => {
-                    let piece = match grid.ladder_look(x as i32, y as i32) {
-                        _ if is_city && raw == 6 => sets.city_ladder.first(),
-                        LadderLook::Rungs if is_hell => rungs(&sets.hell_ladder, x * y),
-                        _ if is_hell => sets.hell_ladder_top.first(),
-                        LadderLook::Rungs => rungs(&art.ladders, x * y),
-                        LadderLook::Ledge => sets.ladder_top_middle.first(),
-                        LadderLook::End => sets.ladder_top_alone.first(),
+                    let look = grid.ladder_look(x as i32, y as i32);
+                    let piece = match (raw, look) {
+                        (63, LadderLook::Rungs) => rungs(&sets.metal_ladder, x * y),
+                        (63, LadderLook::Ledge) => sets.metal_ladder_top_middle.first(),
+                        (63, LadderLook::End) => sets.metal_ladder_top_alone.first(),
+                        (65, LadderLook::Rungs) => rungs(&sets.desert_ladder, x * y),
+                        (65, LadderLook::Ledge) => sets.desert_ladder_top_middle.first(),
+                        (65, LadderLook::End) => sets.desert_ladder_top_alone.first(),
+                        (64, _) => sets.city_ladder.first(),
+                        (_, _) if is_city && raw == 6 => sets.city_ladder.first(),
+                        (_, LadderLook::Rungs) if is_hell => rungs(&sets.hell_ladder, x * y),
+                        (_, _) if is_hell => sets.hell_ladder_top.first(),
+                        (_, LadderLook::Rungs) => rungs(&art.ladders, x * y),
+                        (_, LadderLook::Ledge) => sets.ladder_top_middle.first(),
+                        (_, LadderLook::End) => sets.ladder_top_alone.first(),
                     };
                     if let Some(piece) = piece {
                         spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
                 }
-                BIG_BRICK | STATUE => {
+                BIG_BRICK | SACRED_BIG | STATUE => {
                     spawn_big_block(commands, &ground, art, (x, y), is_hell, &mut rng, &mut seq);
                 }
                 13 => {
@@ -1124,6 +1160,7 @@ pub fn spawn_terrain(
                 // [`eggs::spawn_eggs`].
                 26 | 42 => {}
                 PIPE => spawn_pipe(commands, &start, &sets.pipe, (x, y), &mut rng, &mut seq),
+                77 => spawn_pipe(commands, &start, &sets.oil_pipe, (x, y), &mut rng, &mut seq),
                 MOUTH_PIPE => {
                     let solid = surrounds(x, y, |x, y| start.is_block_solid_terrain(x, y));
                     let set = &sets.mouth_pipe;
@@ -1165,6 +1202,7 @@ pub fn spawn_terrain(
             &art.burning_trees
         }
         crate::level::BiomeTheme::Hell if !art.hell_trees.is_empty() => &art.hell_trees,
+        crate::level::BiomeTheme::Desert if !art.desert_trees.is_empty() => &art.desert_trees,
         _ => &art.trees,
     };
 

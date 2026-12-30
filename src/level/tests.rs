@@ -24,13 +24,17 @@ fn a_territory_looks_like_its_levels() {
             )
         })
         .collect();
-    // The Amazon and Hawaii are jungle on the map and forest in their levels.
+    // The Amazon, Hawaii, and Covert Alien are jungle on the map and forest in their levels;
+    // Muscle Temple 4 (`chileTerrainMuscle`) is jungle on the map and desert in its levels.
     assert!(!others.is_empty());
     assert!(
-        others.iter().all(|&(territory, theme)| matches!(
-            territory,
-            Territory::Amazon | Territory::Hawaii | Territory::CovertAlien
-        ) && theme == BiomeTheme::Forest),
+        others.iter().all(|&(territory, theme)| {
+            (matches!(
+                territory,
+                Territory::Amazon | Territory::Hawaii | Territory::CovertAlien
+            ) && theme == BiomeTheme::Forest)
+                || (territory == Territory::MuscleTemple4 && theme == BiomeTheme::Desert)
+        }),
         "{others:?}"
     );
 }

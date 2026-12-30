@@ -736,9 +736,9 @@ pub fn place_captive(
     let person = |x| (sheets.tied.clone(), Rect::new(x, 228.0, x + 16.0, 248.0));
     let (image, rect) = match doodad.variation {
         4 => (sheets.hanged.clone(), frame_rect(0, 0, CELL)),
-        7 => person(128.0),
-        8 => person(144.0),
-        9 => person(160.0),
+        7 | 10 => person(128.0),
+        8 | 11 => person(144.0),
+        9 | 12 => person(160.0),
         _ => return false,
     };
     let cell = |image, rect: Rect| Sprite {

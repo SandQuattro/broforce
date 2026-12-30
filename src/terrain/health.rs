@@ -40,17 +40,18 @@ pub(super) fn block_health(raw: u8, is_city: bool) -> i32 {
         4 if is_city => 10,
         21 if is_city => 9,
         12 | 20 | 30 => 1 - collapse_point(raw),
-        31 => 3 - collapse_point(raw),
-        32 => 5 - collapse_point(raw),
+        31 | 71 => 3 - collapse_point(raw),
+        32 | 81 => 5 - collapse_point(raw),
         SANDBAG => SANDBAG_SHOTS,
-        1..=5 | 14 | 36 | 40 | 43 | 45 | 47 | 50 | 52 | 57 => 5,
-        8 | 34 | 78 => 9,
+        1..=5 | 14 | 36 | 40 | 43 | 45 | 47 | 50 | 52 | 56..=58 | 60 | 75 | 76 | 84 => 5,
+        8 | 34 | 67 | 78 => 9,
         16 | 17 | 37 => 1,
         18 | 44 | 53 => 2,
         TYRE | 61 => 10,
         21 | 46 | 48 => 12,
-        MOUTH_PIPE | 26 | 42 | 59 => 8,
+        MOUTH_PIPE | 26 | 42 | 59 | 77 => 8,
         28 => 3,
+        85 => 15,
         _ => 0,
     }
 }
@@ -64,7 +65,7 @@ pub(super) fn collapse_point(raw: u8) -> i32 {
     match raw {
         12 | 20 => -15,
         30 => -5,
-        31 => -1,
+        31 | 71 | 81 => -1,
         32 => -3,
         _ => 0,
     }
@@ -108,9 +109,11 @@ pub(super) fn collapsed_back_raw(raw: u8, is_city: bool, is_hell: bool) -> u8 {
         1 | 21 | STATUE | SKULLS | 48 if is_hell => BROKEN_EARTH,
         2 if is_hell => BROKEN_HELL_BRICK,
         1 | 21 | STATUE | 43..=48 | 57 | 78 => 7, // Earth / HellEarth / CityEarth / CaveRock -> dark earth background
+        56 | 75 | 76 => 66, // DesertEarth / DesertSand / Quicksand -> desert earth background
         2 if is_city => BROKEN | CITY_BRICK,
-        3 | PIPE | MOUTH_PIPE | VAULT | CITY_BRICK => BROKEN | raw,
+        3 | PIPE | MOUTH_PIPE | VAULT | CITY_BRICK | 58 | 60 | 77 | 84 | 85 => BROKEN | raw,
         2 | 8 => 9, // Brick / BrickBlockBig -> dark brick background
+        67 => 68,   // SacredBigBlock -> desert brick background
         ALIEN_EARTH | 36 | 37 | 52 => 41, // AlienEarth / AlienFlesh -> alien hive background
         _ => 0,     // Bridges, wood, barrels, ladders, eggs -> empty
     }

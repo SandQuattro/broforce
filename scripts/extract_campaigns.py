@@ -105,11 +105,36 @@ DOODAD_NAMES = {
     70: "AlienTerrainDecoration",
     71: "Effects",
     72: "QuickTriggerAliens",
+    73: "HellBoss",
+    74: "HellEnemy",
+    75: "CheckPointAirdrop",
     76: "BackgroundWindowVault",
     77: "VentDoodad",
     78: "BackgroundPiecesAlien",
+    79: "Fog",
+    80: "HellDecoration",
+    81: "ParallaxDecoration",
+    82: "QuickTriggerHell",
+    83: "HellFog",
+    84: "HellTurrets",
     85: "BackgroundWindowCity",
+    86: "LightFog",
+    87: "ForceFieldHell",
+    88: "SetpieceBackground",
+    89: "SafeArea",
+    90: "SandstormDebris",
     91: "CityBackgroundProp",
+    92: "RefugeeProps",
+    93: "ShopProps",
+    94: "ExtraExplosives",
+    95: "DesertParallax",
+    96: "DesertParallaxFiller",
+    97: "BackgroundTrench",
+    98: "RoguelikeBonusSpawnPoint",
+    99: "Agents",
+    100: "ZoomAreas",
+    101: "BackgroundTemple",
+    102: "DesertFog",
 }
 
 TRIGGER_TYPES = {
@@ -648,6 +673,7 @@ CALLS = {
     "Gib": (5,),
     "Activate": (25, 44, 47, 74),
     "Deactivate": (74,),
+    "Launch": (21, 63),
 }
 SPAWN_RESOURCES = {
     "Aliens/ZAlienFaceHugger": "AlienFaceHugger",
@@ -760,7 +786,7 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             continue
         lines.append(f"DOODAD {d['col']} {d['row']} {d['type_id']} {d['variation']}")
 
-    kinds = ("Area", "OnScreen", "Time", "Entity", "CheckTerrain", "Variable")
+    kinds = ("Area", "OnScreen", "Time", "Entity", "CheckTerrain", "Variable", "EnemyDeath")
     activated_names = {
         a["trigger_name"].upper()
         for tr in lvl["triggers"]
@@ -792,6 +818,8 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             extra = "".join(f" {d['col']} {d['row']}" for d in tagged[1:])
         elif tr["type"] == "Variable":
             extra = f" {tr['eval_value']} {1 if tr['eval_smaller'] else 0} {tr['variable_name']}"
+        elif tr["type"] == "EnemyDeath":
+            extra = f" {tr['enemy_death_freq']}"
         if not tr["start_enabled"]:
             extra += " disabled"
         lines.append(
@@ -958,6 +986,8 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             elif t == "LevelEvent" and a.get("level_action_type") == 25:  # TeleportBros
                 col, row = a["pos"] or (0, 0)
                 lines.append(f"ACTION TeleportBros {delay} {col} {row}")
+            elif t == "LevelEvent" and a.get("level_action_type") == 35:  # CameraShake
+                lines.append(f"ACTION CameraShake {delay} {a['value1']} {a['value2']}")
             elif t == "LevelEvent":
                 arg = a.get("cutscene", 0)
                 # SwitchToBossMusic, SwitchToOminousMusic, DamageUnit
@@ -1192,6 +1222,33 @@ def main() -> None:
             "Challenge_Alien",
             {
                 0: "level_covert_alien",
+            },
+        ),
+        (
+            "MuscleTemple_1",
+            {
+                0: "level_temple1",
+            },
+        ),
+        (
+            "MuscleTemple_2",
+            {
+                0: "level_temple2_oasis",
+                1: "level_temple2_flex",
+            },
+        ),
+        (
+            "MuscleTemple_3",
+            {
+                0: "level_temple3_approach",
+                1: "level_temple3_caves",
+            },
+        ),
+        (
+            "MuscleTemple_4",
+            {
+                0: "level_temple4_dig",
+                1: "level_temple4_caves",
             },
         ),
     ]

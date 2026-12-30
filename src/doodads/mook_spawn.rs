@@ -29,6 +29,8 @@ pub(super) fn pick_mook_kind(d: &Doodad, level: &LevelData) -> MookKind {
         8 => return MookKind::Bazooka,
         9 => return MookKind::Jetpack,
         12 => return MookKind::Skinless,
+        14 => return MookKind::JetpackBazooka,
+        15 => return MookKind::Snake,
         23 => return MookKind::SuicideBig,
         _ => {}
     }
@@ -106,7 +108,7 @@ pub fn spawn_mook_with_vel(
         MookKind::RiotShield => &sprites.mook_shield,
         MookKind::BigGuy => &sprites.mook_big_gun,
         MookKind::HellBigGuy => &sprites.hell_brute_gun,
-        MookKind::Bazooka => &sprites.mook_bazooka_gun,
+        MookKind::Bazooka | MookKind::JetpackBazooka => &sprites.mook_bazooka_gun,
         MookKind::Skinless => &sprites.mook_skinless_gun,
         MookKind::Undead => &sprites.mook_undead_gun,
         _ => &sprites.mook_gun,

@@ -223,8 +223,9 @@ impl Backdrops<'_> {
     }
 
     fn load(&mut self, file: &str) -> Handle<Image> {
-        // Only the sky and the fog of Hell are smooth.
-        let is_fog = self.theme == BiomeTheme::Hell && file.contains("/fog_");
+        // Only the sky and the fog of Hell/Desert are smooth.
+        let is_fog =
+            matches!(self.theme, BiomeTheme::Hell | BiomeTheme::Desert) && file.contains("/fog_");
         let linear = is_fog || file.ends_with("/sky_0.rgba");
         self.images.add(load_image(self.root, file, linear))
     }
@@ -304,6 +305,10 @@ pub struct L1Background {
     pub biome_trees: Vec<L1Piece>,
     /// `cityBackgroundProps` with their depths.
     pub city_props: Vec<(f32, L1Piece)>,
+    /// `desertParallax` (`DoodadType.DesertParallax = 95`) with their depths.
+    pub desert_parallax: Vec<(f32, L1Piece)>,
+    /// `desertParallaxFiller` (`DoodadType.DesertParallaxFiller = 96`) with their depths.
+    pub desert_filler: Vec<(f32, L1Piece)>,
     /// The fog (`fog_<DoodadType>_<variation>`), the caves (`cave_<DoodadType>_<variation>`),
     /// and the falling sinners of Hell (`denizen_<variation>_<kind>`) with their depths.
     pub by_name: HashMap<String, (f32, L1Piece)>,
@@ -323,6 +328,8 @@ impl L1Background {
             foliage_background: backdrops.list(level1_prefabs::FOLIAGE_BACKGROUND),
             biome_trees: Vec::new(),
             city_props: Vec::new(),
+            desert_parallax: Vec::new(),
+            desert_filler: Vec::new(),
             by_name: HashMap::new(),
         }
     }
@@ -374,6 +381,8 @@ impl L1Background {
             foliage_background: Vec::new(),
             biome_trees: Vec::new(),
             city_props: Vec::new(),
+            desert_parallax: Vec::new(),
+            desert_filler: Vec::new(),
             by_name: HashMap::new(),
         };
         let mut named = vec![];
@@ -407,6 +416,10 @@ impl L1Background {
             };
             if name == "prop" {
                 self.city_props.push((depth, piece));
+            } else if name == "desert_parallax" {
+                self.desert_parallax.push((depth, piece));
+            } else if name == "desert_filler" {
+                self.desert_filler.push((depth, piece));
             } else {
                 self.by_name.insert(name.to_string(), (depth, piece));
             }
@@ -462,6 +475,7 @@ pub struct L1TerrainSprites {
     pub biome_tiles: BiomeTileSprites,
     pub burning_trees: Vec<L1Piece>,
     pub hell_trees: Vec<L1Piece>,
+    pub desert_trees: Vec<L1Piece>,
     pub rope_bridge: BridgeSprites,
     pub plank_bridge: BridgeSprites,
     pub forest_bridge: BridgeSprites,
@@ -481,6 +495,8 @@ pub struct L1TerrainSprites {
     pub roof_grass: Handle<Image>,
     pub roof_thatch: Handle<Image>,
     pub roof_factory: Handle<Image>,
+    pub roof_desert: Handle<Image>,
+    pub roof_desert_red: Handle<Image>,
     pub boards_wood: Handle<Image>,
     pub boards_metal: Handle<Image>,
     pub hut_broken_top: Handle<Image>,
@@ -560,6 +576,7 @@ impl L1TerrainSprites {
             biome_tiles: BiomeTileSprites::load(root, images),
             burning_trees: load_biome_trees("burning_jungle", images),
             hell_trees: load_biome_trees("hell", images),
+            desert_trees: load_biome_trees("desert", images),
             rope_bridge: bridge(
                 terrain_prefabs::ROPE_BRIDGE_SET,
                 level1_prefabs::BRIDGE_HANGING,
@@ -600,6 +617,8 @@ impl L1TerrainSprites {
             roof_grass: sheet("roof_grass", images),
             roof_thatch: sheet("roof_thatch", images),
             roof_factory: sheet("roof_factory", images),
+            roof_desert: sheet("roof_desert", images),
+            roof_desert_red: sheet("roof_desert_red", images),
             boards_wood: sheet("boards_wood", images),
             boards_metal: sheet("boards_metal", images),
             hut_broken_top: sheet("hut_broken_top", images),

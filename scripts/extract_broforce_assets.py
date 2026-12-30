@@ -133,6 +133,11 @@ def extract_shared_textures(app_path: Path) -> None:
         "TargettingWaveEffect": "vfx/targetting_wave.rgba",
         "boondockbro_murphy_anim": "bros/15_murphy_body.rgba",
         "boondockbro_leeroy_gun_anim": "bros/15_connolly_gun.rgba",
+        "mook_tank_rhinocannon": "enemies/mook_tank_rhinocannon.rgba",
+        "Snake_anim": "enemies/snake.rgba",
+        "mook Jetpack_anim Bazooka": "enemies/mook_jetpack_bazooka.rgba",
+        "Agent_Anim": "enemies/agent.rgba",
+        "WaterPool": "vfx/water_pool.rgba",
     }
     wanted_special = {"MachineGunShell", "grenade"}
 
@@ -225,6 +230,9 @@ AUDIO_FROM_MAIN: dict[str, str] = {
     "audio/music_swiss_army_pulse.wav": "Swiss Army",
     "audio/music_forest_boss.wav": "Boss Fight ALPHA - Full",
     "audio/music_war_pulse.wav": "Heavy",
+    "audio/music_desert.wav": "Desert High Intensity (Master)",
+    "audio/music_muscle_temple_pulse.wav": "Muscle Temple (Master)",
+    "audio/music_desert_boss.wav": "Boss Fight DELTA - Full",
 }
 
 AUDIO_FROM_THEMEHOLDERS: dict[str, str] = {
@@ -371,6 +379,7 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "Spikes Infront": ("props/spikes_front.rgba", None),
         "SpikesHellBehind": ("props/hell_spikes.rgba", None),
         "SpikesHellInfront": ("props/hell_spikes_front.rgba", None),
+        "Rolling Boulder": ("props/rolling_boulder.rgba", (0, 0, 1152, 48)),
         "door": ("props/door_jungle.rgba", None),
         "door Desert": ("props/door_desert.rgba", None),
         "door Urban": ("props/door_urban.rgba", None),

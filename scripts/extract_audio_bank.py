@@ -848,6 +848,7 @@ AMBIENCE_FIELDS: dict[str, str] = {
     "AMBIENCE_HELL_FIRE": "soundholderAmbientHellFirey",
     "AMBIENCE_RAIN": "soundholderAmbientRainy",
     "AMBIENCE_HEAVY_RAIN": "soundholderAmbientHeavyRain",
+    "AMBIENCE_DESERT": "soundholderAmbientDesert",
 }
 
 

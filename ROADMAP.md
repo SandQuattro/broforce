@@ -1,6 +1,6 @@
 # Broforce-like · Roadmap
 
-**December 30, 2026** · From-scratch rewrite of Broforce in Rust + Bevy `0.20.1` (macOS / Apple Silicon / Metal) with 1-to-1 parity against `/Applications/Broforce.app` and `Assembly-CSharp.dll` across all 48 playable bros, 22 3D World Map territories (all 16 story + all 6 Covert Missions), 82 playable campaign missions, 30 cutscenes, and 2,716 automated tests.
+**December 30, 2026** · From-scratch rewrite of Broforce in Rust + Bevy `0.20.1` (macOS / Apple Silicon / Metal) with 1-to-1 parity against `/Applications/Broforce.app` and `Assembly-CSharp.dll` across all 48 playable bros, all 26 3D World Map territories (16 story + 6 Covert Missions + 4 Muscle Temples), all 89 playable campaign missions, 34 cutscenes, 7 biomes, and 2,726 automated tests.
 
 ## Completed Milestones
 
@@ -216,20 +216,19 @@ Bringing each playable bro to exact C# + serialized Unity prefab parity (primary
   - **Main Menu Cleanup (`src/menu.rs`):** Removed `MISSION` (level select) and `SELECT BRO` pickers from the Main Menu since the campaign is now played sequentially via the 3D World Map, leaving a clean 6-item menu (`PLAY CAMPAIGN`, `MODE`, `VOLUME`, `CONTROLS`, `RESET PROGRESS`, `QUIT`) while keeping `BF_LEVEL`/`BF_BRO` CLI overrides intact.
   - **6 Covert World Map Territories & `HeroType` Mapping (`src/assets/mod.rs`, `src/world_map/`):** Added exact `hero_type_to_bro_id` mapping for all 48 bros (`HeroType.cs` -> `BROS`), wired all 6 Covert territories (`CovertAmmo`, `CovertDash`, `CovertMacBrover`, `CovertMech`, `CovertTimeBro`, `CovertAlien`) with orange Covert icons, `TurnCount` invariance, `required_hero` / `required_pickup` / `unlocked_pickup` gating, and `!ironbro` lockout.
   - **6 Covert Missions & Unlock Cutscenes (`src/bosses/`, `src/doodads/pure_evil.rs`, `src/helicopter.rs`, `src/boss_cutscene.rs`):** Extracted all 6 levels (`level_covert_{ammo,dash,macbrover,mech,timebro,alien}`) with zero `"not ported"` warnings. Ported `PureEvil(2)` (`MookGeneral` calling 3 parachuted mooks), `CallFakeHelicopter (20)`, `BroChange` (`ACTION Specials`), `TUTORIAL_ARROWS` (`56` vars `1..=12`), `BossPulseType.War (7)` (`music_war_pulse.wav`) & `VictorySting (14)`, `flagUS` waving flag support (`flagus.rgba`), `Text3D.AnchorPoint (0..=8)`, `CutsceneFinishCampaign`, and all 6 unlock cutscenes **`250` (`CutsceneAmmo`)**, **`252` (`CutscenePheromones`)**, **`253` (`CutsceneMech`)**, **`254` (`CutsceneVitamins`)**, **`255` (`CutsceneRacecar`)**, and **`256` (`CutsceneTimeslow`)**.
+- [x] **152. Complete Broforce Forever Muscle Temples (`MuscleTemple_1..=4`, 7 levels + `BiomeTheme::Desert` + 4 Secret World Map Territories + Cutscenes `270..=273` — 89/89 World Map Missions Complete!).**
+  - **4 Secret Muscle Temple World Map Territories (`scripts/extract_world_map.py`, `src/world_map/`):** Added `Territory::{MuscleTemple1, MuscleTemple2, MuscleTemple3, MuscleTemple4}` (`chinaEastTerrainMuscle`, `australiaTerrainMuscle`, `afghanistanTerrainMuscle`, `chileTerrainMuscle`) with `is_secret` parity (Secret Crate + `magicSparks`, yellow dashed border `mapborder_yellow`, `Desert World Map` music layer, `required_hero = 13` Indiana Brones, `required_pickup = 1`, `TurnCount` invariance, `!ironbro`).
+  - **`BiomeTheme::Desert` (`LevelTheme.Desert = 6`):** Extracted full Desert terrain tiles (`DESERT_EARTH`, `DESERT_SAND`, `QUICKSAND`, `SACRED_TEMPLE*`, `DESERT_BRICK`, `SACRED_BIG_FG`, `METAL`, `OIL_PIPE`, Desert roofs & ladders), 119 Desert bg/tree prefabs, `BackgroundTemple (101)`, `DesertFog (102)`, `SandstormDebris (90)`, `DesertParallax (95/96)`, `BackgroundTrench (97)`, `WaterPool`, `MusicType.Desert (10)`, `BossPulseType.MuscleTemple (16)`, `AMBIENCE_DESERT`, `TankKind::Cannon` (Rhino Cannon Tank), and `MookKind::{Agent, JetpackBazooka, Snake}`.
+  - **7 Temple Levels, New Mechanics & Flex Cutscenes (`src/rolling_boulder.rs`, `src/triggers.rs`, `src/assets/boss_cutscenes.rs`):** Extracted all 7 levels (`level_temple1`, `level_temple2_{oasis,flex}`, `level_temple3_{approach,caves}`, `level_temple4_{dig,caves}`) with zero `"not ported"` warnings. Ported **`RollingBoulder`** (`Trap` `13/14` + `Call::Launch`, 24-frame `48×48` animation, horizontal block smashing, indestructible bounce reversal, unit crushing), **`TriggerKind::EnemyDeath`** (`enemyDeathFrequency`), **`LevelEvent(35)` (`CameraShake`)**, `AmmoCrate(8)` (`cratePerk`), `SpawnMooks(mooks >= 200)` Agents, and all 4 Flex unlock cutscenes **`270` (`CutsceneGoldenFlex`)**, **`271` (`CutsceneInvincibleFlex`)**, **`272` (`CutsceneAirFlex`)**, and **`273` (`CutsceneTeleportFlex`)** (34 cutscenes total).
 
 ## Next Up
 
-### Main Campaign Parity (`76 / 76` story missions complete — 100%!)
+### Complete Campaign Parity (`89 / 89` World Map missions complete — 100% Main Story + 100% Broforce Forever!)
 
-All `16 / 16` story territories on the 3D World Map are complete: **Vietnam** (`4/4`), **Cambodia** (`4/4`), **Indonesia** (`4/4`), **Hong Kong** (`4/4`), **India** (`3/3`), **Philippines** (`4/4`), **South Korea** (`5/5`), **New Guinea** (`4/4`), **Kazakhstan** (`4/4`), **Ukraine** (`4/4`), **Panama** (`6/6`), **Congo** (`5/5`), **Hawaii** (`5/5`), **Amazon** (`5/5`), **America / Hell** (`14/14`), and **White House** (`1/1`).
+All `26 / 26` World Map territories are complete: **16/16 main story** (**Vietnam**, **Cambodia**, **Indonesia**, **Hong Kong**, **India**, **Philippines**, **South Korea**, **New Guinea**, **Kazakhstan**, **Ukraine**, **Panama**, **Congo**, **Hawaii**, **Amazon**, **America / Hell**, **White House**), **6/6 Covert Missions**, and **4/4 Muscle Temples**.
 
 - [ ] **Post-campaign scrolling credits screen.** Dedicated scrolling credits sequence after the White House ending cutscene.
 - [ ] **Local 2–4 player co-op.** Multi-hero `PlayerIndex` queries, dynamic shared camera framing/zoom, split HUD portraits, cage-revive for fallen teammates, and co-op ally buffs (Time Bro, Broniversal, Broheart).
-
-### Optional Broforce Forever World Map Missions (`6 / 13`)
-
-- [x] **Covert Missions (`6 / 6` complete):** `Challenge_Ammo`, `Challenge_Dash`, `Challenge_MacBrover`, `Challenge_Mech1`, `Challenge_TimeBro`, `Challenge_Alien` + 6 orange World Map territories & 6 unlock cutscenes.
-- [ ] **Muscle Temples (`0 / 7` levels across 4 temples):** `MuscleTemple_1` (`1`), `MuscleTemple_2` (`2`), `MuscleTemple_3` (`2`), `MuscleTemple_4` (`2`) + `BiomeTheme::Desert` (`LevelTheme.Desert = 6`) + Flex cutscenes `270..=273`.
 
 ## Verification
 

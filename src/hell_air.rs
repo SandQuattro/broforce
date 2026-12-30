@@ -257,6 +257,7 @@ pub fn place_decoration(
         }
         (BiomeTheme::Hell, 1 | 2) => return place_maggot(commands, sprites, pos, variation == 2),
         (BiomeTheme::Hell, 4 | 5) => return fill_pit(commands, sprites, pos, Fluid::Blood),
+        (BiomeTheme::Desert, 29) => return fill_pit(commands, sprites, pos, Fluid::Water),
         (BiomeTheme::Hell, 6) => return raise_cross(commands, sprites, pos),
         _ => {}
     }

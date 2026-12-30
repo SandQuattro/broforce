@@ -80,6 +80,7 @@ fn clips(kind: Ambience) -> &'static [u16] {
         Ambience::HellFire => bro_audio::AMBIENCE_HELL_FIRE,
         Ambience::Rain => bro_audio::AMBIENCE_RAIN,
         Ambience::HeavyRain => bro_audio::AMBIENCE_HEAVY_RAIN,
+        Ambience::Desert => bro_audio::AMBIENCE_DESERT,
     }
 }
 

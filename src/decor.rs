@@ -11,12 +11,14 @@ use crate::assets::decor_prefabs::{
     ALARM_TOWER, ALIEN_CAGE, ALIEN_DOORS, ALIEN_PIECES, AMERICA_FENCES, AMERICA_INDOOR,
     AMERICA_OUTDOOR, ASHES_CAR, BLOOD_FALL, BLOODY_WIRE, BURNING_BUSHES, BURNING_EVIL,
     BURNING_INDOOR, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR, CITY_OUTDOOR,
-    CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FACTORY_WINDOWS, FENCES, FLOTSAM, FOREST_BUSHES,
-    FOREST_INDOOR, FOREST_OUTDOOR, Fits, Flip, HELICOPTER_WRECK, HELL_FENCES, HELL_GULL,
-    HELL_TREE_GULLS, HELL_WINDOWS, HELL_ZIPLINE_POSTS, HELL_ZIPLINES, INDOOR, LONG_GRASS,
-    MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, SKULL_PILE,
-    STONE_WINDOWS, Scaffold, Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, TUTORIAL_ARROWS,
-    VAULT_WINDOWS, VENTS, WEBS, ZIPLINE_POSTS, ZIPLINES,
+    CITY_WINDOWS, DESERT_FENCES, DESERT_GRASS, DESERT_INDOOR, DESERT_OUTDOOR,
+    DESERT_SCAFFOLDS_BEHIND, DecorDef, DecorPiece, EVIL, FACTORY_WINDOWS, FENCES, FLOTSAM,
+    FOREST_BUSHES, FOREST_INDOOR, FOREST_OUTDOOR, Fits, Flip, HELICOPTER_WRECK, HELL_FENCES,
+    HELL_GULL, HELL_TREE_GULLS, HELL_WINDOWS, HELL_ZIPLINE_POSTS, HELL_ZIPLINES, INDOOR,
+    LONG_GRASS, MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE,
+    SKULL_PILE, STONE_WINDOWS, Scaffold, Strip, TEMPLE_BACKGROUNDS, TOWER_LEDGES, TOWERS,
+    TREE_GULLS, TRENCH_BACKGROUNDS, TUTORIAL_ARROWS, TUTORIAL_ARROWS_DIAGONAL, VAULT_WINDOWS,
+    VENTS, WEBS, ZIPLINE_POSTS, ZIPLINES,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -151,7 +153,13 @@ pub fn prefabs(dtype: u16, grid: &TerrainGrid) -> Option<(&'static [DecorDef], u
     let is_america = grid.theme == BiomeTheme::America;
     let is_forest = grid.theme == BiomeTheme::Forest;
     let is_burning = grid.theme == BiomeTheme::BurningJungle;
+    let is_desert = grid.theme == BiomeTheme::Desert;
     let list = match dtype {
+        11 if is_desert => DESERT_OUTDOOR,
+        12 if is_desert => DESERT_INDOOR,
+        FENCE if is_desert => DESERT_FENCES,
+        28 if is_desert => return Some((DESERT_SCAFFOLDS_BEHIND, RANDOM_BEHIND)),
+        GRASS if is_desert => DESERT_GRASS,
         11 if is_america => AMERICA_OUTDOOR,
         12 if is_america => AMERICA_INDOOR,
         FENCE if is_america => AMERICA_FENCES,
@@ -187,6 +195,8 @@ pub fn prefabs(dtype: u16, grid: &TerrainGrid) -> Option<(&'static [DecorDef], u
         78 => ALIEN_PIECES,
         85 => CITY_WINDOWS,
         REFUGEES => REFUGEE_PROPS,
+        97 => TRENCH_BACKGROUNDS,
+        101 => TEMPLE_BACKGROUNDS,
         _ => return None,
     };
     Some((list, list.len()))
@@ -209,6 +219,13 @@ pub fn sheets() -> BTreeSet<&'static str> {
         AMERICA_OUTDOOR,
         AMERICA_INDOOR,
         AMERICA_FENCES,
+        DESERT_OUTDOOR,
+        DESERT_INDOOR,
+        DESERT_FENCES,
+        DESERT_SCAFFOLDS_BEHIND,
+        DESERT_GRASS,
+        TEMPLE_BACKGROUNDS,
+        TRENCH_BACKGROUNDS,
         CITY_GRASS,
         LONG_GRASS,
         VAULT_WINDOWS,
@@ -230,6 +247,7 @@ pub fn sheets() -> BTreeSet<&'static str> {
         ZIPLINE_POSTS,
         HELL_ZIPLINE_POSTS,
         TUTORIAL_ARROWS,
+        TUTORIAL_ARROWS_DIAGONAL,
     ];
     let all = lists.into_iter().chain(TOWERS).flatten().flat_map(|def| {
         let tough = def.toughness.iter();
@@ -287,6 +305,8 @@ fn prefab(d: &Doodad, grid: &TerrainGrid) -> Option<&'static DecorDef> {
                 Some(&HELICOPTER_WRECK)
             } else if (1..=12).contains(&d.variation) {
                 TUTORIAL_ARROWS.get((d.variation - 1) as usize)
+            } else if (21..=22).contains(&d.variation) {
+                TUTORIAL_ARROWS_DIAGONAL.get((d.variation - 21) as usize)
             } else {
                 None
             };

@@ -162,11 +162,14 @@ pub struct DoodadSprites {
     pub mook_bazooka: Handle<Image>,
     pub mook_bazooka_gun: Handle<Image>,
     pub mook_jetpack: Handle<Image>,
+    pub mook_jetpack_bazooka: Handle<Image>,
+    pub snake: Handle<Image>,
+    pub agent: Handle<Image>,
     pub enemy_rocket: Handle<Image>,
     pub mook_tank_chassis: Handle<Image>,
     pub mook_tank_rocket_hole: Handle<Image>,
     /// By [`crate::vehicles::tanks::TankKind`].
-    pub mook_tank_turrets: [Handle<Image>; 2],
+    pub mook_tank_turrets: [Handle<Image>; 3],
     pub mook_truck: Handle<Image>,
     pub mook_kopter: Handle<Image>,
     pub land_mine: Handle<Image>,
@@ -175,6 +178,7 @@ pub struct DoodadSprites {
     pub spikes_front: Handle<Image>,
     pub hell_spikes: Handle<Image>,
     pub hell_spikes_front: Handle<Image>,
+    pub rolling_boulder: Handle<Image>,
     /// Of the jungle, the desert, and the cities.
     pub doors: [Handle<Image>; 3],
     pub mook_parachute: Handle<Image>,
@@ -257,6 +261,7 @@ pub struct DoodadSprites {
     pub hell_smoke: Handle<Image>,
     pub bone_torches: Handle<Image>,
     pub blood_pool: Handle<Image>,
+    pub water_pool: Handle<Image>,
     pub torture_devices: Handle<Image>,
     pub seagull: Handle<Image>,
     pub crushing_wall: Handle<Image>,
@@ -293,6 +298,9 @@ impl DoodadSprites {
             MookKind::Grenadier => &self.mook_grenadier,
             MookKind::Bazooka => &self.mook_bazooka,
             MookKind::Jetpack => &self.mook_jetpack,
+            MookKind::JetpackBazooka => &self.mook_jetpack_bazooka,
+            MookKind::Snake => &self.snake,
+            MookKind::Agent => &self.agent,
             MookKind::Skinless => &self.mook_skinless,
             MookKind::Undead => &self.mook_undead,
             MookKind::MegaDog => &self.mega_dog,
@@ -413,6 +421,7 @@ impl DoodadSprites {
             hell_smoke: load("biomes/interactive/hell_smoke.rgba", images),
             bone_torches: load("biomes/interactive/bone_torches.rgba", images),
             blood_pool: load("biomes/interactive/blood_pool.rgba", images),
+            water_pool: load("vfx/water_pool.rgba", images),
             torture_devices: load("biomes/interactive/torture_devices.rgba", images),
             seagull: load("biomes/interactive/seagull.rgba", images),
             crushing_wall: load("biomes/interactive/crushing_wall.rgba", images),
@@ -444,11 +453,17 @@ impl DoodadSprites {
             mook_bazooka: load("props/mook_bazooka.rgba", images),
             mook_bazooka_gun: load("props/mook_bazooka_gun.rgba", images),
             mook_jetpack: load("props/mook_jetpack.rgba", images),
+            mook_jetpack_bazooka: load("enemies/mook_jetpack_bazooka.rgba", images),
+            snake: load("enemies/snake.rgba", images),
+            agent: load("enemies/agent.rgba", images),
             enemy_rocket: load("props/enemy_rocket.rgba", images),
             mook_tank_chassis: load("props/mook_tank_chassis.rgba", images),
             mook_tank_rocket_hole: load("props/mook_tank_rocket_hole.rgba", images),
-            mook_tank_turrets: ["rocket", "launcher"]
-                .map(|kind| load(&format!("props/mook_tank_{kind}_turret.rgba"), images)),
+            mook_tank_turrets: [
+                load("props/mook_tank_rocket_turret.rgba", images),
+                load("props/mook_tank_launcher_turret.rgba", images),
+                load("enemies/mook_tank_rhinocannon.rgba", images),
+            ],
             mook_truck: load("props/mook_truck.rgba", images),
             mook_kopter: load("props/mook_kopter_chassis.rgba", images),
             land_mine: load("props/land_mine.rgba", images),
@@ -457,6 +472,7 @@ impl DoodadSprites {
             spikes_front: load("props/spikes_front.rgba", images),
             hell_spikes: load("props/hell_spikes.rgba", images),
             hell_spikes_front: load("props/hell_spikes_front.rgba", images),
+            rolling_boulder: load("props/rolling_boulder.rgba", images),
             doors: ["jungle", "desert", "urban"]
                 .map(|theme| load(&format!("props/door_{theme}.rgba"), images)),
             mook_parachute: load("props/mook_parachute.rgba", images),
@@ -710,6 +726,13 @@ pub fn spawn_doodads(
             // `Themeholder Hell.indoorDoodads[3, 4]`: `Maggot Small` and `Maggot`.
             12 if grid.is_hell && matches!(d.variation, 3 | 4) => {
                 crate::maggots::place_maggot(commands, sprites, pos, d.variation == 3);
+            }
+            // `DoodadType.Agents` (`99`): `Agent3 Enemy` (`MookTrooper`).
+            99 => {
+                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                let mook =
+                    spawn_mook_entity(commands, sprites, feet, MookKind::Agent, false, false);
+                commands.entity(mook).insert(role);
             }
             29 if is_beehive(level, d) => hang_beehive(commands, sprites, grid, pos),
             29 => crate::corpse_cages::spawn_corpse_cage(commands, sprites, grid, level, d),

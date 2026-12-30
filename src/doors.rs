@@ -143,7 +143,9 @@ pub fn hang_door(
     };
     let sheet = match theme {
         BiomeTheme::City | BiomeTheme::America => 2,
-        BiomeTheme::Jungle | BiomeTheme::BurningJungle => doodad.variant_index(2),
+        BiomeTheme::Jungle | BiomeTheme::BurningJungle | BiomeTheme::Desert => {
+            doodad.variant_index(2)
+        }
         BiomeTheme::Forest | BiomeTheme::Hell => 0,
     };
     let door = Door {

@@ -5,6 +5,7 @@ use crate::terrain::TerrainGrid;
 
 pub const BIG_BRICK: u8 = 8;
 pub const STATUE: u8 = 34;
+pub const SACRED_BIG: u8 = 67;
 
 /// One cell of a big block or a statue.
 #[derive(Debug, PartialEq)]
@@ -19,7 +20,7 @@ pub struct Part {
 /// (`BrickBlockBig.ShowForeground`, `StatueBlock.ShowForeground`).
 pub fn part(start: &TerrainGrid, x: i32, y: i32) -> Option<Part> {
     let raw = start.raw(x, y);
-    if !matches!(raw, BIG_BRICK | STATUE) {
+    if !matches!(raw, BIG_BRICK | SACRED_BIG | STATUE) {
         return None;
     }
     // How many of the same follow.
@@ -31,7 +32,7 @@ pub fn part(start: &TerrainGrid, x: i32, y: i32) -> Option<Part> {
     let side = left as usize % 2;
     let mate = if side == 0 { x + 1 } else { x - 1 };
     let mut up = reach(x, 0, 1);
-    if raw == BIG_BRICK {
+    if matches!(raw, BIG_BRICK | SACRED_BIG) {
         let row = up as usize % 2;
         let next = if row == 0 { y - 1 } else { y + 1 };
         return Some(Part {

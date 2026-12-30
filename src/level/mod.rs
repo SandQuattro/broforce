@@ -151,6 +151,12 @@ pub enum TriggerKind {
         value: f32,
         smaller: bool,
     },
+    /// `TriggerType.EnemyDeath`: fires every `frequency` enemy deaths
+    /// (`Trigger.EvaluateEnemyDeathEvent`, `Trigger.cs:187-206`;
+    /// `frequency <= 0` fires on every enemy death).
+    EnemyDeath {
+        frequency: i32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -371,6 +377,12 @@ pub enum TriggerActionDef {
         col: i32,
         row: i32,
     },
+    /// `LevelEventActionType.CameraShake (35)`: `SortOfFollow.Shake(amount, speed)`.
+    CameraShake {
+        delay: f32,
+        amount: f32,
+        speed: f32,
+    },
 }
 
 /// `ExecuteFunctionAction` methods invoked on all active heroes (`callFunctionOnBros`).
@@ -434,7 +446,8 @@ impl TriggerActionDef {
             | Self::CallLaserBeam { delay, .. }
             | Self::CallBros { delay, .. }
             | Self::CallSandworm { delay, .. }
-            | Self::TeleportBros { delay, .. } => delay,
+            | Self::TeleportBros { delay, .. }
+            | Self::CameraShake { delay, .. } => delay,
             Self::Ambush(ambush) => ambush.delay,
         }
     }
@@ -508,8 +521,8 @@ impl LevelData {
     pub fn start_from(&mut self, tower: (i32, i32)) {
         const HELICOPTER: u8 = 2;
         /// `DoodadType` of the pictures behind the level and of the ziplines.
-        const EVERYWHERE: [u16; 17] = [
-            15, 16, 17, 18, 41, 43, 60, 61, 62, 79, 80, 81, 83, 87, 91, 95, 96,
+        const EVERYWHERE: [u16; 18] = [
+            15, 16, 17, 18, 41, 43, 60, 61, 62, 79, 80, 81, 83, 87, 91, 95, 96, 102,
         ];
         let first = (tower.0 - 6).max(0);
         self.first_col = first as usize;

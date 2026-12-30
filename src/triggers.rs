@@ -4,7 +4,7 @@
 //! delayed `TriggerActionDef` actions (`Collapse`, `Explosion`, `SpawnMooks`,
 //! `Bombardment`, `CameraMove`, `LevelEvent`).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -312,6 +312,10 @@ pub struct TriggerRuntime {
     /// Tracks which cells of each `TriggerKind::Entity` have been observed
     /// alive in the world so despawned units trigger `entity == null`.
     entity_seen: Vec<Vec<bool>>,
+    /// Alive enemy entities (`Mook` and `MookTank`) seen last frame for `TriggerKind::EnemyDeath`.
+    tracked_enemies: HashSet<Entity>,
+    /// Per-trigger `Trigger.enemyDeathCount` for `TriggerKind::EnemyDeath`.
+    enemy_death_counts: Vec<i32>,
     pending: Vec<PendingTriggerAction>,
     pub elapsed: f32,
     /// Running moves; the oldest one has the camera.
@@ -346,6 +350,8 @@ impl Default for TriggerRuntime {
             enabled: Vec::new(),
             terrain_snapshots: Vec::new(),
             entity_seen: Vec::new(),
+            tracked_enemies: HashSet::new(),
+            enemy_death_counts: Vec::new(),
             pending: Vec::new(),
             elapsed: 0.0,
             cameras: Vec::new(),
@@ -490,9 +496,11 @@ pub struct TriggerWorld<'w> {
     pub lives: Option<ResMut<'w, PlayerLives>>,
     pub cues: Option<ResMut<'w, Messages<LevelCue>>>,
     pub brotality: Option<Res<'w, Brotality>>,
+    pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
 }
 
 type QuietVictim = (
+    Entity,
     &'static mut Mook,
     Option<&'static mut MookExtra>,
     &'static Transform,
@@ -520,6 +528,7 @@ pub struct Cast<'w, 's> {
     giant_worms: Query<'w, 's, &'static mut AlienGiantSandWorm>,
     boss_worms: Query<'w, 's, &'static AlienGiantBossSandworm>,
     walls_of_guns: Query<'w, 's, &'static mut WallOfGunsTurret>,
+    rolling_boulders: Query<'w, 's, &'static mut crate::rolling_boulder::RollingBoulder>,
 }
 
 impl Cast<'_, '_> {
@@ -560,7 +569,7 @@ pub fn update_triggers(
     mut rng: Local<u32>,
     mut player_q: Query<(Entity, &mut Player, &mut Transform, Option<&PlayerIntro>)>,
     mut cam_q: Query<&mut Transform, (With<ParallaxCamera>, Without<Player>)>,
-    tanks: Query<&MookTank>,
+    tanks: Query<(Entity, &MookTank)>,
     altars: Query<&crate::hell_temple::BloodAltar>,
     mut cast: Cast,
 ) {
@@ -572,6 +581,9 @@ pub fn update_triggers(
     }
     if rt.enabled.len() != level.triggers.len() {
         rt.enabled = level.triggers.iter().map(|tr| tr.start_enabled).collect();
+    }
+    if rt.enemy_death_counts.len() != level.triggers.len() {
+        rt.enemy_death_counts.resize(level.triggers.len(), 0);
     }
     if rt.entity_seen.len() != level.triggers.len() {
         rt.entity_seen = level
@@ -619,12 +631,54 @@ pub fn update_triggers(
     let cam = cam_q.single().ok().copied();
     let cam_pos = cam.map(|tf| tf.translation.truncate());
 
+    // Detect enemy deaths (`Map.EnemyDeathEvent` on `Mook` / `MookTank`) since the last frame.
+    let mut alive_enemies = HashSet::new();
+    for (ent, mook, ..) in &cast.mooks {
+        if mook.alive {
+            alive_enemies.insert(ent);
+        }
+    }
+    for (ent, tank) in &tanks {
+        if !tank.dead {
+            alive_enemies.insert(ent);
+        }
+    }
+    let deaths_this_frame = rt
+        .tracked_enemies
+        .iter()
+        .filter(|e| !alive_enemies.contains(e))
+        .count();
+    rt.tracked_enemies = alive_enemies;
+
     // 1) Evaluate unfired enabled triggers.
     for (idx, tr) in level.triggers.iter().enumerate() {
         if !rt.enabled[idx] || rt.fired[idx] {
             continue;
         }
+        if let TriggerKind::EnemyDeath { frequency } = tr.kind {
+            if deaths_this_frame > 0 {
+                let brotality = world.brotality.as_deref().map_or(0, Brotality::level);
+                let comes = |act: &&_| !tr.needs_brotality || brotality >= needed_brotality(act);
+                for _ in 0..deaths_this_frame {
+                    rt.enemy_death_counts[idx] += 1;
+                    if frequency <= 0 || rt.enemy_death_counts[idx] % frequency == 0 {
+                        for act in tr.actions.iter().filter(comes) {
+                            rt.pending.push(PendingTriggerAction {
+                                timer: act.delay().max(0.0),
+                                action: act.clone(),
+                            });
+                        }
+                        if tr.only_once {
+                            rt.fired[idx] = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            continue;
+        }
         let triggered = match &tr.kind {
+            TriggerKind::EnemyDeath { .. } => unreachable!(),
             TriggerKind::Area => player_feet.is_some_and(|feet| {
                 let (min, max) = (tr.bottom_left, tr.upper_right);
                 let (col, row) = hero_cell(feet);
@@ -644,7 +698,7 @@ pub fn update_triggers(
                 }
                 let mut any_dead = false;
                 for (k, &cell) in cells.iter().enumerate() {
-                    if let Some(tank) = tanks.iter().find(|t| t.cell == cell) {
+                    if let Some((_, tank)) = tanks.iter().find(|(_, t)| t.cell == cell) {
                         if tank.dead {
                             any_dead = true;
                         } else {
@@ -652,7 +706,7 @@ pub fn update_triggers(
                         }
                     } else if let Some(actor) = cast.find(cell) {
                         seen[k] = true;
-                        if let Ok((mook, ..)) = cast.mooks.get(actor)
+                        if let Ok((_, mook, ..)) = cast.mooks.get(actor)
                             && !mook.alive
                         {
                             any_dead = true;
@@ -669,6 +723,9 @@ pub fn update_triggers(
                         {
                             any_dead = true;
                         }
+                    } else if world.grid.raw(cell.0, cell.1) != 0 {
+                        // Breakable terrain/crate doodad (e.g. `AmmoCrate(8)` tagged `Crate` in MuscleTemple_1).
+                        seen[k] = true;
                     } else if seen[k] {
                         any_dead = true;
                     }
@@ -850,14 +907,22 @@ pub fn update_triggers(
                         let (middle, half) = (cam.translation.truncate(), view_half(cam));
                         Rect::from_center_half_size(middle, half)
                     });
-                    let mook_kind = if satan {
+                    let (mook_kind, mook_count) = if satan {
                         // `SpawnMooksAction.Start` (`SpawnMooksAction.cs:48-68`):
                         // `spawnSatan && mooksCount > 0` spawns `mookBigGuy`.
-                        MookKind::BigGuy
+                        (MookKind::BigGuy, mooks)
+                    } else if mooks >= 200 {
+                        // `SpawnMooksAction.cs:82`: `mooksCount >= 200` spawns `evilAgent` (`mooksCount - 200`).
+                        (MookKind::Agent, mooks - 200)
+                    } else if mooks >= 100 {
+                        // `SpawnMooksAction.cs:71`: `100..200` spawns `mookStrong` (`mooksCount - 100`).
+                        (MookKind::Regular, mooks - 100)
                     } else {
-                        MookKind::Regular
+                        (MookKind::Regular, mooks)
                     };
-                    for (kind, count) in [(mook_kind, mooks), (MookKind::Suicide, suicide_mooks)] {
+                    for (kind, count) in
+                        [(mook_kind, mook_count), (MookKind::Suicide, suicide_mooks)]
+                    {
                         for i in 0..count {
                             let mut feet =
                                 corner((col, row)) + place_in_row(i, count, range, &mut rng);
@@ -1066,7 +1131,7 @@ pub fn update_triggers(
                         }
                     }
                     Call::QuietDeath => {
-                        if let Ok((mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
+                        if let Ok((_, mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
                             && mook.alive
                         {
                             mook.alive = false;
@@ -1098,7 +1163,7 @@ pub fn update_triggers(
                         }
                     }
                     Call::Death => {
-                        if let Ok((mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
+                        if let Ok((_, mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
                             && mook.alive
                         {
                             mook.alive = false;
@@ -1125,7 +1190,7 @@ pub fn update_triggers(
                         }
                     }
                     Call::Gib => {
-                        if let Ok((mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
+                        if let Ok((_, mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
                             && mook.alive
                         {
                             mook.alive = false;
@@ -1163,6 +1228,12 @@ pub fn update_triggers(
                             worm.deactivate();
                         } else if let Ok(mut brood) = cast.brood_worms.get_mut(actor) {
                             brood.deactivate();
+                        }
+                    }
+                    Call::Launch => {
+                        if let Ok(mut boulder) = cast.rolling_boulders.get_mut(actor) {
+                            boulder.launch();
+                            emit_sfx(&mut world.sfx, Sfx::SlabHit);
                         }
                     }
                 }
@@ -1226,7 +1297,7 @@ pub fn update_triggers(
                         s.panic_timer = 1.6;
                         s.flee_dir = -s.facing;
                     }
-                } else if let Ok((mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
+                } else if let Ok((_, mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
                     && mook.alive
                 {
                     let dmg = damage.max(1);
@@ -1363,6 +1434,11 @@ pub fn update_triggers(
                 if let Ok(mut cam_tf) = cam_q.single_mut() {
                     cam_tf.translation.x = target.x;
                     cam_tf.translation.y = target.y;
+                }
+            }
+            TriggerActionDef::CameraShake { amount, .. } => {
+                if let Some(shake) = world.shake.as_deref_mut() {
+                    shake.add(amount);
                 }
             }
             TriggerActionDef::CallSandworm {

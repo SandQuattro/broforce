@@ -34,6 +34,8 @@ pub enum Call {
     Activate,
     /// `AlienMinibossSandWorm.Deactivate`: resets and disables a worm until activated.
     Deactivate,
+    /// `RollingBoulder.Launch`: launches a waiting rolling boulder (`Trap(13|14)`).
+    Launch,
 }
 
 impl Call {
@@ -47,6 +49,7 @@ impl Call {
             "Gib" => Some(Self::Gib),
             "Activate" => Some(Self::Activate),
             "Deactivate" => Some(Self::Deactivate),
+            "Launch" => Some(Self::Launch),
             _ => None,
         }
     }

@@ -87,6 +87,7 @@ mod pathing;
 mod pigs;
 mod player;
 mod rain;
+mod rolling_boulder;
 mod roofs;
 mod save;
 mod saw_blade;
@@ -257,6 +258,7 @@ use player::{
     update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
 use rain::fall_rain;
+use rolling_boulder::update_rolling_boulders;
 use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
 use saw_blade::{hum_saw_blades, run_saw_blades, strike_saw_blades};
 use scout::{run_errands, run_scouts};
@@ -702,6 +704,7 @@ fn main() {
                         update_triggers,
                         update_falling_slabs,
                         update_falling_blocks,
+                        update_rolling_boulders,
                         update_rolling_barrels,
                         (update_rescue_cages, update_remains).chain(),
                         (update_propane_rockets, push_off_tanks).chain(),

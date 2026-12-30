@@ -247,6 +247,9 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                             smaller,
                         }
                     }
+                    Some("EnemyDeath") => TriggerKind::EnemyDeath {
+                        frequency: extra.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    },
                     _ => continue,
                 };
                 triggers.push(TriggerDef {
@@ -527,6 +530,11 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         delay,
                         col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                         row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
+                    "CameraShake" => Some(TriggerActionDef::CameraShake {
+                        delay,
+                        amount: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
+                        speed: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
                     }),
                     _ => None,
                 };
