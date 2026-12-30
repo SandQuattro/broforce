@@ -300,6 +300,13 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::Ukraine,
         stage: 1,
     },
+    CampaignMission {
+        id: "level_panama_start",
+        display_name: "36. PANAMA START",
+        file: "levels/level_panama_start.full",
+        territory: Territory::Panama,
+        stage: 0,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

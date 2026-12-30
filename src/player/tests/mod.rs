@@ -92,6 +92,7 @@ mod mook_doors;
 mod motorbike;
 mod mouth_pipes;
 mod own_grenades;
+mod panama_start;
 mod panes;
 mod panic;
 mod parachute;

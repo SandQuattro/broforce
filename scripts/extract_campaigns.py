@@ -572,7 +572,7 @@ def quick_trigger(d: dict) -> list[str]:
 # Doodads whose units take the orders of a `CharacterAction`: Satan, the mooks, and
 # the villagers. The elevator and Satan have functions that an event calls.
 ACTORS = (4, 5, 42)
-CALLS = {"GoUp": (48,), "DestroyUnit": (4,)}
+CALLS = {"GoUp": (48,), "DestroyUnit": (4,), "DestroyCharacter": (4, 5)}
 
 
 def doodads_tagged(lvl: dict, tag: str, kinds: tuple[int, ...]) -> list[dict]:
@@ -591,6 +591,7 @@ def order(command: dict) -> str | None:
         2: f"move:{col},{row}",
         6: f"face:{col},{seconds}",
         7: "idle",
+        8: f"special:{seconds}",
         14: "alert",
         15: f"panic:{seconds}",
     }.get(command["ai_cmd"])
@@ -820,7 +821,7 @@ def main() -> None:
                 13: "level_megasatan",
             },
         ),
-        ("WM_AlienMission1(mouse)", {5: "level_sandworm"}),
+        ("WM_AlienMission1(mouse)", {0: "level_panama_start", 5: "level_sandworm"}),
         ("WM_AlienMission2(mouse)", {4: "level_alienqueen"}),
         ("WM_AlienMission4(mouse)", {1: "level_alien1"}),
         (

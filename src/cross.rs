@@ -17,7 +17,7 @@ use crate::player::{AcidExplosion, Bullet, Explosion, PlayerFeedback, StrikeBox}
 use crate::terrain::{TerrainGrid, Z_BACKWALL};
 use crate::vehicles::hero_truck::HeroTruck;
 use crate::vfx::{Breakable, VfxEvent, emit_vfx};
-use crate::villagers::{Captive, crucify};
+use crate::villagers::{Captive, crucify, crucify_villager};
 
 const Z_CROSS: f32 = Z_DOODAD + 0.32;
 const Z_GULL: f32 = Z_DOODAD + 0.36;
@@ -31,11 +31,34 @@ const BEAMS: Rect = Rect {
 /// The middle of the picture.
 const MIDDLE: Vec2 = Vec2::new(0.0, 12.0);
 
+/// `Torture DoodadCrucifix` wooden beams (`jungle_destructables`, `ll=(0,160), pd=(32,48)`).
+const CRUCIFIX_BEAMS: Rect = Rect {
+    min: Vec2::new(0.0, 112.0),
+    max: Vec2::new(32.0, 160.0),
+};
+/// `Torture DoodadCrucifix Skeleton` (`jungle_destructables`, `ll=(80,237), pd=(16,20)`).
+const CRUCIFIX_SKELETON: Rect = Rect {
+    min: Vec2::new(80.0, 217.0),
+    max: Vec2::new(96.0, 237.0),
+};
+const CRUCIFIX_SEATS: [Perch; 2] = [
+    Perch {
+        at: [10.01, 27.03],
+        lift: 8.0,
+        chance: 0.7,
+    },
+    Perch {
+        at: [-11.02, 27.03],
+        lift: 8.0,
+        chance: 0.7,
+    },
+];
+
 #[derive(Component)]
 pub struct Cross {
     /// Its place, 8 px over the ground.
     at: Vec2,
-    captive: Entity,
+    captive: Option<Entity>,
     /// The time left before it falls, once its ground is gone.
     shakes: Option<f32>,
     speed: f32,
@@ -47,7 +70,7 @@ pub fn raise_cross(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) 
     commands.spawn((
         Cross {
             at: pos,
-            captive,
+            captive: Some(captive),
             shakes: None,
             speed: 0.0,
         },
@@ -60,6 +83,52 @@ pub fn raise_cross(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) 
         Transform::from_translation((pos + MIDDLE).extend(Z_CROSS + z)),
     ));
     for (i, perch) in SEATS.iter().enumerate() {
+        let seed = pos.x + pos.y * 0.7 + i as f32;
+        let z = Z_GULL + z + 0.01 * i as f32;
+        let image = &sprites.seagull;
+        seat_gull(commands, image, perch, pos.extend(z), seed, i == 1, true);
+    }
+}
+
+/// `Torture DoodadCrucifix` (`DoodadType.VillagerCaptured` var 0) and
+/// `Torture DoodadCrucifix Skeleton` (var 5).
+pub fn raise_crucifix(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    pos: Vec2,
+    is_skeleton: bool,
+) {
+    let z = pos.x.rem_euclid(1000.0) * 1e-5;
+    let captive = (!is_skeleton).then(|| crucify_villager(commands, sprites, pos));
+    let mut beam = commands.spawn((
+        Cross {
+            at: pos,
+            captive,
+            shakes: None,
+            speed: 0.0,
+        },
+        Sprite {
+            image: sprites.beehive.clone(),
+            rect: Some(CRUCIFIX_BEAMS),
+            custom_size: Some(CRUCIFIX_BEAMS.size()),
+            ..default()
+        },
+        Transform::from_translation((pos + MIDDLE).extend(Z_CROSS + z)),
+    ));
+    if is_skeleton {
+        // Child `CrucifiedMook` at `(-0.19, 10)` + `offset (0, 8)` = `(-0.19, 18)`,
+        // i.e. `(-0.19, 6)` relative to the beam centre `(0, 12)`.
+        beam.with_child((
+            Sprite {
+                image: sprites.beehive.clone(),
+                rect: Some(CRUCIFIX_SKELETON),
+                custom_size: Some(CRUCIFIX_SKELETON.size()),
+                ..default()
+            },
+            Transform::from_xyz(-0.19, 6.0, 0.01),
+        ));
+    }
+    for (i, perch) in CRUCIFIX_SEATS.iter().enumerate() {
         let seed = pos.x + pos.y * 0.7 + i as f32;
         let z = Z_GULL + z + 0.01 * i as f32;
         let image = &sprites.seagull;
@@ -156,17 +225,19 @@ pub fn update_crosses(
         }
         let place = cross.at + MIDDLE + Vec2::new(aside, 0.0);
         tf.translation = place.extend(before.z);
-        let captive = captives.get_mut(cross.captive).ok();
+        let captive = cross
+            .captive
+            .and_then(|id| captives.get_mut(id).ok().map(|c| (id, c)));
         let is_down = cross.speed > 0.0 && has_ground && cross.at.y <= row as f32 * TILE;
         if !is_down && cross.at.y > 0.0 {
-            if let Some((_, mut tf_captive)) = captive {
+            if let Some((_, (_, mut tf_captive))) = captive {
                 tf_captive.translation += tf.translation - before;
             }
             continue;
         }
-        if let Some((captive, tf)) = captive {
+        if let Some((id, (captive, tf))) = captive {
             let at = tf.translation.truncate();
-            captive.free(&mut commands, &sprites, cross.captive, at, false);
+            captive.free(&mut commands, &sprites, id, at, false);
         }
         commands.entity(entity).try_despawn();
         let gibs = VfxEvent::DoodadGibs {

@@ -96,6 +96,8 @@ pub struct VillagerSprites {
     hanged: Handle<Image>,
     crucified: Handle<Image>,
     heads: Handle<Image>,
+    villager_crucified: Handle<Image>,
+    villager_heads: Handle<Image>,
     bubble: Handle<Image>,
     promoted: Handle<Image>,
     stars: [Handle<Image>; STAR_FRAMES.len()],
@@ -130,6 +132,8 @@ impl VillagerSprites {
             hanged: load("villager_hanging"),
             crucified: load("denizen_tied"),
             heads: load("denizen_heads"),
+            villager_crucified: load("villager_crucified"),
+            villager_heads: load("villager_heads"),
             bubble: load("villager_bubble"),
             promoted: load("promoted_bubble"),
             stars: ["1", "2", "3"].map(|kind| load(&format!("stun_stars{kind}"))),
@@ -352,11 +356,13 @@ enum Bond {
     /// With the clock of the swinging.
     Rope(f32),
     Cross,
+    /// `Torture DoodadCrucifix` (Jungle villager, `MAN` or `WOMAN`).
+    Crucifix(usize),
 }
 
-/// `LookAtPLayer`: the head of one on a cross.
+/// `LookAtPLayer`: the head of one on a cross, with its sprite row.
 #[derive(Component)]
-pub struct Head;
+pub struct Head(pub usize);
 
 /// `MobileSwitch` of an owner who takes a gun.
 #[derive(Component)]
@@ -442,7 +448,11 @@ pub fn place_villager(
     doodad: &Doodad,
     feet: Vec2,
 ) -> Entity {
-    let person = usize::try_from(doodad.variation - 2).unwrap_or_default() % MAN;
+    let person = match doodad.variation {
+        0 => MAN,
+        1 => WOMAN,
+        v => usize::try_from(v - 2).unwrap_or_default() % MAN,
+    };
     spawn_villager(commands, sprites, person, feet, false)
 }
 
@@ -661,7 +671,56 @@ pub fn crucify(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) -> E
             switch,
         ))
         .add_child(bubble)
-        .with_child((Head, part(&sheets.heads, HEAD), head))
+        .with_child((Head(0), part(&sheets.heads, HEAD), head))
+        .id()
+}
+
+/// `Torture DoodadCrucifix` villager (`DoodadType.VillagerCaptured` var 0) at `pos`.
+pub fn crucify_villager(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) -> Entity {
+    // Prefab: `CrucifiedMook` at `(1, 10)` + `SpriteSM.offset (0, 8)` = `(1, 18)`.
+    const BODY_AT: Vec2 = Vec2::new(1.0, 18.0);
+    // `Female head` / `Male head` at `(-1, 14)` relative to `CrucifiedMook` (`(1, 10)`),
+    // i.e. `(-1, 6)` relative to the sprite centre `(1, 18)`.
+    const HEAD_AT: Vec2 = Vec2::new(-1.0, 6.0);
+    const LANDS: Vec2 = Vec2::new(0.0, 16.0);
+    const BUBBLE: Vec2 = Vec2::new(0.0, 31.0);
+    let sheets = &sprites.villagers;
+    let (person, head_row) = if chance(pos.x) < 0.5 {
+        (MAN, 0)
+    } else {
+        (WOMAN, 1)
+    };
+    let z = Z_CAPTIVE + 0.01 + pos.x.rem_euclid(100.0) * 1e-4;
+    let switch = spawn_switch(commands, sprites, -BODY_AT, BUBBLE - BODY_AT, z);
+    let bubble = switch.bubble;
+    let head = Transform::from_translation(HEAD_AT.extend(0.005));
+    let captive = Captive {
+        lands: LANDS - BODY_AT,
+        bond: Bond::Crucifix(person),
+    };
+    commands
+        .spawn((
+            Sprite {
+                image: sheets.villager_crucified.clone(),
+                rect: Some(frame_rect(0, 0, CELL)),
+                custom_size: Some(Vec2::splat(CELL)),
+                ..default()
+            },
+            Transform::from_translation((pos + BODY_AT).extend(z)),
+            captive,
+            switch,
+        ))
+        .add_child(bubble)
+        .with_child((
+            Head(head_row),
+            Sprite {
+                image: sheets.villager_heads.clone(),
+                rect: Some(frame_rect(0, head_row, HEAD)),
+                custom_size: Some(Vec2::splat(HEAD)),
+                ..default()
+            },
+            head,
+        ))
         .id()
 }
 
@@ -678,6 +737,7 @@ impl Captive {
         commands.entity(entity).try_despawn();
         let person = match self.bond {
             Bond::Cross => DENIZEN,
+            Bond::Crucifix(person) => person,
             _ if chance(at.x) < 0.5 => MAN,
             _ => WOMAN,
         };
@@ -1247,7 +1307,7 @@ pub fn run_bubbles(
         (Without<Player>, Without<Captive>, Without<Head>),
     >,
     mut captives: Query<(&mut Captive, &Transform, &mut Sprite), (Without<Bubble>, Without<Head>)>,
-    mut heads: Query<(&ChildOf, &mut Sprite), With<Head>>,
+    mut heads: Query<(&ChildOf, &Head, &mut Sprite)>,
 ) {
     /// `rangeX` and `rangeY`.
     const LOOKS_FOR_HERO: Vec2 = Vec2::new(80.0, 32.0);
@@ -1302,13 +1362,13 @@ pub fn run_bubbles(
     let Some(hero) = hero.feet() else {
         return;
     };
-    for (owner, mut sprite) in &mut heads {
+    for (owner, head, mut sprite) in &mut heads {
         let Ok((_, tf, _)) = captives.get(owner.parent()) else {
             continue;
         };
         let way = (hero.x - tf.translation.x) / LOOKS_FOR_HERO.x;
         let edges = [-0.6, -0.2, 0.2, 0.6];
         let cell = edges.iter().filter(|&&edge| way > edge).count();
-        sprite.rect = Some(frame_rect(cell, 0, HEAD));
+        sprite.rect = Some(frame_rect(cell, head.0, HEAD));
     }
 }
