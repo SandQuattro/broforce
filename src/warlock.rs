@@ -366,6 +366,11 @@ pub fn open_portal(
     open_portal_with(commands, sprites, pos, owner, MookKind::UndeadBomber, 0.0);
 }
 
+/// `MookHellBoomer.StartSummoningAnimation`: 26 frames (`47 - 26 ..= 47`) on row 0 at `0.0334 s`.
+const BOOMER_SUMMON_FRAMES: usize = 26;
+const BOOMER_SUMMON_FRAME_TIME: f32 = 0.0334;
+const BOOMER_SUMMON_START_COL: usize = 47 - BOOMER_SUMMON_FRAMES;
+
 /// `WarlockPortalController.Summon*Portal`: spawns a portal of `kind` after `delay` s.
 pub fn open_portal_with(
     commands: &mut Commands,
@@ -375,6 +380,7 @@ pub fn open_portal_with(
     kind: MookKind,
     delay: f32,
 ) {
+    let custom_size = kind.is_boomer().then_some(Vec2::splat(48.0));
     commands.spawn((
         Portal {
             owner,
@@ -393,6 +399,7 @@ pub fn open_portal_with(
                 .map(|s| s.warlock_portal.clone())
                 .unwrap_or_default(),
             rect: Some(frame_rect(0, 0, 32.0)),
+            custom_size,
             ..default()
         },
         if delay > 0.0 {
@@ -418,6 +425,7 @@ pub fn spawn_portals(
     row: i32,
     trooper_count: u32,
     suicide_count: u32,
+    boomer: bool,
     max_range: i32,
     min_range: i32,
     delay: f32,
@@ -449,6 +457,7 @@ pub fn spawn_portals(
     for (kind, count) in [
         (MookKind::Undead, trooper_count),
         (MookKind::UndeadBomber, suicide_count),
+        (MookKind::HellBoomer, u32::from(boomer)),
     ] {
         for _ in 0..count {
             if spots.is_empty() {
@@ -521,11 +530,16 @@ pub fn run_portals(
         if portal.open && portal.unit.is_none() && !portal.dropped {
             let kind = portal.kind;
             let unit = spawn_mook_entity(&mut commands, &doodad_sprites, mouth, kind, false, false);
+            let intro_rect = if kind.is_boomer() {
+                frame_rect(BOOMER_SUMMON_START_COL, 0, crate::boomer::CELL)
+            } else {
+                frame_rect(0, LIFT_ROW, 32.0)
+            };
             commands
                 .entity(unit)
                 .insert(Lifted)
                 .entry::<Sprite>()
-                .and_modify(|mut sprite| sprite.rect = Some(frame_rect(0, LIFT_ROW, 32.0)));
+                .and_modify(move |mut sprite| sprite.rect = Some(intro_rect));
             portal.unit = Some(unit);
         }
         let shrinks = portal.dropped || portal.lift > LIFT_INTRO;
@@ -566,9 +580,20 @@ pub fn run_portals(
             continue;
         };
         portal.lift += dt;
-        if ex.hp < 3 || !mook.alive || is_upset(&mook, &ex) {
+        if ex.hp < portal.kind.health() || !mook.alive || is_upset(&mook, &ex) {
             commands.entity(unit).remove::<Lifted>();
             commands.entity(entity).try_despawn();
+            continue;
+        }
+        // `MookHellBoomer.ChangeFrame` & `WarlockPortal.Update` (`unit.IsHeavy()` -> `DropUnit()`).
+        if portal.kind.is_boomer() {
+            let step = (portal.lift / BOOMER_SUMMON_FRAME_TIME) as usize;
+            let col = (BOOMER_SUMMON_START_COL + step).min(47);
+            sprite.rect = Some(frame_rect(col, 0, crate::boomer::CELL));
+            if step >= BOOMER_SUMMON_FRAMES {
+                portal.dropped = true;
+                commands.entity(unit).remove::<Lifted>();
+            }
             continue;
         }
         // `MookSuicideUndead.ChangeFrame`.

@@ -157,6 +157,7 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                                     .split_once(',')
                                     .and_then(|(i, t)| Some((i.parse().ok()?, t.parse().ok()?)));
                             }
+                            "only_triggers_win" => meta.only_triggers_win = v == "1",
                             _ => {}
                         }
                     }
@@ -198,6 +199,14 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                     continue;
                 };
                 let needs_brotality = parts.next() == Some("1");
+                let mut tail: Vec<&str> = parts.collect();
+                let start_enabled = if tail.last() == Some(&"disabled") {
+                    tail.pop();
+                    false
+                } else {
+                    true
+                };
+                let mut extra = tail.into_iter();
                 let kind = match kind_name {
                     Some("Area") => TriggerKind::Area,
                     Some("OnScreen") => TriggerKind::OnScreen,
@@ -205,8 +214,8 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                     Some("Entity") => {
                         let mut cells = vec![(bl_c, bl_r)];
                         while let (Some(c), Some(r)) = (
-                            parts.next().and_then(|v| v.parse().ok()),
-                            parts.next().and_then(|v| v.parse().ok()),
+                            extra.next().and_then(|v| v.parse().ok()),
+                            extra.next().and_then(|v| v.parse().ok()),
                         ) {
                             cells.push((c, r));
                         }
@@ -214,8 +223,18 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                     }
                     Some("Altar") => TriggerKind::Altar((bl_c, bl_r)),
                     Some("CheckTerrain") => TriggerKind::CheckTerrain {
-                        is_terrain_empty: parts.next() != Some("0"),
+                        is_terrain_empty: extra.next() != Some("0"),
                     },
+                    Some("Variable") => {
+                        let value = extra.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                        let smaller = extra.next() == Some("1");
+                        let name = extra.next().unwrap_or("").to_string();
+                        TriggerKind::Variable {
+                            name,
+                            value,
+                            smaller,
+                        }
+                    }
                     _ => continue,
                 };
                 triggers.push(TriggerDef {
@@ -224,6 +243,7 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                     upper_right: (ur_c, ur_r),
                     only_once: once != 0,
                     needs_brotality,
+                    start_enabled,
                     actions: Vec::new(),
                 });
             }
@@ -258,6 +278,8 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         alert: parts.next() == Some("1"),
                         truck: parts.next() == Some("1"),
                         undead: parts.next() == Some("1"),
+                        boomer: parts.next() == Some("1"),
+                        satan: parts.next() == Some("1"),
                     }),
                     "Bombardment" => Some(TriggerActionDef::Bombardment {
                         delay,
@@ -335,6 +357,11 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         threshold: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
                     }),
                     "Cage" => Some(TriggerActionDef::Cage {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
+                    "AmmoCrate" => Some(TriggerActionDef::AmmoCrate {
                         delay,
                         col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                         row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
@@ -447,6 +474,18 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         let action_name = parts.collect::<Vec<_>>().join(" ");
                         Some(TriggerActionDef::StopTriggerAction { delay, action_name })
                     }
+                    "CallLaserBeam" => Some(TriggerActionDef::CallLaserBeam {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        col2: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row2: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        target_heli: parts.next() == Some("1"),
+                    }),
+                    "CallBros" => parts
+                        .next()
+                        .and_then(BroCall::parse)
+                        .map(|function| TriggerActionDef::CallBros { delay, function }),
                     _ => None,
                 };
                 if let Some(a) = action {

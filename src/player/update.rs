@@ -63,6 +63,7 @@ pub fn update_player(
         Option<&mut Visibility>,
         Option<&PlayerIntro>,
         Option<&mut PlayerLife>,
+        Option<&ImmuneToOutOfBounds>,
         Option<&mut PlayerMelee>,
         Option<&Acid>,
         &mut Parachute,
@@ -79,6 +80,7 @@ pub fn update_player(
         mut body_vis,
         intro,
         mut life,
+        immune_oob,
         mut melee,
         acid,
         mut chute,
@@ -169,7 +171,10 @@ pub fn update_player(
             *m = PlayerMelee::default();
         }
         pos = player.spawn;
-    } else if pos.y < -TILE * 3.0 && !fb.extraction.as_deref().is_some_and(|e| e.is_over()) {
+    } else if pos.y < -TILE * 3.0
+        && immune_oob.is_none()
+        && !fb.extraction.as_deref().is_some_and(|e| e.is_over())
+    {
         if let Some(l) = life.as_deref_mut() {
             l.dead = true;
             l.timer = 1.8;

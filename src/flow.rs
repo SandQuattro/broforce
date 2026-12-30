@@ -243,6 +243,7 @@ pub struct RestartAssets<'w> {
     pub interactive_sprites: Option<Res<'w, crate::bosses::InteractiveSprites>>,
     pub final_boss_sprites: Option<Res<'w, crate::final_bosses::FinalBossSprites>>,
     pub extraction_sprites: Option<Res<'w, ExtractionSprites>>,
+    pub field_art: Option<Res<'w, crate::force_field::FieldArt>>,
     pub images: ResMut<'w, Assets<Image>>,
 }
 
@@ -428,6 +429,13 @@ pub fn restart_level(
             &assets.level,
         );
     }
+    let is_hard = state.settings.as_deref().is_some_and(|s| s.mode.is_hard());
+    crate::force_field::spawn_level_force_fields(
+        &mut commands,
+        assets.field_art.as_deref(),
+        &assets.level,
+        is_hard,
+    );
 }
 
 #[cfg(test)]

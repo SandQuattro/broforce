@@ -2,6 +2,7 @@
 
 use bevy::prelude::*;
 
+use super::cages::{CrateCanopy, CrateParachute};
 use super::feet_of;
 use super::mook_kinds::MookKind;
 use super::mooks::{Mook, MookExtra, crush, unit_in_reach};
@@ -19,6 +20,8 @@ use crate::vfx::{VfxEvent, emit_vfx};
 /// `FallingBlock.yFallingSpeed`, `maxFallSpeed`, and `bounceThreshold`.
 const BLOCK_GRAVITY: f32 = 1000.0;
 const BLOCK_MAX_FALL: f32 = 1200.0;
+/// `CrateBlock.parachhuteFallSpeed`.
+const CRATE_CHUTE_FALL: f32 = 110.0;
 const BLOCK_BOUNCE: f32 = 200.0;
 /// `bounceThreshold` of a `BoulderBlock`.
 const BOULDER_BOUNCE: f32 = 100.0;
@@ -38,7 +41,9 @@ pub fn update_falling_blocks(
         &mut crate::terrain::FallingBlock,
         &mut Transform,
         Option<&mut WideCrate>,
+        Option<&CrateParachute>,
     )>,
+    crate_canopies: Query<(), With<CrateCanopy>>,
     heroes: Query<&Transform, (With<Player>, Without<crate::terrain::FallingBlock>)>,
     mut mooks: Query<
         (Entity, &mut Mook, Option<&MookExtra>, &Transform),
@@ -56,11 +61,17 @@ pub fn update_falling_blocks(
     }
     let row_of = |y: f32| ((y + TILE * 0.5) / TILE).floor() as i32;
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    for (ent, mut block, mut tf, wide) in &mut blocks {
+    for (ent, mut block, mut tf, wide, chute) in &mut blocks {
+        let has_chute = chute.is_some_and(|c| crate_canopies.get(c.canopy).is_ok());
         // `FallingBlock.HitUnits`: a slow one hurts nobody, and neither do boards.
         let strikes = block.vel_y < -40.0 && block.raw != BOARDS;
         let is_tough = matches!(block.raw, 12 | SANDBAG);
-        block.vel_y = (block.vel_y - BLOCK_GRAVITY * dt).max(-BLOCK_MAX_FALL);
+        let max_fall = if has_chute {
+            CRATE_CHUTE_FALL
+        } else {
+            BLOCK_MAX_FALL
+        };
+        block.vel_y = (block.vel_y - BLOCK_GRAVITY * dt).max(-max_fall);
         let from_row = row_of(tf.translation.y);
         tf.translation.y += block.vel_y * dt;
         let tx = row_of(tf.translation.x);
@@ -197,6 +208,37 @@ pub fn update_falling_blocks(
             if let Some(d) = fb.dirty.as_deref_mut() {
                 d.0 = true;
             }
+            commands.entity(ent).try_despawn();
+            continue;
+        }
+        // `CrateBlock.Land`: an ammo crate descending under an intact parachute
+        // lands gently on the grid instead of smashing on impact.
+        if let Some(row) = landed
+            && has_chute
+            && !struck
+            && tx >= 0
+            && row >= 0
+        {
+            let (col, row) = (tx as usize, row as usize);
+            if let Some(cell) = grid.cells.get_mut(row).and_then(|cells| cells.get_mut(col)) {
+                *cell = block.raw;
+            }
+            grid.rolled.insert(
+                (col, row),
+                Rolled {
+                    variant: block.variant,
+                    turns: 0,
+                },
+            );
+            if let Some(hp) = fb.terrain_hp.as_deref_mut()
+                && let Some(cell_hp) = hp.hp.get_mut(row).and_then(|r| r.get_mut(col))
+            {
+                *cell_hp = grid.health_of(block.raw);
+            }
+            if let Some(d) = fb.dirty.as_deref_mut() {
+                d.0 = true;
+            }
+            emit_sfx(&mut fb.sfx, Sfx::TileBreakWood);
             commands.entity(ent).try_despawn();
             continue;
         }

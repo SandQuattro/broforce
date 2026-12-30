@@ -184,6 +184,7 @@ impl Ambush {
             upper_right: (col + half.0, row + half.1),
             only_once: false,
             needs_brotality: false,
+            start_enabled: true,
             actions: vec![TriggerActionDef::Ambush(ambush)],
         })
     }

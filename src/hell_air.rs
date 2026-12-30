@@ -181,6 +181,11 @@ const TORCH: Rect = Rect {
     min: Vec2::new(35.0, 0.0),
     max: Vec2::new(51.0, 32.0),
 };
+/// `BoneTorch3` (`hellDecorations[17]`): `lowerLeftPixel = (64, 32)` wraps to `0` on the `64×64` sheet.
+const TORCH_3: Rect = Rect {
+    min: Vec2::new(0.0, 0.0),
+    max: Vec2::new(16.0, 32.0),
+};
 /// The bottom of its picture and of the piece that falls.
 const TORCH_FOOT: f32 = -10.0;
 const TORCH_FALL_FOOT: f32 = -17.0;
@@ -241,6 +246,15 @@ pub fn place_decoration(
     pos: Vec2,
 ) {
     match (theme, variation) {
+        (BiomeTheme::Hell, 0) => {
+            // `Fly Buzz Doodad` (`hellDecorations[0]`): 18 buzzing flies (`RealisticFlySimulatorClass`).
+            for i in 0..18 {
+                let fly = crate::corpse_cages::Fly::around(pos, pos.x + pos.y + i as f32 * 0.37);
+                let look = fly.look(Z_DOODAD + 0.4 + i as f32 * 1e-4);
+                commands.spawn((fly, look));
+            }
+            return;
+        }
         (BiomeTheme::Hell, 1 | 2) => return place_maggot(commands, sprites, pos, variation == 2),
         (BiomeTheme::Hell, 4 | 5) => return fill_pit(commands, sprites, pos, Fluid::Blood),
         (BiomeTheme::Hell, 6) => return raise_cross(commands, sprites, pos),
@@ -332,11 +346,16 @@ fn place_torch(
                     }
                 });
         }
-        14 => {
+        14 | 17 => {
             let col = cell_of(pos.x);
             let row = cell_of(pos.y);
             let floor = (row - 3..=row).rev().find(|&row| grid.is_solid(col, row));
-            let (sprite, y) = part(TORCH, TORCH_FOOT);
+            let (rect, fire_at) = if variation == 17 {
+                (TORCH_3, Vec2::new(0.45, 15.45))
+            } else {
+                (TORCH, Vec2::new(0.55, 15.7))
+            };
+            let (sprite, y) = part(rect, TORCH_FOOT);
             commands.spawn((
                 Torch {
                     floor: floor.map(|row| (col, row)),
@@ -344,7 +363,7 @@ fn place_torch(
                 },
                 sprite,
                 Transform::from_xyz(pos.x, pos.y + y, z),
-                Emitter::new(torch_fire(true), Vec2::new(0.55, 15.7 - y)),
+                Emitter::new(torch_fire(true), Vec2::new(fire_at.x, fire_at.y - y)),
             ));
         }
         18 => {

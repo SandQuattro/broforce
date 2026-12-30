@@ -72,6 +72,7 @@ mod idle;
 mod input;
 mod intro;
 mod land_mine;
+mod laser_beam;
 mod layers;
 mod level;
 mod lost_soul;
@@ -192,7 +193,9 @@ use flame_worm::leap_flame_worms;
 use flight::{Flight, fly, is_flying, take_off};
 use flow::{LevelFails, MissionFail, restart_level, reveal, update_mission_fail};
 use footsteps::{Tread, scrape_walls, sound_treads};
-use force_field::{ForceFieldPlugin, draw_fields, grow_fields, strike_fields};
+use force_field::{
+    FieldArt, ForceFieldPlugin, draw_fields, grow_fields, spawn_level_force_fields, strike_fields,
+};
 use glow::{GlowPlugin, update_card_look};
 use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
 use grade::GradePlugin;
@@ -217,6 +220,7 @@ use hud::{
 use input::{PlayerInput, read_player_input};
 use intro::{spawn_intro_for_level, update_heli_and_portal_intro, update_intro};
 use land_mine::update_land_mines;
+use laser_beam::update_laser_beams;
 use layers::{Layer, LayersPlugin, spawn_other_cameras};
 use level::{CampaignState, initial_campaign_state, load_mission_level};
 use lost_soul::{burst_souls, fly_souls};
@@ -640,6 +644,7 @@ fn main() {
                             enter_exit_portal,
                             blow_up_level,
                             (
+                                update_laser_beams,
                                 board_helicopters,
                                 fly_helicopters,
                                 carry_hero,
@@ -856,6 +861,7 @@ fn setup(
     campaign: Res<CampaignState>,
     mut menu_state: ResMut<MenuState>,
     mut trigger_rt: ResMut<TriggerRuntime>,
+    field_art: Option<Res<FieldArt>>,
 ) {
     let root = local_assets_dir();
     let level = load_mission_level(&root, campaign.index);
@@ -987,6 +993,12 @@ fn setup(
             keys: s.keys,
         })
         .unwrap_or_default();
+    spawn_level_force_fields(
+        &mut commands,
+        field_art.as_deref(),
+        &level,
+        settings.mode.is_hard(),
+    );
     let progress = saved
         .as_ref()
         .map(|s| CampaignProgress {

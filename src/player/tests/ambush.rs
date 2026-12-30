@@ -152,6 +152,7 @@ fn the_levels_have_quick_triggers() {
             upper_right: (20 + half.0, 10 + half.1),
             only_once: false,
             needs_brotality: false,
+            start_enabled: true,
             actions: vec![TriggerActionDef::Ambush(ambush)],
         }
     };
@@ -221,6 +222,7 @@ fn shaft(kind: MookKind, count: u32, target: i32, hero: Vec2) -> App {
         upper_right: (0, 0),
         only_once: false,
         needs_brotality: false,
+        start_enabled: true,
         actions: vec![TriggerActionDef::Ambush(ambush)],
     };
     app.insert_resource(TerrainDirty::default());

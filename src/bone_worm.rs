@@ -27,6 +27,9 @@ use crate::triggers::view_half;
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const HEALTH: i32 = 125;
+/// `Hell MiniBoss BoneWorm Behind` (`hellEnemies[13]`): rises behind the hero.
+const BEHIND_HEALTH: i32 = 150;
+const BEHIND_ACTIVATION_X: f32 = 250.0;
 /// `Y` of the start, `heightAboveGround`, and `riseSpeed`.
 const DEPTH: f32 = -64.0;
 const HEIGHT: f32 = 96.0;
@@ -159,6 +162,13 @@ struct Blow {
 #[derive(Component)]
 pub struct BoneWorm {
     hp: i32,
+    max_hp: i32,
+    /// `hellEnemies[13]` (`Hell MiniBoss BoneWorm Behind`): mirrored vertically
+    /// so its jaw sits right-side-up when bending rightward toward the hero.
+    behind: bool,
+    /// `MonoBehaviour.enabled`: `Deactivate` clears it so the worm stays buried
+    /// until `Activate` re-enables and awakens it.
+    enabled: bool,
     x: f32,
     /// `Y` of the ninth ball + 80, and `highestPoint`.
     y: f32,
@@ -225,9 +235,13 @@ fn local((at, angle): (Vec2, f32), offset: Vec2) -> Vec2 {
 }
 
 impl BoneWorm {
-    fn new(ground: Vec2) -> Self {
+    fn new(ground: Vec2, behind: bool) -> Self {
+        let hp = if behind { BEHIND_HEALTH } else { HEALTH };
         Self {
-            hp: HEALTH,
+            hp,
+            max_hp: hp,
+            behind,
+            enabled: true,
             x: ground.x,
             y: DEPTH,
             top: ground.y + HEIGHT,
@@ -297,9 +311,78 @@ impl BoneWorm {
         pose
     }
 
+    fn y_sign(&self) -> f32 {
+        if self.behind { -1.0 } else { 1.0 }
+    }
+
+    fn head_offset(&self) -> Vec2 {
+        Vec2::new(HEAD_OFFSET.x, HEAD_OFFSET.y * self.y_sign())
+    }
+
+    fn muzzle(&self) -> Vec2 {
+        Vec2::new(MUZZLE.x, MUZZLE.y * self.y_sign())
+    }
+
+    fn chin(&self) -> Vec2 {
+        Vec2::new(CHIN.x, if self.behind { -15.0 } else { CHIN.y })
+    }
+
+    fn throat_offset(&self) -> Vec2 {
+        Vec2::new(THROAT.x, if self.behind { -13.0 } else { THROAT.y })
+    }
+
+    fn gullet(&self) -> Vec2 {
+        Vec2::new(GULLET.x, GULLET.y * self.y_sign())
+    }
+
+    fn head_boxes(&self) -> [(Vec2, Vec2); 2] {
+        let mut boxes = HEAD_BOXES;
+        boxes[0].0.y *= self.y_sign();
+        boxes
+    }
+
+    /// `BroforceObject.IsAlive`.
+    pub fn is_alive(&self) -> bool {
+        self.hp > 0
+    }
+
+    /// `HellBoneWormMiniboss.Activate` / `AlienMinibossSandWorm.Activate`.
+    pub fn activate(&mut self, sfx: &mut Option<ResMut<Messages<Sfx>>>) {
+        self.enabled = true;
+        emit_sfx(sfx, Sfx::WormRise);
+        if !self.is_awake {
+            self.is_awake = true;
+            emit_sfx(sfx, Sfx::WormGreet);
+            self.play(Clip::Bite);
+        }
+    }
+
+    /// `AlienMinibossSandWorm.Deactivate`: resets underground and disables
+    /// updates until `Activate` is called.
+    pub fn deactivate(&mut self) {
+        self.enabled = false;
+        self.is_awake = false;
+        self.y = DEPTH;
+    }
+
     #[cfg(test)]
     pub fn hp(&self) -> i32 {
         self.hp
+    }
+
+    #[cfg(test)]
+    pub fn is_awake(&self) -> bool {
+        self.is_awake
+    }
+
+    #[cfg(test)]
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    #[cfg(test)]
+    pub fn is_behind(&self) -> bool {
+        self.behind
     }
 
     #[cfg(test)]
@@ -309,7 +392,7 @@ impl BoneWorm {
 
     #[cfg(test)]
     pub fn throat(&self) -> Vec2 {
-        local(self.pose()[0], THROAT)
+        local(self.pose()[0], self.throat_offset())
     }
 
     fn play(&mut self, clip: Clip) {
@@ -345,7 +428,7 @@ impl BoneWorm {
     /// `RunWiggleValues`.
     fn wiggle(&mut self, dt: f32) {
         self.mood += dt;
-        if self.hp < HEALTH {
+        if self.hp < self.max_hp {
             self.turn = ease(self.turn, self.max_turn * 1.5, 5.0 * dt);
         } else if self.mood >= 1.25 {
             self.turn = ease(self.turn, SLOW_TURN, 3.0 * dt);
@@ -476,7 +559,7 @@ impl BoneWorm {
             let way = Vec2::from_angle(-angle).rotate(at - joint);
             (way - middle).abs().cmple(half + reach).all()
         };
-        let is_head = HEAD_BOXES.iter().any(|b| is_in(pose[0], b.0, b.1));
+        let is_head = self.head_boxes().iter().any(|b| is_in(pose[0], b.0, b.1));
         if is_head && !self.is_headless {
             return Some(true);
         }
@@ -548,8 +631,13 @@ fn bleed(fb: &mut PlayerFeedback, pos: Vec2, count: u8, force: f32, vel: Vec2) {
 }
 
 /// The worm waits under the `ground`.
-pub fn bury_bone_worm(commands: &mut Commands, sprites: &DoodadSprites, ground: Vec2) {
-    let mut worm = BoneWorm::new(ground);
+pub fn bury_bone_worm(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    ground: Vec2,
+    behind: bool,
+) -> Entity {
+    let mut worm = BoneWorm::new(ground, behind);
     let root = commands.spawn((Transform::default(), Visibility::default()));
     let root = root.id();
     for (part, &(at, angle)) in worm.pose().iter().enumerate() {
@@ -578,7 +666,7 @@ pub fn bury_bone_worm(commands: &mut Commands, sprites: &DoodadSprites, ground: 
         let sprite = Sprite {
             image: image.clone(),
             rect: Some(rect),
-            flip_y: true,
+            flip_y: !behind,
             ..default()
         };
         let tf = Transform::from_translation(at.extend(Z_WORM - depth))
@@ -587,6 +675,7 @@ pub fn bury_bone_worm(commands: &mut Commands, sprites: &DoodadSprites, ground: 
         worm.parts.push(id.id());
     }
     commands.entity(root).insert(worm);
+    root
 }
 
 /// `HellBoneWormMiniboss.Update`.
@@ -612,8 +701,16 @@ pub fn raise_bone_worms(
     // The middle of the hero.
     let prey = hero.map(|feet| feet + Vec2::new(0.0, 9.5));
     for (entity, mut worm) in &mut worms {
+        if !worm.enabled {
+            continue;
+        }
         if !worm.is_awake {
-            let place = Vec2::new(worm.x, worm.top - HEIGHT - SIGHT_DEPTH);
+            let sight_x = if worm.behind {
+                BEHIND_ACTIVATION_X
+            } else {
+                0.0
+            };
+            let place = Vec2::new(worm.x + sight_x, worm.top - HEIGHT - SIGHT_DEPTH);
             let is_in_sight = cameras.single().ok().is_none_or(|camera| {
                 let away = (place - camera.translation.truncate()).abs();
                 away.cmple(view_half(camera) + SIGHT_MARGIN).all()
@@ -624,9 +721,7 @@ pub fn raise_bone_worms(
             if worm.delay > 0.0 {
                 continue;
             }
-            worm.is_awake = true;
-            emit_sfx(&mut fb.sfx, Sfx::WormRise);
-            emit_sfx(&mut fb.sfx, Sfx::WormGreet);
+            worm.activate(&mut fb.sfx);
         }
         worm.clip_time += dt;
         worm.pain -= dt;
@@ -733,7 +828,7 @@ pub fn raise_bone_worms(
             // `FireProjectile` and `PostFireProjectile`.
             worm.spits = false;
             worm.souls += 1;
-            let at = local(mouth, MUZZLE);
+            let at = local(mouth, worm.muzzle());
             let vel = ahead * SOUL_SPEED;
             if let Some(sprites) = sprites {
                 let kind = MookKind::LostSoul;
@@ -811,7 +906,7 @@ pub fn raise_bone_worms(
                 *next = (*next - VOMIT_RATE).min(VOMIT_RATE);
             }
             if shoots {
-                let at = local(mouth, MUZZLE);
+                let at = local(mouth, worm.muzzle());
                 throw(
                     &mut commands,
                     sprites,
@@ -822,7 +917,8 @@ pub fn raise_bone_worms(
                 bleed(&mut fb, at, 24, 120.0, ahead * FIRE_SPEED * 0.7);
                 emit_sfx(&mut fb.sfx, Sfx::WormVomit);
                 if let Some(feet) = hero
-                    && prey.is_some_and(|prey| prey.distance(local(mouth, CHIN)) <= CHIN_REACH)
+                    && prey
+                        .is_some_and(|prey| prey.distance(local(mouth, worm.chin())) <= CHIN_REACH)
                 {
                     strike_hero(&mut enemy_booms, feet, FLAME_DAMAGE);
                 }
@@ -890,7 +986,7 @@ pub fn draw_bone_worms(
             }
             let (mut at, angle) = pose[part];
             if part == 0 {
-                at = local(pose[0], HEAD_OFFSET);
+                at = local(pose[0], worm.head_offset());
                 let (col, row) = worm.cell();
                 sprite.rect = Some(frame_rect(col, row, 64.0));
             } else {
@@ -939,7 +1035,7 @@ pub fn strike_bone_worms(
             continue;
         }
         let pose = worm.pose();
-        let throat = local(pose[0], THROAT);
+        let throat = local(pose[0], worm.throat_offset());
         let is_eaten = |tf: &Transform| tf.translation.truncate().distance(throat) < SWALLOW_REACH;
         let can_eat = worm.meal.is_none() && worm.hp > 0;
         let mut meal = None;
@@ -1019,7 +1115,7 @@ pub fn strike_bone_worms(
             continue;
         };
         // `ExplodeWithinHead`.
-        let at = local(pose[0], GULLET);
+        let at = local(pose[0], worm.gullet());
         worm.play(Clip::Rest);
         let damage = match meal.class {
             "FlashBang" => {
@@ -1073,7 +1169,10 @@ pub fn bar_the_way(
     };
     let feet = feet_of(&tf, SPRITE_OFFSET_Y);
     let middle = feet + Vec2::new(0.0, TERRAIN_HALF.y);
-    for worm in worms.iter().filter(|worm| worm.hp > 0) {
+    for worm in worms
+        .iter()
+        .filter(|worm| worm.enabled && worm.is_awake && worm.hp > 0)
+    {
         for (at, _) in &worm.pose()[1..] {
             let way = middle - at;
             let depth = PIECE_HALF.y + TERRAIN_HALF.x - way.x.abs();

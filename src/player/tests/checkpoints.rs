@@ -184,8 +184,10 @@ fn two_levels_have_checkpoints_with_an_air_drop() {
     let expected = [
         ("level_megasatan", 8, vec![128.0]),
         ("level_beefysatan", 10, vec![16.0]),
+        ("level_hell_satan_taunt", 2, vec![16.0]),
+        ("level_hell_worm_trap", 3, vec![16.0, 128.0]),
     ];
-    assert_eq!(drops.len(), 2, "{drops:?}");
+    assert_eq!(drops.len(), 4, "{drops:?}");
     for drop in expected {
         assert!(drops.contains(&drop), "{drops:?}");
     }
@@ -297,7 +299,7 @@ fn the_last_checkpoint_of_a_mission_is_the_one_that_satan_guards() {
             mission.id
         );
     }
-    assert_eq!(without_heli, 24);
+    assert_eq!(without_heli, 27);
 }
 
 #[test]

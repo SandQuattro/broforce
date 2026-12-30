@@ -45,6 +45,7 @@ fn scene(dtype: u16, variation: i32, action: impl Fn(Cell) -> TriggerActionDef) 
         upper_right: (0, 0),
         only_once: true,
         needs_brotality: false,
+        start_enabled: true,
         actions: vec![action],
     });
     app

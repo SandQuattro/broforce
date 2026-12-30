@@ -957,6 +957,7 @@ fn mined_field(col: i32) -> App {
             upper_right: (0, 0),
             only_once: true,
             needs_brotality: false,
+            start_enabled: true,
             actions: vec![explosion],
         }],
         ..default()

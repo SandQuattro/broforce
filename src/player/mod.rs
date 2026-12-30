@@ -992,6 +992,11 @@ pub struct PlayerLife {
     pub hit_applied: bool,
 }
 
+/// `TestVanDammeAnim.immuneToOutOfBounds` (`SetImmuneToOutOfBounds`):
+/// prevents bottom-of-level pit death during scripted abyss transitions.
+#[derive(Component, Debug, Default, Clone, Copy)]
+pub struct ImmuneToOutOfBounds;
+
 /// Marker on the player entity while the HeroTransport intro has not released
 /// the bro yet (hidden, frozen, camera stays at start position).
 #[derive(Component)]

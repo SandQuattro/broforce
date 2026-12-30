@@ -109,6 +109,9 @@ pub enum ExtractionPhase {
     Inactive,
     /// A helicopter flies to the last checkpoint or waits there.
     Called,
+    /// The hero hangs on a fake extraction helicopter (`onlyTriggersCanWinLevel`),
+    /// ascending without ending the level or triggering explosions/victory UI.
+    FakeRide,
     /// The hero hangs on its ladder.
     Leaving,
     /// The level is over without a helicopter.
@@ -205,6 +208,22 @@ impl ExtractionState {
         self.protect(f32::INFINITY);
     }
 
+    /// `HeroController.AttachHeroToHelicopter` when `onlyTriggersCanWinLevel`:
+    /// rides the helicopter upward without finishing the level or starting explosions.
+    pub fn fly_away_fake(&mut self, feet: Vec2) {
+        self.phase = ExtractionPhase::FakeRide;
+        self.timer = 0.0;
+        self.view = Some(FlightView::Follows(feet));
+        self.protect(f32::INFINITY);
+    }
+
+    /// `HeroController.DetachHeroFromHelicopter` from a fake extraction helicopter:
+    /// drops the hero back into live play without winning the level.
+    pub fn fall_off_fake(&mut self) {
+        self.phase = ExtractionPhase::Called;
+        self.view = None;
+    }
+
     /// `HeroController.DetachHeroFromHelicopter`: the level stays won.
     pub fn fall_off(&mut self) {
         self.phase = ExtractionPhase::Won;
@@ -233,7 +252,10 @@ impl ExtractionState {
 
     /// The hero hangs on the ladder or spins in the portal.
     pub fn is_boarded(&self) -> bool {
-        self.phase == ExtractionPhase::Leaving || self.in_portal
+        matches!(
+            self.phase,
+            ExtractionPhase::Leaving | ExtractionPhase::FakeRide
+        ) || self.in_portal
     }
 
     pub fn reset(&mut self) {

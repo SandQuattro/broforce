@@ -89,6 +89,9 @@ pub struct LevelMeta {
     pub music: u8,
     /// `bloomEffectM` and `bloomThresholdM`; `None` without `bloomEffect`.
     pub bloom: Option<(f32, f32)>,
+    /// `MapData.onlyTriggersCanWinLevel`: boarding a helicopter flies away
+    /// without finishing the level (e.g. fake extraction in `Satan Run`).
+    pub only_triggers_win: bool,
 }
 
 impl Default for LevelMeta {
@@ -106,11 +109,12 @@ impl Default for LevelMeta {
             ambience: 0,
             music: 0,
             bloom: None,
+            only_triggers_win: false,
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TriggerKind {
     Area,
     OnScreen,
@@ -126,6 +130,14 @@ pub enum TriggerKind {
     /// `!is_terrain_empty`: empty -> solid).
     CheckTerrain {
         is_terrain_empty: bool,
+    },
+    /// `TriggerType.Variable`: fires when `TriggerManager.triggerVariables[name]`
+    /// meets `value` (`>=` when `!smaller`, `<=` when `smaller`; or when unset
+    /// and `!smaller && value < 0.0`).
+    Variable {
+        name: String,
+        value: f32,
+        smaller: bool,
     },
 }
 
@@ -157,6 +169,10 @@ pub enum TriggerActionDef {
         truck: bool,
         /// `SpawnMooksActionInfo.spawnUndead`: summons undead via `WarlockPortalController`.
         undead: bool,
+        /// `SpawnMooksActionInfo.spawnBoomer`: summons a `MookHellBoomer` via `WarlockPortalLarge`.
+        boomer: bool,
+        /// `SpawnMooksActionInfo.spawnSatan`: spawns `PureEvil` (`ZSatan`) at `(col, row)`.
+        satan: bool,
     },
     Ambush(Ambush),
     Bombardment {
@@ -208,6 +224,12 @@ pub enum TriggerActionDef {
     },
     /// `SpawnBlockAction` of a cage: it comes on a parachute.
     Cage {
+        delay: f32,
+        col: i32,
+        row: i32,
+    },
+    /// `SpawnBlockAction` / `AirdropTriggerDoodad` of an ammo crate on a parachute.
+    AmmoCrate {
         delay: f32,
         col: i32,
         row: i32,
@@ -284,6 +306,37 @@ pub enum TriggerActionDef {
         delay: f32,
         action_name: String,
     },
+    /// `LevelEventActionType.CallLaserBeam` (21): spawns `BossLaserBeam` from
+    /// `(col, row)` tracking the extraction helicopter or aimed at `(col2, row2)`.
+    CallLaserBeam {
+        delay: f32,
+        col: i32,
+        row: i32,
+        col2: i32,
+        row2: i32,
+        target_heli: bool,
+    },
+    /// `ExecuteFunctionAction` with `callFunctionOnBros = true`.
+    CallBros {
+        delay: f32,
+        function: BroCall,
+    },
+}
+
+/// `ExecuteFunctionAction` methods invoked on all active heroes (`callFunctionOnBros`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BroCall {
+    /// `TestVanDammeAnim.SetImmuneToOutOfBounds`: suppresses bottom-of-level pit death.
+    SetImmuneToOutOfBounds,
+}
+
+impl BroCall {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "SetImmuneToOutOfBounds" => Some(Self::SetImmuneToOutOfBounds),
+            _ => None,
+        }
+    }
 }
 
 /// One target of a `CameraMove`.
@@ -309,6 +362,7 @@ impl TriggerActionDef {
             | Self::Weather { delay, .. }
             | Self::Bloom { delay, .. }
             | Self::Cage { delay, .. }
+            | Self::AmmoCrate { delay, .. }
             | Self::Walk { delay, .. }
             | Self::Lives { delay, .. }
             | Self::Orders { delay, .. }
@@ -319,7 +373,9 @@ impl TriggerActionDef {
             | Self::SpawnAlien { delay, .. }
             | Self::Variable { delay, .. }
             | Self::TextDisplayContinuous { delay, .. }
-            | Self::StopTriggerAction { delay, .. } => delay,
+            | Self::StopTriggerAction { delay, .. }
+            | Self::CallLaserBeam { delay, .. }
+            | Self::CallBros { delay, .. } => delay,
             Self::Ambush(ambush) => ambush.delay,
         }
     }
@@ -333,6 +389,9 @@ pub struct TriggerDef {
     pub only_once: bool,
     /// `useDefaultBrotality`: enemies come only to a brutal hero.
     pub needs_brotality: bool,
+    /// `TriggerInfo.startEnabled`: when `false`, dormant until activated by
+    /// `LevelEventActionType.ActivateTrigger (4)`.
+    pub start_enabled: bool,
     pub actions: Vec<TriggerActionDef>,
 }
 
