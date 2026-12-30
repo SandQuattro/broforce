@@ -55,7 +55,7 @@ pub use hawaii_worms::{
     update_giant_sandworms,
 };
 pub use mammoth::{MammothTankBoss, update_mammoth_tank};
-pub use mech::{MechState, MookMech, PilotedMech, update_pilotable_mechs};
+pub use mech::{MechState, MookMech, PilotedMech, spawn_dropped_mech, update_pilotable_mechs};
 #[cfg(test)]
 pub use rail_boss::{BossRailSegment, WEAK_SPOT_MAX_HP};
 pub use rail_boss::{RailBoss, strike_rail_boss, update_rail_boss};

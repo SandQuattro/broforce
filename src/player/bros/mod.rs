@@ -490,12 +490,36 @@ pub(crate) fn uses_broc_deflect(id: usize) -> bool {
 
 /// Called each live frame before input is applied (passive timers, Fire-to-cancel).
 pub(crate) fn run_frame(ctx: &mut BroCtx) {
-    if ctx.def.id != 37
-        && let Some(b) = ctx.fb.buffs.as_deref_mut()
-        && (b.burt_brommer.reticle_entity.is_some() || !b.burt_brommer.mark_entities.is_empty())
-    {
-        burt_brommer::despawn_markers(ctx.commands, &mut b.burt_brommer);
-        b.burt_brommer.aiming = false;
+    if let Some(b) = ctx.fb.buffs.as_deref_mut() {
+        if ctx.def.id != 37
+            && (b.burt_brommer.reticle_entity.is_some() || !b.burt_brommer.mark_entities.is_empty())
+        {
+            burt_brommer::despawn_markers(ctx.commands, &mut b.burt_brommer);
+            b.burt_brommer.aiming = false;
+        }
+        // Pocketed `RemoteControlCar` controls for any non-Bronnar bro.
+        if ctx.def.id != 43 && (b.bronnar_jensen.car.is_some() || b.bronnar_jensen.lock_time > 0.0)
+        {
+            bronnar_jensen::tick_pocketed_car(b, ctx.input, ctx.t);
+        }
+        // Pocketed `TimeSlow` hero speed boost decay for non-TimeBro heroes.
+        if ctx.def.id != 19 && b.time_bro.boost_time > 0.0 {
+            b.time_bro.boost_time = (b.time_bro.boost_time - ctx.t).max(0.0);
+        }
+        // Pocketed `Steroids` (`BroBase.Update`: 10 s duration, sweat + flex grunts every 0.0667 s).
+        if b.steroids_timer > 0.0 {
+            b.steroids_timer = (b.steroids_timer - ctx.t).max(0.0);
+            b.steroids_counter += ctx.t;
+            while b.steroids_counter >= 0.0667 {
+                b.steroids_counter -= 0.0667;
+                b.steroids_grunts = b.steroids_grunts.wrapping_add(1);
+                if (b.steroids_grunts + 2).is_multiple_of(16)
+                    && ctx.player.vel.length_squared() > 1.0
+                {
+                    crate::audio::emit_sfx(&mut ctx.fb.sfx, crate::audio::Sfx::BroFlex);
+                }
+            }
+        }
     }
     match ctx.def.id {
         17 => bronan::run_frame(ctx),
@@ -534,6 +558,9 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
 /// Returning `true` replaces the hero's input with `PlayerInput::default()` while
 /// `ctx.input` keeps the real input.
 pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
+    if b.bronnar_jensen.car.is_some() || b.bronnar_jensen.lock_time > 0.0 {
+        return true;
+    }
     match id {
         17 => bronan::input_locked(b),
         24 => the_brode::input_locked(b),
@@ -608,12 +635,18 @@ pub(crate) fn can_wall_jump(id: usize, b: &ActiveSpecialBuffs) -> bool {
 
 /// Run-speed and jump-force multipliers applied to `run_speed` and `jump_force`.
 pub(crate) fn stat_scale(id: usize, b: &ActiveSpecialBuffs) -> (f32, f32) {
-    match id {
+    let (sx, sy) = match id {
         20 => broniversal::stat_scale(b),
         24 => the_brode::stat_scale(b),
         31 => brolander::stat_scale(b),
         40 => desperabro::stat_scale(b),
         _ => (1.0, 1.0),
+    };
+    if b.steroids_timer > 0.0 {
+        // `BroBase.AddSpeedLeft/Right` (1.2x) and `BroBase.jumpForce` (1.1x).
+        (sx * 1.2, sy * 1.1)
+    } else {
+        (sx, sy)
     }
 }
 

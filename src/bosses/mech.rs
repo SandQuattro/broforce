@@ -82,6 +82,41 @@ pub(super) fn spawn(
     ));
 }
 
+/// Drops an unoccupied American-painted pilotable `MookMech` from above the
+/// screen (`GrenadeAirstrike.Death` when `callInMech == true`).
+pub fn spawn_dropped_mech(
+    commands: &mut Commands,
+    sprites: Option<&InteractiveSprites>,
+    x: f32,
+    spawn_y: f32,
+) {
+    let image = sprites.map(|s| s.mook_armoured.clone()).unwrap_or_default();
+    commands.spawn((
+        Sprite {
+            image,
+            rect: Some(Rect::new(0.0, 0.0, 48.0, 48.0)),
+            custom_size: Some(Vec2::splat(48.0)),
+            // `MookArmouredGuy.SetAmericaMaterials`: blue-steel patriot tint.
+            color: Color::srgb(0.75, 0.85, 1.0),
+            ..default()
+        },
+        Transform::from_xyz(x, spawn_y, Z_MECH),
+        MookMech {
+            state: MechState::Empty,
+            hp: 25,
+            vel: Vec2::ZERO,
+            grounded: false,
+            facing: 1.0,
+            fuel: 1.0,
+            fire_timer: 0.0,
+            anim_timer: 0.0,
+            anim_frame: 0,
+            self_destruct_timer: 0.0,
+            flash_timer: 0.0,
+        },
+    ));
+}
+
 /// Steps pilotable `MookMech` (`MookArmouredGuy.cs`): enemy AI, dropping an
 /// empty hijackable mech shell on pilot death, player hijack via `Melee`,
 /// walking + Jetpack (`Jump`) + minigun (`Fire`), eject (`Melee`), and

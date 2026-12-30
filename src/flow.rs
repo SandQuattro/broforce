@@ -257,6 +257,8 @@ pub struct RestartState<'w> {
     pub active: ResMut<'w, ActiveBroDef>,
     pub unlocks: Option<ResMut<'w, BroUnlocks>>,
     pub settings: Option<Res<'w, crate::save::GameSettings>>,
+    pub progress: Option<Res<'w, crate::save::CampaignProgress>>,
+    pub journey: Option<Res<'w, crate::world_map::progress::Journey>>,
     pub lives: ResMut<'w, PlayerLives>,
     pub pending: ResMut<'w, PendingBroSwitch>,
     pub cutscene_queue: ResMut<'w, CutsceneQueue>,
@@ -344,7 +346,17 @@ pub fn restart_level(
     cam_tf.translation.x = init_cam.x;
     cam_tf.translation.y = init_cam.y;
     *state.parallax = ParallaxXOffset::default();
-    *assets.grid = TerrainGrid::load(&assets.level);
+    let mode = state
+        .settings
+        .as_deref()
+        .map_or_else(crate::save::GameMode::default, |s| s.mode);
+    let in_campaign = state.journey.as_deref().is_some_and(|j| j.is_on);
+    *assets.grid = match state.progress.as_deref() {
+        Some(progress) => {
+            TerrainGrid::load_for_campaign(&assets.level, progress, mode, in_campaign)
+        }
+        None => TerrainGrid::load(&assets.level),
+    };
     *assets.terrain_hp = TerrainHealth::from_grid(&assets.grid);
     assets.buffs.clear_modes();
     assets.buffs.return_zones.clear();

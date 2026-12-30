@@ -142,7 +142,7 @@ fn spill(app: &mut App, at: Vec2) {
     app.world_mut()
         .resource_mut::<TerrainGrid>()
         .spilled
-        .push(at);
+        .push((at, crate::ammo_box::SupplyDrop::Standard));
 }
 
 fn wait(app: &mut App, frames: usize) {
@@ -295,8 +295,8 @@ fn hit(app: &mut App, col: usize) {
         });
 }
 
-fn spilled(app: &App) -> &[Vec2] {
-    &grid(app).spilled
+fn spilled(app: &App) -> Vec<Vec2> {
+    grid(app).spilled.iter().map(|&(at, _)| at).collect()
 }
 
 fn center(col: usize) -> Vec2 {
@@ -364,7 +364,7 @@ fn a_crate_that_falls_throws_its_box_out_below() {
         wait_until(&mut app, "the crate breaks", |app| {
             count::<FallingBlock>(app) == 0
         });
-        let &[at] = spilled(&app) else {
+        let [at] = spilled(&app)[..] else {
             panic!("one box");
         };
         assert_eq!(at.x, center(COL + usize::from(is_pushed)).x);
@@ -381,5 +381,8 @@ fn the_box_of_a_wide_crate_comes_out_of_its_middle() {
         grid.collapse_cell(col, 1);
     }
     // `ammoXOffset` 8.
-    assert_eq!(grid.spilled, [Vec2::new(40.0, 16.0)]);
+    assert_eq!(
+        grid.spilled,
+        [(Vec2::new(40.0, 16.0), crate::ammo_box::SupplyDrop::Standard)]
+    );
 }

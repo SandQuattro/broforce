@@ -229,16 +229,44 @@ pub fn update_top_text(
     }
 }
 
-pub fn update_hud_pips(player: Query<&Player>, mut pips: Query<(&HudGrenadePip, &mut Visibility)>) {
+pub fn update_hud_pips(
+    hud: Option<Res<HudSprites>>,
+    supply: Option<Res<crate::ammo_box::SupplySprites>>,
+    buffs: Option<Res<crate::player::ActiveSpecialBuffs>>,
+    player: Query<&Player>,
+    mut pips: Query<(&HudGrenadePip, &mut Visibility, &mut Sprite)>,
+) {
     let Ok(player) = player.single() else {
         return;
     };
-    for (pip, mut vis) in &mut pips {
-        *vis = if pip.0 < player.special_ammo as usize {
-            Visibility::Inherited
+    let pocketed = buffs
+        .as_deref()
+        .and_then(|b| b.pocketed_specials.last().copied());
+    for (pip, mut vis, mut sprite) in &mut pips {
+        if let Some(drop) = pocketed {
+            *vis = if pip.0 == 0 {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+            if pip.0 == 0
+                && let Some(icon) = supply.as_deref().and_then(|s| s.hud_icon(drop))
+                && sprite.image != icon
+            {
+                sprite.image = icon;
+            }
         } else {
-            Visibility::Hidden
-        };
+            *vis = if pip.0 < player.special_ammo as usize {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+            if let Some(h) = hud.as_deref()
+                && sprite.image != h.grenade
+            {
+                sprite.image = h.grenade.clone();
+            }
+        }
     }
 }
 

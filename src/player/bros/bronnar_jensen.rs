@@ -55,6 +55,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::Blaze;
+use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
@@ -63,7 +64,8 @@ use super::super::movement::raycast_solid_terrain;
 use super::super::specials::{Explosion, RemoteControlCar, UnitBlast};
 use super::super::weapons::units_of;
 use super::super::{
-    Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, GUN_ANIM_STEP, Player, SPRITE_OFFSET_Y, Z_BULLET,
+    Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, GUN_ANIM_STEP, Player, PlayerFeedback,
+    SPRITE_OFFSET_Y, Z_BULLET,
 };
 use super::macbrover::SachelPackSticky;
 use super::{BroCtx, GunLook};
@@ -389,6 +391,70 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
     ctx.player.gun_counter = 0.0;
     emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
     true
+}
+
+/// Spawns a pocketed `RemoteControlCar` for ANY bro (`BroBase.ReleaseRemoteControlCar`).
+pub(crate) fn spawn_pocketed_rc_car(
+    commands: &mut Commands,
+    car_image: Handle<Image>,
+    fb: &mut PlayerFeedback,
+    pos: Vec2,
+    dir: f32,
+) {
+    let sdef = crate::assets::bro_defs::BROS[43].special;
+    let car_entity = commands
+        .spawn((
+            RemoteControlCar {
+                vel: Vec2::new(CAR_LAUNCH_VX * dir, CAR_LAUNCH_VY),
+                dir,
+                life: CAR_MAX_LIFE,
+                anim_time: 0.0,
+                noise_delay: 0.0,
+                grounded: false,
+                jump_hold: 0.0,
+                was_jump: false,
+                damage: sdef.damage.max(50),
+                range: sdef.range.max(50.0),
+            },
+            Sprite {
+                image: car_image,
+                rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
+                custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
+                flip_x: dir < 0.0,
+                ..default()
+            },
+            Transform::from_xyz(pos.x, pos.y + SPRITE_OFFSET_Y, Z_BULLET - 0.1),
+        ))
+        .id();
+    emit_sfx(&mut fb.sfx, Sfx::Melee);
+    if let Some(b) = fb.buffs.as_deref_mut() {
+        let st = &mut b.bronnar_jensen;
+        st.car = Some(car_entity);
+        st.drive = DriveInput::default();
+        st.car_age = 0.0;
+        st.explode = false;
+        st.lock_time = CAR_POST_LOCK_TIME;
+    }
+}
+
+/// Steps RC Car driving & detonation input for non-Bronnar bros using a pocketed RC Car.
+pub(crate) fn tick_pocketed_car(b: &mut ActiveSpecialBuffs, input: &PlayerInput, t: f32) {
+    let st = &mut b.bronnar_jensen;
+    if st.car.is_some() {
+        st.car_age += t;
+        st.drive = DriveInput {
+            left: input.move_x < -0.1,
+            right: input.move_x > 0.1,
+            jump: input.jump_held || input.jump_just_pressed || input.jump_button_just_pressed,
+        };
+        if st.car_age > 0.15
+            && (input.fire_just_pressed || input.special_just_pressed || input.melee_just_pressed)
+        {
+            st.explode = true;
+        }
+    } else if st.lock_time > 0.0 {
+        st.lock_time = (st.lock_time - t).max(0.0);
+    }
 }
 
 /// Gun sprite override: hidden during knife melee (C5), ladder, and wall
