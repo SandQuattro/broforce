@@ -335,6 +335,34 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::Panama,
         stage: 4,
     },
+    CampaignMission {
+        id: "level_congo_elevator",
+        display_name: "41. CONGO CAVE ELEVATOR",
+        file: "levels/level_congo_elevator.full",
+        territory: Territory::Congo,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_congo_deeper",
+        display_name: "42. CONGO CAVE DEEPER",
+        file: "levels/level_congo_deeper.full",
+        territory: Territory::Congo,
+        stage: 1,
+    },
+    CampaignMission {
+        id: "level_congo_backtoback",
+        display_name: "43. CONGO BACK TO BACK",
+        file: "levels/level_congo_backtoback.full",
+        territory: Territory::Congo,
+        stage: 2,
+    },
+    CampaignMission {
+        id: "level_congo_brute",
+        display_name: "44. CONGO BRUTE & SPIKES",
+        file: "levels/level_congo_brute.full",
+        territory: Territory::Congo,
+        stage: 3,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

@@ -201,7 +201,16 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                     Some("Area") => TriggerKind::Area,
                     Some("OnScreen") => TriggerKind::OnScreen,
                     Some("Time") => TriggerKind::Time,
-                    Some("Entity") => TriggerKind::Entity,
+                    Some("Entity") => {
+                        let mut cells = vec![(bl_c, bl_r)];
+                        while let (Some(c), Some(r)) = (
+                            parts.next().and_then(|v| v.parse().ok()),
+                            parts.next().and_then(|v| v.parse().ok()),
+                        ) {
+                            cells.push((c, r));
+                        }
+                        TriggerKind::Entity(cells)
+                    }
                     Some("CheckTerrain") => TriggerKind::CheckTerrain {
                         is_terrain_empty: parts.next() != Some("0"),
                     },

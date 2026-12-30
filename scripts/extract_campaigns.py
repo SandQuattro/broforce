@@ -91,6 +91,7 @@ DOODAD_NAMES = {
     61: "CaveParallax2",
     62: "CaveParallax3",
     63: "Boulder",
+    71: "Effects",
 }
 
 TRIGGER_TYPES = {
@@ -680,12 +681,16 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
         bl_c, bl_r = tr["bottom_left"]
         ur_c, ur_r = tr["upper_right"]
         if tr["type"] == "Entity":
-            tagged = [d for d in lvl["doodads"] if d["tag"] == tr["tag"]]
-            assert len(tagged) == 1, f"units with the tag {tr['tag']!r}: {tagged}"
+            tagged = [d for d in lvl["doodads"] if d["tag"] == tr["tag"] and not d["only_hard"]]
+            assert tagged, f"units with the tag {tr['tag']!r}: {tagged}"
             bl_c, bl_r = ur_c, ur_r = tagged[0]["col"], tagged[0]["row"]
         once = 1 if tr["only_once"] else 0
         brotality = 1 if tr["use_default_brotality"] else 0
-        extra = f" {1 if tr['is_terrain_empty'] else 0}" if tr["type"] == "CheckTerrain" else ""
+        extra = ""
+        if tr["type"] == "CheckTerrain":
+            extra = f" {1 if tr['is_terrain_empty'] else 0}"
+        elif tr["type"] == "Entity" and len(tagged) > 1:
+            extra = "".join(f" {d['col']} {d['row']}" for d in tagged[1:])
         lines.append(
             f"TRIGGER {tr['type']} {bl_c} {bl_r} {ur_c} {ur_r} {once} {brotality}{extra}"
         )
@@ -862,7 +867,16 @@ def main() -> None:
                 5: "level_sandworm",
             },
         ),
-        ("WM_AlienMission2(mouse)", {4: "level_alienqueen"}),
+        (
+            "WM_AlienMission2(mouse)",
+            {
+                0: "level_congo_elevator",
+                1: "level_congo_deeper",
+                2: "level_congo_backtoback",
+                3: "level_congo_brute",
+                4: "level_alienqueen",
+            },
+        ),
         ("WM_AlienMission4(mouse)", {1: "level_alien1"}),
         (
             "WM_KazakhstanRainy(mouse)",

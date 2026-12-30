@@ -399,6 +399,8 @@ fn the_campaign_has_its_alien_cages_and_ammo_crates() {
         ("level_alien1", [2, 0]),
         ("level_turrets", [0, 1]),
         ("level_alienqueen", [3, 2]),
+        ("level_congo_backtoback", [2, 0]),
+        ("level_congo_brute", [2, 0]),
     ];
     assert_eq!(found, all);
 }

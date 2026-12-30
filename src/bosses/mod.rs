@@ -17,7 +17,11 @@ use bevy::text::FontSize;
 #[cfg(test)]
 pub use elevators::Wires;
 pub use elevators::{Elevator, press_elevator_buttons, run_elevators};
-pub use giant_elevator::{press_elevator, run_giant_elevator};
+#[cfg(test)]
+pub use giant_elevator::GiantElevator;
+pub use giant_elevator::{
+    floor_top_at as giant_elevator_floor_top, press_elevator, run_giant_elevator,
+};
 pub use mammoth::{MammothTankBoss, update_mammoth_tank};
 pub use mech::{MechState, MookMech, PilotedMech, update_pilotable_mechs};
 pub use sandworm::{AlienSandwormBoss, SandwormPhase, update_sandworm};
@@ -167,7 +171,7 @@ pub fn spawn_interactive_and_bosses(
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
-            48 if d.variation == 1 => giant_elevator::spawn(commands, sprites, pos),
+            48 if d.variation == 1 => giant_elevator::spawn(commands, sprites, grid, pos),
             48 => elevators::spawn(commands, sprites, grid, (d.x, d.y)),
             47 => {
                 let z = next_z(Z_GADGET + 0.2, &mut seq);

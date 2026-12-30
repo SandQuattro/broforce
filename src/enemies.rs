@@ -451,7 +451,7 @@ pub fn spawn_world_hazards_and_bosses(
                     let mut tank = MookTank::new(kind, (d.x, d.y), feet);
                     // Only the triggers know which doodad has the tag `Boss`.
                     tank.is_boss = level.triggers.iter().any(|trigger| {
-                        trigger.kind == TriggerKind::Entity && trigger.bottom_left == tank.cell
+                        matches!(&trigger.kind, TriggerKind::Entity(cells) if cells.contains(&tank.cell))
                     });
                     spawn_tank(commands, sprites, tank, next_z(Z_VEHICLE, &mut seq));
                 } else {
