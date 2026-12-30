@@ -96,6 +96,7 @@ mod panic;
 mod parachute;
 mod pigs;
 mod pipes;
+mod quiet_city;
 mod rescue_cages;
 mod return_zone;
 mod rider;

@@ -15,6 +15,7 @@ use crate::parallax::{ParallaxCamera, TILE};
 use crate::pathing::{Cell, Keys, Node, PathAgent, Place, Skills, cell_at, find_path};
 use crate::player::walker::{Gait, Ground, JUMP_TIME, MAX_FALL};
 use crate::player::{Player, PlayerFeedback, SPRITE_OFFSET_Y};
+use crate::scenes::Acting;
 use crate::terrain::TerrainGrid;
 use crate::vehicles::is_near;
 use crate::vfx::next_unit;
@@ -410,7 +411,12 @@ pub fn run_scouts(
             &Transform,
             &mut Sprite,
         ),
-        (Without<ThrownMook>, Without<Strung>, Without<Dangling>),
+        (
+            Without<ThrownMook>,
+            Without<Strung>,
+            Without<Dangling>,
+            Without<Acting>,
+        ),
     >,
     mut flags: Query<
         (&mut Flag, &mut Transform, &mut Sprite, &mut Visibility),

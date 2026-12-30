@@ -748,6 +748,10 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                     arg = a["int1"]
                 if a.get("level_action_type") == 5:  # DeactivateTrigger
                     arg = [x["name"] for x in triggers].index(a["trigger_name"])
+                if a.get("level_action_type") == 7:  # LevelEndSuccessSilent
+                    arg = int(a.get("instant", False))
+                if a.get("level_action_type") in (26, 27):  # FadeFromBlack / FadeToBlack
+                    arg = round(a.get("value1", 0.0) * 1000.0)
                 lines.append(f"ACTION LevelEvent {delay} {a.get('level_action_type', 0)} {arg}")
     # After the others: `DeactivateTrigger` counts them.
     for d in lvl["doodads"]:
@@ -799,6 +803,7 @@ def main() -> None:
                 0: "level_korea_ziplines",
                 1: "level_big_suicide",
                 2: "level_grenadier_pit",
+                3: "level_quiet_city",
                 4: "level_skyfortress",
             },
         ),
