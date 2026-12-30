@@ -1,6 +1,6 @@
 # Broforce-like · Roadmap
 
-**December 27, 2026** · From-scratch rewrite of Broforce in Rust + Bevy `0.20.1` (macOS / Apple Silicon / Metal) with 1-to-1 Mission 1 (`Level1a`) parity, modular per-bro architecture, and systematic 1-to-1 bro parity against `Assembly-CSharp.dll` and serialized Unity prefabs.
+**December 30, 2026** · From-scratch rewrite of Broforce in Rust + Bevy `0.20.1` (macOS / Apple Silicon / Metal) with 1-to-1 parity against `/Applications/Broforce.app` and `Assembly-CSharp.dll` across all 48 playable bros, the 3D World Map, 37 playable campaign missions, and 2,604 automated tests.
 
 ## Completed Milestones
 
@@ -202,12 +202,28 @@ Bringing each playable bro to exact C# + serialized Unity prefab parity (primary
 
 ## Next Up
 
+### Main Campaign Parity (`37 / 76` story missions complete · `39` remaining)
+
+Completed territories (`7 / 11` currently on the World Map): **Vietnam** (`4/4`), **Cambodia** (`4/4`), **Indonesia** (`4/4`), **Hong Kong** (`4/4`), **India** (`3/3`), **South Korea** (`5/5`), **Ukraine** (`4/4`).
+
+- [ ] **Remaining missions in the 4 active World Map territories (`21` left):**
+  - **Panama** (`WM_AlienMission1(mouse)`, `3/6` done): `[2] AliensAtEnd` (`256×74`), `[3] Introduce Face Huggers` (`256×33`), `[4] alien8 and cliff chase` (`193×53`).
+  - **Congo** (`WM_AlienMission2(mouse)`, `1/5` done): `[0] Cave Elevator` (`175×53`), `[1] Cave Deeper` (`195×32`), `[2] Back To Back` (`156×32`), `[3] Brute & Spikes` (`184×32`).
+  - **Amazon** (`WM_AlienMission4(mouse)`, `1/5` done): `[0] Alien0` (`197×37`), `[2] Mosquitoes Intro` (`189×37`), `[3] alien3 Mosquitoes` (`188×35`), `[4] Mosquito Boss` (`172×32`).
+  - **America / Hell** (`WM_Hell`, `4/14` done): `[0] Portal Intro Zip` (`206×80`), `[1] Intro  Zip` (`243×99`), `[3] Tomb of unf Zip` (`256×62`), `[4] Temple` (`229×38`), `[5] Trench - no souls` (`187×76`), `[6] Satan taunt Mouse No Souls` (`216×73`), `[8] Deep Throat Mouse` (`146×109`), `[9] Gates - with souls` (`200×88`), `[10] Worm Trap Mouse` (`217×90`), `[12] Satan Run` (`241×44`).
+- [ ] **Missing 5 story World Map territories (`0 / 18`):**
+  - **Philippines** (`WM_Village1(mouse)`, `4` levels — requires `.NET BinaryFormatter` campaign parser).
+  - **New Guinea** (`WM_Bombardment2(mouse)`, `4` levels): `0 A v1`, `LevelScout1`, `LevelTanks`, `LevelBossTest`.
+  - **Kazakhstan** (`WM_KazakhstanIndustrial(mouse)`, `4` levels): `Saw Mill`, `Base1`, `Small Industrial Level`, `Boss Fight Vertical New`.
+  - **Hawaii** (`WM_AlienMission3(mouse)`, `5` levels): `Sawblades and aliens`, `Melters Intro`, `Brood Worms 2.0`, `Worm Diving`, `Worm Boss Big`.
+  - **White House** (`WM_Whitehouse`, `1` epilogue level after Hell).
+- [ ] **Post-Mega Satan victory finale & credits screen.** Dedicated campaign-complete celebration sequence and scrolling credits after defeating Mega Satan.
 - [ ] **Local 2–4 player co-op.** Multi-hero `PlayerIndex` queries, dynamic shared camera framing/zoom, split HUD portraits, cage-revive for fallen teammates, and co-op ally buffs (Time Bro, Broniversal, Broheart).
 
-### Optional Broforce Campaign Polish
+### Optional Broforce Forever World Map Missions (`0 / 13`)
 
-- [ ] **Remaining intermediate campaign missions.** Extract and wire the rest of the mid-campaign levels between major boss encounters for a complete start-to-finish campaign run.
-- [ ] **Post-Mega Satan victory finale & credits screen.** Dedicated campaign-complete celebration sequence and scrolling credits after defeating Mega Satan.
+- [ ] **Covert Missions (`6` challenge levels):** `Challenge_Ammo`, `Challenge_Dash`, `Challenge_MacBrover`, `Challenge_Mech1`, `Challenge_TimeBro`, `Challenge_Alien` (1 level each; `MacBrover` and `TimeBro` use `.NET BinaryFormatter`).
+- [ ] **Muscle Temples (`7` levels across 4 temples):** `MuscleTemple_1` (`1`), `MuscleTemple_2` (`2`), `MuscleTemple_3` (`2`), `MuscleTemple_4` (`2`) (`.NET BinaryFormatter`).
 
 ## Verification
 
