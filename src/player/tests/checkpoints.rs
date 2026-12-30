@@ -299,7 +299,7 @@ fn the_last_checkpoint_of_a_mission_is_the_one_that_satan_guards() {
             mission.id
         );
     }
-    assert_eq!(without_heli, 27);
+    assert_eq!(without_heli, 28);
 }
 
 #[test]

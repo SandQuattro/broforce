@@ -625,8 +625,8 @@ def format_spawn_mooks(a: dict) -> str:
 
 
 # Doodads whose units take the orders of a `CharacterAction`: Satan, the mooks,
-# the aliens, the villagers, and the Hell enemies.
-ACTORS = (4, 5, 6, 42, 74)
+# the aliens, the vehicles, the villagers, and the Hell enemies.
+ACTORS = (4, 5, 6, 7, 42, 74)
 CALLS = {
     "GoUp": (48,),
     "GoDown": (48,),
@@ -819,6 +819,8 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             elif t == "SpawnResource" and a.get("resource") in SPAWN_RESOURCES:
                 kind = SPAWN_RESOURCES[a["resource"]]
                 lines.append(f"ACTION SpawnAlien {delay} {a['col']} {a['row']} {kind}")
+            elif t == "SpawnResource" and a.get("resource") == "Boss/Boss_Tank":
+                lines.append(f"ACTION SpawnBossTank {delay} {a['col']} {a['row']}")
             elif t == "Character" and a["commanding_bros"]:
                 for command in a["commands"]:
                     if command["cmd_type"] == 0:  # Move
@@ -1008,6 +1010,15 @@ def main() -> None:
         (
             "WM_Bombardment(mouse)",
             {0: "level_burning1", 1: "level_drills_bombardment", 2: "level_mammoth"},
+        ),
+        (
+            "WM_Bombardment2(mouse)",
+            {
+                0: "level_ng_bombardment",
+                1: "level_ng_scout",
+                2: "level_ng_tanks",
+                3: "level_ng_boss",
+            },
         ),
         (
             "WM_Hell",

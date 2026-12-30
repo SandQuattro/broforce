@@ -103,6 +103,8 @@ mod missiles;
 mod mook_doors;
 mod motorbike;
 mod mouth_pipes;
+mod new_guinea;
+mod new_guinea_boss;
 mod own_grenades;
 mod panama_aliens;
 mod panama_cliff;

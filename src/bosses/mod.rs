@@ -2,6 +2,7 @@
 
 mod alien_heart;
 mod alien_turrets;
+mod boss_tank;
 mod elevators;
 mod giant_elevator;
 mod mammoth;
@@ -22,6 +23,15 @@ pub use alien_heart::{strike_alien_heart, update_alien_heart};
 #[cfg(test)]
 pub use alien_turrets::{AlienMosquitoHive, AlienMouthDoor};
 pub use alien_turrets::{strike_alien_turrets, update_alien_turrets};
+#[cfg(test)]
+pub use boss_tank::{
+    BossAirstrikeRocket, BossTankPart, BossTankPartKind, BossTankPattern, CENTER_MAX_HP,
+    LEFT_SIDE_MAX_HP, RIGHT_SIDE_MAX_HP,
+};
+pub use boss_tank::{
+    BossTankBoss, spawn_boss_tank, strike_boss_tank, update_boss_airstrike_rockets,
+    update_boss_tank,
+};
 #[cfg(test)]
 pub use elevators::Wires;
 pub use elevators::{Elevator, press_elevator_buttons, run_elevators};
@@ -74,6 +84,13 @@ pub struct InteractiveSprites {
     pub alien_mouth_large_damaged: Handle<Image>,
     pub alien_mouth_small: Handle<Image>,
     pub alien_mouth_small_damaged: Handle<Image>,
+    pub boss_tank_center: Handle<Image>,
+    pub boss_tank_left_side: Handle<Image>,
+    pub boss_tank_right_side: Handle<Image>,
+    pub boss_tank_left_cannon: Handle<Image>,
+    pub boss_tank_right_cannon: Handle<Image>,
+    pub boss_tank_tread_left: Handle<Image>,
+    pub boss_tank_tread_right: Handle<Image>,
 }
 
 impl InteractiveSprites {
@@ -123,6 +140,13 @@ impl InteractiveSprites {
                 "biomes/interactive/alien_mouth_small_damaged.rgba",
                 images,
             ),
+            boss_tank_center: opt("biomes/interactive/boss_tank_center.rgba", images),
+            boss_tank_left_side: opt("biomes/interactive/boss_tank_left_side.rgba", images),
+            boss_tank_right_side: opt("biomes/interactive/boss_tank_right_side.rgba", images),
+            boss_tank_left_cannon: opt("biomes/interactive/boss_tank_left_cannon.rgba", images),
+            boss_tank_right_cannon: opt("biomes/interactive/boss_tank_right_cannon.rgba", images),
+            boss_tank_tread_left: opt("biomes/interactive/boss_tank_tread_left.rgba", images),
+            boss_tank_tread_right: opt("biomes/interactive/boss_tank_tread_right.rgba", images),
         }
     }
 }

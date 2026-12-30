@@ -23,6 +23,7 @@ pub enum Territory {
     HongKong,
     SouthKorea,
     India,
+    NewGuinea,
     America,
     Panama,
     Congo,
@@ -35,7 +36,7 @@ impl Territory {
     pub fn theme(self) -> BiomeTheme {
         match self {
             Self::HongKong | Self::SouthKorea => BiomeTheme::City,
-            Self::India => BiomeTheme::BurningJungle,
+            Self::India | Self::NewGuinea => BiomeTheme::BurningJungle,
             Self::America => BiomeTheme::Hell,
             Self::Ukraine => BiomeTheme::Forest,
             _ => BiomeTheme::Jungle,
@@ -45,7 +46,7 @@ impl Territory {
     /// `weatherType`.
     pub fn sky(self) -> Sky {
         match self {
-            Self::India => Sky::Burning,
+            Self::India | Self::NewGuinea => Sky::Burning,
             Self::America => Sky::Overcast,
             _ => Sky::Day,
         }
@@ -460,6 +461,34 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         file: "levels/level_hell_satan_run.full",
         territory: Territory::America,
         stage: 12,
+    },
+    CampaignMission {
+        id: "level_ng_bombardment",
+        display_name: "59. BOMBARDMENT RUN",
+        file: "levels/level_ng_bombardment.full",
+        territory: Territory::NewGuinea,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_ng_scout",
+        display_name: "60. BURNING SCOUTS",
+        file: "levels/level_ng_scout.full",
+        territory: Territory::NewGuinea,
+        stage: 1,
+    },
+    CampaignMission {
+        id: "level_ng_tanks",
+        display_name: "61. TANK ASSAULT",
+        file: "levels/level_ng_tanks.full",
+        territory: Territory::NewGuinea,
+        stage: 2,
+    },
+    CampaignMission {
+        id: "level_ng_boss",
+        display_name: "62. GR666 SWISS ARMY",
+        file: "levels/level_ng_boss.full",
+        territory: Territory::NewGuinea,
+        stage: 3,
     },
 ];
 

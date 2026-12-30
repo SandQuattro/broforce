@@ -19,6 +19,7 @@ use crate::hanging::cell_of;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{EnemyExplosion, Player, PlayerFeedback, UnitBlast, WreckBlast};
 use crate::save::GameSettings;
+use crate::scenes::{Acting, Stance};
 use crate::terrain::{OneWayPlatform, TerrainGrid};
 use crate::vehicles::{Armor, Chassis, Engine, Roofs, THINK_MARGIN, blow_up, is_near, wreck_at};
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
@@ -685,7 +686,13 @@ pub fn drive_tanks(
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
     mut tanks: Query<
-        (&mut MookTank, &mut Engine, &mut Transform),
+        (
+            Entity,
+            &mut MookTank,
+            &mut Engine,
+            &mut Transform,
+            Option<&mut Acting>,
+        ),
         (Without<Player>, Without<Mook>),
     >,
 ) {
@@ -697,7 +704,7 @@ pub fn drive_tanks(
     let hero = hero.feet();
     let hides = fb.buffs.as_deref().is_some_and(|b| b.hides_player());
     let prey = hero.filter(|_| !hides);
-    for (mut tank, mut engine, mut tf) in &mut tanks {
+    for (entity, mut tank, mut engine, mut tf, mut acting) in &mut tanks {
         if !tank.has_started {
             tank.start(&grid, hard);
         }
@@ -728,19 +735,63 @@ pub fn drive_tanks(
             }
         }
 
-        if !is_near(view, tank.feet, ACTIVE_MARGIN) {
+        if acting.is_none() && !is_near(view, tank.feet, ACTIVE_MARGIN) {
             engine.runs = false;
             continue;
         }
 
         let is_alive = !tank.dead && !tank.is_turret_dead;
+        let pace = if hard { HARD_PACE } else { 1.0 };
         let mut sounds = [None, None];
+        let mut is_scripted = false;
         if is_alive {
-            let thinks = tank.is_alerted() || is_near(view, feet, THINK_MARGIN);
-            if thinks && tank.driver.orders.is_empty() {
-                tank.think(&grid, prey);
+            if let Some(act) = acting.as_deref_mut() {
+                is_scripted = true;
+                tank.driver.orders.clear();
+                let stance = Stance {
+                    feet: tank.feet,
+                    facing: tank.facing,
+                    grounded: tank.chassis.is_grounded,
+                    half_width: None,
+                };
+                tank.chassis.vel.x = 0.0;
+                match act.step(&grid, stance, dt * pace) {
+                    Some(deed) => {
+                        if deed.fires && tank.chassis.is_grounded {
+                            tank.gun.pull();
+                        }
+                        if deed.greets {
+                            emit_vfx(&mut fb.vfx, VfxEvent::AlertBubble { pos: feet + BUBBLE });
+                        }
+                        if deed.side * tank.facing < 0.0 {
+                            tank.facing = deed.side;
+                            sounds[0] = Some(Sfx::TankTurn);
+                        } else if !tank.is_turning() {
+                            tank.chassis.vel.x = deed.side * SPEED;
+                        }
+                        if act.is_alerted && !tank.driver.is_alerted {
+                            tank.driver.is_alerted = true;
+                            tank.driver.side = tank.facing;
+                        }
+                        if act.is_empty() {
+                            commands.entity(entity).remove::<Acting>();
+                        }
+                    }
+                    None => {
+                        if act.is_alerted && !tank.driver.is_alerted {
+                            tank.driver.is_alerted = true;
+                            tank.driver.side = tank.facing;
+                        }
+                        commands.entity(entity).remove::<Acting>();
+                    }
+                }
+            } else {
+                let thinks = tank.is_alerted() || is_near(view, feet, THINK_MARGIN);
+                if thinks && tank.driver.orders.is_empty() {
+                    tank.think(&grid, prey);
+                }
+                sounds[0] = tank.steer();
             }
-            sounds[0] = tank.steer();
         } else {
             tank.chassis.vel.x = 0.0;
         }
@@ -806,13 +857,17 @@ pub fn drive_tanks(
         }
 
         // `TryForgetPlayer`.
-        if tank.is_alerted() && hero.is_none() && !tank.driver.orders.contains(&Order::BecomeIdle) {
-            tank.driver.orders.push_back(Order::BecomeIdle);
-        }
-        let pace = if hard { HARD_PACE } else { 1.0 };
-        if tank.follow(&grid, prey, dt * pace) {
-            let pos = feet + BUBBLE;
-            emit_vfx(&mut fb.vfx, VfxEvent::AlertBubble { pos });
+        if !is_scripted {
+            if tank.is_alerted()
+                && hero.is_none()
+                && !tank.driver.orders.contains(&Order::BecomeIdle)
+            {
+                tank.driver.orders.push_back(Order::BecomeIdle);
+            }
+            if tank.follow(&grid, prey, dt * pace) {
+                let pos = feet + BUBBLE;
+                emit_vfx(&mut fb.vfx, VfxEvent::AlertBubble { pos });
+            }
         }
     }
 }

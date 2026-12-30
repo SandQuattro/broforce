@@ -422,6 +422,11 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                             kind,
                         })
                     }
+                    "SpawnBossTank" => Some(TriggerActionDef::SpawnBossTank {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
                     "AlienSpawn" => {
                         let col = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
                         let row = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);

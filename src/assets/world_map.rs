@@ -215,6 +215,10 @@ pub const PIECES: &[(&str, &str)] = &[
     ("india_outline", "mapborder"),
     ("indonesia_land", "continentsnormal"),
     ("indonesia_outline", "mapborder"),
+    ("newguinea_burning", "worldprops_no_lightmap"),
+    ("newguinea_land", "continentsnormal"),
+    ("newguinea_normal", "worldtree"),
+    ("newguinea_outline", "mapborder"),
     ("panama_land", "continentsnormal"),
     ("panama_normal", "worldtree"),
     ("panama_outline", "mapborder"),
@@ -392,6 +396,27 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         ],
     },
     TerritoryDef {
+        territory: Territory::NewGuinea,
+        id: "newguinea",
+        turn: 6,
+        terror: 280,
+        is_burning: true,
+        is_infested: false,
+        centre: [2.769, -2.921, 3.431],
+        landing: [3.1828, -2.7087, 2.9171],
+        flag: (
+            [2.71, -2.805, 3.274],
+            [-0.04545, 0.42605, -0.72399, 0.5406],
+            0.7000,
+        ),
+        fall: [[5.65259, -5.97848, 6.81114], [2.71, -2.805, 3.274]],
+        enemies: &[
+            [3.20938, -2.86132, 2.74154],
+            [3.11774, -2.5724, 3.10823],
+            [3.05564, -2.66642, 3.09066],
+        ],
+    },
+    TerritoryDef {
         territory: Territory::Ukraine,
         id: "ukraine",
         turn: 8,
@@ -490,8 +515,8 @@ pub const TERRITORIES: &[TerritoryDef] = &[
 ];
 
 /// `becomeTerrorBaseAtTurn` of the story territories that the port lacks:
-/// the Philippines, New Guinea, Kazakhstan, and Hawaii.
-pub const MISSING_TURNS: [u32; 4] = [5, 6, 8, 11];
+/// the Philippines, Kazakhstan, and Hawaii.
+pub const MISSING_TURNS: [u32; 3] = [5, 8, 11];
 
 /// The sounds with variants, `<name>_<n>.wav`.
 pub const VARIANTS: &[(&str, u32)] = &[
@@ -771,6 +796,21 @@ pub static SPARKS: Emitter = Emitter {
 pub static FIRE: Emitter = Emitter {
     places: &[
         (
+            [2.984, -2.74, 3.437],
+            [0.05563, 0.42176, -0.52384, 0.73798],
+            1.0,
+        ),
+        (
+            [2.85, -3.02611, 3.27511],
+            [0.07035, 0.43131, -0.53748, 0.7212],
+            1.0,
+        ),
+        (
+            [2.187, -3.109, 3.616],
+            [0.14936, 0.36402, -0.48278, 0.78237],
+            1.0,
+        ),
+        (
             [2.863, -2.11706, -3.75312],
             [-0.31578, 0.86908, -0.3163, 0.212],
             1.0,
@@ -817,6 +857,21 @@ pub static FIRE: Emitter = Emitter {
 pub static EMBERS: Emitter = Emitter {
     places: &[
         (
+            [2.984, -2.74, 3.437],
+            [0.05563, 0.42176, -0.52384, 0.73798],
+            1.0,
+        ),
+        (
+            [2.85, -3.02611, 3.27511],
+            [0.07035, 0.43131, -0.53748, 0.7212],
+            1.0,
+        ),
+        (
+            [2.187, -3.109, 3.616],
+            [0.14936, 0.36402, -0.48278, 0.78237],
+            1.0,
+        ),
+        (
             [2.863, -2.11706, -3.75312],
             [-0.31578, 0.86908, -0.3163, 0.212],
             1.0,
@@ -862,6 +917,21 @@ pub static EMBERS: Emitter = Emitter {
 };
 pub static SMOKE: Emitter = Emitter {
     places: &[
+        (
+            [3.06976, -2.81965, 3.53398],
+            [0.05563, 0.42176, -0.52384, 0.73798],
+            1.0,
+        ),
+        (
+            [2.93307, -3.11201, 3.36905],
+            [0.07035, 0.43131, -0.53748, 0.7212],
+            1.0,
+        ),
+        (
+            [2.25166, -3.19795, 3.72093],
+            [0.14936, 0.36402, -0.48278, 0.78237],
+            1.0,
+        ),
         (
             [2.94937, -2.18027, -3.86104],
             [-0.31578, 0.86908, -0.3163, 0.212],

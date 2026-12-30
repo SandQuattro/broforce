@@ -15,6 +15,7 @@ use crate::hanging::cell_of;
 use crate::parallax::ParallaxCamera;
 use crate::player::bros::damage_ground_range;
 use crate::player::{EnemyExplosion, Player, PlayerFeedback};
+use crate::scenes::{Acting, Stance};
 use crate::terrain::{OneWayPlatform, TerrainGrid};
 use crate::vehicles::{Armor, Chassis, Engine, OUT_OF_MAP, Roofs, blow_up, is_near, wreck_at};
 
@@ -377,11 +378,13 @@ pub fn drive_dump_trucks(
     mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
     mut trucks: Query<
         (
+            Entity,
             &mut MookDumpTruck,
             &mut Engine,
             &mut Roofs,
             &mut Transform,
             &mut Sprite,
+            Option<&mut Acting>,
         ),
         (Without<Player>, Without<Mook>, Without<DiggerVisual>),
     >,
@@ -391,7 +394,7 @@ pub fn drive_dump_trucks(
         return;
     };
     let hero = hero.feet();
-    for (mut truck, mut engine, mut roofs, mut tf, mut sprite) in &mut trucks {
+    for (entity, mut truck, mut engine, mut roofs, mut tf, mut sprite, mut acting) in &mut trucks {
         let mut feet = MookDumpTruck::feet(&tf);
         let x_min = *truck.x_min.get_or_insert(feet.x - MAX_DISTANCE);
         truck.armor.cool(dt);
@@ -405,15 +408,40 @@ pub fn drive_dump_trucks(
             feet.y += 4.0;
         }
 
-        if cameras
-            .single()
-            .is_ok_and(|view| !is_near(view, feet, ACTIVE_MARGIN))
+        if acting.is_none()
+            && cameras
+                .single()
+                .is_ok_and(|view| !is_near(view, feet, ACTIVE_MARGIN))
         {
             engine.runs = false;
             continue;
         }
 
         let was_rolling = truck.chassis.vel.x != 0.0;
+        // `CharacterAction` (`MookDumpTruckAI.BecomeAlert` + `DoAlertedThink`):
+        // alerting a waiting dump truck immediately launches its charge toward `x_min`.
+        if !truck.dead
+            && let Some(act) = acting.as_deref_mut()
+        {
+            let stance = Stance {
+                feet,
+                facing: -1.0,
+                grounded: truck.chassis.is_grounded,
+                half_width: None,
+            };
+            let stepped = act.step(&grid, stance, dt);
+            if act.is_alerted && matches!(truck.order, Order::Wait) {
+                truck.order = Order::Drive {
+                    column: cell_of(feet.x),
+                    stuck: 0.0,
+                };
+                truck.drilling = true;
+                truck.open_back = true;
+            }
+            if stepped.is_none() || act.is_empty() {
+                commands.entity(entity).remove::<Acting>();
+            }
+        }
         if !truck.dead
             && let Ok(view) = cameras.single()
             && truck.think(feet, x_min, hero, view, dt)

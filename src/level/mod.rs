@@ -285,6 +285,12 @@ pub enum TriggerActionDef {
         row: i32,
         kind: u8,
     },
+    /// `SpawnResourceAction` for `Boss/Boss_Tank` (GR666 / Swiss Army Tank).
+    SpawnBossTank {
+        delay: f32,
+        col: i32,
+        row: i32,
+    },
     /// `VariableAction`: 0 = Increment, 1 = Decrement, 2 = Set,
     /// 3 = IncrementOverTime, 4 = DecrementOverTime.
     Variable {
@@ -371,6 +377,7 @@ impl TriggerActionDef {
             | Self::CallHellPortal { delay, .. }
             | Self::DamageUnit { delay, .. }
             | Self::SpawnAlien { delay, .. }
+            | Self::SpawnBossTank { delay, .. }
             | Self::Variable { delay, .. }
             | Self::TextDisplayContinuous { delay, .. }
             | Self::StopTriggerAction { delay, .. }

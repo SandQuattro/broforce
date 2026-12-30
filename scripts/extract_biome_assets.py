@@ -136,7 +136,7 @@ def extract_caves() -> int:
 
 # The fog that the levels of a theme have: list, `DoodadType`, and variations.
 FOGS = {
-    "burning_jungle": (("caveFog", 79, (0, 1, 2, 3, 4)),),
+    "burning_jungle": (("caveFog", 79, (0, 1, 2, 3, 4, 5)),),
     "hell": (("caveFog", 79, (2, 4, 5, 6, 8)), ("hellFog", 83, (4, 6, 7, 12))),
 }
 # `parallaxDecorations` of Hell with a `BackgroundChain` (`near`, `mid`).
@@ -619,9 +619,229 @@ def extract_biome_tiles_and_enemies() -> int:
         count += 1
     extract_force_field(inter_dir)
     extract_stun_stars(inter_dir)
+    extract_boss_tank(inter_dir)
     extract_body_flames(OUT.parent / "vfx")
 
     return count
+
+
+BOSS_TANK_MB_PID = -8035259738534238943
+
+
+def extract_boss_tank(out_dir: Path) -> None:
+    """Rasterizes the `Boss/Boss_Tank` (GR666 / Swiss Army Tank) prefab meshes into
+    seven 3-frame `[pristine | damaged | dead]` sprite strips (`center`, `left_side`,
+    `right_side`, `left_cannon`, `right_cannon`, `tread_left`, `tread_right`)."""
+    boss_mb = find_themeholder(BOSS_TANK_MB_PID)
+    if boss_mb is None:
+        print("  WARN: Boss_Tank prefab MonoBehaviour not found")
+        return
+    tt = boss_mb.read_typetree()
+    root_go = el1.R.resolve(boss_mb, tt["m_GameObject"])
+
+    tex_names = (
+        "boss_tank",
+        "boss_tank_Damaged",
+        "boss_tank_Dead",
+        "boss_tank_spritesheet",
+        "boss_tank_spritesheet_Damaged",
+        "boss_tank_spritesheet_Dead",
+    )
+    tex_map = {}
+    for name in tex_names:
+        img = find_texture(name)
+        if img is None:
+            print(f"  WARN: missing Boss_Tank texture {name!r}")
+            return
+        tex_map[name] = img
+
+    def quat_z(q: dict) -> float:
+        return 2.0 * math.atan2(float(q["z"]), float(q["w"]))
+
+    # Extend cannon barrels to their open firing pose so the rotating cannon parts
+    # show the full barrel length when sliding out of the hull.
+    barrel_overrides = {
+        "cannon_barrel_01_left_mesh": (12.0, -10.0),
+        "cannon_barrel_02_left_mesh": (10.0, 3.0),
+        "cannon_barrel_01_right_mesh": (12.0, -20.0),
+        "cannon_barrel_02_right_mesh": (10.0, 3.0),
+    }
+
+    meshes: list[dict] = []
+    pivots: dict[str, tuple[float, float]] = {}
+
+    def walk(go, px: float, py: float, pz: float, rot: float, group: str) -> None:
+        gt = go.read_typetree()
+        name = gt["m_Name"]
+        tr = mf = mr = None
+        for ref in gt["m_Component"]:
+            c = el1.R.resolve(go, ref["component"])
+            if c is None:
+                continue
+            if c.type.name == "Transform":
+                tr = c
+            elif c.type.name == "MeshFilter":
+                mf = c
+            elif c.type.name == "MeshRenderer":
+                mr = c
+        ttr = tr.read_typetree()
+        lp = ttr["m_LocalPosition"]
+        lx, ly, lz = float(lp["x"]), float(lp["y"]), float(lp["z"])
+        if name in barrel_overrides:
+            lx, ly = barrel_overrides[name]
+        lrot = quat_z(ttr["m_LocalRotation"])
+        if name == "Boss_Tank":
+            wx, wy, wz, wrot = 0.0, 0.0, 0.0, 0.0
+        else:
+            ca, sa = math.cos(rot), math.sin(rot)
+            wx = px + lx * ca - ly * sa
+            wy = py + lx * sa + ly * ca
+            wz = pz + lz
+            wrot = rot + lrot
+
+        g = group
+        if name == "left_side":
+            g = "left_side"
+        elif name == "cannon_left":
+            g = "left_cannon"
+        elif name == "right_side":
+            g = "right_side"
+        elif name == "cannon_right":
+            g = "right_cannon"
+        elif name == "tread_left_mesh":
+            g = "tread_left"
+        elif name == "tread_right_mesh":
+            g = "tread_right"
+
+        if name == "cannon_base_left_mesh":
+            pivots["left_cannon"] = (wx, wy)
+        elif name == "cannon_base_right_mesh":
+            pivots["right_cannon"] = (wx, wy)
+
+        if mf is not None and mr is not None:
+            mesh = el1.R.resolve(mf, mf.read_typetree()["m_Mesh"])
+            mat = el1.R.resolve(mr, mr.read_typetree()["m_Materials"][0])
+            tex_name = None
+            for pair in mat.read_typetree().get("m_SavedProperties", {}).get("m_TexEnvs", []):
+                if pair[0] == "_MainTex":
+                    to = el1.R.resolve(mat, pair[1]["m_Texture"])
+                    if to is not None:
+                        tex_name = to.read().m_Name
+            mh = MeshHandler(mesh.read())
+            mh.process()
+            ca, sa = math.cos(wrot), math.sin(wrot)
+            verts = [
+                (wx + v[0] * ca - v[1] * sa, wy + v[0] * sa + v[1] * ca)
+                for v in mh.m_Vertices
+            ]
+            tris = [t for part in mh.get_triangles() for t in part]
+            meshes.append(
+                {
+                    "name": name,
+                    "group": g,
+                    "z": wz,
+                    "tex": tex_name,
+                    "verts": verts,
+                    "uvs": mh.m_UV0,
+                    "tris": tris,
+                }
+            )
+        for ch in ttr.get("m_Children", []):
+            ch_tr = el1.R.resolve(tr, ch)
+            ch_go = el1.R.resolve(ch_tr, ch_tr.read_typetree()["m_GameObject"])
+            walk(ch_go, wx, wy, wz, wrot, g)
+
+    walk(root_go, 0.0, 0.0, 0.0, 0.0, "center")
+
+    def rasterize(mlist: list[dict], bounds: tuple[int, int, int, int], suffix: str) -> Image.Image:
+        minx, miny, maxx, maxy = bounds
+        w, h = maxx - minx, maxy - miny
+        canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        pxs = canvas.load()
+        for m in sorted(mlist, key=lambda x: -x["z"]):
+            tex = tex_map[m["tex"] + suffix]
+            tw, th = tex.size
+            tpx = tex.load()
+            for i0, i1, i2 in m["tris"]:
+                x0, y0 = m["verts"][i0]
+                x1, y1 = m["verts"][i1]
+                x2, y2 = m["verts"][i2]
+                u0, v0 = m["uvs"][i0]
+                u1, v1 = m["uvs"][i1]
+                u2, v2 = m["uvs"][i2]
+                denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+                if abs(denom) < 1e-6:
+                    continue
+                bx0 = max(minx, math.floor(min(x0, x1, x2)))
+                bx1 = min(maxx - 1, math.ceil(max(x0, x1, x2)))
+                by0 = max(miny, math.floor(min(y0, y1, y2)))
+                by1 = min(maxy - 1, math.ceil(max(y0, y1, y2)))
+                for iy in range(by0, by1 + 1):
+                    py = iy + 0.5
+                    cy = maxy - 1 - iy
+                    for ix in range(bx0, bx1 + 1):
+                        px = ix + 0.5
+                        l0 = ((y1 - y2) * (px - x2) + (x2 - x1) * (py - y2)) / denom
+                        l1 = ((y2 - y0) * (px - x2) + (x0 - x2) * (py - y2)) / denom
+                        l2 = 1.0 - l0 - l1
+                        if l0 >= -1e-4 and l1 >= -1e-4 and l2 >= -1e-4:
+                            u = l0 * u0 + l1 * u1 + l2 * u2
+                            v = l0 * v0 + l1 * v1 + l2 * v2
+                            tx = min(tw - 1, max(0, int(math.floor(u * tw))))
+                            ty = min(th - 1, max(0, int(math.floor((1.0 - v) * th))))
+                            sr, sg, sb, sa = tpx[tx, ty]
+                            if sa > 0:
+                                cx = ix - minx
+                                if sa == 255:
+                                    pxs[cx, cy] = (sr, sg, sb, sa)
+                                else:
+                                    dr, dg, db, da = pxs[cx, cy]
+                                    a_out = sa + da * (255 - sa) // 255
+                                    if a_out > 0:
+                                        pxs[cx, cy] = (
+                                            (sr * sa + dr * da * (255 - sa) // 255) // a_out,
+                                            (sg * sa + dg * da * (255 - sa) // 255) // a_out,
+                                            (sb * sa + db * da * (255 - sa) // 255) // a_out,
+                                            a_out,
+                                        )
+        return canvas
+
+    parts = (
+        "center",
+        "left_side",
+        "right_side",
+        "left_cannon",
+        "right_cannon",
+        "tread_left",
+        "tread_right",
+    )
+    for part in parts:
+        sub = [m for m in meshes if m["group"] == part]
+        all_x = [v[0] for m in sub for v in m["verts"]]
+        all_y = [v[1] for m in sub for v in m["verts"]]
+        if part in pivots:
+            # Symmetrize around the cannon hinge pivot so rotating the sprite in Bevy
+            # turns directly around `cannon_base_{left,right}_mesh`.
+            px, py = pivots[part]
+            rx = max(math.ceil(abs(x - px)) for x in all_x) + 1
+            ry = max(math.ceil(abs(y - py)) for y in all_y) + 1
+            bounds = (round(px) - rx, round(py) - ry, round(px) + rx, round(py) + ry)
+        else:
+            bounds = (
+                math.floor(min(all_x)) - 1,
+                math.floor(min(all_y)) - 1,
+                math.ceil(max(all_x)) + 1,
+                math.ceil(max(all_y)) + 1,
+            )
+        fw, fh = bounds[2] - bounds[0], bounds[3] - bounds[1]
+        strip = Image.new("RGBA", (fw * 3, fh), (0, 0, 0, 0))
+        for idx, suffix in enumerate(("", "_Damaged", "_Dead")):
+            frame = rasterize(sub, bounds, suffix)
+            strip.paste(frame, (idx * fw, 0))
+        save_brga(out_dir / f"boss_tank_{part}.rgba", strip)
+        cx = (bounds[0] + bounds[2]) * 0.5
+        cy = (bounds[1] + bounds[3]) * 0.5
+        print(f"  boss_tank_{part}: frame={fw}x{fh} center=({cx:.1f}, {cy:.1f}) bounds={bounds}")
 
 
 def extract_stun_stars(out_dir: Path) -> None:

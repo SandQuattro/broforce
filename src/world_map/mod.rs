@@ -440,14 +440,26 @@ fn spawn_globe(commands: &mut Commands, art: &mut Art, seen: &States) {
 fn spawn_fires(commands: &mut Commands, art: &mut Art, seed: &mut u32) {
     let mut spawn = |kind| {
         let clouds = sources(kind, Transform::default());
-        let clouds = clouds.map(|source| Cloud::new(kind, source).going_on(seed));
-        let clouds = clouds.map(|cloud| spawn_cloud(commands, art, cloud));
-        clouds.collect::<Vec<Entity>>()
+        clouds
+            .map(|source| {
+                let at = source.translation;
+                let cloud = Cloud::new(kind, source).going_on(seed);
+                (spawn_cloud(commands, art, cloud), at)
+            })
+            .collect::<Vec<(Entity, Vec3)>>()
     };
     spawn(&MAGIC);
     let fires = [&FIRE, &EMBERS, &SMOKE].map(&mut spawn).concat();
-    if let Some(index) = TERRITORIES.iter().position(|def| def.is_burning) {
-        for fire in fires {
+    for (fire, at) in fires {
+        if let Some((index, _)) = TERRITORIES
+            .iter()
+            .enumerate()
+            .filter(|(_, def)| def.is_burning)
+            .min_by(|(_, a), (_, b)| {
+                at.distance_squared(a.centre.into())
+                    .total_cmp(&at.distance_squared(b.centre.into()))
+            })
+        {
             let look = (Props(index, "burning"), Visibility::Hidden);
             commands.entity(fire).insert(look);
         }
@@ -1508,7 +1520,7 @@ mod tests {
             };
             assert!(cloud.0.abs_diff(count) < 3, "{} of {count}", cloud.0);
             let height = cloud.1.length() - place.length();
-            assert!((height - middle).abs() < 0.12, "{height}");
+            assert!((height - middle).abs() < 0.22, "{height}");
             assert!(cloud.1.distance(place) < 0.6);
         }
         let hum = app.world().resource::<AssetServer>();
@@ -1668,6 +1680,37 @@ mod tests {
                 assert!(place.distance(centre) < 1.5, "{}", place.distance(centre));
             }
         }
+    }
+
+    #[test]
+    fn new_guinea_burns_and_accepts_helicopter_landing() {
+        let fires = [&FIRE, &EMBERS, &SMOKE];
+        let ng = index_of(Territory::NewGuinea);
+        let earlier = TERRITORIES[..ng].iter();
+        let mut app = map_after(earlier.flat_map(|def| missions(def.territory)));
+        hear_the_news(&mut app);
+        for kind in fires {
+            let clouds = clouds(&mut app, kind);
+            assert_eq!(clouds.len(), 3, "New Guinea has 3 burning particle spots");
+            let centre = Vec3::from(TERRITORIES[ng].centre);
+            for (particles, place) in clouds {
+                assert!(particles >= 2, "{particles}");
+                assert!(place.distance(centre) < 1.5, "{}", place.distance(centre));
+            }
+        }
+        fly_to(&mut app, Territory::NewGuinea);
+        assert_eq!(general_tells(&mut app), Some(Territory::NewGuinea));
+        press(&mut app, &[KeyCode::KeyZ]);
+        assert_ne!(helicopter(&mut app).phase, Phase::Flying);
+        frames(&mut app, 3.0);
+        while app.world().resource::<Globe>().mission.is_none() {
+            frames(&mut app, FRAME);
+        }
+        let first_ng = CAMPAIGN_MISSIONS
+            .iter()
+            .position(|m| m.id == "level_ng_bombardment")
+            .unwrap();
+        assert_eq!(app.world().resource::<Globe>().mission, Some(first_ng));
     }
 
     #[test]

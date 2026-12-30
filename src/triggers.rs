@@ -424,6 +424,7 @@ pub struct TriggerWorld<'w> {
     pub terrain_hp: ResMut<'w, TerrainHealth>,
     pub dirty: ResMut<'w, TerrainDirty>,
     pub doodad_sprites: Option<Res<'w, DoodadSprites>>,
+    pub interactive_sprites: Option<Res<'w, crate::bosses::InteractiveSprites>>,
     pub extraction: Option<ResMut<'w, ExtractionState>>,
     pub booms: Option<ResMut<'w, Messages<Explosion>>>,
     pub enemy_booms: Option<ResMut<'w, Messages<EnemyExplosion>>>,
@@ -1122,6 +1123,15 @@ pub fn update_triggers(
                         spawn_mook_entity(&mut commands, sprites, feet, alien_kind, false, false);
                     commands.entity(alien).insert(Role((col, row)));
                 }
+            }
+            TriggerActionDef::SpawnBossTank { col, row, .. } => {
+                crate::bosses::spawn_boss_tank(
+                    &mut commands,
+                    world.interactive_sprites.as_deref(),
+                    &world.grid,
+                    col,
+                    row,
+                );
             }
             TriggerActionDef::Lives { count, .. } => {
                 if let Some(lives) = world.lives.as_deref_mut() {
