@@ -34,6 +34,7 @@ mod boss_strikes;
 mod boulders;
 mod bro_lee_dash;
 mod bros;
+mod bunker_islands;
 mod cars;
 mod ceiling_hang;
 mod checkpoints;

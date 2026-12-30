@@ -376,6 +376,11 @@ fn drop_wide_crate(
     if cols.any(|col| is_barrel_supported(grid, col, wide.row)) {
         return false;
     }
+    // `crush_terrain_cell` above can destroy a crate underneath (`swap_remove`),
+    // shifting or removing `wide` in `grid.crates`.
+    let Some(index) = grid.crate_at(wide.col, wide.row) else {
+        return false;
+    };
     grid.release_crate(index);
     commands.spawn((
         FallingBlock {
