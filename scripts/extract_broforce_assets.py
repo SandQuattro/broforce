@@ -217,6 +217,12 @@ AUDIO_FROM_MAIN: dict[str, str] = {
     "audio/music_mech_pulse.wav": "Goliath",
     "audio/music_soldier_pulse.wav": "Dolph",
     "audio/music_alien.wav": "Alien - High Intensity (LOOP)",
+    "audio/music_alien_creepy.wav": "Firstwurm",
+    "audio/music_alien_boss.wav": "Alien - Boss Fight (TO USE)",
+}
+
+AUDIO_FROM_THEMEHOLDERS: dict[str, str] = {
+    "audio/heart_beat.wav": "BF_Cinematic_HeartOfTheHive_HeartBeat_Faster",
 }
 
 # `MissionScreenVietnam` and the other flights to a territory.
@@ -262,11 +268,21 @@ def extract_audio(app_path: Path) -> None:
     n2 = extract_audio_from_bundle(sa / "scenesmenus.assetbundle", AUDIO_FROM_MENUS)
     n3 = extract_audio_from_bundle(sa / "scenesmain.assetbundle", AUDIO_FROM_MAIN)
     n4 = extract_audio_from_bundle(sa / "scenesmissions.assetbundle", AUDIO_FROM_MISSIONS)
+    n5 = extract_audio_from_bundle(sa / "themeholders.assetbundle", AUDIO_FROM_THEMEHOLDERS)
     total = sum(
-        map(len, (AUDIO_FROM_SHAREDSOUNDS, AUDIO_FROM_MENUS, AUDIO_FROM_MAIN, AUDIO_FROM_MISSIONS))
+        map(
+            len,
+            (
+                AUDIO_FROM_SHAREDSOUNDS,
+                AUDIO_FROM_MENUS,
+                AUDIO_FROM_MAIN,
+                AUDIO_FROM_MISSIONS,
+                AUDIO_FROM_THEMEHOLDERS,
+            ),
+        )
     )
     print(
-        f"Extracted {n1 + n2 + n3 + n4}/{total} "
+        f"Extracted {n1 + n2 + n3 + n4 + n5}/{total} "
         f"original Broforce WAVs -> {OUT_ROOT / 'audio'}"
     )
 

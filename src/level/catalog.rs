@@ -363,6 +363,34 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::Congo,
         stage: 3,
     },
+    CampaignMission {
+        id: "level_amazon_alien0",
+        display_name: "45. AMAZON ALIEN INVASION",
+        file: "levels/level_amazon_alien0.full",
+        territory: Territory::Amazon,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_amazon_mosquitoes",
+        display_name: "46. AMAZON MOSQUITOES",
+        file: "levels/level_amazon_mosquitoes.full",
+        territory: Territory::Amazon,
+        stage: 2,
+    },
+    CampaignMission {
+        id: "level_amazon_survival",
+        display_name: "47. AMAZON HOLDOUT",
+        file: "levels/level_amazon_survival.full",
+        territory: Territory::Amazon,
+        stage: 3,
+    },
+    CampaignMission {
+        id: "level_amazon_boss",
+        display_name: "48. HEART OF THE HIVE",
+        file: "levels/level_amazon_boss.full",
+        territory: Territory::Amazon,
+        stage: 4,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

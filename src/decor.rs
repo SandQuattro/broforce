@@ -8,14 +8,14 @@ use bevy::prelude::*;
 
 use crate::alarms::{ALARM, ON_TOWER, equip_tower};
 use crate::assets::decor_prefabs::{
-    ALARM_TOWER, ALIEN_CAGE, ASHES_CAR, BLOOD_FALL, BLOODY_WIRE, BURNING_BUSHES, BURNING_EVIL,
-    BURNING_INDOOR, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR, CITY_OUTDOOR,
-    CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FACTORY_WINDOWS, FENCES, FLOTSAM, FOREST_BUSHES,
-    FOREST_INDOOR, FOREST_OUTDOOR, Fits, Flip, HELICOPTER_WRECK, HELL_FENCES, HELL_GULL,
-    HELL_TREE_GULLS, HELL_WINDOWS, HELL_ZIPLINE_POSTS, HELL_ZIPLINES, INDOOR, LONG_GRASS,
-    MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, SKULL_PILE,
-    STONE_WINDOWS, Scaffold, Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS, WEBS,
-    ZIPLINE_POSTS, ZIPLINES,
+    ALARM_TOWER, ALIEN_CAGE, ALIEN_DOORS, ALIEN_PIECES, ASHES_CAR, BLOOD_FALL, BLOODY_WIRE,
+    BURNING_BUSHES, BURNING_EVIL, BURNING_INDOOR, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS,
+    CITY_INDOOR, CITY_OUTDOOR, CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FACTORY_WINDOWS, FENCES,
+    FLOTSAM, FOREST_BUSHES, FOREST_INDOOR, FOREST_OUTDOOR, Fits, Flip, HELICOPTER_WRECK,
+    HELL_FENCES, HELL_GULL, HELL_TREE_GULLS, HELL_WINDOWS, HELL_ZIPLINE_POSTS, HELL_ZIPLINES,
+    INDOOR, LONG_GRASS, MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND,
+    SEWAGE, SKULL_PILE, STONE_WINDOWS, Scaffold, Strip, TOWER_LEDGES, TOWERS, TREE_GULLS,
+    VAULT_WINDOWS, VENTS, WEBS, ZIPLINE_POSTS, ZIPLINES,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -179,6 +179,7 @@ pub fn prefabs(dtype: u16, grid: &TerrainGrid) -> Option<(&'static [DecorDef], u
         ALIEN_GROUND => WEBS,
         76 => VAULT_WINDOWS,
         77 => VENTS,
+        78 => ALIEN_PIECES,
         85 => CITY_WINDOWS,
         REFUGEES => REFUGEE_PROPS,
         _ => return None,
@@ -204,6 +205,7 @@ pub fn sheets() -> BTreeSet<&'static str> {
         LONG_GRASS,
         VAULT_WINDOWS,
         VENTS,
+        ALIEN_PIECES,
         CITY_WINDOWS,
         REFUGEE_PROPS,
         WEBS,
@@ -237,12 +239,20 @@ pub fn sheets() -> BTreeSet<&'static str> {
         let parts = [&def.front, &def.behind].into_iter().chain(&def.leaf);
         parts.map(|part| part.sheet).chain(def.ruins)
     });
+    let alien_doors = ALIEN_DOORS.iter().flat_map(|def| {
+        [&def.front, &def.behind]
+            .into_iter()
+            .chain(&def.middle)
+            .chain(&def.middle_collapsed)
+            .map(|part| part.sheet)
+    });
     let trash = FLOTSAM.iter().map(|item| item.sheet);
     let lines = ZIPLINES.iter().chain(HELL_ZIPLINES).flat_map(|def| {
         let parts = def.pole.iter().flatten().chain(def.cable.clothes);
         parts.map(|part| part.sheet).chain([def.cable.sheet])
     });
     all.chain(doors)
+        .chain(alien_doors)
         .chain(lines)
         .chain(trash)
         .chain([
@@ -306,7 +316,7 @@ pub const fn layer(depth: f32) -> f32 {
 
 /// `HideTerrain`: the cells of the back wall that the windows take the place of.
 pub fn windows(grid: &TerrainGrid, doodads: &[Doodad]) -> HashSet<Cell> {
-    let is_window = |d: &&Doodad| matches!(d.dtype, FACTORY_WINDOW | STONE_WINDOW | 76 | 85);
+    let is_window = |d: &&Doodad| matches!(d.dtype, FACTORY_WINDOW | STONE_WINDOW | 76 | 78 | 85);
     let cells = doodads.iter().filter(is_window).flat_map(|d| {
         let [cols, rows] = prefab(d, grid).map_or([0; 2], |def| def.hides);
         (0..cols).flat_map(move |col| (0..rows).map(move |row| (d.x + col, d.y + row)))

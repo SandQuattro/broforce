@@ -2,7 +2,7 @@
 
 **Broforce rebuilt from scratch in Rust + Bevy `0.20.1` for Apple Silicon.**
 
-Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the full campaign boss roster — **Terrorcopter**, **Alien Sandworm**, **Mammoth Tank**, **Mammoth Kopter**, **Alien Queen**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **thirty-two full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
+Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the full campaign boss roster — **Terrorcopter**, **Alien Sandworm**, **Mammoth Tank**, **Mammoth Kopter**, **Alien Queen**, **Alien Heart**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **forty-eight full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
 
 Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model). No original game files live in this repository.
 
@@ -23,7 +23,7 @@ BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs   # Bridge Ambush as Bro in Bla
 
 ## What's Playable Today
 
-### Forty-Four Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_Hell`)
+### Forty-Eight Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_Hell`)
 
 Parsed directly from the original binary `Campaign` and `MapData` files, with **Mission 1 (`Level1a`) verified byte-for-byte** against `/Applications/Broforce.app`:
 
@@ -73,6 +73,10 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 42 | **Congo Cave Deeper** | `41` / `level_congo_deeper` | Congo Mission 2 (`WM_AlienMission2(mouse)[1]`): `195×32` `DampCave` underground crawl with Truck intro, `AlienEarth`, 16 Alien Eggs, 23 `TrapAlien` bone traps (vertical & shaft), 60 boulders, cobwebs, slime drips & Satan perched on the exit `GiantElevator` |
 | 43 | **Congo Back To Back** | `42` / `level_congo_backtoback` | Congo Mission 3 (`WM_AlienMission2(mouse)[2]`): `156×32` `DampCave` hive arena with `SpawnPoint(1)` start, 28 Xenomorphs (`Alien Swarm` chained path/wait/face/alert ambush), `AlienLadder` (`FG 39`), 2 `AlienCage`s, `AlienGiantSandWorm` & `GiantElevator` abyss exit |
 | 44 | **Congo Brute & Spikes** | `43` / `level_congo_brute` | Congo Mission 4 (`WM_AlienMission2(mouse)[3]`): `184×32` `DampCave` gauntlet with `SpawnPoint(1)` start, 87 `TrapAlien` bone traps, 26 boulders, 2 `AlienCage`s, scripted `AlienBrute` charge, bloom shift & `GiantElevator` abyss exit (completing Congo 5/5) |
+| 45 | **Amazon Alien Invasion** | `44` / `level_amazon_alien0` | Amazon Mission 1 (`WM_AlienMission4(mouse)[0]`): `197×37` Forest & hive assault with 6 `QuietDeath` `"DeadMook"` corpses, `AlienSpawn` melter waves, `QuickTriggerAliens` (`vars 1/6/7/8`), 6 ziplines, `Drizzle` weather shift, alarm tower & Satan finale |
+| 46 | **Amazon Mosquitoes** | `45` / `level_amazon_mosquitoes` | Amazon Mission 3 (`WM_AlienMission4(mouse)[2]`): `189×37` Forest/cave push with `GoDown` `GiantElevator` entry, 12 hovering `AlienMosquito`s, `AlienGiantSandWorm`s, bridge collapse + Facehugger/Melter `AlienSpawn` waves, bombardments & `BackgroundPiecesAlien` |
+| 47 | **Amazon Holdout** | `46` / `level_amazon_survival` | Amazon Mission 4 (`WM_AlienMission4(mouse)[3]`): `188×35` hive trek with `GoDown` `GiantElevator` entry, `Elevator(0)`, 4 `AlienDoor` mosquito hives, `BackgroundPiecesAlien` (`HideTerrain`), `Silence` music fade, and 30 s `%timer SECONDS LEFT` survival holdout ending in `CallHelicopter` extraction |
+| 48 | **Heart of the Hive** | `47` / `level_amazon_boss` | Amazon Mission 5 (`WM_AlienMission4(mouse)[4]`): `172×32` Helicopter drop-off boss gauntlet with upward/downward `AlienMosquitoHive`s & telescoping `AlienMouthDoor` concertina jaws (`AlienTurrets`), 6 `AlienDoor`s, 91 `TrapAlien` bone spikes, `CutsceneHeart` (`114`), `AlienCreepy`/`AlienBoss` music, and the towering **`AlienHeartBoss`** (`BossSlugHeart` + 10 `GunStack`s + articulated `WormLeg`s; completing Amazon 5/5) |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -122,7 +126,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 2604 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 2634 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
@@ -144,7 +148,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads/`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling crates and slabs, wood and fuel that burn and pass the fire on, blast-swaying foliage, gore ballistics, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 2,621 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 2,634 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

@@ -350,11 +350,13 @@ pub enum Sfx {
     AnnouncerEncouragement,
     AnnouncerSatanLaugh,
     AnnouncerBro,
+    /// `BF_Cinematic_HeartOfTheHive_HeartBeat_Faster` (`BossSlugHeart.heartbeat`).
+    HeartBeat,
 }
 
 const BASE_SFX_COUNT: usize = 34;
 /// The last one is the last of [`Sfx`].
-const SFX_COUNT: usize = Sfx::AnnouncerBro as usize + 1;
+const SFX_COUNT: usize = Sfx::HeartBeat as usize + 1;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -407,6 +409,9 @@ pub struct SoundBank {
     pub music_mech_pulse: Handle<AudioSource>,
     pub music_soldier_pulse: Handle<AudioSource>,
     pub music_alien: Handle<AudioSource>,
+    pub music_alien_creepy: Handle<AudioSource>,
+    pub music_alien_boss: Handle<AudioSource>,
+    pub heart_beat: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
     pub music_flight: Handle<AudioSource>,
     pub flight_engine: Handle<AudioSource>,
@@ -466,6 +471,9 @@ impl SoundBank {
             music_mech_pulse: clip("music_mech_pulse"),
             music_soldier_pulse: clip("music_soldier_pulse"),
             music_alien: clip("music_alien"),
+            music_alien_creepy: clip("music_alien_creepy"),
+            music_alien_boss: clip("music_alien_boss"),
+            heart_beat: clip("heart_beat"),
             music_victory: clip("victory"),
             music_flight: clip("music_flight"),
             flight_engine: clip("flight_engine"),
@@ -946,7 +954,9 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::WormSpit | Sfx::TurretStop | Sfx::TurretShot | Sfx::AmmoTaken | Sfx::Behead => 0.5,
         Sfx::TankTurn | Sfx::TankSettle => 0.56,
         Sfx::WormPanic => 0.58,
-        Sfx::BomberCharge | Sfx::PortalClose | Sfx::WormRise | Sfx::SawGrind => 0.6,
+        Sfx::BomberCharge | Sfx::PortalClose | Sfx::WormRise | Sfx::SawGrind | Sfx::HeartBeat => {
+            0.6
+        }
         Sfx::PipeSuck => 0.6,
         Sfx::DoorClose => 0.6,
         Sfx::DogPanic | Sfx::VillagerPanic => 0.65,
@@ -1127,7 +1137,9 @@ pub fn play_sfx(
             continue;
         }
         let variants = variant_slice(sfx, bro_id);
-        let handle = if !variants.is_empty() {
+        let handle = if sfx == Sfx::HeartBeat {
+            Some(bank.heart_beat.clone())
+        } else if !variants.is_empty() {
             let pick = (state.next_u32() as usize) % variants.len();
             let clip_idx = variants[pick] as usize;
             bank.bank.get(clip_idx).cloned()
@@ -1215,6 +1227,10 @@ pub enum MusicTrack {
     SoldierPulse,
     /// `MusicType.Alien` (`Alien - High Intensity (LOOP)`, `music = 6`).
     Alien,
+    /// `BossPulseType.AlienCreepy` (`Firstwurm`, `LevelEvent(17, 12)`).
+    AlienCreepy,
+    /// `BossMusicType.Alien` / `Default` on Alien levels (`Alien - Boss Fight (TO USE)`).
+    AlienBoss,
 }
 
 #[derive(Resource, Default)]
@@ -1237,17 +1253,20 @@ pub struct HeliLoopAudio;
 impl MusicState {
     /// `SwitchToBossMusic` (3), `SwitchToOminousMusic` (17), `FadeInMusic` (11),
     /// `FadeOutMusic` (12).
-    fn order(&mut self, cue: &LevelCue, has_satan: bool, has_fade_in: bool) {
+    fn order(&mut self, cue: &LevelCue, has_satan: bool, has_fade_in: bool, is_alien: bool) {
         let (track, hush, fade) = match (cue.kind, cue.arg) {
             (3, 20) if has_satan => (Some(MusicTrack::Satan), 0.0, 0.0),
+            (3, 10) => (Some(MusicTrack::AlienBoss), 0.0, 0.0),
+            (3, 0) if is_alien => (Some(MusicTrack::AlienBoss), 0.0, 0.0),
             // `fadeSpeed` of 0.02 up to 0.66 of the volume of 0.3.
             (17, 10) if has_satan => (Some(MusicTrack::SatanChant), 1.0, -0.1),
             (17, 13) if has_satan => (Some(MusicTrack::HellChase), 0.0, 0.0),
+            (17, 12) => (Some(MusicTrack::AlienCreepy), 1.0, -0.1),
             (17, 1) => (Some(MusicTrack::MechPulse), 0.0, 0.0),
             (17, 0) => (Some(MusicTrack::SoldierPulse), 1.0, -0.1),
             // `Sound.FadeInMusic`: `fadeSpeed = musicVolume`.
             (11, _) => (self.ordered, self.hush, -1.0),
-            (12, _) if has_satan || has_fade_in || self.ordered.is_some() => {
+            (12, _) if has_satan || has_fade_in || is_alien || self.ordered.is_some() => {
                 (self.ordered, self.hush, 0.5)
             }
             _ => return,
@@ -1295,15 +1314,19 @@ pub fn update_music(
     };
     let vol_scale = settings.as_deref().map(|s| s.volume_scale()).unwrap_or(1.0);
     let track_base_vol = |t: MusicTrack| match t {
-        MusicTrack::Menu | MusicTrack::Boss => 0.32,
+        MusicTrack::Menu | MusicTrack::Boss | MusicTrack::AlienBoss => 0.32,
         MusicTrack::Action => 0.28,
         MusicTrack::Alien => 0.35,
         MusicTrack::Victory => 0.55,
         MusicTrack::Satan | MusicTrack::HellChase => 0.47,
-        MusicTrack::SatanChant | MusicTrack::MechPulse | MusicTrack::SoldierPulse => 0.31,
+        MusicTrack::SatanChant
+        | MusicTrack::MechPulse
+        | MusicTrack::SoldierPulse
+        | MusicTrack::AlienCreepy => 0.31,
         MusicTrack::Silent | MusicTrack::None => 0.0,
     };
     let has_satan = !satan.is_empty();
+    let is_alien = level.as_deref().is_some_and(|l| l.meta.music == 6);
     let has_fade_in = level.as_deref().is_some_and(|l| {
         l.triggers.iter().any(|t| {
             t.actions.iter().any(|a| {
@@ -1318,7 +1341,7 @@ pub fn update_music(
         })
     });
     for cue in cues.read() {
-        state.order(cue, has_satan, has_fade_in);
+        state.order(cue, has_satan, has_fade_in, is_alien);
     }
     state.hush = (state.hush + state.fade * time.delta_secs()).clamp(0.0, 1.0);
     let shows = |wanted| screen.as_deref() == Some(&wanted);
@@ -1376,6 +1399,8 @@ pub fn update_music(
             MusicTrack::MechPulse => Some(&bank.music_mech_pulse),
             MusicTrack::SoldierPulse => Some(&bank.music_soldier_pulse),
             MusicTrack::Alien => Some(&bank.music_alien),
+            MusicTrack::AlienCreepy => Some(&bank.music_alien_creepy),
+            MusicTrack::AlienBoss => Some(&bank.music_alien_boss),
             MusicTrack::Silent | MusicTrack::None => None,
         };
         let playback = match desired {
@@ -1416,6 +1441,9 @@ pub(crate) mod tests {
             music_mech_pulse: Handle::default(),
             music_soldier_pulse: Handle::default(),
             music_alien: Handle::default(),
+            music_alien_creepy: Handle::default(),
+            music_alien_boss: Handle::default(),
+            heart_beat: Handle::default(),
             music_victory: Handle::default(),
             music_flight: Handle::default(),
             flight_engine: Handle::default(),

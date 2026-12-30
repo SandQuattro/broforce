@@ -297,8 +297,8 @@ pub fn spawn_final_bosses(
                 spawned_any = true;
                 spawn_goliath_mech(commands, sprites, grid, pos, next_z());
             }
-            // `AlienQueen` (`DoodadType::AlienBoss` = `67`)
-            (67, _) => {
+            // `AlienQueen` (`DoodadType::AlienBoss` = `67`, variation `0` -> `alienSlugBoss`)
+            (67, 0) => {
                 spawned_any = true;
                 let gy = ground_top_at(grid, pos);
                 let center = Vec2::new(pos.x, gy + 36.0);

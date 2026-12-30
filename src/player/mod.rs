@@ -1853,6 +1853,10 @@ pub fn follow_camera(
     if let (Some(x), None, None) = (lock_x, scripted, boss) {
         followed.x = x.clamp(min_x, max_x);
     }
+    let lock_y = triggers.as_deref().and_then(|tr| tr.view.lock_y);
+    if let (Some(y), None, None) = (lock_y, scripted, boss) {
+        followed.y = y.clamp(half_height, max_y);
+    }
     let next_base = way_back.map_or(*followed, |(from, done)| from.lerp(*followed, done));
     let next_shake = shake
         .as_deref_mut()

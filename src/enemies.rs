@@ -21,7 +21,7 @@ use crate::doors::hang_door;
 use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::land_mine::lay_mine;
 use crate::level::{LevelData, TriggerKind};
-use crate::mook_doors::spawn_mook_door;
+use crate::mook_doors::{spawn_alien_door, spawn_mook_door};
 use crate::parallax::{Lcg, ParallaxCamera, TILE};
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, GRENADE_FORCE, GRENADE_LIFT, MissileHit, Player,
@@ -398,6 +398,7 @@ pub fn spawn_world_hazards_and_bosses(
                 hang_door(commands, sprites, grid, level.biome_theme(), d);
             }
             10 => spawn_mook_door(commands, sprites, grid, level.biome_theme(), d),
+            68 => spawn_alien_door(commands, sprites, d),
             // `Trap` (`dtype == 21`): `var == 0` -> `Spikes`, `var == 5` -> `Spikes Hell`,
             // `var == 1` -> `MineFieldSign` + `LandMine`.
             21 if matches!(d.variation, 0 | 5) => {

@@ -90,6 +90,7 @@ SHARED_LISTS = {
     # The first three and the last one are tents that no level has.
     "refugeeProps": ("REFUGEE_PROPS", slice(3, 39), "`DoodadType.RefugeeProps` from the third on."),
     "ventDoodads": ("VENTS", ALL, "`DoodadType.VentDoodad`."),
+    "backgroundPiecesAlien": ("ALIEN_PIECES", ALL, "`DoodadType.BackgroundPiecesAlien`."),
 }
 # `SpriteBase.ANCHOR_METHOD`.
 BOTTOM_CENTER = 7
@@ -626,6 +627,54 @@ def mook_doors() -> list[str]:
     ]
 
 
+def alien_door(theme, ptr) -> str:
+    """One of `alienDoorPrefabs` (`DoodadType.AlienDoor`)."""
+    root = root_of(theme, ptr)
+    door, tree = script(root, "maxMookCount")
+    parts = {}
+    for go, x, y, _ in walk(root):
+        if not script(go, "pixelDimensions")[0]:
+            continue
+        _, place = part(go, "Transform")
+        # `MookDoor.Start` puts the door at depth 0.
+        depth = place["m_LocalPosition"]["z"] - DOODAD_DEPTH if go is not root else -DOODAD_DEPTH
+        parts[name(go)] = decor(go, {}, x, y, depth).split("\n", 1)[1]
+    mook = name(owner(R.resolve(door, tree["mookPrefab"])))
+    kind = {
+        "ZAlienXenomorph": "0",
+        "ZAlienMelter": "1",
+        "ZAlienMosquito": "2",
+    }[mook]
+    hide = R.resolve(door, tree["hideOnCollapse"])
+    show = R.resolve(door, tree["showOnCollapse"])
+    middle = parts.get(name(hide)) if hide else None
+    middle_collapsed = parts.get(name(show)) if show else None
+    return (
+        f"// {name(root)}\n"
+        f"AlienDoorDef {{ front: {parts[name(root)]}, behind: {parts['Door Behind']}, "
+        f"middle: {maybe(middle)}, middle_collapsed: {maybe(middle_collapsed)}, "
+        f"kind: {kind}, "
+        f"max_after_collapse: {tree['maxMookCountAfterCollapse']}, "
+        f"max_on_collapse: {tree['maxMooksOnCollapse']}, "
+        f"spawning_rate: {tree['spawningRate']:.1f}, "
+        f"wobble_frames: {tree['wobbleFrames']}, "
+        f"collapse_offset: {tree['collapseFrameCollumnOffset']}, "
+        f"collapse_frames: {tree['collapseFrames']}, "
+        f"suspicious: {flag(tree['mooksStartSuspicious'])} }}"
+    )
+
+
+def alien_doors(theme) -> list[str]:
+    """`DoodadType.AlienDoor`: identical across all themes."""
+    ptrs = theme.read_typetree()["alienDoorPrefabs"]
+    rows = ",\n".join(alien_door(theme, ptr) for ptr in ptrs)
+    return [
+        "",
+        "/// `DoodadType.AlienDoor`: Xenomorph, Melter, Mosquito Normal, and Mosquito Eternal.",
+        f"pub const ALIEN_DOORS: [AlienDoorDef; {len(ptrs)}] = [\n{rows}\n];",
+    ]
+
+
 def alarm_tower(theme) -> list[str]:
     """`Alarm Tower`: the only one of `alarmDoodads` that the levels have."""
     root = R.resolve(theme, theme.read_typetree()["alarmDoodads"][1])
@@ -1124,6 +1173,7 @@ def main() -> None:
     ]
     consts += towers()
     consts += mook_doors()
+    consts += alien_doors(theme)
     consts += alarm_tower(theme)
 
     lines = [
@@ -1312,6 +1362,25 @@ def main() -> None:
         "pub leaf: Option<DecorDef>,",
         "/// The sheets of the front and of the room when it is ruined.",
         "pub ruins: [&'static str; 2],",
+        "}",
+        "",
+        "/// `DoodadType.AlienDoor`: a `MookDoor` that wobbles and bursts open when a hero nears.",
+        "pub struct AlienDoorDef {",
+        "pub front: DecorDef,",
+        "pub behind: DecorDef,",
+        "/// `hideOnCollapse`: middle layer shown before collapse.",
+        "pub middle: Option<DecorDef>,",
+        "/// `showOnCollapse`: middle layer shown after collapse.",
+        "pub middle_collapsed: Option<DecorDef>,",
+        "/// 0 = Xenomorph, 1 = Melter, 2 = Mosquito.",
+        "pub kind: u8,",
+        "pub max_after_collapse: usize,",
+        "pub max_on_collapse: usize,",
+        "pub spawning_rate: f32,",
+        "pub wobble_frames: usize,",
+        "pub collapse_offset: usize,",
+        "pub collapse_frames: usize,",
+        "pub suspicious: bool,",
         "}",
         "",
         "/// `DoodadSkullPile`: a heap of bones with skulls on it.",

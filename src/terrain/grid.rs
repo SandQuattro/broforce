@@ -989,6 +989,12 @@ impl TerrainGrid {
             || self.caged.contains(&(x, y))
     }
 
+    /// Whether cell `(x, y)` is solid terrain itself, ignoring dynamic `caged`
+    /// overlays (cages, turrets, boss blocks).
+    pub fn is_solid_cell_only(&self, x: i32, y: i32) -> bool {
+        is_solid_gt(self.ground_type(x, y)) && !self.is_support(x, y)
+    }
+
     /// What is solid in a cell and in the way of this box: all of the cell, or as much as
     /// the flesh in it has grown.
     pub(super) fn solid_part(

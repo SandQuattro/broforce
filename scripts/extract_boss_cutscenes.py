@@ -49,6 +49,7 @@ SCENES = {
     103: "CutsceneFirstWurm",
     107: "CutsceneHomunculus",
     109: "CutsceneMookLauncher",
+    114: "CutsceneHeart",
     115: "CutsceneForcefield",
     116: "CutsceneMegaSatan",
 }

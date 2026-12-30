@@ -2,10 +2,12 @@
 
 use bevy::prelude::*;
 
-use crate::assets::decor_prefabs::{DecorDef, MOOK_DOORS, MookDoorDef};
+use crate::assets::decor_prefabs::{
+    ALIEN_DOORS, AlienDoorDef, Bits, DecorDef, MOOK_DOORS, MookDoorDef,
+};
 use crate::audio::{Sfx, emit_sfx};
 use crate::decor::{Cell, base, center, layer, picture};
-use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, spawn_mook_with_vel};
+use crate::doodads::{DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, spawn_mook_with_vel};
 use crate::flame_worm::enemy_step;
 use crate::level::{BiomeTheme, Doodad};
 use crate::parallax::ParallaxCamera;
@@ -15,6 +17,7 @@ use crate::scout::{Errand, Led};
 use crate::terrain::TerrainGrid;
 use crate::triggers::view_half;
 use crate::vehicles::drill_carrier::ground_below;
+use crate::vehicles::is_near;
 use crate::vfx::{Breakable, VfxEvent, emit_vfx, next_unit};
 
 /// `spawningRate`.
@@ -86,7 +89,7 @@ impl MookDoor {
 
 /// `Mook.originDoor`.
 #[derive(Component)]
-pub struct FromDoor(Entity);
+pub struct FromDoor(pub Entity);
 
 /// `Mook.exitingDoor`: a mook on his way out. Nothing can hit him yet.
 #[derive(Component)]
@@ -432,5 +435,274 @@ pub fn walk_out(
         let (feet, kind) = (leaver.feet, leaver.kind);
         let mook = spawn_mook_with_vel(&mut commands, &sprites, feet, vel, kind, false, false);
         commands.entity(mook).insert(FromDoor(leaver.door));
+    }
+}
+
+/// `DoodadType.AlienDoor` (`68`): `MookDoor` configured with `closedAtStart`,
+/// `collapseWhenNear`, wobble/collapse sprite animations, and alien spawning
+/// (Xenomorph, Melter, Mosquito Normal, Mosquito Eternal).
+#[derive(Component)]
+pub struct AlienDoor {
+    def: &'static AlienDoorDef,
+    at: Vec2,
+    middle: Option<Entity>,
+    middle_collapsed: Option<Entity>,
+    spawning: bool,
+    is_destroyed: bool,
+    destroyed_delay: f32,
+    think_counter: f32,
+    nearby_counter: f32,
+    wobble_frame: usize,
+    collapse_frame: usize,
+    collapse_frame_counter: f32,
+    spawning_counter: f32,
+}
+
+impl AlienDoor {
+    fn kind(&self) -> MookKind {
+        match self.def.kind {
+            0 => MookKind::AlienXenomorph,
+            1 => MookKind::AlienMelter,
+            _ => MookKind::AlienMosquito,
+        }
+    }
+
+    fn frame_rect(&self, col: usize) -> Rect {
+        let [_, top, w, h] = self.def.front.cell.rect;
+        let left = col as f32 * w;
+        Rect::new(left, top, left + w, top + h)
+    }
+
+    #[cfg(test)]
+    pub fn is_destroyed(&self) -> bool {
+        self.is_destroyed
+    }
+
+    #[cfg(test)]
+    pub fn is_spawning(&self) -> bool {
+        self.spawning
+    }
+
+    #[cfg(test)]
+    pub fn collapse_frame(&self) -> usize {
+        self.collapse_frame
+    }
+
+    #[cfg(test)]
+    pub fn nearby_counter(&self) -> f32 {
+        self.nearby_counter
+    }
+
+    #[cfg(test)]
+    pub fn def(&self) -> &'static AlienDoorDef {
+        self.def
+    }
+}
+
+/// Spawns `activeTheme.alienDoorPrefabs[variation % 4]` (`Map.cs:5535`).
+pub fn spawn_alien_door(commands: &mut Commands, sprites: &DoodadSprites, d: &Doodad) {
+    let idx = (d.variation.max(0) as usize) % ALIEN_DOORS.len();
+    let def = &ALIEN_DOORS[idx];
+    let at = center((d.x, d.y));
+    let lift = (d.x as f32 * 0.0001) + (d.y as f32 * 0.00001);
+    let look = |part: &DecorDef, extra_z: f32| {
+        let (rect, offset) = picture(&part.cell, false);
+        let sprite = Sprite {
+            image: sprites.decor(part.sheet),
+            rect: Some(rect),
+            ..default()
+        };
+        let place = (at + offset).extend(layer(part.depth) + lift + extra_z);
+        (sprite, Transform::from_translation(place))
+    };
+    commands.spawn(look(&def.behind, 0.0));
+    let middle = def.middle.as_ref().map(|part| {
+        commands
+            .spawn((look(part, 0.0), Visibility::Inherited))
+            .id()
+    });
+    let middle_collapsed = def
+        .middle_collapsed
+        .as_ref()
+        .map(|part| commands.spawn((look(part, 1e-5), Visibility::Hidden)).id());
+    let door = AlienDoor {
+        def,
+        at,
+        middle,
+        middle_collapsed,
+        spawning: false,
+        is_destroyed: false,
+        destroyed_delay: 0.0,
+        think_counter: 0.0,
+        nearby_counter: 0.0,
+        wobble_frame: 0,
+        collapse_frame: 0,
+        collapse_frame_counter: 0.0,
+        spawning_counter: 0.0,
+    };
+    commands.spawn((door, look(&def.front, 0.0)));
+}
+
+/// `MookDoor.Update` for `DoodadType.AlienDoor` (`68`).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn run_alien_doors(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    sprites: Option<Res<DoodadSprites>>,
+    cameras: Query<&Transform, With<ParallaxCamera>>,
+    hero: HeroPlace,
+    mut fb: PlayerFeedback,
+    mut rng: Local<u32>,
+    mut doors: Query<(Entity, &mut AlienDoor, &mut Sprite)>,
+    mooks: Query<(&FromDoor, &Mook)>,
+    mut vis_q: Query<&mut Visibility>,
+) {
+    let (Some(dt), Some(sprites)) = (enemy_step(&fb, &time), sprites) else {
+        return;
+    };
+    let rng = &mut *rng;
+    let cam = cameras.single().ok();
+    let hero_feet = hero.feet();
+
+    for (entity, mut door, mut sprite) in &mut doors {
+        let def = door.def;
+        // 1) Proximity check (`collapseWhenNear && !isDestroyed`).
+        if !door.is_destroyed {
+            door.think_counter += dt;
+            if door.think_counter > 0.1 {
+                door.think_counter -= 0.1;
+                let sort_of_visible = cam.is_some_and(|c| is_near(c, door.at, Vec2::splat(12.0)));
+                if sort_of_visible && let Some(feet) = hero_feet {
+                    let dx = (feet.x - door.at.x).abs();
+                    let dy = (feet.y - door.at.y).abs();
+                    if dx < 32.0 && dy < 32.0 {
+                        door.nearby_counter += 0.25;
+                    } else if dx < 48.0 && dy < 48.0 {
+                        door.nearby_counter += 0.1;
+                    } else if dx < 64.0 && dy < 64.0 {
+                        door.nearby_counter += 0.05;
+                    } else {
+                        door.nearby_counter = (door.nearby_counter - 0.1).clamp(0.0, 2.0);
+                    }
+                    if door.nearby_counter > 2.0 || (dx < 24.0 && dy < 24.0) {
+                        // `TriggerCollapse` -> `Collapse`.
+                        door.spawning = true;
+                        door.is_destroyed = true;
+                        door.destroyed_delay = 1.5 + 1.5 * next_unit(rng);
+                        if door.collapse_frame < def.collapse_frames {
+                            door.collapse_frame = 1;
+                            door.collapse_frame_counter = 0.0;
+                            sprite.rect = Some(door.frame_rect(def.collapse_offset + 1));
+                        }
+                        emit_vfx(
+                            &mut fb.vfx,
+                            VfxEvent::Bits {
+                                bits: Bits::AlienDirt,
+                                pos: door.at + Vec2::Y * 12.0,
+                                spread: 12.0,
+                                force: 200.0,
+                                vel: Vec2::new(0.0, 70.0),
+                            },
+                        );
+                        emit_sfx(&mut fb.sfx, Sfx::TileBreakStone);
+                        emit_sfx(&mut fb.sfx, Sfx::EggOpen);
+                    }
+                }
+            }
+        }
+
+        // 2) Pre-collapse wobble animation (`nearbyCounter > 0 && wobbleFrames > 0`).
+        if !door.is_destroyed && door.nearby_counter > 0.0 && def.wobble_frames > 0 {
+            door.collapse_frame_counter += dt;
+            if door.nearby_counter >= 1.0 {
+                door.collapse_frame_counter += dt;
+            }
+            if door.collapse_frame_counter >= 0.0667 {
+                door.collapse_frame_counter -= 0.0667;
+                door.wobble_frame += 1;
+                let col = door.wobble_frame % def.wobble_frames;
+                sprite.rect = Some(door.frame_rect(col));
+                if col == 1 {
+                    emit_sfx(&mut fb.sfx, Sfx::EggPulse);
+                }
+            }
+        }
+
+        // 3) Collapse burst animation (`isDestroyed && collapseFrame < collapseFrames`).
+        if door.is_destroyed && door.collapse_frame < def.collapse_frames {
+            door.collapse_frame_counter += dt;
+            if door.collapse_frame_counter >= 0.045 {
+                door.collapse_frame_counter -= 0.045;
+                door.collapse_frame += 1;
+                if let Some(mid) = door.middle
+                    && let Ok(mut vis) = vis_q.get_mut(mid)
+                {
+                    vis.set_if_neq(Visibility::Hidden);
+                }
+                if let Some(mid_col) = door.middle_collapsed
+                    && let Ok(mut vis) = vis_q.get_mut(mid_col)
+                {
+                    vis.set_if_neq(Visibility::Inherited);
+                }
+                sprite.rect = Some(door.frame_rect(def.collapse_offset + door.collapse_frame));
+            }
+        }
+
+        // 4) Alien spawning (`spawning == true`).
+        if !door.spawning {
+            continue;
+        }
+        let guards = mooks
+            .iter()
+            .filter(|(from, mook)| from.0 == entity && mook.alive)
+            .count();
+        let kind = door.kind();
+        let door_at = door.at;
+        let spawn_alien = |commands: &mut Commands, rng: &mut u32| {
+            let side = if next_unit(rng) > 0.5 { 1.0 } else { -1.0 };
+            let feet = if kind == MookKind::AlienMosquito {
+                door_at + Vec2::Y * 8.0
+            } else {
+                let ground = ground_below(&grid, door_at, 32.0);
+                Vec2::new(door_at.x, ground.unwrap_or(door_at.y))
+            };
+            let vel = Vec2::new(side * 40.0, 0.0);
+            let alien =
+                spawn_mook_with_vel(commands, &sprites, feet, vel, kind, false, def.suspicious);
+            commands.entity(alien).insert(FromDoor(entity));
+            if kind == MookKind::AlienMosquito {
+                let hover_y = door_at.y + 24.0;
+                commands
+                    .entity(alien)
+                    .entry::<MookExtra>()
+                    .and_modify(move |mut ex| ex.jetpack_y = hover_y);
+            }
+        };
+
+        door.spawning_counter += dt;
+        if door.destroyed_delay > 0.0 {
+            if door.spawning_counter >= def.spawning_rate {
+                door.spawning_counter -=
+                    def.spawning_rate * (0.9 + 0.2 * next_unit(rng) + 0.5 * next_unit(rng));
+                if guards < def.max_on_collapse {
+                    spawn_alien(&mut commands, rng);
+                }
+            }
+            door.spawning_counter += 3.0 * dt;
+            door.destroyed_delay -= dt;
+            if door.destroyed_delay <= 0.0 && def.max_after_collapse == 0 {
+                door.spawning = false;
+            }
+        } else if def.max_after_collapse > 0 && door.spawning_counter >= def.spawning_rate {
+            door.spawning_counter -= def.spawning_rate * (0.9 + 0.2 * next_unit(rng));
+            let visible = cam.is_some_and(|camera| {
+                let away = (door.at - camera.translation.truncate()).abs();
+                away.cmplt(view_half(camera) + Vec2::new(4.0, 0.0)).all()
+            });
+            if guards < def.max_after_collapse && visible {
+                spawn_alien(&mut commands, rng);
+            }
+        }
     }
 }

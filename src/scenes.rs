@@ -20,6 +20,8 @@ pub struct Role(pub Cell);
 pub enum Call {
     /// Of an elevator.
     GoUp,
+    /// Of an elevator (`Elevator` or `GiantElevator`).
+    GoDown,
     /// He is gone without a trace.
     DestroyUnit,
     /// `Unit.QuietDeath`: turns a living mook silently into a corpse on the ground.
@@ -30,6 +32,7 @@ impl Call {
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "GoUp" => Some(Self::GoUp),
+            "GoDown" => Some(Self::GoDown),
             "DestroyUnit" | "DestroyCharacter" => Some(Self::DestroyUnit),
             "QuietDeath" => Some(Self::QuietDeath),
             _ => None,
