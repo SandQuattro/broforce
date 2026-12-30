@@ -164,13 +164,14 @@ mod tests {
     #[test]
     fn territories_open_by_turns() {
         use Territory::*;
-        let steps: [(&[Territory], &[Territory]); 9] = [
+        let steps: [(&[Territory], &[Territory]); 10] = [
             (&[], &[Vietnam]),
             (&[Vietnam], &[Cambodia, Indonesia]),
             (&[Cambodia], &[Indonesia]),
             (&[Indonesia], &[HongKong, India]),
-            (&[HongKong, India], &[SouthKorea]),
-            (&[SouthKorea], &[Ukraine]),
+            (&[HongKong, India], &[SouthKorea, NewGuinea]),
+            (&[SouthKorea], &[NewGuinea]),
+            (&[NewGuinea], &[Ukraine]),
             (&[Ukraine], &[Panama]),
             (&[Panama], &[Congo]),
             (&[Congo], &[Amazon]),
@@ -211,6 +212,7 @@ mod tests {
             state(def(left), &liberated_ones(&free))
         };
         assert_eq!(all_but(India), State::Burning);
+        assert_eq!(all_but(NewGuinea), State::Burning);
         assert_eq!(all_but(Congo), State::Infested);
         assert_eq!(all_but(America), State::Hell);
         assert_eq!(all_but(Panama), State::Terrorists);
@@ -277,7 +279,7 @@ mod tests {
         let progress = liberated_ones(&[Vietnam, Cambodia, Indonesia]);
         assert_eq!(news(&progress), [HongKong, India]);
         let progress = liberated_ones(&[Vietnam, Cambodia, Indonesia, HongKong, India]);
-        assert_eq!(news(&progress), [SouthKorea]);
+        assert_eq!(news(&progress), [SouthKorea, NewGuinea]);
     }
 
     #[test]

@@ -41,6 +41,7 @@ CARDS = {
     106: "Intro_Boss_Helicockter",
     108: "Intro_Boss_Mammoth",
     110: "Intro_Boss_SuperSatan",
+    111: "Intro_Boss_SwissArmy",
     112: "Intro_Boss_Terrorkopter",
     117: "Intro_Boss_Boomer",
     118: "Intro_Boss_Executioner",

@@ -414,6 +414,7 @@ pub struct SoundBank {
     pub music_alien: Handle<AudioSource>,
     pub music_alien_creepy: Handle<AudioSource>,
     pub music_alien_boss: Handle<AudioSource>,
+    pub music_swiss_army_pulse: Handle<AudioSource>,
     pub heart_beat: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
     pub music_flight: Handle<AudioSource>,
@@ -477,6 +478,7 @@ impl SoundBank {
             music_alien: clip("music_alien"),
             music_alien_creepy: clip("music_alien_creepy"),
             music_alien_boss: clip("music_alien_boss"),
+            music_swiss_army_pulse: clip("music_swiss_army_pulse"),
             heart_beat: clip("heart_beat"),
             music_victory: clip("victory"),
             music_flight: clip("music_flight"),
@@ -1241,6 +1243,8 @@ pub enum MusicTrack {
     AlienCreepy,
     /// `BossMusicType.Alien` / `Default` on Alien levels (`Alien - Boss Fight (TO USE)`).
     AlienBoss,
+    /// `BossPulseType.BattleStation` (`Swiss Army` pulse, `LevelEvent(17, 6)`).
+    SwissArmyPulse,
 }
 
 #[derive(Resource, Default)]
@@ -1275,7 +1279,9 @@ impl MusicState {
             (3, 20) if has_satan => (Some(MusicTrack::Satan), 0.0, 0.0),
             (3, 10) => (Some(MusicTrack::AlienBoss), 0.0, 0.0),
             (3, 0) if is_alien => (Some(MusicTrack::AlienBoss), 0.0, 0.0),
+            (3, 0) => (Some(MusicTrack::Boss), 0.0, 0.0),
             // `fadeSpeed` of 0.02 up to 0.66 of the volume of 0.3.
+            (17, 6) => (Some(MusicTrack::SwissArmyPulse), 1.0, -0.1),
             (17, 9) => (Some(MusicTrack::HellPulse), 1.0, -0.1),
             (17, 10) => (Some(MusicTrack::SatanChant), 1.0, -0.1),
             (17, 13) if has_satan || is_hell => (Some(MusicTrack::HellChase), 0.0, 0.0),
@@ -1343,7 +1349,8 @@ pub fn update_music(
         | MusicTrack::HellPulse
         | MusicTrack::MechPulse
         | MusicTrack::SoldierPulse
-        | MusicTrack::AlienCreepy => 0.31,
+        | MusicTrack::AlienCreepy
+        | MusicTrack::SwissArmyPulse => 0.31,
         MusicTrack::Silent | MusicTrack::None => 0.0,
     };
     let has_satan = !satan.is_empty();
@@ -1426,6 +1433,7 @@ pub fn update_music(
             MusicTrack::Alien => Some(&bank.music_alien),
             MusicTrack::AlienCreepy => Some(&bank.music_alien_creepy),
             MusicTrack::AlienBoss => Some(&bank.music_alien_boss),
+            MusicTrack::SwissArmyPulse => Some(&bank.music_swiss_army_pulse),
             MusicTrack::Silent | MusicTrack::None => None,
         };
         let playback = match desired {
@@ -1469,6 +1477,7 @@ pub(crate) mod tests {
             music_alien: Handle::default(),
             music_alien_creepy: Handle::default(),
             music_alien_boss: Handle::default(),
+            music_swiss_army_pulse: Handle::default(),
             heart_beat: Handle::default(),
             music_victory: Handle::default(),
             music_flight: Handle::default(),

@@ -29,6 +29,7 @@ use crate::player::{
     emit_missile_hit, end_shot,
 };
 use crate::saw_blade::mount_blade;
+use crate::scenes::Role;
 use crate::soul_turret::sink_soul_turret;
 use crate::spikes::{SHORT, SWORDS, WIRE, plant_spikes};
 use crate::terrain::{TerrainGrid, move_and_collide};
@@ -420,44 +421,48 @@ pub fn spawn_world_hazards_and_bosses(
             }
             // `Hell Turret - Single Up - Lost Soul`.
             84 if d.variation == 0 => sink_soul_turret(commands, sprites, d),
-            // `Vehicle` (`dtype == 7`): `0` = Rocket Tank, `1` = Mook Launcher Tank, `2` = MookTruck.
-            7 if d.variation == 4 => {
-                let z = next_z(Z_DRILL_CARRIER, &mut seq);
-                let ground = Vec2::new(pos.x, ground_top_at(grid, pos));
-                spawn_drill_carrier(commands, sprites, grid, ground, z);
-            }
-            7 if d.variation == 5 => {
-                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
-                spawn_artillery_truck(commands, sprites, feet, next_z(Z_TRUCK, &mut seq));
-            }
-            7 if d.variation == 7 => {
-                spawn_blimp(commands, sprites, pos, next_z(Z_VEHICLE, &mut seq));
-            }
-            7 if d.variation == 9 => {
-                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
-                spawn_motorbike(commands, sprites, feet, next_z(Z_VEHICLE, &mut seq));
-            }
-            7 if d.variation == 11 => {
-                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
-                spawn_dump_truck(commands, sprites, feet, next_z(Z_TRUCK, &mut seq));
-            }
+            // `Vehicle` (`dtype == 7`): `0` = Rocket Tank, `1` = Mook Launcher Tank, `2` = MookTruck,
+            // `4` = DrillCarrier, `5` = ArtilleryTruck, `7` = Blimp, `9` = Motorbike, `11` = DumpTruck.
             7 => {
-                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
-                let kind = match d.variation {
-                    0 => Some(TankKind::Rocket),
-                    1 => Some(TankKind::MookLauncher),
-                    _ => None,
+                let vehicle = match d.variation {
+                    4 => {
+                        let z = next_z(Z_DRILL_CARRIER, &mut seq);
+                        let ground = Vec2::new(pos.x, ground_top_at(grid, pos));
+                        spawn_drill_carrier(commands, sprites, grid, ground, z)
+                    }
+                    5 => {
+                        let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                        spawn_artillery_truck(commands, sprites, feet, next_z(Z_TRUCK, &mut seq))
+                    }
+                    7 => spawn_blimp(commands, sprites, pos, next_z(Z_VEHICLE, &mut seq)),
+                    9 => {
+                        let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                        spawn_motorbike(commands, sprites, feet, next_z(Z_VEHICLE, &mut seq))
+                    }
+                    11 => {
+                        let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                        spawn_dump_truck(commands, sprites, feet, next_z(Z_TRUCK, &mut seq))
+                    }
+                    _ => {
+                        let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                        let kind = match d.variation {
+                            0 => Some(TankKind::Rocket),
+                            1 => Some(TankKind::MookLauncher),
+                            _ => None,
+                        };
+                        if let Some(kind) = kind {
+                            let mut tank = MookTank::new(kind, (d.x, d.y), feet);
+                            // Only the triggers know which doodad has the tag `Boss`.
+                            tank.is_boss = level.triggers.iter().any(|trigger| {
+                                matches!(&trigger.kind, TriggerKind::Entity(cells) if cells.contains(&tank.cell))
+                            });
+                            spawn_tank(commands, sprites, tank, next_z(Z_VEHICLE, &mut seq))
+                        } else {
+                            spawn_truck(commands, sprites, feet, next_z(Z_TRUCK, &mut seq))
+                        }
+                    }
                 };
-                if let Some(kind) = kind {
-                    let mut tank = MookTank::new(kind, (d.x, d.y), feet);
-                    // Only the triggers know which doodad has the tag `Boss`.
-                    tank.is_boss = level.triggers.iter().any(|trigger| {
-                        matches!(&trigger.kind, TriggerKind::Entity(cells) if cells.contains(&tank.cell))
-                    });
-                    spawn_tank(commands, sprites, tank, next_z(Z_VEHICLE, &mut seq));
-                } else {
-                    spawn_truck(commands, sprites, feet, next_z(Z_TRUCK, &mut seq));
-                }
+                commands.entity(vehicle).insert(Role((d.x, d.y)));
             }
             // `Miniboss` (`dtype == 9`): `var == 0` -> `MammothTankBoss`,
             // `var == 1 | 2` -> `Mookopter` Terrorcopter, `var == 3` -> `MammothKopterBoss`,

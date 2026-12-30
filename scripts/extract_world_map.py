@@ -54,6 +54,7 @@ TERRITORIES = [
     ("hongkongTerrain", "HongKong"),
     ("indiaTerrain", "India"),
     ("southKoreaTerrain", "SouthKorea"),
+    ("newGuineaTerrain", "NewGuinea"),
     ("ukraineTerrain", "Ukraine"),
     ("panamaTerrain", "Panama"),
     ("congoTerrain", "Congo"),
@@ -64,7 +65,6 @@ TERRITORIES = [
 # waits for Hell and not for a turn.
 MISSING = [
     "philippinesTerrain",
-    "newGuineaTerrain",
     "kazakhstanTerrain",
     "hawaiiTerrain",
 ]
@@ -332,7 +332,11 @@ def emitters(nodes: list[Node], materials: Materials) -> list[str]:
             node for node in nodes
             if re.sub(r" \(\d\)$", "", node.name) == own
             and node.of("ParticleSystem")
-            and set(owners) <= {n.name for n in line(node)}
+            and (ancestors := {n.name for n in line(node)})
+            and all(
+                bool(set(o) & ancestors) if isinstance(o, tuple) else o in ancestors
+                for o in owners
+            )
         ]
         rows.append(world_particles.system(name, list(map(placed, found)), materials))
     spawner = next(n for n in nodes if n.script("SpriteSpawner"))
@@ -910,7 +914,7 @@ def write_table(
         "];",
         "",
         "/// `becomeTerrorBaseAtTurn` of the story territories that the port lacks:",
-        "/// the Philippines, New Guinea, Kazakhstan, and Hawaii.",
+        "/// the Philippines, Kazakhstan, and Hawaii.",
         f"pub const MISSING_TURNS: [u32; {len(turns)}] = {turns};",
         "",
         "/// The sounds with variants, `<name>_<n>.wav`.",

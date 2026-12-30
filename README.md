@@ -2,7 +2,7 @@
 
 **Broforce rebuilt from scratch in Rust + Bevy `0.20.1` for Apple Silicon.**
 
-Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the full campaign boss roster — **Terrorcopter**, **Alien Sandworm**, **Mammoth Tank**, **Mammoth Kopter**, **Alien Queen**, **Alien Heart**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **fifty-eight full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
+Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the full campaign boss roster — **Terrorcopter**, **Alien Sandworm**, **Mammoth Tank**, **Mammoth Kopter**, **GR666 Swiss Army Tank**, **Alien Queen**, **Alien Heart**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **sixty-two full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
 
 Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model). No original game files live in this repository.
 
@@ -23,7 +23,7 @@ BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs   # Bridge Ambush as Bro in Bla
 
 ## What's Playable Today
 
-### Fifty-Eight Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_Hell`)
+### Sixty-Two Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_Hell`)
 
 Parsed directly from the original binary `Campaign` and `MapData` files, with **Mission 1 (`Level1a`) verified byte-for-byte** against `/Applications/Broforce.app`:
 
@@ -86,7 +86,11 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 55 | **Deep Throat** | `54` / `level_hell_deep_throat` | Hell Mission 9 (`WM_Hell[8]`): `146×109` vertical descent with 43 `LostSoul`s, 2 `SoulTurret`s, 24 `HellCrushingWall`s, 83 spikes & twin `Blood Altar`s (including `WarlockPortalLarge` Boomers) |
 | 56 | **Gates of Souls** | `55` / `level_hell_gates` | Hell Mission 10 (`WM_Hell[9]`): `200×88` Hell stronghold with twin `Blood Altar`s, 11 `LostSoul`s, 6 `HellBoomer`s, 5 `Warlock`s, 37 spikes, carved Hell boulder & Satan finale |
 | 57 | **Worm Trap** | `56` / `level_hell_worm_trap` | Hell Mission 11 (`WM_Hell[10]`): `217×90` catacomb push with parachuted `AmmoCrate` airdrops (`(55, 7)`), `BossPulseType.Hell` (`Satan`) pulse music, twin **`BoneWorm`** + **`BoneWorm Behind`** arena (`Activate`/`Deactivate`) & `TriggerKind::Variable` (`WormDeath >= 2 -> CallHellPortal`) |
-| 58 | **Satan Run** | `57` / `level_hell_satan_run` | Hell Mission 13 (`WM_Hell[12]`): `241×44` sprint ahead of the devouring crimson **`ForceFieldHell`** across 64 Hell boulders, `HellChase` music, fake extraction helicopter shot down by **`BossLaserBeam`** (`CallLaserBeam(21)` + `SatanLaugh(30)`), and `SetImmuneToOutOfBounds` drop straight into Mega Satan (completing **America / Hell 14/14** & all **11/11** World Map territories!) |
+| 58 | **Satan Run** | `57` / `level_hell_satan_run` | Hell Mission 13 (`WM_Hell[12]`): `241×44` sprint ahead of the devouring crimson **`ForceFieldHell`** across 64 Hell boulders, `HellChase` music, fake extraction helicopter shot down by **`BossLaserBeam`** (`CallLaserBeam(21)` + `SatanLaugh(30)`), and `SetImmuneToOutOfBounds` drop straight into Mega Satan (completing **America / Hell 14/14**!) |
+| 59 | **Bombardment Run** | `58` / `level_ng_bombardment` | New Guinea Mission 1 (`WM_Bombardment2(mouse)[0]`): `335×86` Burning Jungle truck insertion across 19 bombardment/paradrop zones, 4 alarm towers, ziplines, and 4 **`MookDumpTruck`**s with scripted `Vehicle` `Order::Alert` charges |
+| 60 | **Burning Scouts** | `59` / `level_ng_scout` | New Guinea Mission 2 (`WM_Bombardment2(mouse)[1]`): `230×90` Burning Jungle assault with `BurnBridge` + `Collapse`, 2 `MookArtilleryTruck`s, `MookMech`, beehive, `MookDoor` bunkers & 18 paradrop/truck/bombardment ambushes |
+| 61 | **Tank Assault** | `60` / `level_ng_tanks` | New Guinea Mission 3 (`WM_Bombardment2(mouse)[2]`): `160×120` Burning Jungle armor climb with 4 Rocket Tanks, scripted `Launcher` (`MookTankMookLauncher` `Order::Face` + `Order::Alert`), `MookArtilleryTruck`, `MookMech` & 15 ambush triggers |
+| 62 | **GR666 Swiss Army** | `61` / `level_ng_boss` | New Guinea Mission 4 (`WM_Bombardment2(mouse)[3]`): `190×90` Burning Jungle showdown against the flying/jumping **`BossTank` (GR666)** (`Boss/Boss_Tank`, 54-mesh rasterized 5-cluster boss with seeking rockets, airstrike launchers, Phase-2 core drop & `ShowHealthBar`), **`Intro_Boss_SwissArmy` (`111`)** cutscene & `BossPulseType.BattleStation` (`Swiss Army`) music (completing **New Guinea 4/4** on the 3D World Map!) |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -136,7 +140,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 2663 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 2673 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
@@ -158,7 +162,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads/`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling crates and slabs, wood and fuel that burn and pass the fire on, blast-swaying foliage, gore ballistics, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 2,663 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 2,673 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

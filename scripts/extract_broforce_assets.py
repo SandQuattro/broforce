@@ -220,6 +220,7 @@ AUDIO_FROM_MAIN: dict[str, str] = {
     "audio/music_alien.wav": "Alien - High Intensity (LOOP)",
     "audio/music_alien_creepy.wav": "Firstwurm",
     "audio/music_alien_boss.wav": "Alien - Boss Fight (TO USE)",
+    "audio/music_swiss_army_pulse.wav": "Swiss Army",
 }
 
 AUDIO_FROM_THEMEHOLDERS: dict[str, str] = {

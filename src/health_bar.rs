@@ -1,10 +1,11 @@
-//! The health of a boss at the top of the screen (`HealthBar`). Only Satan
-//! shows it.
+//! The health of a boss at the top of the screen (`HealthBar`). Used by
+//! `Satan` (`BossSatan`) and `BossTankBoss` (`Boss/Boss_Tank`, GR666).
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::beefy_satan::Satan;
+use crate::bosses::BossTankBoss;
 use crate::parallax::ParallaxCamera;
 use crate::triggers::{LevelCue, TriggerRuntime};
 
@@ -93,12 +94,18 @@ pub fn update_health_bar(
     mut cues: MessageReader<LevelCue>,
     triggers: Res<TriggerRuntime>,
     satan: Query<&Satan>,
+    boss_tank: Query<&BossTankBoss>,
     camera: Query<Entity, With<ParallaxCamera>>,
     mut bars: Query<(&mut HealthBar, &mut Visibility)>,
     mut gauges: Query<(&HealthGauge, &mut Sprite)>,
 ) {
     let is_called = cues.read().filter(|cue| cue.kind == SHOW_BAR).count() > 0;
-    let Ok(satan) = satan.single() else {
+    let health = satan
+        .single()
+        .ok()
+        .map(|s| s.health())
+        .or_else(|| boss_tank.single().ok().map(|b| b.health_percentage()));
+    let Some(health) = health else {
         return;
     };
     let Ok((mut bar, mut shown)) = bars.single_mut() else {
@@ -107,7 +114,7 @@ pub fn update_health_bar(
         }
         return;
     };
-    let is_over = satan.health() <= 0.0 && bar.left <= 0.0;
+    let is_over = health <= 0.0 && bar.left <= 0.0;
     let is_hidden = is_over || triggers.letterbox.amount() > 0.0;
     shown.set_if_neq(if is_hidden {
         Visibility::Hidden
@@ -118,10 +125,10 @@ pub fn update_health_bar(
         return;
     }
     let dt = time.delta_secs();
-    if satan.health() <= 0.0 {
+    if health <= 0.0 {
         bar.left -= dt;
     }
-    bar.show(satan.health(), dt);
+    bar.show(health, dt);
     for (gauge, mut sprite) in &mut gauges {
         let width = match gauge {
             HealthGauge::Red => bar.red,

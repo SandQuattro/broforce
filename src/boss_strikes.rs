@@ -11,6 +11,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::blows::Shell;
 use crate::bosses::{
     AlienSandwormBoss, MammothTankBoss, MechState, MookMech, SandwormPhase, WallOfGunsTurret,
+    strike_boss_tank,
 };
 use crate::enemies::Terrorcopter;
 use crate::final_bosses::{FinalBoss, FinalBossKind};
@@ -147,6 +148,7 @@ pub fn strike_bulks() -> ScheduleConfigs<ScheduleSystem> {
         strike::<MookMech>,
         strike::<AlienSandwormBoss>,
         strike::<MammothTankBoss>,
+        strike_boss_tank,
         strike::<FinalBoss>,
     )
         .chain()

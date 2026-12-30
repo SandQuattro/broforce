@@ -150,8 +150,8 @@ use boss_strikes::strike_bulks;
 use bosses::{
     InteractiveSprites, PilotedMech, press_elevator, press_elevator_buttons, run_elevators,
     run_giant_elevator, spawn_interactive_and_bosses, strike_alien_heart, strike_alien_turrets,
-    update_alien_heart, update_alien_turrets, update_mammoth_tank, update_pilotable_mechs,
-    update_sandworm, update_walls_of_guns,
+    update_alien_heart, update_alien_turrets, update_boss_airstrike_rockets, update_boss_tank,
+    update_mammoth_tank, update_pilotable_mechs, update_sandworm, update_walls_of_guns,
 };
 use brotality::{Brotality, run_brotality};
 use cars::run_cars;
@@ -594,7 +594,13 @@ fn main() {
                         update_alien_turrets,
                         update_alien_heart,
                         update_pilotable_mechs,
-                        (update_sandworm, update_mammoth_tank).chain(),
+                        (
+                            update_sandworm,
+                            update_mammoth_tank,
+                            update_boss_tank,
+                            update_boss_airstrike_rockets,
+                        )
+                            .chain(),
                         update_final_bosses,
                         (
                             leap_flame_worms,
