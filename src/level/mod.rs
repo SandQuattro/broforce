@@ -172,6 +172,8 @@ pub enum TriggerActionDef {
         lock_zoom: bool,
         /// `lockXPosition`: the camera then follows the hero only up and down.
         lock_x: bool,
+        /// `lockYPosition`: the camera keeps its vertical position after the move.
+        lock_y: bool,
         legs: Vec<CameraLeg>,
     },
     /// `LevelEventActionType.SetCameraZoom`.
@@ -242,6 +244,27 @@ pub enum TriggerActionDef {
         row: i32,
         kind: u8,
     },
+    /// `VariableAction`: 0 = Increment, 1 = Decrement, 2 = Set,
+    /// 3 = IncrementOverTime, 4 = DecrementOverTime.
+    Variable {
+        delay: f32,
+        manipulation: u8,
+        amount: f32,
+        name: String,
+    },
+    /// `LevelEventActionType.TextDisplayContinuous` (16): continuously formats
+    /// `template` (substituting `%var`) onto `TopTextDisplay` until stopped.
+    TextDisplayContinuous {
+        delay: f32,
+        action_name: String,
+        display_decimals: bool,
+        template: String,
+    },
+    /// `LevelEventActionType.StopTriggerAction` (15): stops active named action.
+    StopTriggerAction {
+        delay: f32,
+        action_name: String,
+    },
 }
 
 /// One target of a `CameraMove`.
@@ -272,8 +295,11 @@ impl TriggerActionDef {
             | Self::Orders { delay, .. }
             | Self::Call { delay, .. }
             | Self::CallHelicopter { delay, .. }
-            | Self::SpawnAlien { delay, .. } => delay,
-            Self::Ambush(_) => 0.0,
+            | Self::SpawnAlien { delay, .. }
+            | Self::Variable { delay, .. }
+            | Self::TextDisplayContinuous { delay, .. }
+            | Self::StopTriggerAction { delay, .. } => delay,
+            Self::Ambush(ambush) => ambush.delay,
         }
     }
 }

@@ -91,7 +91,18 @@ DOODAD_NAMES = {
     61: "CaveParallax2",
     62: "CaveParallax3",
     63: "Boulder",
+    64: "AlienFronds",
+    65: "AlienTurrets",
+    66: "AlienBackgroundDecoration",
+    67: "AlienBoss",
+    68: "AlienDoor",
+    69: "AlienCage",
+    70: "AlienTerrainDecoration",
     71: "Effects",
+    72: "QuickTriggerAliens",
+    76: "BackgroundWindowVault",
+    77: "VentDoodad",
+    78: "BackgroundPiecesAlien",
 }
 
 TRIGGER_TYPES = {
@@ -575,6 +586,7 @@ def quick_trigger(d: dict) -> list[str]:
 ACTORS = (4, 5, 6, 42)
 CALLS = {
     "GoUp": (48,),
+    "GoDown": (48,),
     "DestroyUnit": (4,),
     "DestroyCharacter": (4, 5, 6),
     "QuietDeath": (5, 42),
@@ -730,6 +742,7 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                     f"ACTION CameraMove {delay} {a['col']} {a['row']} {a['zoom']} {a['time']} "
                     f"{int(a['hold_players'])} {bars}{legs} zooms {int(a['lock_zoom'])}{zooms}"
                     f"{' lock_x' if a['lock_x'] else ''}"
+                    f"{' lock_y' if a['lock_y'] else ''}"
                 )
             elif t == "SpawnBlock" and a["ground_type"] == 81:  # StandardCage
                 assert a["disturbed"], "a cage without a parachute is not ported"
@@ -770,9 +783,36 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 lines.append(f"ACTION Lives {delay} {a['lives']}")
             elif t == "Weather":
                 lines.append(f"ACTION Weather {delay} {a['weather']} {a['rain']} {a['ambience']}")
+            elif t == "AlienSpawn":
+                kind = (
+                    0
+                    if a["face_huggers"]
+                    else 3
+                    if a["melters"]
+                    else 1
+                    if a["xenomorphs"]
+                    else 4
+                )
+                lines.append(
+                    f"ACTION AlienSpawn {delay} {a['col']} {a['row']} {a['direction']} "
+                    f"{kind} {a['spawn_count']} {a['spawn_rate']} "
+                    f"{int(a['check_screen'])} {int(a['spawn_offscreen'])}"
+                )
+            elif t == "Variable":
+                lines.append(
+                    f"ACTION Variable {delay} {a['manipulation']} {a['alter_by']} {a['variable_name']}"
+                )
             elif t == "LevelEvent" and a.get("level_action_type") == 8:  # CallHelicopter
                 col, row = a["pos"] or (0, 0)
                 lines.append(f"ACTION CallHelicopter {delay} {col} {row}")
+            elif t == "LevelEvent" and a.get("level_action_type") == 15:  # StopTriggerAction
+                lines.append(f"ACTION StopTriggerAction {delay} {a.get('trigger_name', '')}")
+            elif t == "LevelEvent" and a.get("level_action_type") == 16:  # TextDisplayContinuous
+                act_name = a.get("name") or "_"
+                dec = int(a.get("display_decimals", False))
+                lines.append(
+                    f"ACTION TextDisplayContinuous {delay} {act_name} {dec} {a.get('trigger_name', '')}"
+                )
             elif t == "LevelEvent" and a.get("level_action_type") == 18:  # ChangeImageEffectsIntensity
                 lines.append(f"ACTION Bloom {delay} {a['value1']} {a['value2']}")
             elif t == "LevelEvent" and a.get("level_action_type") == 22:  # SetCameraZoom
@@ -877,7 +917,16 @@ def main() -> None:
                 4: "level_alienqueen",
             },
         ),
-        ("WM_AlienMission4(mouse)", {1: "level_alien1"}),
+        (
+            "WM_AlienMission4(mouse)",
+            {
+                0: "level_amazon_alien0",
+                1: "level_alien1",
+                2: "level_amazon_mosquitoes",
+                3: "level_amazon_survival",
+                4: "level_amazon_boss",
+            },
+        ),
         (
             "WM_KazakhstanRainy(mouse)",
             {

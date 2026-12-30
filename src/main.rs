@@ -147,7 +147,8 @@ use boss_cutscene::{
 use boss_strikes::strike_bulks;
 use bosses::{
     InteractiveSprites, PilotedMech, press_elevator, press_elevator_buttons, run_elevators,
-    run_giant_elevator, spawn_interactive_and_bosses, update_mammoth_tank, update_pilotable_mechs,
+    run_giant_elevator, spawn_interactive_and_bosses, strike_alien_heart, strike_alien_turrets,
+    update_alien_heart, update_alien_turrets, update_mammoth_tank, update_pilotable_mechs,
     update_sandworm, update_walls_of_guns,
 };
 use brotality::{Brotality, run_brotality};
@@ -207,6 +208,7 @@ use hell_brute::raise_flames;
 use hell_sky::rain_denizens;
 use hud::{
     spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator, update_letterbox,
+    update_top_text,
 };
 use input::{PlayerInput, read_player_input};
 use intro::{spawn_intro_for_level, update_heli_and_portal_intro, update_intro};
@@ -220,7 +222,7 @@ use menu::{
     MenuAssets, MenuState, MissionStats, initial_game_screen, is_playing, tick_mission_stats,
     update_menu_and_pause,
 };
-use mook_doors::{send_mooks_out, walk_out};
+use mook_doors::{run_alien_doors, send_mooks_out, walk_out};
 use mouth_pipes::{
     blow_up_pipes, carry_loads, feed_mouths, show_bulges, show_mouths, strike_mouths,
 };
@@ -402,6 +404,7 @@ fn main() {
                         update_hud_avatar,
                         update_hud_rescue_indicator,
                         update_letterbox,
+                        update_top_text,
                         update_brochete_machetes,
                         (run_doors, run_shocks, resolve_doodad_hits).chain(),
                         hang_victims,
@@ -453,6 +456,7 @@ fn main() {
                         (
                             update_land_mines,
                             send_mooks_out,
+                            run_alien_doors,
                             walk_out,
                             run_alarms,
                             run_alarm_waves,
@@ -492,7 +496,12 @@ fn main() {
                                 strike_helicopters,
                             )
                                 .chain(),
-                            strike_soul_turrets,
+                            (
+                                strike_soul_turrets,
+                                strike_alien_turrets,
+                                strike_alien_heart,
+                            )
+                                .chain(),
                             strike_villagers,
                             strike_bulks(),
                             (
@@ -567,6 +576,8 @@ fn main() {
                         .chain(),
                     (
                         update_walls_of_guns,
+                        update_alien_turrets,
+                        update_alien_heart,
                         update_pilotable_mechs,
                         (update_sandworm, update_mammoth_tank).chain(),
                         update_final_bosses,

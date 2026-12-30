@@ -401,6 +401,9 @@ fn the_campaign_has_its_alien_cages_and_ammo_crates() {
         ("level_alienqueen", [3, 2]),
         ("level_congo_backtoback", [2, 0]),
         ("level_congo_brute", [2, 0]),
+        ("level_amazon_alien0", [1, 0]),
+        ("level_amazon_survival", [2, 0]),
+        ("level_amazon_boss", [1, 0]),
     ];
     assert_eq!(found, all);
 }

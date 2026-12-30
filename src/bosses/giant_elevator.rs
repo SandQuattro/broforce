@@ -9,13 +9,15 @@ use super::InteractiveSprites;
 use crate::alarms::touch_switch;
 use crate::assets::bro_audio;
 use crate::audio::{Sfx, emit_sfx};
+use crate::cutscene::CutsceneState;
 use crate::decor::layer;
 use crate::doodads::HeroPlace;
 use crate::extraction::ExtractionState;
-use crate::flame_worm::enemy_step;
+use crate::flow::MissionFail;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
-use crate::player::PlayerFeedback;
+use crate::player::TimeSlow;
+use crate::scenes::Role;
 use crate::terrain::{OneWayPlatform, TerrainGrid};
 use crate::vehicles::{Engine, Roofs};
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
@@ -82,10 +84,17 @@ pub struct GiantElevator {
     is_exit: bool,
     has_done_victory: bool,
     is_moving: bool,
+    /// `GoDown` triggered via `ExecuteFunction`.
+    called: bool,
     bubble: Entity,
 }
 
 impl GiantElevator {
+    /// `GiantElevator.GoDown`: queues descent on the next update.
+    pub fn send_down(&mut self) {
+        self.called = true;
+    }
+
     #[cfg(test)]
     pub fn is_exit(&self) -> bool {
         self.is_exit
@@ -139,8 +148,9 @@ pub(super) fn spawn(
     commands: &mut Commands,
     sprites: &InteractiveSprites,
     grid: &TerrainGrid,
-    at: Vec2,
+    cell: (i32, i32),
 ) {
+    let at = Vec2::new(cell.0 as f32 * TILE, cell.1 as f32 * TILE);
     let part = |rect: Rect| Sprite {
         image: sprites.giant_elevator.clone(),
         rect: Some(rect),
@@ -164,10 +174,12 @@ pub(super) fn spawn(
         is_exit: floor < 0.0,
         has_done_victory: false,
         is_moving: false,
+        called: false,
         bubble,
     };
     let mut car = commands.spawn((
         elevator,
+        Role(cell),
         roof(at),
         Transform::from_translation(at.extend(z)),
         Visibility::Inherited,
@@ -244,15 +256,43 @@ pub fn press_elevator(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_giant_elevator(
     time: Res<Time>,
-    mut fb: PlayerFeedback,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<MissionFail>>,
+    time_slow: Option<Res<TimeSlow>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut shake: Option<ResMut<CameraShake>>,
+    mut end: Option<ResMut<ExtractionState>>,
     mut elevators: Query<(&mut GiantElevator, &mut Engine, &mut Roofs, &mut Transform)>,
 ) {
-    let Some(dt) = enemy_step(&fb, &time) else {
+    if cutscene.as_deref().is_some_and(|c| c.active) || fail.as_deref().is_some_and(|f| f.active) {
         return;
-    };
+    }
+    let is_slow = time_slow.as_deref().is_some_and(|slow| slow.timer > 0.0);
+    let raw_dt = time.delta_secs().clamp(0.0, 0.0334);
+    let dt = if is_slow { raw_dt * 0.25 } else { raw_dt };
     for (mut elevator, mut engine, mut roofs, mut tf) in &mut elevators {
+        if std::mem::take(&mut elevator.called)
+            && !elevator.is_moving
+            && (tf.translation.y - elevator.target_y).abs() > 0.5
+        {
+            elevator.is_moving = true;
+            elevator.vel = SPEED * 0.25;
+            engine.runs = true;
+            if elevator.is_exit
+                && !elevator.has_done_victory
+                && let Some(end) = end.as_deref_mut()
+            {
+                elevator.has_done_victory = true;
+                end.finish_in(END_DELAY);
+            }
+            emit_sfx(&mut sfx, Sfx::ElevatorStart);
+            if let Some(camera) = shake.as_deref_mut() {
+                camera.add(0.25);
+            }
+        }
         if !elevator.is_moving {
             continue;
         }
@@ -267,8 +307,8 @@ pub fn run_giant_elevator(
             elevator.is_moving = false;
             engine.runs = false;
             engine.pitch = 0.01;
-            emit_sfx(&mut fb.sfx, Sfx::ElevatorStop);
-            if let Some(camera) = fb.shake.as_deref_mut() {
+            emit_sfx(&mut sfx, Sfx::ElevatorStop);
+            if let Some(camera) = shake.as_deref_mut() {
                 camera.add(0.3);
             }
         } else {

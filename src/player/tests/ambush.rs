@@ -130,32 +130,62 @@ fn a_nest_is_gone_with_its_ground() {
 #[test]
 fn the_levels_have_quick_triggers() {
     let trigger = |variation| Ambush::trigger(&doodad(72, 20, 10, variation)).unwrap();
-    let expected = |kind, way, count, rate, col| {
+    let expected = |kind, way, count, rate, col, half: (i32, i32), offscreen| {
         let ambush = Ambush {
+            delay: 0.0,
             target: (col, 10),
             kind,
             way,
             count,
             rate,
             wait: 0.0,
+            check_screen: false,
+            offscreen,
         };
         TriggerDef {
-            kind: if way == Way::Up {
-                TriggerKind::Area
-            } else {
+            kind: if way == Way::Left {
                 TriggerKind::OnScreen
+            } else {
+                TriggerKind::Area
             },
-            bottom_left: (17, 8),
-            upper_right: (23, 12),
+            bottom_left: (20 - half.0, 10 - half.1),
+            upper_right: (20 + half.0, 10 + half.1),
             only_once: false,
             needs_brotality: false,
             actions: vec![TriggerActionDef::Ambush(ambush)],
         }
     };
     let (hugger, melter) = (MookKind::AlienFaceHugger, MookKind::AlienMelter);
-    assert_eq!(trigger(0), expected(hugger, Way::Up, 2, 1.5, 20));
-    assert_eq!(trigger(1), expected(melter, Way::Up, 1, 1.5, 20));
-    assert_eq!(trigger(2), expected(melter, Way::Left, 1, 0.5, 22));
+    assert_eq!(
+        trigger(0),
+        expected(hugger, Way::Up, 2, 1.5, 20, (3, 2), false)
+    );
+    assert_eq!(
+        trigger(1),
+        expected(melter, Way::Up, 1, 1.5, 20, (3, 2), false)
+    );
+    assert_eq!(
+        trigger(2),
+        expected(melter, Way::Left, 1, 0.5, 22, (3, 2), false)
+    );
+    assert_eq!(Ambush::trigger(&doodad(72, 20, 10, 3)), None);
+    assert_eq!(Ambush::trigger(&doodad(72, 20, 10, 4)), None);
+    assert_eq!(
+        trigger(5),
+        expected(melter, Way::Right, 12, 0.5, 4, (1, 5), true)
+    );
+    assert_eq!(
+        trigger(6),
+        expected(melter, Way::Left, 8, 0.5, 38, (1, 5), true)
+    );
+    assert_eq!(
+        trigger(7),
+        expected(melter, Way::Right, 4, 0.5, 4, (1, 6), true)
+    );
+    assert_eq!(
+        trigger(8),
+        expected(melter, Way::Left, 4, 0.5, 38, (1, 6), true)
+    );
     assert_eq!(Ambush::trigger(&doodad(45, 20, 10, 0)), None);
 
     let level = load_mission_level(&crate::assets::local_assets_dir(), ALIENS);
@@ -175,12 +205,15 @@ fn shaft(kind: MookKind, count: u32, target: i32, hero: Vec2) -> App {
     let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
     let mut app = cave(&rows, hero);
     let ambush = Ambush {
+        delay: 0.0,
         target: (target, 8),
         kind,
         way: Way::Up,
         count,
         rate: 1.5,
         wait: 0.0,
+        check_screen: false,
+        offscreen: false,
     };
     let trigger = TriggerDef {
         kind: TriggerKind::Time,
@@ -293,17 +326,27 @@ fn a_melter_that_is_about_to_burst_rolls_on_its_way() {
 fn a_melter_rolls_down_at_the_hero() {
     let mut app = long_hall(5, at(10, 1));
     let ambush = Ambush {
+        delay: 0.0,
         target: (30, 4),
         kind: MookKind::AlienMelter,
         way: Way::Left,
         count: 1,
         rate: 0.5,
         wait: 0.0,
+        check_screen: false,
+        offscreen: false,
     };
     let world = app.world_mut();
     world.resource_scope(|world, grid: Mut<TerrainGrid>| {
         let sprites = DoodadSprites::default();
-        ambush.send(&mut world.commands(), &sprites, &grid, &Transform::IDENTITY);
+        let mut rng = 0;
+        ambush.send(
+            &mut world.commands(),
+            &sprites,
+            &grid,
+            &Transform::IDENTITY,
+            &mut rng,
+        );
     });
     world.flush();
     let (alien, kind) = aliens(&mut app)[0];
@@ -330,19 +373,23 @@ fn an_alien_climbs_around_the_ledge_above_its_hole() {
     ];
     let mut app = cave(&rows, at(10, 6));
     let ambush = Ambush {
+        delay: 0.0,
         target: (7, 6),
         kind: MookKind::AlienMelter,
         way: Way::Up,
         count: 1,
         rate: 1.5,
         wait: 0.0,
+        check_screen: false,
+        offscreen: false,
     };
     let world = app.world_mut();
     world.resource_scope(|world, grid: Mut<TerrainGrid>| {
         let sprites = DoodadSprites::default();
         // The lowest row in the picture is 3.
         let view = Transform::from_xyz(0.0, 3.0 * TILE + 135.0, 0.0);
-        ambush.send(&mut world.commands(), &sprites, &grid, &view);
+        let mut rng = 0;
+        ambush.send(&mut world.commands(), &sprites, &grid, &view, &mut rng);
     });
     world.flush();
     let alien = aliens(&mut app)[0].0;

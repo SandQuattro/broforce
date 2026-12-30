@@ -1,8 +1,9 @@
 //! Lossless parser for extracted `.full` Broforce level files.
 
 use super::*;
-use crate::ambush::Ambush;
+use crate::ambush::{Ambush, Way};
 use crate::bombardment::Bomb;
+use crate::doodads::MookKind;
 use crate::scenes::{Call, Order};
 
 fn parse_hex_grid(
@@ -289,10 +290,13 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         }));
                         let lock_zoom = parts.next() == Some("1");
                         let mut lock_x = false;
+                        let mut lock_y = false;
                         let mut rest = legs[1..].iter_mut();
                         for word in parts {
                             if word == "lock_x" {
                                 lock_x = true;
+                            } else if word == "lock_y" {
+                                lock_y = true;
                             } else if let Some(leg) = rest.next() {
                                 leg.zoom = word.parse().unwrap_or(leg.zoom);
                             }
@@ -303,6 +307,7 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                             letterbox,
                             lock_zoom,
                             lock_x,
+                            lock_y,
                             legs,
                         })
                     }
@@ -377,6 +382,58 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                             row,
                             kind,
                         })
+                    }
+                    "AlienSpawn" => {
+                        let col = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                        let row = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                        let dir = parts.next().and_then(|v| v.parse().ok()).unwrap_or(2);
+                        let kind = match parts.next().and_then(|v| v.parse::<u8>().ok()) {
+                            Some(0) => MookKind::AlienFaceHugger,
+                            Some(3) => MookKind::AlienMelter,
+                            Some(1) => MookKind::AlienXenomorph,
+                            _ => MookKind::AlienMosquito,
+                        };
+                        let count = parts.next().and_then(|v| v.parse().ok()).unwrap_or(1);
+                        let rate = parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+                        let check_screen = parts.next() == Some("1");
+                        let offscreen = parts.next() == Some("1");
+                        Some(TriggerActionDef::Ambush(Ambush {
+                            delay,
+                            target: (col, row),
+                            kind,
+                            way: Way::from_raw(dir),
+                            count,
+                            rate,
+                            wait: 0.0,
+                            check_screen,
+                            offscreen,
+                        }))
+                    }
+                    "Variable" => {
+                        let manipulation = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                        let amount = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                        let name = parts.next().unwrap_or("").to_string();
+                        Some(TriggerActionDef::Variable {
+                            delay,
+                            manipulation,
+                            amount,
+                            name,
+                        })
+                    }
+                    "TextDisplayContinuous" => {
+                        let action_name = parts.next().unwrap_or("").to_string();
+                        let display_decimals = parts.next() == Some("1");
+                        let template = parts.collect::<Vec<_>>().join(" ");
+                        Some(TriggerActionDef::TextDisplayContinuous {
+                            delay,
+                            action_name,
+                            display_decimals,
+                            template,
+                        })
+                    }
+                    "StopTriggerAction" => {
+                        let action_name = parts.collect::<Vec<_>>().join(" ");
+                        Some(TriggerActionDef::StopTriggerAction { delay, action_name })
                     }
                     _ => None,
                 };

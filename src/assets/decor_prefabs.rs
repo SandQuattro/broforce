@@ -207,6 +207,25 @@ pub struct MookDoorDef {
     pub ruins: [&'static str; 2],
 }
 
+/// `DoodadType.AlienDoor`: a `MookDoor` that wobbles and bursts open when a hero nears.
+pub struct AlienDoorDef {
+    pub front: DecorDef,
+    pub behind: DecorDef,
+    /// `hideOnCollapse`: middle layer shown before collapse.
+    pub middle: Option<DecorDef>,
+    /// `showOnCollapse`: middle layer shown after collapse.
+    pub middle_collapsed: Option<DecorDef>,
+    /// 0 = Xenomorph, 1 = Melter, 2 = Mosquito.
+    pub kind: u8,
+    pub max_after_collapse: usize,
+    pub max_on_collapse: usize,
+    pub spawning_rate: f32,
+    pub wobble_frames: usize,
+    pub collapse_offset: usize,
+    pub collapse_frames: usize,
+    pub suspicious: bool,
+}
+
 /// `DoodadSkullPile`: a heap of bones with skulls on it.
 pub struct Heap {
     pub cell: Piece,
@@ -7037,6 +7056,502 @@ pub const VENTS: &[DecorDef] = &[
     },
 ];
 
+/// `DoodadType.BackgroundPiecesAlien`.
+pub const ALIEN_PIECES: &[DecorDef] = &[
+    // Solid2by2-1
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [96.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Solid2by2-2
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [128.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Solid2by2-3
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Solid2by2-4
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [32.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Solid2by3
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [64.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Solid3by2-1
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [0.0, 112.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Solid3by4
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [48.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Solid5by5
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [256.0, 80.0, 80.0, 80.0],
+            at: [32.00, 32.00],
+        },
+        depth: 23.5,
+        hides: [5, 5],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2-1
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [96.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by3
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [336.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken3by2
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [368.0, 0.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken3by4-1
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [0.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2Corner-1
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [224.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2Corner-2
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [256.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2Corner-3
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [160.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2Corner-4
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [192.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by3CornerBottomRight
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [192.0, 208.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by3CornerBottomLeft
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [160.0, 208.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by3CornerTopRight
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [416.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by3CornerTopLeft
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [448.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2-Down
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [160.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken3by2-Down
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [48.0, 112.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by1-1
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [160.0, 32.0, 32.0, 16.0],
+            at: [8.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [2, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken4by1-1
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [192.0, 48.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken4by1-2
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [192.0, 64.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken4by2-1
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [368.0, 48.0, 64.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [4, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by2-1
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [272.0, 48.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by2-2
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [288.0, 48.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by4-1
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [304.0, 16.0, 16.0, 64.0],
+            at: [0.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [1, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by4-2
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [320.0, 16.0, 16.0, 64.0],
+            at: [0.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [1, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Hole4by5 - Left
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [336.0, 80.0, 64.0, 80.0],
+            at: [24.00, 32.00],
+        },
+        depth: 23.5,
+        hides: [4, 5],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Hole4by5 - Right
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [400.0, 80.0, 64.0, 80.0],
+            at: [24.00, 32.00],
+        },
+        depth: 23.5,
+        hides: [4, 5],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Archway4by2 - Down
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [96.0, 208.0, 64.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [4, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Archway4by3-1
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [96.0, 160.0, 64.0, 48.0],
+            at: [24.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [4, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Archway4by3-2
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [160.0, 160.0, 64.0, 48.0],
+            at: [24.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [4, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // CornerTopLeft4by3
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [256.0, 160.0, 54.0, 48.0],
+            at: [24.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [4, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // CornerTopRight5by3
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [320.0, 160.0, 80.0, 48.0],
+            at: [32.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [5, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe1by3 Vertical
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [0.0, 176.0, 16.0, 48.0],
+            at: [0.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [1, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe1by5 Vertical
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [16.0, 176.0, 16.0, 80.0],
+            at: [0.00, 32.00],
+        },
+        depth: 23.5,
+        hides: [1, 5],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe3by1 Horizontal
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [0.0, 160.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe5by1 Horizontal
+    DecorDef {
+        sheet: "decor/alienearthbackgroundprops.rgba",
+        cell: Piece {
+            rect: [0.0, 144.0, 80.0, 16.0],
+            at: [32.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [5, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
 /// `DoodadType.Fence` of Hell.
 pub const HELL_FENCES: &[DecorDef] = &[
     // Hell Doodad Fence 1
@@ -10322,6 +10837,174 @@ pub const MOOK_DOORS: [MookDoorDef; 2] = [
             "decor/door_frame_destroyed.rgba",
             "decor/factorymookdoor_destroyed.rgba",
         ],
+    },
+];
+
+/// `DoodadType.AlienDoor`: Xenomorph, Melter, Mosquito Normal, and Mosquito Eternal.
+pub const ALIEN_DOORS: [AlienDoorDef; 4] = [
+    // DoodadAlienMookDoor
+    AlienDoorDef {
+        front: DecorDef {
+            sheet: "decor/alien_door_03.rgba",
+            cell: Piece {
+                rect: [0.0, 1.0, 80.0, 54.0],
+                at: [0.00, 13.00],
+            },
+            depth: 10.0,
+            ..PLAIN
+        },
+        behind: DecorDef {
+            sheet: "decor/alien_door_inside.rgba",
+            cell: Piece {
+                rect: [0.0, 0.0, 64.0, 32.0],
+                at: [0.00, 8.00],
+            },
+            depth: 15.0,
+            holds: [false, false, false],
+            ..PLAIN
+        },
+        middle: None,
+        middle_collapsed: None,
+        kind: 0,
+        max_after_collapse: 0,
+        max_on_collapse: 8,
+        spawning_rate: 1.0,
+        wobble_frames: 5,
+        collapse_offset: 5,
+        collapse_frames: 9,
+        suspicious: true,
+    },
+    // DoodadAlienMookDoorMelter
+    AlienDoorDef {
+        front: DecorDef {
+            sheet: "decor/alien_door_04.rgba",
+            cell: Piece {
+                rect: [0.0, 1.0, 80.0, 54.0],
+                at: [0.00, 13.00],
+            },
+            depth: 10.0,
+            ..PLAIN
+        },
+        behind: DecorDef {
+            sheet: "decor/alien_door_inside.rgba",
+            cell: Piece {
+                rect: [0.0, 0.0, 64.0, 32.0],
+                at: [0.00, 8.00],
+            },
+            depth: 15.0,
+            holds: [false, false, false],
+            ..PLAIN
+        },
+        middle: None,
+        middle_collapsed: None,
+        kind: 1,
+        max_after_collapse: 0,
+        max_on_collapse: 8,
+        spawning_rate: 1.0,
+        wobble_frames: 5,
+        collapse_offset: 5,
+        collapse_frames: 9,
+        suspicious: false,
+    },
+    // DoodadAlienMookDoor Mosquito Normal
+    AlienDoorDef {
+        front: DecorDef {
+            sheet: "decor/alien_door_mosquito.rgba",
+            cell: Piece {
+                rect: [0.0, 1.0, 64.0, 54.0],
+                at: [0.00, 24.00],
+            },
+            depth: 10.0,
+            ..PLAIN
+        },
+        behind: DecorDef {
+            sheet: "decor/alien_door_inside_mosquito.rgba",
+            cell: Piece {
+                rect: [0.0, 0.0, 64.0, 32.0],
+                at: [0.00, 22.00],
+            },
+            depth: 15.0,
+            holds: [false, false, false],
+            ..PLAIN
+        },
+        middle: Some(DecorDef {
+            sheet: "decor/alien_door_mosquito.rgba",
+            cell: Piece {
+                rect: [1024.0, 0.0, 64.0, 64.0],
+                at: [0.00, 19.00],
+            },
+            depth: 10.8,
+            holds: [false, false, false],
+            ..PLAIN
+        }),
+        middle_collapsed: Some(DecorDef {
+            sheet: "decor/alien_door_mosquito.rgba",
+            cell: Piece {
+                rect: [1088.0, 0.0, 64.0, 64.0],
+                at: [0.00, 19.00],
+            },
+            depth: 10.8,
+            holds: [false, false, false],
+            ..PLAIN
+        }),
+        kind: 2,
+        max_after_collapse: 0,
+        max_on_collapse: 2,
+        spawning_rate: 1.0,
+        wobble_frames: 5,
+        collapse_offset: 5,
+        collapse_frames: 9,
+        suspicious: true,
+    },
+    // DoodadAlienMookDoor Mosquito Eternal
+    AlienDoorDef {
+        front: DecorDef {
+            sheet: "decor/alien_door_mosquito.rgba",
+            cell: Piece {
+                rect: [0.0, 1.0, 64.0, 54.0],
+                at: [0.00, 24.00],
+            },
+            depth: 10.0,
+            ..PLAIN
+        },
+        behind: DecorDef {
+            sheet: "decor/alien_door_inside_mosquito.rgba",
+            cell: Piece {
+                rect: [0.0, 0.0, 64.0, 32.0],
+                at: [0.00, 22.00],
+            },
+            depth: 15.0,
+            holds: [false, false, false],
+            ..PLAIN
+        },
+        middle: Some(DecorDef {
+            sheet: "decor/alien_door_mosquito.rgba",
+            cell: Piece {
+                rect: [1024.0, 0.0, 64.0, 64.0],
+                at: [0.00, 19.00],
+            },
+            depth: 10.8,
+            holds: [false, false, false],
+            ..PLAIN
+        }),
+        middle_collapsed: Some(DecorDef {
+            sheet: "decor/alien_door_mosquito.rgba",
+            cell: Piece {
+                rect: [1088.0, 0.0, 64.0, 64.0],
+                at: [0.00, 19.00],
+            },
+            depth: 10.8,
+            holds: [false, false, false],
+            ..PLAIN
+        }),
+        kind: 2,
+        max_after_collapse: 1,
+        max_on_collapse: 1,
+        spawning_rate: 1.0,
+        wobble_frames: 5,
+        collapse_offset: 5,
+        collapse_frames: 9,
+        suspicious: true,
     },
 ];
 

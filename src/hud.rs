@@ -9,6 +9,7 @@
 use std::f32::consts::FRAC_PI_4;
 
 use bevy::prelude::*;
+use bevy::text::FontSize;
 
 use crate::assets::HudSprites;
 use crate::doodads::Rescue;
@@ -42,6 +43,10 @@ pub struct HudRoot;
 /// Black bar of the `LetterBoxController`: 1 at the top, -1 at the bottom.
 #[derive(Component)]
 pub struct LetterBoxBar(f32);
+
+/// `TopTextDisplay`: top-center continuous HUD banner (e.g. `"30 SECONDS LEFT"`).
+#[derive(Component)]
+pub struct HudTopText;
 
 /// `fullLetterBoxWidth` over the 196 units its camera is high.
 const LETTERBOX_SHARE: f32 = 40.0 / 196.0;
@@ -186,6 +191,41 @@ pub fn update_letterbox(
     for (_, bar, mut tf, mut sprite) in &mut bars {
         sprite.custom_size = Some(Vec2::new(view.area.width(), height));
         tf.translation.y = bar.0 * (view.area.height() - height) * 0.5;
+    }
+}
+
+/// `TopTextDisplay`: displays `TriggerRuntime::top_text` at `(0, 82 * K)` in
+/// bright Broforce crimson red (`0xFF1502EB` -> `(0.922, 0.016, 0.082)`).
+pub fn update_top_text(
+    mut commands: Commands,
+    triggers: Res<TriggerRuntime>,
+    camera: Query<Entity, With<ParallaxCamera>>,
+    mut texts: Query<(Entity, &mut Text2d, &mut Visibility), With<HudTopText>>,
+) {
+    let Some(msg) = triggers.top_text.as_deref() else {
+        for (_, _, mut vis) in &mut texts {
+            vis.set_if_neq(Visibility::Hidden);
+        }
+        return;
+    };
+    if let Ok((_, mut text, mut vis)) = texts.single_mut() {
+        if text.0 != msg {
+            text.0 = msg.to_string();
+        }
+        vis.set_if_neq(Visibility::Inherited);
+    } else if let Ok(camera) = camera.single() {
+        commands.spawn((
+            HudTopText,
+            Text2d::new(msg),
+            TextFont {
+                font_size: FontSize::Px(22.0),
+                ..default()
+            },
+            TextColor(Color::srgb(0.922, 0.016, 0.082)),
+            Transform::from_xyz(0.0, 82.0 * K, 530.0).with_scale(Vec3::splat(0.6 * K)),
+            Visibility::Inherited,
+            ChildOf(camera),
+        ));
     }
 }
 

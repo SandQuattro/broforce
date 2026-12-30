@@ -74,6 +74,11 @@ impl Elevator {
         self.called = Some(UP);
     }
 
+    /// `GoDown` of an event.
+    pub fn send_down(&mut self) {
+        self.called = Some(DOWN);
+    }
+
     /// `GoUpRPC` and `GoDownRPC`: the next floor on the way, or the end of the
     /// shaft.
     fn next_stop(&self, y: f32, way: f32) -> f32 {

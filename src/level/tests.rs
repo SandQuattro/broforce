@@ -16,9 +16,22 @@ fn a_territory_looks_like_its_levels() {
         .filter(|(index, mission)| {
             load_mission_level(&root, *index).biome_theme() != mission.territory.theme()
         });
-    let others: Vec<_> = others.map(|(_, mission)| mission.id).collect();
+    let others: Vec<_> = others
+        .map(|(index, mission)| {
+            (
+                mission.territory,
+                load_mission_level(&root, index).biome_theme(),
+            )
+        })
+        .collect();
     // The Amazon is a jungle on the map and a forest in its levels.
-    assert_eq!(others, ["level_alien1"]);
+    assert!(!others.is_empty());
+    assert!(
+        others.iter().all(
+            |&(territory, theme)| territory == Territory::Amazon && theme == BiomeTheme::Forest
+        ),
+        "{others:?}"
+    );
 }
 
 #[test]
@@ -137,6 +150,7 @@ fn camera_move_parses_its_legs() {
             letterbox: Some(0.6),
             lock_zoom: true,
             lock_x: false,
+            lock_y: false,
             legs: vec![leg(19, 1.0, 0.8), leg(19, 1.6, 0.8), leg(25, 0.8, 1.4)],
         }
     );

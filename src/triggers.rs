@@ -4,7 +4,7 @@
 //! delayed `TriggerActionDef` actions (`Collapse`, `Explosion`, `SpawnMooks`,
 //! `Bombardment`, `CameraMove`, `LevelEvent`).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -15,7 +15,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::bombardment::Bombardment;
 use crate::boss_cutscene;
-use crate::bosses::Elevator;
+use crate::bosses::{Elevator, GiantElevator};
 use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{
@@ -82,6 +82,7 @@ pub struct ScriptedCamera {
     hold: bool,
     lock_zoom: bool,
     lock_x: bool,
+    lock_y: bool,
     /// A move with further targets always ends at the normal zoom.
     several: bool,
 }
@@ -125,6 +126,8 @@ pub struct CameraView {
     locked: bool,
     /// `lockedCameraX`: the middle of the picture while the hero has the camera.
     pub lock_x: Option<f32>,
+    /// `lockedCameraY`: locked vertical camera center.
+    pub lock_y: Option<f32>,
     snap_back: Option<SnapBack>,
 }
 
@@ -135,6 +138,7 @@ impl Default for CameraView {
             goal: 1.0,
             locked: false,
             lock_x: None,
+            lock_y: None,
             snap_back: None,
         }
     }
@@ -148,7 +152,7 @@ impl CameraView {
     }
 
     /// The end of a scripted move at `from`.
-    fn release(&mut self, from: Vec2, zoom: f32, lock: bool, lock_x: bool) {
+    fn release(&mut self, from: Vec2, zoom: f32, lock: bool, lock_x: bool, lock_y: bool) {
         if lock {
             if !self.locked {
                 self.size = zoom;
@@ -162,6 +166,7 @@ impl CameraView {
         }
         self.locked = lock;
         self.lock_x = lock_x.then_some(from.x);
+        self.lock_y = lock_y.then_some(from.y);
         self.glide_from(from);
     }
 
@@ -257,6 +262,21 @@ struct PendingTriggerAction {
     action: TriggerActionDef,
 }
 
+/// Active continuous `VariableAction` (`IncrementOverTime` / `DecrementOverTime`).
+#[derive(Debug, Clone)]
+struct VariableRate {
+    name: String,
+    rate: f32,
+}
+
+/// Active `LevelEventActionType.TextDisplayContinuous` action.
+#[derive(Debug, Clone)]
+struct ActiveTextDisplay {
+    action_name: String,
+    display_decimals: bool,
+    template: String,
+}
+
 /// Runtime state of all triggers on the active level.
 #[derive(Resource, Debug)]
 pub struct TriggerRuntime {
@@ -282,6 +302,13 @@ pub struct TriggerRuntime {
     walk: Option<Walk>,
     bombardments: Vec<Bombardment>,
     ambushes: Vec<Ambush>,
+    /// `TriggerManager.triggerVariables`.
+    variables: HashMap<String, f32>,
+    variable_rates: Vec<VariableRate>,
+    text_displays: Vec<ActiveTextDisplay>,
+    /// `TopTextDisplay`: current top-center HUD text and `vanishDelay` (0.25 s).
+    pub top_text: Option<String>,
+    top_text_vanish: f32,
 }
 
 impl Default for TriggerRuntime {
@@ -301,6 +328,11 @@ impl Default for TriggerRuntime {
             walk: None,
             bombardments: Vec::new(),
             ambushes: Vec::new(),
+            variables: HashMap::new(),
+            variable_rates: Vec::new(),
+            text_displays: Vec::new(),
+            top_text: None,
+            top_text_vanish: 0.0,
         }
     }
 }
@@ -310,10 +342,16 @@ impl TriggerRuntime {
         self.cameras.first().map(|c| c.aim().0)
     }
 
+    #[cfg(test)]
+    pub fn variable(&self, name: &str) -> Option<f32> {
+        self.variables.get(name).copied()
+    }
+
     /// `SortOfFollow.ReturnToNormal`: the hero has the camera back.
     pub fn release_boss_view(&mut self, camera: Vec2) {
         self.boss_view = None;
         self.view.lock_x = None;
+        self.view.lock_y = None;
         self.view.set_goal(1.0);
         self.view.glide_from(camera);
     }
@@ -346,9 +384,9 @@ impl TriggerRuntime {
             let camera = self.cameras.remove(i);
             ended = true;
             self.letterbox.move_to(0.0, 1.25);
-            let locks = (camera.lock_zoom, camera.lock_x);
+            let locks = (camera.lock_zoom, camera.lock_x, camera.lock_y);
             self.view
-                .release(reached.to, reached.zoom, locks.0, locks.1);
+                .release(reached.to, reached.zoom, locks.0, locks.1, locks.2);
             if camera.several && !camera.lock_zoom {
                 self.view.set_goal(1.0);
             }
@@ -406,6 +444,7 @@ type NotHeroOrCam = (Without<Player>, Without<ParallaxCamera>);
 pub struct Cast<'w, 's> {
     roles: Query<'w, 's, (Entity, &'static Role)>,
     elevators: Query<'w, 's, &'static mut Elevator>,
+    giant_elevators: Query<'w, 's, &'static mut GiantElevator>,
     mooks: Query<'w, 's, QuietVictim, NotHeroOrCam>,
     villagers: Query<'w, 's, QuietVillager, NotHeroOrCam>,
 }
@@ -699,12 +738,15 @@ pub fn update_triggers(
                     rt.bombardments.push(Bombardment::new(target, bomb));
                 }
             }
-            TriggerActionDef::Ambush(ambush) => rt.ambushes.push(ambush),
+            TriggerActionDef::Ambush(ambush) => {
+                rt.ambushes.push(ambush);
+            }
             TriggerActionDef::CameraMove {
                 hold,
                 letterbox,
                 lock_zoom,
                 lock_x,
+                lock_y,
                 legs,
                 ..
             } => {
@@ -729,6 +771,7 @@ pub fn update_triggers(
                     hold,
                     lock_zoom,
                     lock_x,
+                    lock_y,
                 });
                 if let Some(amount) = letterbox {
                     rt.letterbox.move_to(amount, first.seconds);
@@ -811,6 +854,13 @@ pub fn update_triggers(
                             elevator.send_up();
                         }
                     }
+                    Call::GoDown => {
+                        if let Ok(mut elevator) = cast.elevators.get_mut(actor) {
+                            elevator.send_down();
+                        } else if let Ok(mut giant) = cast.giant_elevators.get_mut(actor) {
+                            giant.send_down();
+                        }
+                    }
                     Call::QuietDeath => {
                         if let Ok((mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
                             && mook.alive
@@ -870,6 +920,39 @@ pub fn update_triggers(
                     lives.0 = count;
                 }
             }
+            TriggerActionDef::Variable {
+                manipulation,
+                amount,
+                name,
+                ..
+            } => match manipulation {
+                0 => *rt.variables.entry(name).or_insert(0.0) += amount,
+                1 => *rt.variables.entry(name).or_insert(0.0) -= amount,
+                2 => {
+                    rt.variables.insert(name, amount);
+                }
+                3 => rt.variable_rates.push(VariableRate { name, rate: amount }),
+                4 => rt.variable_rates.push(VariableRate {
+                    name,
+                    rate: -amount,
+                }),
+                _ => {}
+            },
+            TriggerActionDef::TextDisplayContinuous {
+                action_name,
+                display_decimals,
+                template,
+                ..
+            } => {
+                rt.text_displays.push(ActiveTextDisplay {
+                    action_name,
+                    display_decimals,
+                    template,
+                });
+            }
+            TriggerActionDef::StopTriggerAction { action_name, .. } => {
+                rt.text_displays.retain(|d| d.action_name != action_name);
+            }
             TriggerActionDef::LevelEvent {
                 action_type,
                 cutscene,
@@ -890,6 +973,25 @@ pub fn update_triggers(
             }
         }
     }
+    // Tick continuous variable actions (`VariableAction.Update`).
+    let rates = rt.variable_rates.clone();
+    for vr in &rates {
+        *rt.variables.entry(vr.name.clone()).or_insert(0.0) += vr.rate * dt;
+    }
+    // Tick continuous top text displays (`LevelEventAction.Update` + `TopTextDisplay`).
+    if let Some(display) = rt.text_displays.last() {
+        rt.top_text = Some(format_top_text(
+            &display.template,
+            display.display_decimals,
+            &rt.variables,
+        ));
+        rt.top_text_vanish = 0.25;
+    } else if rt.top_text.is_some() {
+        rt.top_text_vanish -= dt;
+        if rt.top_text_vanish <= 0.0 {
+            rt.top_text = None;
+        }
+    }
     for repeated in &mut rt.bombardments {
         if let Some(target) = repeated.run(cam, &mut rng, dt) {
             let sprites = world.doodad_sprites.as_deref();
@@ -900,11 +1002,36 @@ pub fn update_triggers(
         if ambush.is_due(dt)
             && let (Some(sprites), Some(cam)) = (world.doodad_sprites.as_deref(), cam)
         {
-            ambush.send(&mut commands, sprites, &world.grid, cam);
+            ambush.send(&mut commands, sprites, &world.grid, cam, &mut rng);
         }
     }
     rt.ambushes.retain(|ambush| ambush.count > 0);
     rt.view.advance(dt);
+}
+
+/// `LevelEventAction.FormatString` / `GetVariableValue`.
+fn format_top_text(
+    template: &str,
+    display_decimals: bool,
+    variables: &HashMap<String, f32>,
+) -> String {
+    let Some(start) = template.find('%') else {
+        return template.to_string();
+    };
+    let rest = &template[start + 1..];
+    let end = rest.find(' ').unwrap_or(rest.len());
+    let var_name = &rest[..end];
+    let formatted = variables
+        .get(var_name)
+        .map(|&v| {
+            if display_decimals {
+                format!("{v:.1}")
+            } else {
+                format!("{:.0}", v.max(0.0))
+            }
+        })
+        .unwrap_or_default();
+    format!("{}{}{}", &template[..start], formatted, &rest[end..])
 }
 
 /// `Map.GetBlocksX` and `GetBlocksY`: the lower left corner of a cell.
@@ -1580,6 +1707,7 @@ mod tests {
             letterbox: None,
             lock_zoom: false,
             lock_x: false,
+            lock_y: false,
             legs: legs.iter().map(leg).collect(),
         }
     }
@@ -1790,7 +1918,8 @@ mod tests {
         assert!(at.distance(Vec2::new(1008.0, 600.0)) < 1.0, "{at}");
         // The next move without the lock gives him the camera back.
         let mut rt = app.world_mut().resource_mut::<TriggerRuntime>();
-        rt.view.release(Vec2::new(1008.0, 600.0), 1.0, false, false);
+        rt.view
+            .release(Vec2::new(1008.0, 600.0), 1.0, false, false, false);
         run(&mut app, 2.0);
         let at = picture(&mut app);
         assert!((at.x - 700.0).abs() < 1.0, "{at}");

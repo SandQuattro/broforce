@@ -1,5 +1,7 @@
 //! The machines that a level places and three of its bosses, one file for each.
 
+mod alien_heart;
+mod alien_turrets;
 mod elevators;
 mod giant_elevator;
 mod mammoth;
@@ -15,12 +17,16 @@ use bevy::prelude::*;
 use bevy::text::FontSize;
 
 #[cfg(test)]
+pub use alien_heart::{AlienHeartBoss, HEART_MAX_HP};
+pub use alien_heart::{strike_alien_heart, update_alien_heart};
+#[cfg(test)]
+pub use alien_turrets::{AlienMosquitoHive, AlienMouthDoor};
+pub use alien_turrets::{strike_alien_turrets, update_alien_turrets};
+#[cfg(test)]
 pub use elevators::Wires;
 pub use elevators::{Elevator, press_elevator_buttons, run_elevators};
-#[cfg(test)]
-pub use giant_elevator::GiantElevator;
 pub use giant_elevator::{
-    floor_top_at as giant_elevator_floor_top, press_elevator, run_giant_elevator,
+    GiantElevator, floor_top_at as giant_elevator_floor_top, press_elevator, run_giant_elevator,
 };
 pub use mammoth::{MammothTankBoss, update_mammoth_tank};
 pub use mech::{MechState, MookMech, PilotedMech, update_pilotable_mechs};
@@ -55,6 +61,19 @@ pub struct InteractiveSprites {
     pub wall_of_guns_destroyed: Handle<Image>,
     pub sandworm_body: Handle<Image>,
     pub mammoth_tank: Handle<Image>,
+    pub alien_heart_elevator: Handle<Image>,
+    pub alien_heart_elevator_damaged: Handle<Image>,
+    pub alien_heart_bottom: Handle<Image>,
+    pub alien_heart_bottom_death: Handle<Image>,
+    pub alien_heart_pipes: Handle<Image>,
+    pub alien_hive_top: Handle<Image>,
+    pub alien_hive_extra: Handle<Image>,
+    pub alien_hive_downward: Handle<Image>,
+    pub alien_hive_extra_downward: Handle<Image>,
+    pub alien_mouth_large: Handle<Image>,
+    pub alien_mouth_large_damaged: Handle<Image>,
+    pub alien_mouth_small: Handle<Image>,
+    pub alien_mouth_small_damaged: Handle<Image>,
 }
 
 impl InteractiveSprites {
@@ -76,6 +95,34 @@ impl InteractiveSprites {
             wall_of_guns_destroyed: opt("biomes/interactive/wall_of_guns_destroyed.rgba", images),
             sandworm_body: opt("biomes/interactive/sandworm_body.rgba", images),
             mammoth_tank: opt("biomes/interactive/mammoth_tank.rgba", images),
+            alien_heart_elevator: opt("biomes/interactive/alien_heart_elevator.rgba", images),
+            alien_heart_elevator_damaged: opt(
+                "biomes/interactive/alien_heart_elevator_damaged.rgba",
+                images,
+            ),
+            alien_heart_bottom: opt("biomes/interactive/alien_heart_bottom.rgba", images),
+            alien_heart_bottom_death: opt(
+                "biomes/interactive/alien_heart_bottom_death.rgba",
+                images,
+            ),
+            alien_heart_pipes: opt("biomes/interactive/alien_heart_pipes.rgba", images),
+            alien_hive_top: opt("biomes/interactive/alien_hive_top.rgba", images),
+            alien_hive_extra: opt("biomes/interactive/alien_hive_extra.rgba", images),
+            alien_hive_downward: opt("biomes/interactive/alien_hive_downward.rgba", images),
+            alien_hive_extra_downward: opt(
+                "biomes/interactive/alien_hive_extra_downward.rgba",
+                images,
+            ),
+            alien_mouth_large: opt("biomes/interactive/alien_mouth_large.rgba", images),
+            alien_mouth_large_damaged: opt(
+                "biomes/interactive/alien_mouth_large_damaged.rgba",
+                images,
+            ),
+            alien_mouth_small: opt("biomes/interactive/alien_mouth_small.rgba", images),
+            alien_mouth_small_damaged: opt(
+                "biomes/interactive/alien_mouth_small_damaged.rgba",
+                images,
+            ),
         }
     }
 }
@@ -171,7 +218,7 @@ pub fn spawn_interactive_and_bosses(
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
-            48 if d.variation == 1 => giant_elevator::spawn(commands, sprites, grid, pos),
+            48 if d.variation == 1 => giant_elevator::spawn(commands, sprites, grid, (d.x, d.y)),
             48 => elevators::spawn(commands, sprites, grid, (d.x, d.y)),
             47 => {
                 let z = next_z(Z_GADGET + 0.2, &mut seq);
@@ -190,6 +237,14 @@ pub fn spawn_interactive_and_bosses(
             9 if d.variation == 0 => {
                 let z = next_z(Z_BOSS_BIG, &mut seq);
                 mammoth::spawn(commands, sprites, grid, pos, z);
+            }
+            65 => {
+                let z_off = (seq as f32) * 0.004;
+                seq += 1;
+                alien_turrets::spawn_turret(commands, sprites, pos, d.variation, z_off);
+            }
+            67 if d.variation != 0 => {
+                alien_heart::spawn(commands, sprites, pos);
             }
             _ => {}
         }
