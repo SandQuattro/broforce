@@ -2,8 +2,13 @@
 
 mod ai;
 mod animate;
+pub mod jetpack;
 mod movement;
 mod weapons;
+
+pub use jetpack::{
+    JetpackSpiral, SPIRAL_DELAY_AIR, SPIRAL_DELAY_GROUND, SPIRAL_DELAY_HEADSHOT, explode_jetpack,
+};
 
 use bevy::prelude::*;
 
@@ -133,6 +138,8 @@ pub struct MookExtra {
     /// For how long one with a jetpack has been alerted.
     pub alerted_for: f32,
     pub jetpack_vfx: f32,
+    /// `MookJetpack.cs`: wounded / fire / decapitated jetpack malfunction spiral.
+    pub jetpack_spiral: JetpackSpiral,
     pub parachute: Option<Entity>,
     /// Up to the next spark off the fuse of a bomber.
     pub spark_in: f32,
@@ -188,6 +195,9 @@ pub struct MookExtra {
 
 impl MookExtra {
     fn flies(&self) -> bool {
+        if self.jetpack_spiral.is_busy() {
+            return false;
+        }
         match self.kind {
             // `jetpacksDelay`.
             MookKind::Jetpack => self.alerted_for >= 0.55,

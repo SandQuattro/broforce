@@ -113,9 +113,37 @@ pub(super) fn step_movement(
     let lifts_weight = kind.is_boomer() && matches!(mook.frame.rem_euclid(8), 5 | 6);
     // `SkinnedMook.GetFootPoofColor`.
     let bloody = kind == MookKind::Skinless;
+    let spiralling = extra.as_deref().is_some_and(|e| e.jetpack_spiral.active);
     let was_grounded = mook.grounded;
-    let (moved, landed_with) = if let (Some(led), Some(keys)) = (led.as_deref_mut(), &decision.keys)
-    {
+    let (moved, landed_with) = if spiralling {
+        if let Some(ex) = extra.as_deref_mut() {
+            ex.jetpack_spiral.step_velocity(mook, pos, dt, vfx);
+        }
+        let delta = mook.vel * dt;
+        let (moved, hit_x, hit_y) = move_on_floors(grid, floors, pos, kind.half(), delta);
+        let landed_with = (hit_y && mook.vel.y < 0.0 && !mook.grounded).then_some(-mook.vel.y);
+        if hit_x && mook.vel.x.abs() > 10.0 {
+            let bounce_dir = -mook.vel.x.signum();
+            if let Some(ex) = extra.as_deref_mut() {
+                ex.jetpack_spiral.on_wall_hit(mook, bounce_dir, sfx);
+            }
+        } else if hit_y && mook.vel.y < 0.0 {
+            let explode_now = extra
+                .as_deref_mut()
+                .is_some_and(|ex| ex.jetpack_spiral.on_land(mook, sfx));
+            if explode_now {
+                super::explode_jetpack(commands, entity, mook, extra, who, moved, booms, sfx, vfx);
+                return None;
+            }
+            if !extra.as_deref().is_some_and(|ex| ex.jetpack_spiral.active) && mook.vel.y <= 0.0 {
+                mook.grounded = true;
+                mook.vel.y = 0.0;
+            }
+        } else if hit_y {
+            mook.vel.y = 0.0;
+        }
+        (moved, landed_with)
+    } else if let (Some(led), Some(keys)) = (led.as_deref_mut(), &decision.keys) {
         led.walk(grid, mook, pos, keys, dt)
     } else {
         if let Some(led) = led.as_deref_mut() {
