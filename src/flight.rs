@@ -562,14 +562,87 @@ static CITY: [Row; 2] = [
     },
 ];
 
+static DESERT: [Row; 4] = [
+    Row::new(
+        FAR,
+        &[(0, 75.0), (1, 75.0), (2, 75.0)],
+        0.6,
+        (768.0, 256.0),
+        (45.0, 50.0),
+    ),
+    Row::new(
+        NEAR,
+        &[(0, 50.0), (1, 50.0), (2, 50.0), (3, 50.0), (4, 50.0)],
+        0.3,
+        (512.0, 128.0),
+        (-130.0, 50.0),
+    ),
+    Row::new(
+        MIDDLE,
+        &[(0, 60.0), (1, 60.0), (2, 60.0)],
+        0.4,
+        (256.0, 128.0),
+        (-100.0, 80.0),
+    ),
+    Row {
+        in_turn: true,
+        ..Row::new(
+            LEAVES,
+            &[
+                (10, 45.0),
+                (11, 45.0),
+                (12, 45.0),
+                (13, 45.0),
+                (14, 45.0),
+                (15, 45.0),
+                (16, 45.0),
+                (17, 45.0),
+                (18, 45.0),
+                (19, 45.0),
+            ],
+            0.2,
+            (300.0, 128.0),
+            (-150.0, 20.0),
+        )
+    },
+];
+
+static AMERICA: [Row; 2] = [
+    Row {
+        from: -512.0 / 0.55,
+        to: 2048.0,
+        ..Row::new(
+            MIDDLE,
+            &[(0, 55.0), (1, 55.0)],
+            0.55,
+            (128.0, 128.0),
+            (-460.0, 100.0),
+        )
+    },
+    Row {
+        from: -512.0 / 0.2,
+        to: 2048.0,
+        grid: Some(16.0),
+        ..Row::new(
+            NEAR,
+            &[(0, 50.0), (1, 50.0), (2, 50.0)],
+            1.0,
+            (112.0, 64.0),
+            (-300.0, 32.0),
+        )
+    },
+];
+
 /// Its rows and the depths of its clouds.
 fn land_of(theme: BiomeTheme) -> (&'static [Row], &'static [f32]) {
     match theme {
-        BiomeTheme::Jungle | BiomeTheme::Desert => (&JUNGLE, &[87.0, 88.0, 90.0]),
+        BiomeTheme::Jungle => (&JUNGLE, &[87.0, 88.0, 90.0]),
+        BiomeTheme::Desert => (&DESERT, &[87.0, 88.0, 90.0]),
         BiomeTheme::BurningJungle => (&BURNING_JUNGLE, &[56.0, 57.0]),
         BiomeTheme::Forest => (&FOREST, &[87.0, 88.0, 90.0]),
         BiomeTheme::Hell => (&HELL, &[88.0, 90.0]),
-        BiomeTheme::City | BiomeTheme::America => (&CITY, &[80.0, 81.0, 82.0, 83.0, 84.0]),
+        BiomeTheme::City => (&CITY, &[80.0, 81.0, 82.0, 83.0, 84.0]),
+        BiomeTheme::America => (&AMERICA, &[80.0, 81.0, 82.0, 83.0, 84.0]),
     }
 }
 
@@ -598,10 +671,17 @@ fn spawn_land(commands: &mut Commands, theme: BiomeTheme, land: &L1Background, r
         }
     }
     match theme {
-        BiomeTheme::City | BiomeTheme::America => {
+        BiomeTheme::City => {
             let x = -384.0 * rng.unit();
             for x in [x, x + 768.0] {
                 let y = -256.0 + 50.0 * rng.unit();
+                spawn(land.parallax3.first(), 60.0, Vec2::new(x, y));
+            }
+        }
+        BiomeTheme::America => {
+            let x = -384.0 * rng.unit();
+            for x in [x, x + 768.0] {
+                let y = -80.0 + 50.0 * rng.unit();
                 spawn(land.parallax3.first(), 60.0, Vec2::new(x, y));
             }
         }
@@ -995,5 +1075,24 @@ mod tests {
                 .iter()
                 .all(|at| (-256.0..=-206.0).contains(&at.y))
         );
+    }
+
+    #[test]
+    fn desert_and_america_flights_use_their_own_parallax_layouts() {
+        assert_eq!(Territory::MuscleTemple4.theme(), BiomeTheme::Desert);
+        assert_eq!(Territory::CovertMacBrover.sky(), crate::weather::Sky::Night);
+        for id in ["level_temple4_dig", "level_whitehouse"] {
+            let mut app = flight_to(id);
+            frames(&mut app, 0.5);
+            let world = app.world_mut();
+            let count = world
+                .query::<&crate::parallax::ParallaxLayer>()
+                .iter(world)
+                .count();
+            assert!(
+                count >= 20,
+                "{id}: expected populated flight layers, got {count}"
+            );
+        }
     }
 }

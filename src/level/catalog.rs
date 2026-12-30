@@ -58,7 +58,10 @@ impl Territory {
             Self::America => BiomeTheme::Hell,
             Self::Ukraine | Self::Kazakhstan => BiomeTheme::Forest,
             Self::WhiteHouse => BiomeTheme::America,
-            Self::MuscleTemple1 | Self::MuscleTemple2 | Self::MuscleTemple3 => BiomeTheme::Desert,
+            Self::MuscleTemple1
+            | Self::MuscleTemple2
+            | Self::MuscleTemple3
+            | Self::MuscleTemple4 => BiomeTheme::Desert,
             _ => BiomeTheme::Jungle,
         }
     }
@@ -67,12 +70,8 @@ impl Territory {
     pub fn sky(self) -> Sky {
         match self {
             Self::India | Self::NewGuinea | Self::Kazakhstan => Sky::Burning,
-            Self::America
-            | Self::CovertAmmo
-            | Self::MuscleTemple1
-            | Self::MuscleTemple2
-            | Self::MuscleTemple3
-            | Self::MuscleTemple4 => Sky::Overcast,
+            Self::CovertMacBrover | Self::CovertMech | Self::CovertTimeBro => Sky::Night,
+            Self::America | Self::CovertAmmo => Sky::Overcast,
             _ => Sky::Day,
         }
     }

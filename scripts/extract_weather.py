@@ -52,6 +52,8 @@ LUTS = [
     "Preset_Lightning",
     "Preset_DampCave City",
     "Preset_Factory",
+    "Preset_CityNight",
+    "Preset_TimeSlow",
 ]
 LUT_SIZE = (1024, 32)
 JUNGLE = -2817327561457268070
@@ -59,7 +61,7 @@ JUNGLE = -2817327561457268070
 # Those of the burning jungle are the ordinary ones of `extract_biome_assets.py`.
 WEATHERS = {
     "jungle": ("overcast",),
-    "city": ("burning", "damp_cave"),
+    "city": ("burning", "damp_cave", "night"),
     "forest": ("overcast", "night", "burning", "damp_cave"),
     "hell": ("overcast", "burning", "night"),
 }

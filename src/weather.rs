@@ -147,6 +147,9 @@ fn table_of(theme: BiomeTheme, sky: Sky) -> Lut {
         (BiomeTheme::BurningJungle, Sky::Burning) => Lut::BurningJungle,
         (BiomeTheme::City, Sky::Burning) => Lut::BurningCity,
         (BiomeTheme::City, Sky::DampCave) => Lut::DampCaveCity,
+        (BiomeTheme::City | BiomeTheme::Jungle | BiomeTheme::BurningJungle, Sky::Night) => {
+            Lut::CityNight
+        }
         (BiomeTheme::Jungle | BiomeTheme::Forest, Sky::DampCave) => Lut::DampCave,
         (BiomeTheme::Forest, Sky::Day) => Lut::Chernobyl,
         (BiomeTheme::Forest, Sky::Burning) => Lut::Factory,
@@ -254,6 +257,9 @@ pub struct Weather {
     /// `bloomEffectM` and `bloomThresholdM`.
     glow_share: (f32, f32),
     flash: Option<Flash>,
+    /// `ColorShiftController.slowTimeEffectCounter` and current blend for `Preset_TimeSlow`.
+    slow_elapsed: f32,
+    slow_blend: f32,
     pub ambience: Option<Ambience>,
     storm: Option<Storm>,
     /// Seconds that the clouds are lit by a lightning.
@@ -287,6 +293,8 @@ impl Weather {
             }),
             glow_share: meta.bloom.unwrap_or((1.0, 1.0)),
             flash: None,
+            slow_elapsed: 0.0,
+            slow_blend: 0.0,
             ambience: Ambience::from_raw(meta.ambience).flatten(),
             storm: Sky::storms(theme, sky).then(Storm::default),
             lit: 0.0,
@@ -443,8 +451,25 @@ impl Weather {
         (!ordinary || light != Vec3::ONE).then(|| Grade::of_layer(from, to, done, light))
     }
 
-    /// The colours of the whole picture during a flash.
+    /// `ColorShiftController.Update` (`slowTimeEffectTime` / `timeSlowColorMap`).
+    pub fn step_time_slow(&mut self, remaining: f32, dt: f32) {
+        if remaining > 0.0 {
+            self.slow_elapsed += dt;
+            let fade_in = (self.slow_elapsed * 8.0).clamp(0.0, 1.0);
+            let fade_out = 1.0 - (remaining * 4.0).clamp(0.0, 1.0);
+            self.slow_blend = (fade_in - fade_out).clamp(0.0, 1.0);
+            self.flash = None;
+        } else {
+            self.slow_elapsed = 0.0;
+            self.slow_blend = 0.0;
+        }
+    }
+
+    /// The colours of the whole picture during slow-mo or a flash.
     fn flash_look(&self) -> Option<Grade> {
+        if self.slow_blend > 0.0 {
+            return Some(Grade::of_picture(Lut::TimeSlow, self.slow_blend));
+        }
         let flash = self.flash?;
         Some(Grade::of_picture(flash.table, flash.strength.min(1.0)))
     }
@@ -466,10 +491,12 @@ fn step(value: f32, goal: f32, by: f32) -> f32 {
 
 /// `WeatherController.Update`, `ColorShiftController.Update`, and
 /// `FullScreenFlashEffect.LateUpdate`.
+#[allow(clippy::too_many_arguments)]
 pub fn update_weather(
     mut commands: Commands,
     time: Res<Time>,
     cutscene: Res<CutsceneState>,
+    time_slow: Option<Res<crate::player::TimeSlow>>,
     mut weather: ResMut<Weather>,
     mut effects: MessageReader<VfxEvent>,
     world_q: Query<Entity, With<WorldCamera>>,
@@ -478,10 +505,11 @@ pub fn update_weather(
     let (Ok(world), Ok((front, view))) = (world_q.single(), front_q.single()) else {
         return;
     };
+    let slow_remaining = time_slow.as_deref().map_or(0.0, |ts| ts.timer);
     for effect in effects.read() {
         match *effect {
             _ if cutscene.active => {}
-            VfxEvent::HotFlash { pos, strength } => {
+            VfxEvent::HotFlash { pos, strength } if slow_remaining <= 0.0 => {
                 weather.flash_hot(strength, pos - view.translation.truncate());
             }
             VfxEvent::Lightning { strength } => weather.flash_lightning(strength),
@@ -492,6 +520,7 @@ pub fn update_weather(
         weather.flash_lightning(1.0);
     }
     weather.advance(time.delta_secs());
+    weather.step_time_slow(slow_remaining, time.delta_secs());
     show(&mut commands.entity(world), weather.world_look());
     let mut front = commands.entity(front);
     show(&mut front, weather.flash_look());
@@ -531,6 +560,7 @@ mod tests {
             (Jungle, 1, None),
             (Jungle, 7, Some(Lut::DampCave)),
             (City, 2, None),
+            (City, 3, Some(Lut::CityNight)),
             (City, 4, Some(Lut::BurningCity)),
             (City, 7, Some(Lut::DampCaveCity)),
             (BurningJungle, 1, Some(Lut::BurningJungle)),
@@ -797,5 +827,48 @@ mod tests {
         // The jungle has the ordinary colours and no glow.
         assert!(app.world().get::<Grade>(world).is_none());
         assert!(app.world().get::<Glow>(front).is_none());
+    }
+
+    #[test]
+    fn time_slow_applies_timeslow_lut_and_suppresses_hot_flash() {
+        let (mut app, front, _) = app(weather(BiomeTheme::Jungle, 1, None));
+        app.insert_resource(crate::player::TimeSlow { timer: 1.5 });
+        app.world_mut().write_message(VfxEvent::HotFlash {
+            pos: Vec2::new(1000.0, 200.0),
+            strength: 1.0,
+        });
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_secs_f32(0.2));
+        app.update();
+        let look = app
+            .world()
+            .get::<Grade>(front)
+            .expect("TimeSlow must apply Lut::TimeSlow on front camera");
+        assert_eq!(look.to, Lut::TimeSlow as u32);
+        assert!((look.blend - 1.0).abs() < 1e-3);
+
+        // Near the end of slow-mo (`0.1 s` left), blend fades smoothly to 0.4.
+        app.world_mut()
+            .resource_mut::<crate::player::TimeSlow>()
+            .timer = 0.1;
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
+        app.update();
+        let fading = app.world().get::<Grade>(front).unwrap();
+        assert_eq!(fading.to, Lut::TimeSlow as u32);
+        assert!(
+            fading.blend > 0.3 && fading.blend < 0.5,
+            "blend={}",
+            fading.blend
+        );
+
+        // Once slow-mo ends, the LUT clears.
+        app.world_mut()
+            .resource_mut::<crate::player::TimeSlow>()
+            .timer = 0.0;
+        app.update();
+        assert!(app.world().get::<Grade>(front).is_none());
     }
 }
