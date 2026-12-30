@@ -186,19 +186,6 @@ impl MookKind {
         }
     }
 
-    /// `Mook.FallDamage` and `AlienBrute.Land`.
-    pub(super) fn deadly_fall(self) -> f32 {
-        match self {
-            Self::AlienBrute => 81.0,
-            // `SkinnedMook.FallDamage`: above every `maxFallSpeed`. `Alien.FallDamage`
-            // only makes them wait.
-            Self::Skinless | Self::AlienFaceHugger | Self::AlienXenomorph | Self::AlienMelter => {
-                f32::INFINITY
-            }
-            _ => 56.0,
-        }
-    }
-
     /// `MookDog` and the aliens built on it draw their own running frames
     /// without `CreateFootPoofEffect`.
     pub(super) fn kicks_dust(self) -> bool {

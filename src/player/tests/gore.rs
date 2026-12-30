@@ -538,12 +538,15 @@ fn a_shield_takes_a_blast_from_the_front() {
     }
 }
 
-/// `FallDamage` of `Mook` and `MookBigGuy`: 5 and 30 damage.
+/// `FallDamage` of `Mook` and `MookBigGuy`: 5 and 30 damage when landing faster than 350 px/s.
 #[test]
 fn a_deadly_fall_leaves_a_body() {
     for (kind, left) in [(MookKind::Regular, -2), (MookKind::BigGuy, -5)] {
         let mut app = slaughterhouse();
         let mook = enemy(&mut app, kind.health());
+        let mut m = app.world_mut().get_mut::<Mook>(mook).unwrap();
+        m.grounded = false;
+        m.vel = Vec2::new(0.0, -380.0);
         let mut ex = app.world_mut().get_mut::<MookExtra>(mook).unwrap();
         (ex.kind, ex.was_grounded, ex.fall_start_y) = (kind, false, 400.0);
         step_app(&mut app, PlayerInput::default());

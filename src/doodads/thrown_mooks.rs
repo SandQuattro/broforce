@@ -106,6 +106,16 @@ impl ThrownMook {
         }
     }
 
+    /// `Mook.FallOnFace`: survives fall damage and lies face-down for 1 s
+    /// before standing back up.
+    pub fn fallen_on_face() -> Self {
+        Self {
+            fallen: Some(0.0),
+            catches_bullets: false,
+            ..Self::new(Vec2::ZERO)
+        }
+    }
+
     /// `fallDeathThreshold`.
     fn deadly_speed(&self) -> f32 {
         if self.leaps { 430.0 } else { DEADLY_FALL_SPEED }
@@ -364,7 +374,8 @@ pub fn update_thrown_mooks(
             mook.frame += 1;
         }
         let (col, row) = thrown.cell(ex.kind, &mook);
-        sprite.rect = Some(frame_rect(col, row, 32.0));
+        let cell_w = ex.kind.frame_dims().0;
+        sprite.rect = Some(frame_rect(col, row, cell_w));
         sprite.flip_x = mook.facing < 0.0;
         thrown.trace.0 -= dt;
         if thrown.forwards && thrown.fallen.is_none() && thrown.trace.0 < 0.0 {
