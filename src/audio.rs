@@ -406,6 +406,7 @@ pub struct SoundBank {
     pub music_hell_chase: Handle<AudioSource>,
     pub music_mech_pulse: Handle<AudioSource>,
     pub music_soldier_pulse: Handle<AudioSource>,
+    pub music_alien: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
     pub music_flight: Handle<AudioSource>,
     pub flight_engine: Handle<AudioSource>,
@@ -464,6 +465,7 @@ impl SoundBank {
             music_hell_chase: clip("music_hell_chase"),
             music_mech_pulse: clip("music_mech_pulse"),
             music_soldier_pulse: clip("music_soldier_pulse"),
+            music_alien: clip("music_alien"),
             music_victory: clip("victory"),
             music_flight: clip("music_flight"),
             flight_engine: clip("flight_engine"),
@@ -1211,6 +1213,8 @@ pub enum MusicTrack {
     MechPulse,
     /// `BossPulseType.Soldier` (`Dolph` pulse, e.g. `alien8 and cliff chase` `Music Creepy`).
     SoldierPulse,
+    /// `MusicType.Alien` (`Alien - High Intensity (LOOP)`, `music = 6`).
+    Alien,
 }
 
 #[derive(Resource, Default)]
@@ -1293,6 +1297,7 @@ pub fn update_music(
     let track_base_vol = |t: MusicTrack| match t {
         MusicTrack::Menu | MusicTrack::Boss => 0.32,
         MusicTrack::Action => 0.28,
+        MusicTrack::Alien => 0.35,
         MusicTrack::Victory => 0.55,
         MusicTrack::Satan | MusicTrack::HellChase => 0.47,
         MusicTrack::SatanChant | MusicTrack::MechPulse | MusicTrack::SoldierPulse => 0.31,
@@ -1345,6 +1350,8 @@ pub fn update_music(
         MusicTrack::Boss
     } else if level.as_deref().is_some_and(|l| l.meta.music == 9) {
         MusicTrack::Silent
+    } else if level.as_deref().is_some_and(|l| l.meta.music == 6) {
+        MusicTrack::Alien
     } else {
         MusicTrack::Action
     };
@@ -1368,6 +1375,7 @@ pub fn update_music(
             MusicTrack::HellChase => Some(&bank.music_hell_chase),
             MusicTrack::MechPulse => Some(&bank.music_mech_pulse),
             MusicTrack::SoldierPulse => Some(&bank.music_soldier_pulse),
+            MusicTrack::Alien => Some(&bank.music_alien),
             MusicTrack::Silent | MusicTrack::None => None,
         };
         let playback = match desired {
@@ -1407,6 +1415,7 @@ pub(crate) mod tests {
             music_hell_chase: Handle::default(),
             music_mech_pulse: Handle::default(),
             music_soldier_pulse: Handle::default(),
+            music_alien: Handle::default(),
             music_victory: Handle::default(),
             music_flight: Handle::default(),
             flight_engine: Handle::default(),

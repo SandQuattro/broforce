@@ -216,6 +216,7 @@ AUDIO_FROM_MAIN: dict[str, str] = {
     "audio/music_hell_chase.wav": "Chase Scene",
     "audio/music_mech_pulse.wav": "Goliath",
     "audio/music_soldier_pulse.wav": "Dolph",
+    "audio/music_alien.wav": "Alien - High Intensity (LOOP)",
 }
 
 # `MissionScreenVietnam` and the other flights to a territory.

@@ -285,6 +285,27 @@ impl Climber {
         }
     }
 
+    /// `PolymorphicAI.BecomeAlert`: enters `MentalState.Alerted` directly so
+    /// `XenomorphAI.DoAlertedThink` hunts the nearest hero without a greeting delay.
+    pub fn become_alert(&mut self, prey: Prey) {
+        self.prey = prey;
+        self.unseen = 0;
+        self.mind = Mind::Hunts(None);
+    }
+
+    #[cfg(test)]
+    pub fn is_hunting(&self) -> bool {
+        matches!(
+            self.mind,
+            Mind::Greets(_) | Mind::Hunts(_) | Mind::Runs(..) | Mind::Rests(_) | Mind::Drops
+        )
+    }
+
+    #[cfg(test)]
+    pub fn is_coming(&self) -> bool {
+        matches!(self.mind, Mind::Comes(..))
+    }
+
     /// `XenomorphAI.HearSound` and `FacehuggerAI.HearSound`.
     pub fn hear(&mut self, sound: Vec2, (kind, feet): (MookKind, Vec2), mook: &Mook, seed: f32) {
         let near = ears(kind).unwrap_or_default() * 0.5;
@@ -690,6 +711,11 @@ pub fn run_climbers(
         let mut led_by_scene = false;
         if is_upset {
             climber.pause();
+        } else if matches!(climber.mind, Mind::Comes(..)) && acting.is_some() {
+            // Wait for the active `Order::Path` errand (`Mind::Comes`) to reach its
+            // waypoint or expire before advancing to the next scripted command
+            // (`TestVanDammeAnim.CheckTriggerActionInput`).
+            led_by_scene = false;
         } else if let Some(script) = acting.as_deref_mut() {
             led_by_scene = true;
             let me = Me {
@@ -725,6 +751,15 @@ pub fn run_climbers(
                 }
                 Some(Order::Alert) => {
                     script.pop_front();
+                    if let Some(target) = me
+                        .prey
+                        .iter()
+                        .copied()
+                        .find(|p| p.is_hero)
+                        .or_else(|| me.notices())
+                    {
+                        climber.become_alert(target);
+                    }
                     if script.is_empty() {
                         commands.entity(alien).remove::<Acting>();
                     }

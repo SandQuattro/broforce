@@ -529,7 +529,18 @@ pub fn spawn_doodads(
             }
             75 => spawn_air_drop(commands, d.variation, pos),
             4 => {
-                let evil = spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos));
+                let mut ground = ground_top_at(grid, pos);
+                for elevator in level
+                    .doodads
+                    .iter()
+                    .filter(|e| e.dtype == 48 && e.variation == 1)
+                {
+                    let at = Vec2::new(elevator.x as f32 * TILE, elevator.y as f32 * TILE);
+                    if let Some(top) = crate::bosses::giant_elevator_floor_top(at, pos) {
+                        ground = ground.max(top);
+                    }
+                }
+                let evil = spawn_pure_evil(commands, sprites, pos, ground);
                 commands.entity(evil).insert(role);
             }
             5 => {

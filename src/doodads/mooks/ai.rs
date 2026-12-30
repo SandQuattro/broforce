@@ -247,6 +247,9 @@ pub(super) fn decide_behavior(
         if is_upset || deed.is_none() && !(stunned || dancing) {
             if let Some(ex) = extra.as_deref_mut() {
                 ex.mind.end_scene(actor.is_alerted);
+                if ex.kind == MookKind::AlienBrute && actor.is_alerted {
+                    ex.brute.on = true;
+                }
             }
             commands.entity(entity).remove::<Acting>();
             *acting = None;

@@ -264,6 +264,9 @@ pub struct TriggerRuntime {
     /// Initial `Map.IsBlockSolid` grid snapshots for `CheckTerrain` triggers
     /// (`TriggerFactory.CreateTrigger`).
     terrain_snapshots: Vec<Option<Vec<bool>>>,
+    /// Tracks which cells of each `TriggerKind::Entity` have been observed
+    /// alive in the world so despawned units trigger `entity == null`.
+    entity_seen: Vec<Vec<bool>>,
     pending: Vec<PendingTriggerAction>,
     pub elapsed: f32,
     /// Running moves; the oldest one has the camera.
@@ -286,6 +289,7 @@ impl Default for TriggerRuntime {
         Self {
             fired: Vec::new(),
             terrain_snapshots: Vec::new(),
+            entity_seen: Vec::new(),
             pending: Vec::new(),
             elapsed: 0.0,
             cameras: Vec::new(),
@@ -453,6 +457,16 @@ pub fn update_triggers(
     if rt.fired.len() != level.triggers.len() {
         rt.fired.resize(level.triggers.len(), false);
     }
+    if rt.entity_seen.len() != level.triggers.len() {
+        rt.entity_seen = level
+            .triggers
+            .iter()
+            .map(|tr| match &tr.kind {
+                TriggerKind::Entity(cells) => vec![false; cells.len()],
+                _ => Vec::new(),
+            })
+            .collect();
+    }
     if rt.terrain_snapshots.len() != level.triggers.len() {
         rt.terrain_snapshots = level
             .triggers
@@ -492,7 +506,7 @@ pub fn update_triggers(
         if rt.fired[idx] {
             continue;
         }
-        let triggered = match tr.kind {
+        let triggered = match &tr.kind {
             TriggerKind::Area => player_feet.is_some_and(|feet| {
                 let (min, max) = (tr.bottom_left, tr.upper_right);
                 let (col, row) = hero_cell(feet);
@@ -505,7 +519,32 @@ pub fn update_triggers(
                     && max.cmpgt(middle - half - Vec2::new(16.0, 64.0)).all()
             }),
             TriggerKind::Time => rt.elapsed >= tr.bottom_left.0 as f32,
-            TriggerKind::Entity => tanks.iter().any(|t| t.dead && t.cell == tr.bottom_left),
+            TriggerKind::Entity(cells) => {
+                let seen = &mut rt.entity_seen[idx];
+                if seen.len() != cells.len() {
+                    seen.resize(cells.len(), false);
+                }
+                let mut any_dead = false;
+                for (k, &cell) in cells.iter().enumerate() {
+                    if let Some(tank) = tanks.iter().find(|t| t.cell == cell) {
+                        if tank.dead {
+                            any_dead = true;
+                        } else {
+                            seen[k] = true;
+                        }
+                    } else if let Some(actor) = cast.find(cell) {
+                        seen[k] = true;
+                        if let Ok((mook, ..)) = cast.mooks.get(actor)
+                            && !mook.alive
+                        {
+                            any_dead = true;
+                        }
+                    } else if seen[k] {
+                        any_dead = true;
+                    }
+                }
+                any_dead
+            }
             TriggerKind::CheckTerrain { is_terrain_empty } => rt
                 .terrain_snapshots
                 .get(idx)
@@ -518,8 +557,8 @@ pub fn update_triggers(
                             let was_solid = snap[k];
                             let now_solid = world.grid.is_solid(col, row);
                             k += 1;
-                            if (is_terrain_empty && was_solid && !now_solid)
-                                || (!is_terrain_empty && !was_solid && now_solid)
+                            if (*is_terrain_empty && was_solid && !now_solid)
+                                || (!*is_terrain_empty && !was_solid && now_solid)
                             {
                                 return true;
                             }

@@ -247,8 +247,9 @@ fn a_portal_opens_at_the_last_checkpoint_of_hell() {
     assert!(is_reached(&mut app) && portals(&mut app).is_empty());
 }
 
-/// In the city there is one Satan more long before the last checkpoint, and twelve
-/// missions end without a helicopter.
+/// In the city there is one Satan more long before the last checkpoint, and sixteen
+/// missions end without a helicopter (including all four Congo cave missions, which
+/// exit via `GiantElevator`).
 #[test]
 fn the_last_checkpoint_of_a_mission_is_the_one_that_satan_guards() {
     let root = local_assets_dir();
@@ -256,7 +257,7 @@ fn the_last_checkpoint_of_a_mission_is_the_one_that_satan_guards() {
         return;
     }
     let art = art();
-    let mut without_satan = 0;
+    let mut without_heli = 0;
     for (i, mission) in CAMPAIGN_MISSIONS.iter().enumerate() {
         let level = load_mission_level(&root, i);
         let mut world = World::new();
@@ -270,17 +271,28 @@ fn the_last_checkpoint_of_a_mission_is_the_one_that_satan_guards() {
             .filter(|flag| flag.is_final)
             .map(|flag| flag.cell)
             .collect();
+        let ends_on_elevator = level
+            .doodads
+            .iter()
+            .any(|d| d.dtype == 48 && d.variation == 1);
         let is_evil = |d: &&Doodad| d.dtype == SATAN;
-        let Some(satan) = level.doodads.iter().rfind(is_evil) else {
+        let Some(satan) = (!ends_on_elevator)
+            .then(|| level.doodads.iter().rfind(is_evil))
+            .flatten()
+        else {
             assert!(last.is_empty(), "{}: {last:?}", mission.id);
-            without_satan += 1;
+            without_heli += 1;
             continue;
         };
-        let satan = Vec2::new(satan.x as f32, satan.y as f32) * TILE;
+        let satan_pos = Vec2::new(satan.x as f32, satan.y as f32) * TILE;
         assert_eq!(last.len(), 1, "{}", mission.id);
-        assert!(last[0].distance(satan) < 64.0, "{}: {last:?}", mission.id);
+        assert!(
+            last[0].distance(satan_pos) < 64.0,
+            "{}: {last:?}",
+            mission.id
+        );
     }
-    assert_eq!(without_satan, 12);
+    assert_eq!(without_heli, 16);
 }
 
 #[test]

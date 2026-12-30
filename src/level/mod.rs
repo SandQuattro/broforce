@@ -110,13 +110,14 @@ impl Default for LevelMeta {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TriggerKind {
     Area,
     OnScreen,
     Time,
-    /// The end of the unit in the cell.
-    Entity,
+    /// `TriggerType.Entity`: fires when any of the tagged doodads at these
+    /// cells dies or is destroyed (`Trigger.cs:96-123`).
+    Entity(Vec<(i32, i32)>),
     /// `TriggerType.CheckTerrain`: fires when any cell in `bottom_left..=upper_right`
     /// flips solid state from its initial value (`is_terrain_empty`: solid -> empty;
     /// `!is_terrain_empty`: empty -> solid).
