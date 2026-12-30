@@ -775,6 +775,7 @@ pub struct ExtractionMenu<'w> {
     pub unlocks: Option<Res<'w, BroUnlocks>>,
     pub progress: Option<ResMut<'w, CampaignProgress>>,
     pub flight: Option<ResMut<'w, Flight>>,
+    pub credits: Option<ResMut<'w, crate::credits::Credits>>,
     pub journey: Option<ResMut<'w, Journey>>,
 }
 
@@ -987,12 +988,26 @@ enum FadeMode {
 }
 
 fn finish_level_silently(menu: &mut ExtractionMenu, fail: &mut MissionFail) {
+    let is_white_house = menu
+        .campaign
+        .as_deref()
+        .is_some_and(|c| c.territory() == crate::level::Territory::WhiteHouse);
     if let (Some(progress), Some(campaign)) =
         (menu.progress.as_deref_mut(), menu.campaign.as_deref())
     {
         progress.mark_completed(campaign.index);
+        if is_white_house
+            && let Some(journey) = menu.journey.as_deref_mut()
+            && journey.is_on
+        {
+            journey.freed = Some(campaign.territory());
+        }
     }
     fail.active = false;
+    if is_white_house && let Some(credits) = menu.credits.as_deref_mut() {
+        credits.is_due = true;
+        return;
+    }
     menu.go_on(fail);
 }
 

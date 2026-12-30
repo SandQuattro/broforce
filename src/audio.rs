@@ -1451,7 +1451,8 @@ pub fn update_music(
     let shows = |wanted| screen.as_deref() == Some(&wanted);
     let on_menu = shows(GameScreen::MainMenu);
     // They bring their own music.
-    let on_the_way = shows(GameScreen::Flight) || shows(GameScreen::Map);
+    let on_the_way =
+        shows(GameScreen::Flight) || shows(GameScreen::Map) || shows(GameScreen::Credits);
     let near_boss = !on_menu
         && (kopter_q.iter().any(|k| !k.dead && k.alerted)
             || player_q.single().ok().is_some_and(|ptf| {
