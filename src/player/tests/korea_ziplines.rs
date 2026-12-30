@@ -177,6 +177,10 @@ fn south_korea_world_map_plays_ziplines_before_sky_fortress_boss() {
         .iter()
         .position(|m| m.id == "level_grenadier_pit")
         .unwrap();
+    let quiet_city = CAMPAIGN_MISSIONS
+        .iter()
+        .position(|m| m.id == "level_quiet_city")
+        .unwrap();
     let boss = CAMPAIGN_MISSIONS
         .iter()
         .position(|m| m.id == "level_skyfortress")
@@ -199,6 +203,11 @@ fn south_korea_world_map_plays_ziplines_before_sky_fortress_boss() {
         Some(grenadier_pit)
     );
     progress.mark_completed(grenadier_pit);
+    assert_eq!(
+        next_mission(Territory::SouthKorea, &progress),
+        Some(quiet_city)
+    );
+    progress.mark_completed(quiet_city);
     assert_eq!(next_mission(Territory::SouthKorea, &progress), Some(boss));
     progress.mark_completed(boss);
     assert_eq!(next_mission(Territory::SouthKorea, &progress), None);

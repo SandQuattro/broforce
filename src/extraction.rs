@@ -924,11 +924,35 @@ pub fn update_extraction(
     }
 }
 
-/// `Fader`: the share of the black picture.
+/// `Fader`: black screen overlay progress (`alpha`) and current mode.
 #[derive(Component)]
-pub struct LevelFade(f32);
+pub struct LevelFade {
+    alpha: f32,
+    mode: FadeMode,
+}
 
-/// `LevelEventActionType.GoToLevelSilent`: the next level without a victory.
+#[derive(Clone, Copy, PartialEq)]
+enum FadeMode {
+    /// `Fader.FadeSolid(2f)`: fades to black at 2.0/s, then exits silently.
+    Leave,
+    /// `Fader.FadeToBlack(duration)`: fades 0 -> 1 over `duration` s and holds black.
+    ToBlack { duration: f32 },
+    /// `Fader.FadeFromBlack(duration)`: fades 1 -> 0 over `duration` s and despawns.
+    FromBlack { duration: f32 },
+}
+
+fn finish_level_silently(menu: &mut ExtractionMenu, fail: &mut MissionFail) {
+    if let (Some(progress), Some(campaign)) =
+        (menu.progress.as_deref_mut(), menu.campaign.as_deref())
+    {
+        progress.mark_completed(campaign.index);
+    }
+    fail.active = false;
+    menu.go_on(fail);
+}
+
+/// `LevelEventActionType.GoToLevelSilent (6)`, `LevelEndSuccessSilent (7)`,
+/// `FadeFromBlack (26)`, and `FadeToBlack (27)`.
 pub fn leave_level(
     time: Res<Time>,
     mut commands: Commands,
@@ -936,31 +960,92 @@ pub fn leave_level(
     mut menu: ExtractionMenu,
     mut fail: ResMut<MissionFail>,
     camera: Query<Entity, With<ParallaxCamera>>,
-    mut fades: Query<(&mut LevelFade, &mut Sprite)>,
+    mut fades: Query<(Entity, &mut LevelFade, &mut Sprite)>,
 ) {
-    let is_called = cues.read().filter(|cue| cue.kind == 6).count() > 0;
-    let Ok((mut fade, mut black)) = fades.single_mut() else {
-        if is_called && let Ok(camera) = camera.single() {
+    let mut next_mode: Option<(FadeMode, Option<f32>)> = None;
+    let mut finish_now = false;
+    for cue in cues.read() {
+        match cue.kind {
+            // `GoToLevelSilent`: fade solid at 2.0/s and advance silently.
+            6 => next_mode = Some((FadeMode::Leave, None)),
+            // `LevelEndSuccessSilent`: instant completion when `transitionInstantly`
+            // is set (`arg != 0`), otherwise fade solid at 2.0/s and advance silently.
+            7 => {
+                if cue.arg != 0 {
+                    finish_now = true;
+                } else {
+                    next_mode = Some((FadeMode::Leave, None));
+                }
+            }
+            // `FadeFromBlack`: `arg` is duration in ms (`info.value1 * 1000`).
+            26 => {
+                let duration = (cue.arg.max(0) as f32) / 1000.0;
+                next_mode = Some((FadeMode::FromBlack { duration }, Some(1.0)));
+            }
+            // `FadeToBlack`: `arg` is duration in ms (`info.value1 * 1000`).
+            27 => {
+                let duration = (cue.arg.max(0) as f32) / 1000.0;
+                let start = if duration <= 0.0 { 1.0 } else { 0.0 };
+                next_mode = Some((FadeMode::ToBlack { duration }, Some(start)));
+            }
+            _ => {}
+        }
+    }
+    if finish_now {
+        finish_level_silently(&mut menu, &mut fail);
+        return;
+    }
+
+    let Ok((entity, mut fade, mut black)) = fades.single_mut() else {
+        if let Some((mode, start_alpha)) = next_mode
+            && let Ok(camera) = camera.single()
+        {
+            let alpha = start_alpha.unwrap_or(0.0);
             commands.spawn((
-                LevelFade(0.0),
-                Sprite::from_color(Color::NONE, Vec2::new(800.0, 600.0)),
+                LevelFade { alpha, mode },
+                Sprite::from_color(Color::BLACK.with_alpha(alpha), Vec2::new(800.0, 600.0)),
                 Transform::from_xyz(0.0, 0.0, 600.0),
                 ChildOf(camera),
             ));
         }
         return;
     };
-    // `Fader.FadeSolid(2f)`.
-    fade.0 += 2.0 * time.delta_secs();
-    black.color = Color::BLACK.with_alpha(fade.0.min(1.0));
-    if fade.0 >= 1.0 {
-        if let (Some(progress), Some(campaign)) =
-            (menu.progress.as_deref_mut(), menu.campaign.as_deref())
-        {
-            progress.mark_completed(campaign.index);
+    if let Some((mode, start_alpha)) = next_mode {
+        fade.mode = mode;
+        if let Some(alpha) = start_alpha {
+            fade.alpha = alpha;
         }
-        fail.active = false;
-        menu.go_on(&mut fail);
+    }
+
+    let dt = time.delta_secs();
+    match fade.mode {
+        FadeMode::Leave => {
+            // `Fader.FadeSolid(2f)`.
+            fade.alpha += 2.0 * dt;
+            black.color = Color::BLACK.with_alpha(fade.alpha.min(1.0));
+            if fade.alpha >= 1.0 {
+                finish_level_silently(&mut menu, &mut fail);
+            }
+        }
+        FadeMode::ToBlack { duration } => {
+            if duration > 0.0 {
+                fade.alpha = (fade.alpha + dt / duration).min(1.0);
+            } else {
+                fade.alpha = 1.0;
+            }
+            black.color = Color::BLACK.with_alpha(fade.alpha);
+        }
+        FadeMode::FromBlack { duration } => {
+            if duration > 0.0 {
+                fade.alpha = (fade.alpha - dt / duration).max(0.0);
+            } else {
+                fade.alpha = 0.0;
+            }
+            black.color = Color::BLACK.with_alpha(fade.alpha);
+            if fade.alpha <= 0.0 {
+                commands.entity(entity).despawn();
+            }
+        }
     }
 }
 
@@ -1234,6 +1319,58 @@ mod tests {
                 .resource::<crate::menu::MenuState>()
                 .keep_bro_on_restart
         );
+    }
+
+    #[test]
+    fn fade_to_black_from_black_and_silent_success_match_original_fader() {
+        let mut app = App::new();
+        let mut time = Time::<()>::default();
+        time.advance_by(Duration::from_secs_f32(0.1));
+        app.insert_resource(time);
+        app.insert_resource(MissionFail::default());
+        app.insert_resource(CampaignProgress::default());
+        app.insert_resource(crate::level::CampaignState { index: 0 });
+        app.insert_resource(crate::menu::MenuState::default());
+        app.insert_resource(Flight::default());
+        app.insert_resource(Journey::default());
+        app.add_message::<LevelCue>();
+        app.add_systems(Update, leave_level);
+        app.world_mut().spawn(ParallaxCamera);
+
+        let alpha = |app: &mut App| {
+            let world = app.world_mut();
+            let mut q = world.query_filtered::<&Sprite, With<LevelFade>>();
+            q.iter(world).next().map(|s| s.color.alpha())
+        };
+
+        // FadeToBlack(500ms): fades 0 -> 1 over 0.5s and holds black without leaving.
+        app.world_mut()
+            .write_message(LevelCue { kind: 27, arg: 500 });
+        app.update();
+        assert_eq!(alpha(&mut app), Some(0.0));
+        for _ in 0..3 {
+            app.update();
+        }
+        assert!((alpha(&mut app).unwrap() - 0.6).abs() < 0.01);
+        for _ in 0..4 {
+            app.update();
+        }
+        assert_eq!(alpha(&mut app), Some(1.0));
+        assert!(!app.world().resource::<MissionFail>().restart);
+
+        // FadeFromBlack(200ms): fades 1 -> 0 over 0.2s and despawns overlay.
+        app.world_mut()
+            .write_message(LevelCue { kind: 26, arg: 200 });
+        app.update();
+        assert!((alpha(&mut app).unwrap() - 0.5).abs() < 0.01);
+        app.update();
+        assert_eq!(alpha(&mut app), None);
+
+        // LevelEndSuccessSilent(instant=1): completes & advances immediately.
+        app.world_mut().write_message(LevelCue { kind: 7, arg: 1 });
+        app.update();
+        assert!(app.world().resource::<MissionFail>().restart);
+        assert!(app.world().resource::<CampaignProgress>().is_completed(0));
     }
 
     #[test]

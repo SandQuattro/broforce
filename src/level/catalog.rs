@@ -279,6 +279,13 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::SouthKorea,
         stage: 2,
     },
+    CampaignMission {
+        id: "level_quiet_city",
+        display_name: "33. QUIET CITY",
+        file: "levels/level_quiet_city.full",
+        territory: Territory::SouthKorea,
+        stage: 3,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

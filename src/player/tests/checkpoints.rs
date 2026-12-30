@@ -247,7 +247,7 @@ fn a_portal_opens_at_the_last_checkpoint_of_hell() {
     assert!(is_reached(&mut app) && portals(&mut app).is_empty());
 }
 
-/// In the city there is one Satan more long before the last checkpoint, and ten
+/// In the city there is one Satan more long before the last checkpoint, and eleven
 /// missions end without a helicopter.
 #[test]
 fn the_last_checkpoint_of_a_mission_is_the_one_that_satan_guards() {
@@ -280,7 +280,7 @@ fn the_last_checkpoint_of_a_mission_is_the_one_that_satan_guards() {
         assert_eq!(last.len(), 1, "{}", mission.id);
         assert!(last[0].distance(satan) < 64.0, "{}: {last:?}", mission.id);
     }
-    assert_eq!(without_satan, 10);
+    assert_eq!(without_satan, 11);
 }
 
 #[test]
