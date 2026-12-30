@@ -174,6 +174,24 @@ impl Vomit {
         let tf = Transform::from_translation(at.extend(Z_ENEMY_BULLET));
         commands.spawn((drop, sprite, tf));
     }
+
+    /// `Slime Vomit Drop` fired by `AlienGiantBossSandworm`.
+    pub fn spit(commands: &mut Commands, sprites: Option<&DoodadSprites>, at: Vec2, vel: Vec2) {
+        let drop = Vomit {
+            vel,
+            cover: COVER_DAMAGE,
+            age: 0.0,
+            trail: 0.0,
+        };
+        let image = sprites.map(|s| s.vomit.clone()).unwrap_or_default();
+        let sprite = Sprite {
+            image,
+            rect: Some(frame_rect(0, 0, TILE)),
+            ..default()
+        };
+        let tf = Transform::from_translation(at.extend(Z_ENEMY_BULLET));
+        commands.spawn((drop, sprite, tf));
+    }
 }
 
 /// The body of a boomer, which bursts.

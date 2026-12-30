@@ -28,6 +28,7 @@ pub enum Territory {
     America,
     Panama,
     Congo,
+    Hawaii,
     Amazon,
     Ukraine,
 }
@@ -518,6 +519,41 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         file: "levels/level_kz_boss.full",
         territory: Territory::Kazakhstan,
         stage: 3,
+    },
+    CampaignMission {
+        id: "level_hi_sawblades",
+        display_name: "67. SAWBLADES AND ALIENS",
+        file: "levels/level_hi_sawblades.full",
+        territory: Territory::Hawaii,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_hi_melters",
+        display_name: "68. MELTERS INTRO",
+        file: "levels/level_hi_melters.full",
+        territory: Territory::Hawaii,
+        stage: 1,
+    },
+    CampaignMission {
+        id: "level_hi_broodworms",
+        display_name: "69. BROOD WORMS 2.0",
+        file: "levels/level_hi_broodworms.full",
+        territory: Territory::Hawaii,
+        stage: 2,
+    },
+    CampaignMission {
+        id: "level_hi_worm_diving",
+        display_name: "70. WORM DIVING",
+        file: "levels/level_hi_worm_diving.full",
+        territory: Territory::Hawaii,
+        stage: 3,
+    },
+    CampaignMission {
+        id: "level_hi_worm_boss",
+        display_name: "71. WORM BOSS BIG",
+        file: "levels/level_hi_worm_boss.full",
+        territory: Territory::Hawaii,
+        stage: 4,
     },
 ];
 

@@ -59,6 +59,7 @@ TERRITORIES = [
     ("ukraineTerrain", "Ukraine"),
     ("panamaTerrain", "Panama"),
     ("congoTerrain", "Congo"),
+    ("hawaiiTerrain", "Hawaii"),
     ("amazonTerrain", "Amazon"),
     ("hellTerrain", "America"),
 ]
@@ -66,7 +67,6 @@ TERRITORIES = [
 # waits for Hell and not for a turn.
 MISSING = [
     "philippinesTerrain",
-    "hawaiiTerrain",
 ]
 
 # The figures that move by clips: the mesh, the paths of the moving parts, and
@@ -914,8 +914,8 @@ def write_table(
     lines += [
         "];",
         "",
-        "/// `becomeTerrorBaseAtTurn` of the story territories that the port lacks:",
-        "/// the Philippines and Hawaii.",
+        "/// `becomeTerrorBaseAtTurn` of the story territory that the port lacks:",
+        "/// the Philippines.",
         f"pub const MISSING_TURNS: [u32; {len(turns)}] = {turns};",
         "",
         "/// The sounds with variants, `<name>_<n>.wav`.",

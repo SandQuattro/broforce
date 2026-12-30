@@ -3,8 +3,10 @@
 mod alien_heart;
 mod alien_turrets;
 mod boss_tank;
+mod brood_worm;
 mod elevators;
 mod giant_elevator;
+mod hawaii_worms;
 mod mammoth;
 mod mech;
 mod rail_boss;
@@ -34,10 +36,19 @@ pub use boss_tank::{
     update_boss_tank,
 };
 #[cfg(test)]
+pub use brood_worm::BROOD_WORM_HEALTH;
+pub use brood_worm::{BroodWorm, draw_brood_worms, strike_brood_worms, update_brood_worms};
+#[cfg(test)]
 pub use elevators::Wires;
 pub use elevators::{Elevator, press_elevator_buttons, run_elevators};
 pub use giant_elevator::{
     GiantElevator, floor_top_at as giant_elevator_floor_top, press_elevator, run_giant_elevator,
+};
+#[cfg(test)]
+pub use hawaii_worms::GIANT_BOSS_MAX_HP;
+pub use hawaii_worms::{
+    AlienGiantBossSandworm, AlienGiantSandWorm, strike_giant_boss_worms, update_giant_boss_worms,
+    update_giant_sandworms,
 };
 pub use mammoth::{MammothTankBoss, update_mammoth_tank};
 pub use mech::{MechState, MookMech, PilotedMech, update_pilotable_mechs};
@@ -73,7 +84,12 @@ pub struct InteractiveSprites {
     pub down_bubble: Handle<Image>,
     pub wall_of_guns: Handle<Image>,
     pub wall_of_guns_destroyed: Handle<Image>,
+    pub sandworm_face: Handle<Image>,
     pub sandworm_body: Handle<Image>,
+    pub brood_worm_head: Handle<Image>,
+    pub brood_worm_body: Handle<Image>,
+    pub brood_worm_destroyed: Handle<Image>,
+    pub sandworm_body_destroyed: Handle<Image>,
     pub mammoth_tank: Handle<Image>,
     pub alien_heart_elevator: Handle<Image>,
     pub alien_heart_elevator_damaged: Handle<Image>,
@@ -124,7 +140,12 @@ impl InteractiveSprites {
             down_bubble: opt("biomes/interactive/down_bubble.rgba", images),
             wall_of_guns: opt("biomes/interactive/wall_of_guns.rgba", images),
             wall_of_guns_destroyed: opt("biomes/interactive/wall_of_guns_destroyed.rgba", images),
+            sandworm_face: opt("biomes/interactive/sandworm_face.rgba", images),
             sandworm_body: opt("biomes/interactive/sandworm_body.rgba", images),
+            brood_worm_head: opt("biomes/interactive/brood_worm_head.rgba", images),
+            brood_worm_body: opt("biomes/interactive/brood_worm_body.rgba", images),
+            brood_worm_destroyed: opt("biomes/interactive/brood_worm_destroyed.rgba", images),
+            sandworm_body_destroyed: opt("biomes/interactive/sandworm_body_destroyed.rgba", images),
             mammoth_tank: opt("biomes/interactive/mammoth_tank.rgba", images),
             alien_heart_elevator: opt("biomes/interactive/alien_heart_elevator.rgba", images),
             alien_heart_elevator_damaged: opt(
@@ -292,9 +313,38 @@ pub fn spawn_interactive_and_bosses(
                 let z = next_z(Z_MECH, &mut seq);
                 mech::spawn(commands, sprites, grid, pos, z);
             }
-            44 => {
+            44 if d.variation == 0 => {
                 let z = next_z(Z_BOSS_BIG, &mut seq);
                 sandworm::spawn(commands, sprites, grid, pos, z);
+            }
+            44 if d.variation == 1 || d.variation == 2 => {
+                brood_worm::spawn(
+                    commands,
+                    sprites,
+                    grid,
+                    (d.x, d.y),
+                    pos,
+                    d.variation == 2,
+                    seq,
+                );
+                seq += 1;
+            }
+            44 if d.variation == 3 || d.variation == 4 => {
+                let z_off = (seq as f32) * 0.005;
+                seq += 1;
+                hawaii_worms::spawn_giant_worm(commands, sprites, pos, d.variation, z_off);
+            }
+            44 if d.variation == 5 => {
+                let z_off = (seq as f32) * 0.005;
+                seq += 1;
+                hawaii_worms::spawn_giant_boss_worm(
+                    commands,
+                    sprites,
+                    grid,
+                    (d.x, d.y),
+                    pos,
+                    z_off,
+                );
             }
             9 if d.variation == 0 => {
                 let z = next_z(Z_BOSS_BIG, &mut seq);

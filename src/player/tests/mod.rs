@@ -78,6 +78,8 @@ mod grenadier_intro;
 mod grenadier_pit;
 mod ground;
 mod hanging;
+mod hawaii;
+mod hawaii_worms;
 mod hearing;
 mod helicopter;
 mod hell_air;

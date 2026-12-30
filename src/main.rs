@@ -148,11 +148,12 @@ use boss_cutscene::{
 };
 use boss_strikes::strike_bulks;
 use bosses::{
-    InteractiveSprites, PilotedMech, press_elevator, press_elevator_buttons, run_elevators,
-    run_giant_elevator, spawn_interactive_and_bosses, strike_alien_heart, strike_alien_turrets,
-    update_alien_heart, update_alien_turrets, update_boss_airstrike_rockets, update_boss_tank,
-    update_mammoth_tank, update_pilotable_mechs, update_rail_boss, update_sandworm,
-    update_walls_of_guns,
+    InteractiveSprites, PilotedMech, draw_brood_worms, press_elevator, press_elevator_buttons,
+    run_elevators, run_giant_elevator, spawn_interactive_and_bosses, strike_alien_heart,
+    strike_alien_turrets, strike_brood_worms, strike_giant_boss_worms, update_alien_heart,
+    update_alien_turrets, update_boss_airstrike_rockets, update_boss_tank, update_brood_worms,
+    update_giant_boss_worms, update_giant_sandworms, update_mammoth_tank, update_pilotable_mechs,
+    update_rail_boss, update_sandworm, update_walls_of_guns,
 };
 use brotality::{Brotality, run_brotality};
 use cars::run_cars;
@@ -501,7 +502,12 @@ fn main() {
                                 open_parachutes,
                             )
                                 .chain(),
-                            strike_bone_worms,
+                            (
+                                strike_bone_worms,
+                                strike_brood_worms,
+                                strike_giant_boss_worms,
+                            )
+                                .chain(),
                             (strike_saw_blades, strike_bones).chain(),
                             strike_beehives,
                             (
@@ -597,6 +603,8 @@ fn main() {
                         update_pilotable_mechs,
                         (
                             update_sandworm,
+                            update_giant_sandworms,
+                            update_giant_boss_worms,
                             update_mammoth_tank,
                             update_boss_tank,
                             update_boss_airstrike_rockets,
@@ -608,6 +616,8 @@ fn main() {
                             leap_flame_worms,
                             raise_bone_worms,
                             draw_bone_worms,
+                            update_brood_worms,
+                            draw_brood_worms,
                             (fly_fireballs, mark_falls).chain(),
                             (fight_satan, update_health_bar, grow_fields, draw_fields).chain(),
                             (

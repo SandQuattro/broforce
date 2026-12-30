@@ -1879,26 +1879,27 @@ mod tests {
     fn hell_and_the_aliens_come_again_with_every_map() {
         let mut app = map_after_liberation_of(Territory::Amazon);
         hear_the_news(&mut app);
-        let again = |app: &mut App, territory: Territory| {
+        let again = |app: &mut App, open: &[Territory]| {
             let mut journey = *app.world().resource::<Journey>();
             journey.seen = Some(app.world().resource::<Globe>().states);
             let missions = app.world().resource::<CampaignProgress>();
             let missions = missions.completed_missions.clone();
             let mut app = map_on_the_way(missions, journey);
             assert!(!watcher(&mut app).follows());
-            assert_eq!(count::<Icon>(&mut app), 1);
-            let terror_before = TERRITORIES[index_of(territory)].terror;
+            assert_eq!(count::<Icon>(&mut app), open.len());
+            let terror_before: u32 = open.iter().map(|&t| TERRITORIES[index_of(t)].terror).sum();
             assert_eq!(terror(&mut app), terror_before);
             app
         };
-        let mut hell = again(&mut app, Territory::America);
+        let mut hell = again(&mut app, &[Territory::America]);
         frames(&mut hell, 1.5);
         assert!(sees(&mut hell, Territory::America));
 
         let mut app = map_after_liberation_of(Territory::Panama);
         hear_the_news(&mut app);
-        let mut congo = again(&mut app, Territory::Congo);
+        let mut congo = again(&mut app, &[Territory::Congo, Territory::Hawaii]);
         assert!(land(&mut congo, Territory::Congo).is_ok());
+        assert!(land(&mut congo, Territory::Hawaii).is_ok());
         frames(&mut congo, 1.1);
         assert!(watcher(&mut congo).follows());
     }
