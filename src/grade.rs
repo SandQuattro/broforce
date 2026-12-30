@@ -41,6 +41,8 @@ pub enum Lut {
     Lightning,
     DampCaveCity,
     Factory,
+    CityNight,
+    TimeSlow,
 }
 
 /// On a camera whose picture gets other colours.

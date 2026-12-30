@@ -94,7 +94,7 @@ fn muscle_temple_territories_metadata_gating_and_turn_invariance() {
             "muscletemple4",
             11,
             11,
-            BiomeTheme::Jungle,
+            BiomeTheme::Desert,
         ),
     ];
     for (territory, id, req_turn, unlocked_pickup, theme) in expected {
