@@ -30,9 +30,10 @@ pub use collision::{
     sweep_solid_centered,
 };
 pub use crates::{
-    AMMO_CRATE, BarrelPhase, BarrelPushState, ExplosiveCook, FallingBlock, LadderLook, Loose,
-    Rolled, RollingBarrel, SUPPLY_CRATE_BASE, WIDE_AMMO_CRATE, WideCrate, is_barrel_supported,
-    loose_sprite, quarter_turns, shake_loose_blocks, spawn_rolling_barrel, warning_sprite,
+    AMMO_CRATE, BarrelPhase, BarrelPushState, ExplosiveCook, FLEX_CRATE_BASE, FallingBlock,
+    LadderLook, Loose, Rolled, RollingBarrel, SUPPLY_CRATE_BASE, WIDE_AMMO_CRATE, WideCrate,
+    is_barrel_supported, loose_sprite, quarter_turns, shake_loose_blocks, spawn_rolling_barrel,
+    warning_sprite,
 };
 #[cfg(test)]
 pub use crates::{EXPLOSIVE_CRATE, HELL_CHANDELIER};

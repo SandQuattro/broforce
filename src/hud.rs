@@ -25,6 +25,10 @@ pub struct HudAvatar;
 #[derive(Component)]
 pub struct HudGrenadePip(pub usize);
 
+/// `Flex Power Icon` (`PlayerHUDPrefab`): displays the active Muscle Temple Flex Power.
+#[derive(Component)]
+pub struct HudFlexIcon;
+
 #[derive(Component)]
 pub struct HudLivesText;
 
@@ -120,6 +124,18 @@ pub fn spawn_hud(
                 },
             ));
         }
+        // `Flex Power Icon` (`PlayerHUDPrefab`): 24x24 * K icon to the right of the
+        // grenade pips showing the active Muscle Temple Flex Power (`Flex Power Icon`, 4×32×32).
+        parent.spawn((
+            Sprite {
+                image: sprites.white.clone(),
+                custom_size: Some(Vec2::splat(24.0 * K)),
+                ..default()
+            },
+            Transform::from_xyz(-106.0 * K, -110.5 * K, 505.0),
+            HudFlexIcon,
+            Visibility::Hidden,
+        ));
         // `Player2 text lives`: TextMesh "LIVES 1" (04B_11 at 8px = 40x5).
         parent.spawn((
             Sprite {
@@ -229,12 +245,17 @@ pub fn update_top_text(
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub fn update_hud_pips(
     hud: Option<Res<HudSprites>>,
     supply: Option<Res<crate::ammo_box::SupplySprites>>,
     buffs: Option<Res<crate::player::ActiveSpecialBuffs>>,
     player: Query<&Player>,
-    mut pips: Query<(&HudGrenadePip, &mut Visibility, &mut Sprite)>,
+    mut pips: Query<(&HudGrenadePip, &mut Visibility, &mut Sprite), Without<HudFlexIcon>>,
+    mut flex_icon: Query<
+        (&mut Visibility, &mut Sprite),
+        (With<HudFlexIcon>, Without<HudGrenadePip>),
+    >,
 ) {
     let Ok(player) = player.single() else {
         return;
@@ -266,6 +287,21 @@ pub fn update_hud_pips(
             {
                 sprite.image = h.grenade.clone();
             }
+        }
+    }
+    let flex_power = buffs.as_deref().and_then(|b| b.flex.power);
+    for (mut vis, mut sprite) in &mut flex_icon {
+        if let Some(power) = flex_power {
+            *vis = Visibility::Inherited;
+            if let Some(s) = supply.as_deref()
+                && sprite.image != s.flex_power_icon
+            {
+                sprite.image = s.flex_power_icon.clone();
+            }
+            let col = power.hud_frame() as f32;
+            sprite.rect = Some(Rect::new(col * 32.0, 0.0, (col + 1.0) * 32.0, 32.0));
+        } else {
+            *vis = Visibility::Hidden;
         }
     }
 }

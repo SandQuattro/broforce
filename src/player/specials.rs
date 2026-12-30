@@ -2365,7 +2365,8 @@ pub(super) fn execute_special_release(
                 let sign = player.facing.signum();
                 let supply = fb.supply.as_deref().cloned();
                 match drop {
-                    crate::ammo_box::SupplyDrop::Standard => {}
+                    crate::ammo_box::SupplyDrop::Standard
+                    | crate::ammo_box::SupplyDrop::Flex(_) => {}
                     crate::ammo_box::SupplyDrop::TimeSlow => {
                         if let Some(ts) = fb.time_slow.as_deref_mut() {
                             ts.timer = ts.timer.max(1.2);

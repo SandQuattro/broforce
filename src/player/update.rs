@@ -101,7 +101,11 @@ pub fn update_player(
     {
         if let Some(b) = fb.buffs.as_deref_mut() {
             bros::burt_brommer::despawn_markers(&mut commands, &mut b.burt_brommer);
-            b.clear_modes();
+            if life.as_deref().is_some_and(|l| l.dead) {
+                b.clear_modes();
+            } else {
+                b.clear_modes_preserving_flex();
+            }
         }
         player.using_special = false;
         player.special_thrown = false;
@@ -516,16 +520,66 @@ pub fn update_player(
         }
     }
     let mut flex_cell = None;
+    let mut flex_golden_burst = false;
+    let mut flex_air_jumped = false;
+    let mut flex_started_tp = false;
+    let mut flex_invuln_active = false;
+    let mut flex_trigger_sfx = false;
+    let teleport_img = fb
+        .supply
+        .as_deref()
+        .map(|s| s.teleport_target.clone())
+        .unwrap_or_default();
     if let Some(b) = fb.buffs.as_deref_mut() {
+        b.flex.tick_timers(&player, t);
+        if real_input.flex_just_pressed {
+            if b.flex.teleport_target.is_some() {
+                b.flex.teleport_confirm = true;
+            } else if !locked
+                && b.flex.power == Some(FlexPower::Teleport)
+                && b.flex.teleport_cooldown <= 0.0
+            {
+                let reticle = flex::spawn_teleport_target(&mut commands, teleport_img, pos);
+                b.flex.teleport_target = Some(reticle);
+                b.flex.teleport_confirm = false;
+                flex_started_tp = true;
+            } else if !locked && flex::try_air_flex_jump(&mut b.flex, &mut player, jump_force) {
+                flex_air_jumped = true;
+            }
+        }
         if b.flex.step(&player, &input, t) {
             b.hug.throw_off();
-            emit_sfx(&mut fb.sfx, Sfx::BroFlex);
+            flex_trigger_sfx = true;
+            flex_golden_burst = b.flex.power == Some(FlexPower::GoldenLight);
         }
+        flex_invuln_active = b.flex.invuln_timer > 0.0;
         let is_busy = throw_frame.is_some()
             || player.using_special
             || melee.as_deref().is_some_and(|m| m.timer > 0.0)
             || bros::melee_running(def.id, b);
         flex_cell = b.flex.body_cell(def.id, &player).filter(|_| !is_busy);
+    }
+    if flex_started_tp {
+        emit_sfx(&mut fb.sfx, Sfx::BroFlex);
+    }
+    if flex_air_jumped {
+        emit_sfx(&mut fb.sfx, Sfx::BroFlex);
+        let dust = puff_dust(DustKind::Land, pos, 0.0, 1.0, false);
+        emit_vfx(&mut fb.vfx, dust);
+    }
+    if flex_trigger_sfx {
+        emit_sfx(&mut fb.sfx, Sfx::BroFlex);
+    }
+    if flex_golden_burst {
+        let img = fb
+            .supply
+            .as_deref()
+            .map(|s| s.golden_light.clone())
+            .unwrap_or_default();
+        flex::spawn_golden_light_burst(&mut commands, img, pos, &mut rng);
+    }
+    if flex_invuln_active {
+        flex::pulse_invulnerability_deflect(&mut fb, pos, player.facing);
     }
     let dredd_tazer_active =
         def.id == 7 && fb.buffs.as_deref().is_some_and(|b| b.dredd_tazer_active);
