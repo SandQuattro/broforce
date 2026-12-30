@@ -228,6 +228,12 @@ pub enum TriggerActionDef {
         cell: (i32, i32),
         function: Call,
     },
+    /// `LevelEventActionType.CallHelicopter`: summons extraction over `(col, row)`.
+    CallHelicopter {
+        delay: f32,
+        col: i32,
+        row: i32,
+    },
 }
 
 /// One target of a `CameraMove`.
@@ -256,7 +262,8 @@ impl TriggerActionDef {
             | Self::Walk { delay, .. }
             | Self::Lives { delay, .. }
             | Self::Orders { delay, .. }
-            | Self::Call { delay, .. } => delay,
+            | Self::Call { delay, .. }
+            | Self::CallHelicopter { delay, .. } => delay,
             Self::Ambush(_) => 0.0,
         }
     }

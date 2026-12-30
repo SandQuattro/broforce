@@ -12,12 +12,16 @@ use bevy::prelude::*;
 use crate::ambush::Ambush;
 use crate::assets::L1TerrainSprites;
 use crate::audio::{Sfx, emit_sfx};
+use crate::beheading::Victim;
 use crate::bombardment::Bombardment;
 use crate::boss_cutscene;
 use crate::bosses::Elevator;
 use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
-use crate::doodads::{Blaze, DoodadSprites, MookKind, spawn_mook_entity, spawn_parachuted_cage};
+use crate::doodads::{
+    Blaze, DoodadSprites, Mook, MookExtra, MookKind, spawn_mook_corpse, spawn_mook_entity,
+    spawn_parachuted_cage,
+};
 use crate::enemies::ground_top_at;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
@@ -384,11 +388,19 @@ pub struct TriggerWorld<'w> {
     pub brotality: Option<Res<'w, Brotality>>,
 }
 
+type QuietVictim = (
+    &'static mut Mook,
+    Option<&'static mut MookExtra>,
+    &'static Transform,
+);
+type NotHeroOrCam = (Without<Player>, Without<ParallaxCamera>);
+
 /// Those whom the events of the level can call.
 #[derive(SystemParam)]
 pub struct Cast<'w, 's> {
     roles: Query<'w, 's, (Entity, &'static Role)>,
     elevators: Query<'w, 's, &'static mut Elevator>,
+    mooks: Query<'w, 's, QuietVictim, NotHeroOrCam>,
 }
 
 impl Cast<'_, '_> {
@@ -757,6 +769,35 @@ pub fn update_triggers(
                             elevator.send_up();
                         }
                     }
+                    Call::QuietDeath => {
+                        if let Ok((mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
+                            && mook.alive
+                        {
+                            mook.alive = false;
+                            if let Some(para) =
+                                extra.as_deref_mut().and_then(|e| e.parachute.take())
+                            {
+                                commands.entity(para).try_despawn();
+                            }
+                            let who = Victim::of(extra.as_deref());
+                            spawn_mook_corpse(
+                                &mut commands,
+                                world.doodad_sprites.as_deref(),
+                                tf.translation.truncate(),
+                                Vec2::ZERO,
+                                mook.facing,
+                                who,
+                                Some(0),
+                            );
+                            commands.entity(mook.gun).try_despawn();
+                            commands.entity(actor).try_despawn();
+                        }
+                    }
+                }
+            }
+            TriggerActionDef::CallHelicopter { col, row, .. } => {
+                if let Some(end) = world.extraction.as_deref_mut() {
+                    end.call_at(Vec2::new(col as f32 * TILE, row as f32 * TILE));
                 }
             }
             TriggerActionDef::Lives { count, .. } => {

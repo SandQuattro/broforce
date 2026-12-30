@@ -65,6 +65,7 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 34 | **Short Bunker** | `33` / `level_short_bunker` | Ukraine Mission 1 (`WM_KazakhstanRainy(mouse)[0]`): `117×75` Forest bunker climb transitioning from `Day` (`Chernobyl`) to `Overcast` + `Drizzle` rain, with 2 `WallOfGuns` turrets (including reversed var 9), 2 `MookDoor`s, a `MookTruck`, zipline, 3 scouts & summit Satan |
 | 35 | **Bunker Islands** | `34` / `level_bunker_islands` | Ukraine Mission 2 (`WM_KazakhstanRainy(mouse)[1]`): `146×147` Forest island bunker chain with 6 linked ziplines, a pilotable **MookMech**, 2 `WallOfGuns` bunkers, Rocket Tank, bouncy tyre, 4 rescue cages & suicide-bomber ambushes (completing Ukraine 4/4) |
 | 36 | **Panama Start** | `35` / `level_panama_start` | Panama Mission 1 (`WM_AlienMission1(mouse)[0]`): `179×76` Jungle village with thatch huts, 2 Jungle villagers, 2 pigs, 3 crucifixes (2 live `Torture DoodadCrucifix` + 1 skeleton), `Overcast` + `Drizzle` rain shift & `"Zoom Crucifix"` Satan cutscene |
+| 37 | **Panama Prelude** | `36` / `level_panama_prelude` | Panama Mission 2 (`WM_AlienMission1(mouse)[1]`): `205×41` Overcast rainy Jungle battlefield aftermath with 35 `QuietDeath` corpses, Vault ruins, 21 boulders, 10 alien worms, `FadeOutMusic`, and `CallHelicopter` extraction trigger |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -114,7 +115,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 2602 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 2604 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```

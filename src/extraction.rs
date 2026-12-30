@@ -181,10 +181,16 @@ impl ExtractionState {
 
     /// `CheckPoint` of the last one.
     pub fn call(&mut self, checkpoint: Vec2) {
+        self.call_at(checkpoint - Vec2::X * 10.0);
+    }
+
+    /// `LevelEventActionType.CallHelicopter`: summons the extraction helicopter
+    /// directly over `point` (`Map.GetBlockCenter(pos)`).
+    pub fn call_at(&mut self, point: Vec2) {
         if self.phase == ExtractionPhase::Inactive {
             self.phase = ExtractionPhase::Called;
             self.order = Some(HeliOrder {
-                pickup: checkpoint - Vec2::X * 10.0,
+                pickup: point,
                 delay: 0.0,
             });
         }
