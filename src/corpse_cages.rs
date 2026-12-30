@@ -117,6 +117,7 @@ pub fn covered_cells(level: &LevelData) -> HashSet<(i32, i32)> {
         .flat_map(|(d, prefab)| (0..prefab.rows).map(|row| (d.x, d.y + row)))
         .chain(hives.map(|d| (d.x, d.y)))
         .chain(level.doodads.iter().flat_map(pit_cells))
+        .chain(crate::hell_temple::covered_cells(level))
         .collect()
 }
 

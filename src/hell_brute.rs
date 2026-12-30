@@ -9,6 +9,7 @@ use crate::doodads::{EnemyClock, HeroPlace, Mook, MookExtra, MookKind, ThrownMoo
 use crate::hanging::{chance, is_frozen};
 use crate::player::SPRITE_OFFSET_Y;
 use crate::player::bros::flame_wall::{HELL_WALL, WallDir, spawn_flame_wall};
+use crate::scenes::Acting;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -47,7 +48,7 @@ impl Brute {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn raise_flames(
     mut commands: Commands,
     time: Res<Time>,
@@ -56,7 +57,10 @@ pub fn raise_flames(
     hero: HeroPlace,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut brutes: Query<(&mut Brute, &mut Mook, &mut MookExtra, &Transform), Without<ThrownMook>>,
+    mut brutes: Query<
+        (&mut Brute, &mut Mook, &mut MookExtra, &Transform),
+        (Without<ThrownMook>, Without<Acting>),
+    >,
 ) {
     if is_frozen(&clock) {
         return;

@@ -13,6 +13,7 @@ use crate::doodads::{
 use crate::hanging::{Strung, cell_of, chance, is_frozen};
 use crate::parallax::TILE;
 use crate::player::{Player, SPRITE_OFFSET_Y, raycast_solid_terrain};
+use crate::scenes::Acting;
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -77,6 +78,8 @@ pub struct Spell {
 pub struct Portal {
     owner: Option<Entity>,
     owner_hp: Option<i32>,
+    kind: MookKind,
+    delay: f32,
     frame: usize,
     time: f32,
     /// The end of `growing`.
@@ -115,7 +118,7 @@ pub fn cast_spells(
             &Transform,
             &mut Sprite,
         ),
-        (Without<ThrownMook>, Without<Strung>),
+        (Without<ThrownMook>, Without<Strung>, Without<Acting>),
     >,
     spells: Query<&Spell>,
     portals: Query<&Portal>,
@@ -360,10 +363,24 @@ pub fn open_portal(
     pos: Vec2,
     owner: Option<Entity>,
 ) {
+    open_portal_with(commands, sprites, pos, owner, MookKind::UndeadBomber, 0.0);
+}
+
+/// `WarlockPortalController.Summon*Portal`: spawns a portal of `kind` after `delay` s.
+pub fn open_portal_with(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    pos: Vec2,
+    owner: Option<Entity>,
+    kind: MookKind,
+    delay: f32,
+) {
     commands.spawn((
         Portal {
             owner,
             owner_hp: None,
+            kind,
+            delay,
             frame: 0,
             time: 0.0,
             open: false,
@@ -378,9 +395,73 @@ pub fn open_portal(
             rect: Some(frame_rect(0, 0, 32.0)),
             ..default()
         },
+        if delay > 0.0 {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        },
         bevy::sprite::Anchor(Vec2::new(0.0, -7.0 / 32.0)),
         Transform::from_translation(pos.extend(Z_ENEMY - 0.6)),
     ));
+}
+
+/// `WarlockPortalController.SpawnPortals`: scans `[col-max..=col+max, row-max..=row+max]`
+/// for solid floors at horizontal distance `>= min_range` with 3 empty cells above and
+/// clear line of sight from `(col, row)`, then opens staggered `WarlockPortal`s spaced
+/// `delay` s apart.
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_portals(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    grid: &TerrainGrid,
+    col: i32,
+    row: i32,
+    trooper_count: u32,
+    suicide_count: u32,
+    max_range: i32,
+    min_range: i32,
+    delay: f32,
+    rng: &mut u32,
+) -> usize {
+    let mut spots: Vec<Vec2> = Vec::new();
+    let origin = Vec2::new(col as f32 * TILE, row as f32 * TILE + 4.0);
+    for i in (col - max_range)..=(col + max_range) {
+        if (col - i).abs() < min_range || i < 0 || i >= grid.width as i32 {
+            continue;
+        }
+        for j in (row - max_range)..=(row + max_range) {
+            if j < 0 || j >= grid.height as i32 || !grid.is_solid(i, j) {
+                continue;
+            }
+            if (j + 1..j + 4).any(|k| grid.is_solid(i, k)) {
+                continue;
+            }
+            let head = Vec2::new(i as f32 * TILE, (j + 4) as f32 * TILE);
+            let way = origin - head;
+            let dist = way.length();
+            if dist <= 1.0 || raycast_solid_terrain(grid, head, way, dist).is_none() {
+                spots.push(Vec2::new(i as f32 * TILE, (j + 1) as f32 * TILE));
+            }
+        }
+    }
+    let mut spawned = 0usize;
+    let mut next_delay = 0.0f32;
+    for (kind, count) in [
+        (MookKind::Undead, trooper_count),
+        (MookKind::UndeadBomber, suicide_count),
+    ] {
+        for _ in 0..count {
+            if spots.is_empty() {
+                break;
+            }
+            let pick = (crate::vfx::next_unit(rng) * spots.len() as f32) as usize % spots.len();
+            let pos = spots.swap_remove(pick);
+            open_portal_with(commands, sprites, pos, None, kind, next_delay);
+            next_delay += delay;
+            spawned += 1;
+        }
+    }
+    spawned
 }
 
 /// `WarlockPortal.Update` and the summoning frames of `MookSuicideUndead`.
@@ -394,7 +475,16 @@ pub fn run_portals(
     sprites: Option<Res<DoodadSprites>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut portals: Query<(Entity, &mut Portal, &Transform, &mut Sprite), Without<Mook>>,
+    mut portals: Query<
+        (
+            Entity,
+            &mut Portal,
+            &Transform,
+            &mut Sprite,
+            &mut Visibility,
+        ),
+        Without<Mook>,
+    >,
     owners: Query<&MookExtra, Without<Lifted>>,
     mut units: Query<
         (&mut Mook, &mut MookExtra, &mut Transform, &mut Sprite),
@@ -405,7 +495,15 @@ pub fn run_portals(
         return;
     };
     let dt = clock.step(&time);
-    for (entity, mut portal, tf, mut sprite) in &mut portals {
+    for (entity, mut portal, tf, mut sprite, mut vis) in &mut portals {
+        if portal.delay > 0.0 {
+            portal.delay -= dt;
+            if portal.delay <= 0.0 {
+                *vis = Visibility::Inherited;
+                emit_sfx(&mut sfx, Sfx::PortalOpen);
+            }
+            continue;
+        }
         let mouth = tf.translation.truncate();
         // `Warlock.Damage`.
         let hp = portal.owner.and_then(|owner| owners.get(owner).ok());
@@ -421,7 +519,7 @@ pub fn run_portals(
         }
 
         if portal.open && portal.unit.is_none() && !portal.dropped {
-            let kind = MookKind::UndeadBomber;
+            let kind = portal.kind;
             let unit = spawn_mook_entity(&mut commands, &doodad_sprites, mouth, kind, false, false);
             commands
                 .entity(unit)

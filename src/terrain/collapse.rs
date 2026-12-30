@@ -363,6 +363,9 @@ fn drop_wide_crate(
     z_seq: u32,
 ) -> bool {
     let wide = grid.crates[index];
+    if grid.chained_crates.contains(&wide.doodad) {
+        return false;
+    }
     // `BoulderBlock.DamageGroundUnderneath`: whatever still holds one half gives
     // way as well, unless it is too hard.
     if let Some(hp) = terrain_hp {

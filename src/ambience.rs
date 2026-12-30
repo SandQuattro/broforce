@@ -76,6 +76,7 @@ fn clips(kind: Ambience) -> &'static [u16] {
         Ambience::City => bro_audio::AMBIENCE_CITY,
         Ambience::BurningJungle => bro_audio::AMBIENCE_BURNING_JUNGLE,
         Ambience::AlienCave => bro_audio::AMBIENCE_ALIEN_CAVE,
+        Ambience::Hell => bro_audio::AMBIENCE_HELL,
         Ambience::HellFire => bro_audio::AMBIENCE_HELL_FIRE,
         Ambience::Rain => bro_audio::AMBIENCE_RAIN,
         Ambience::HeavyRain => bro_audio::AMBIENCE_HEAVY_RAIN,

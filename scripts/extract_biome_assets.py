@@ -137,8 +137,10 @@ def extract_caves() -> int:
 # The fog that the levels of a theme have: list, `DoodadType`, and variations.
 FOGS = {
     "burning_jungle": (("caveFog", 79, (0, 1, 2, 3, 4)),),
-    "hell": (("caveFog", 79, (8,)), ("hellFog", 83, (4,))),
+    "hell": (("caveFog", 79, (2, 4, 5, 6, 8)), ("hellFog", 83, (4, 6, 7, 12))),
 }
+# `parallaxDecorations` of Hell with a `BackgroundChain` (`near`, `mid`).
+CHAINS = (0, 1)
 # `parallaxDecorations` of Hell with a `RainingDenizen`, and the pictures that the near
 # one shows one after another (`AnimateDenizen`).
 DENIZENS = {4: 1, 5: 1, 6: 3}
@@ -155,10 +157,31 @@ def fogs(slug: str):
 
 
 def as_it_hangs(root, picture: Image.Image) -> Image.Image:
-    """`collect_prefab` leaves out the scale of the root. Most of the fog is mirrored."""
+    """`collect_prefab` leaves out the scale of the root and `SpriteSM.color.a`."""
     transform = next(c for c in components(root) if c.type.name == "Transform")
     is_mirrored = transform.read_typetree()["m_LocalScale"]["x"] < 0
-    return ImageOps.mirror(picture) if is_mirrored else picture
+    out = ImageOps.mirror(picture) if is_mirrored else picture
+    alpha = script(root, "pixelDimensions")[1].get("color", {}).get("a", 1.0)
+    if alpha < 0.999:
+        r, g, b, a = out.convert("RGBA").split()
+        a = a.point(lambda v: int(round(v * alpha)))
+        out = Image.merge("RGBA", (r, g, b, a))
+    return out
+
+
+def chains(holder):
+    """`BackgroundChain` of Hell: anchor, link1, and link2 sprites."""
+    for i in CHAINS:
+        root = follow(holder, holder.read_typetree()["parallaxDecorations"][i])
+        comp, chain = script(root, "link1")
+        parts = (
+            ("anchor", root, ("Link 1 Prefab", "Link 2 Prefab")),
+            ("link1", follow(comp, chain["link1"]), ()),
+            ("link2", follow(comp, chain["link2"]), ()),
+        )
+        for part, obj, skip in parts:
+            depth = PROP_DEPTH + script(obj, "pixelDimensions")[1]["offset"]["z"]
+            yield f"chain_{i}_{part}", root, obj, depth, skip
 
 
 def denizens(holder):
@@ -186,7 +209,7 @@ def denizen_strip(child, frames: int, textures: dict[str, Image.Image]) -> Image
 
 
 def extract_sky_things(slug: str, holder) -> list[str]:
-    """The lines of the manifest for the fog and the falling sinners."""
+    """The lines of the manifest for the fog, chains, and falling sinners."""
     lines = []
     for tag, depth, root in fogs(slug):
         [piece] = el1.collect_prefab(root)
@@ -195,6 +218,16 @@ def extract_sky_things(slug: str, holder) -> list[str]:
         w, h = piece["maxx"] - piece["minx"], piece["maxy"] - piece["miny"]
         lines.append(
             f"{tag}_{depth:.1f} {rel} {-w / 2:.1f} {-h / 2:.1f} {w:.1f} {h:.1f} 0.000 0.000"
+        )
+    for tag, root, obj, depth, skip in chains(holder) if slug == "hell" else ():
+        [piece] = el1.collect_prefab(obj, skip_names=skip)
+        rel = f"biomes/{slug}/bg/{tag}.rgba"
+        save_brga(OUT.parent / rel, piece["crop"])
+        w, h = piece["maxx"] - piece["minx"], piece["maxy"] - piece["miny"]
+        chain_tt = script(root, "link1")[1]
+        px, py = float(chain_tt["parallaxXM"]), float(chain_tt["parallaxYM"])
+        lines.append(
+            f"{tag}_{depth:.1f} {rel} {-w / 2:.1f} {-h / 2:.1f} {w:.1f} {h:.1f} {px:.3f} {py:.3f}"
         )
     for tag, root, child, frames in denizens(holder) if slug == "hell" else ():
         strip = denizen_strip(child, frames, {})
@@ -515,6 +548,7 @@ def extract_biome_tiles_and_enemies() -> int:
         ("heavy_shell", "Shell Heavy"),
         # `SawBlade`, its `GibHolderSawBlade`, and `DoodadBeehive` with its rope.
         ("saw_blade", "SawBlades"),
+        ("saw_blade_hell", "SawBlades Hell"),
         ("saw_blade_broken", "SawBlades Broken"),
         ("beehive", "jungle_destructables"),
         ("beehive_rope", "jungle_Beehive_Rope"),
@@ -569,6 +603,12 @@ def extract_biome_tiles_and_enemies() -> int:
         ("villager_denizen_unarmed", "denizenDisarmed_anim"),
         ("villager_denizen_gun", "denizenGun_anim"),
         ("seagull", "SeaGull"),
+        # `HellCrushingWall` (`DoodadType.Trap` var 6) and `Blood Altar` (`DoodadType.Switch` var 1).
+        ("crushing_wall", "CrushingBlocks"),
+        ("blood_altar_base", "Blood Altar Base_Blood_Anim"),
+        ("blood_altar_skull", "AltarSkull"),
+        ("blood_altar_progress", "AltarSkull_BloodRitual_Progress_Anim"),
+        ("blood_altar_anim", "AltarSkull_Blood_Anim_long"),
     ]
     for out_name, tex_name in interactive_textures:
         tex = find_texture(tex_name)

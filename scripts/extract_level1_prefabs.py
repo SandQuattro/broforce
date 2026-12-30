@@ -686,6 +686,17 @@ def main() -> None:
         "cratedoodads_explosive_flash",
         prefab_parallax(root),
     )
+    # `Hell Chandelier 1` (`Themeholder Hell.boulders[4]`, 3×1 hanging `BoulderBlock`).
+    hell_holder = next(
+        objs[THEMEHOLDER_HELL] for objs in R.by_file.values() if THEMEHOLDER_HELL in objs
+    )
+    chand_root = R.resolve(hell_holder, hell_holder.read_typetree()["boulders"][4])
+    add(
+        "CRATE_DOODADS",
+        collect_prefab(chand_root),
+        "hell_boulders_4",
+        prefab_parallax(chand_root),
+    )
 
     # --- Checkpoint pole + flag animation frames ---
     flag_tex = None

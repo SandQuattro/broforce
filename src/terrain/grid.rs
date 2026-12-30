@@ -65,6 +65,9 @@ pub struct TerrainGrid {
     pub cages: Vec<Bars>,
     /// The wide crates that stand.
     pub crates: Vec<WideCrate>,
+    /// Indices (`WideCrate::doodad`) of wide crates suspended by a `ChainAnchor`
+    /// (`Hell Chandelier 1`) until their chain breaks.
+    pub chained_crates: HashSet<usize>,
     pub collapse: Collapse,
     /// The loose blocks that lost their hold, and the seconds until they fall.
     /// A wide crate is in its lower left cell.
@@ -171,6 +174,9 @@ impl TerrainGrid {
                     }
                 }
                 grid.stand_crate(wide);
+                if wide.is_chained() && !grid.is_solid(d.x + 1, d.y - 1) {
+                    grid.chained_crates.insert(wide.doodad);
+                }
             }
             let block = match (d.dtype, d.variation, level.biome_theme()) {
                 // `TyreBlock` among the `outdoorDoodads`.
@@ -662,9 +668,12 @@ impl TerrainGrid {
         let wide = self.crate_at(x, y).map(|i| self.crates[i]);
         let cell = wide.map_or((x, y), |wide| (wide.col, wide.row));
         let is_held = match (wide, self.cells[y][x]) {
-            (Some(wide), _) => wide
-                .cols()
-                .all(|col| is_barrel_supported(self, col, wide.row)),
+            (Some(wide), _) => {
+                self.chained_crates.contains(&wide.doodad)
+                    || wide
+                        .cols()
+                        .all(|col| is_barrel_supported(self, col, wide.row))
+            }
             // Either end of a lying tank holds it.
             (None, 17) => {
                 let far = x as i32 - self.rolled.get(&cell).map_or(0, |r| r.turns.signum());

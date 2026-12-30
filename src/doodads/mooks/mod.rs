@@ -225,7 +225,7 @@ impl MookExtra {
 }
 
 /// `Gib` of an enemy under a heavy load.
-pub(super) fn crush(
+pub(crate) fn crush(
     commands: &mut Commands,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
     who: Victim,

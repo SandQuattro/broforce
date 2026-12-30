@@ -212,6 +212,7 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         }
                         TriggerKind::Entity(cells)
                     }
+                    Some("Altar") => TriggerKind::Altar((bl_c, bl_r)),
                     Some("CheckTerrain") => TriggerKind::CheckTerrain {
                         is_terrain_empty: parts.next() != Some("0"),
                     },
@@ -256,6 +257,7 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         y_range: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
                         alert: parts.next() == Some("1"),
                         truck: parts.next() == Some("1"),
+                        undead: parts.next() == Some("1"),
                     }),
                     "Bombardment" => Some(TriggerActionDef::Bombardment {
                         delay,
@@ -365,6 +367,16 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         delay,
                         col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                         row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
+                    "CallHellPortal" => Some(TriggerActionDef::CallHellPortal {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
+                    "DamageUnit" => Some(TriggerActionDef::DamageUnit {
+                        delay,
+                        cell: cell_of(&mut parts),
+                        damage: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                     }),
                     "SpawnAlien" => {
                         let col = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);

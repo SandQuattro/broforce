@@ -119,11 +119,11 @@ fn a_cage_hangs_on_its_chain_and_carries_the_hero() {
 
 #[test]
 fn only_the_cages_of_hell_are_corpse_cages() {
-    // The beehive, the brazier and the loose chain stay for another time.
+    // The beehive, the brazier (solid in Hell as `BrazierBlock`), and the loose chain are not corpse cages.
     for (theme, variation) in [(1, 2), (HELL, 0), (HELL, 1), (HELL, 4)] {
         let mut app = caged(theme, variation, 3);
         assert_eq!(cage(&mut app), None);
-        assert!(!solid(&app, 3));
+        assert_eq!(solid(&app, 3), (theme, variation) == (HELL, 1));
     }
 }
 

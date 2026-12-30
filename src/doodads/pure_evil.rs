@@ -289,6 +289,25 @@ pub fn update_pure_evil(
                 ai.facing = ai.flee_dir;
                 running = true;
             } else if let Some(deed) = deed {
+                if deed.questions {
+                    emit_sfx(&mut sfx, Sfx::MookConfused);
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::QuestionBubble {
+                            whom: entity,
+                            over: 36.0 - SPRITE_OFFSET_Y,
+                        },
+                    );
+                }
+                if deed.laughs {
+                    emit_sfx(&mut sfx, Sfx::SatanLaugh);
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::AlertBubble {
+                            pos: feet + Vec2::new(0.0, 28.0),
+                        },
+                    );
+                }
                 if (deed.fires || deed.special) && !ai.using_special {
                     ai.start_laughing();
                     emit_sfx(&mut sfx, Sfx::SatanLaugh);

@@ -391,6 +391,41 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::Amazon,
         stage: 4,
     },
+    CampaignMission {
+        id: "level_hell_portal_intro",
+        display_name: "49. PORTAL INTRO",
+        file: "levels/level_hell_portal_intro.full",
+        territory: Territory::America,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_hell_intro_zip",
+        display_name: "50. HELL ZIPLINES",
+        file: "levels/level_hell_intro_zip.full",
+        territory: Territory::America,
+        stage: 1,
+    },
+    CampaignMission {
+        id: "level_hell_tomb",
+        display_name: "51. TOMB OF UNF ZIP",
+        file: "levels/level_hell_tomb.full",
+        territory: Territory::America,
+        stage: 3,
+    },
+    CampaignMission {
+        id: "level_hell_temple",
+        display_name: "52. HELL TEMPLE",
+        file: "levels/level_hell_temple.full",
+        territory: Territory::America,
+        stage: 4,
+    },
+    CampaignMission {
+        id: "level_hell_trench",
+        display_name: "53. TRENCH OF SOULS",
+        file: "levels/level_hell_trench.full",
+        territory: Territory::America,
+        stage: 5,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
