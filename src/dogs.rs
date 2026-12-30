@@ -14,6 +14,7 @@ use crate::hanging::{Strung, cell_of, chance, is_frozen};
 use crate::parallax::TILE;
 use crate::player::bros::macbrover::SachelPackSticky;
 use crate::player::{Grenade, SPRITE_OFFSET_Y, raycast_solid_terrain};
+use crate::scenes::Acting;
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::undead::Undead;
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -189,7 +190,7 @@ pub fn lead_dogs(
             &mut MookExtra,
             &Transform,
         ),
-        (Without<Feast>, Without<Growing>),
+        (Without<Feast>, Without<Growing>, Without<Acting>),
     >,
     corpses: Query<(Entity, &MookCorpse, &Transform), Without<Strung>>,
     launched: Query<(Entity, &Transform), Or<(Added<Grenade>, Added<SachelPackSticky>)>>,

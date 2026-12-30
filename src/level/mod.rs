@@ -118,6 +118,9 @@ pub enum TriggerKind {
     /// `TriggerType.Entity`: fires when any of the tagged doodads at these
     /// cells dies or is destroyed (`Trigger.cs:96-123`).
     Entity(Vec<(i32, i32)>),
+    /// `AltarBase.triggerInfo`: fires when the `BloodAltar` at `(col, row)`
+    /// completes its blood ritual (`AltarBase.Trigger`).
+    Altar((i32, i32)),
     /// `TriggerType.CheckTerrain`: fires when any cell in `bottom_left..=upper_right`
     /// flips solid state from its initial value (`is_terrain_empty`: solid -> empty;
     /// `!is_terrain_empty`: empty -> solid).
@@ -152,6 +155,8 @@ pub enum TriggerActionDef {
         alert: bool,
         /// A truck comes instead of them.
         truck: bool,
+        /// `SpawnMooksActionInfo.spawnUndead`: summons undead via `WarlockPortalController`.
+        undead: bool,
     },
     Ambush(Ambush),
     Bombardment {
@@ -237,6 +242,20 @@ pub enum TriggerActionDef {
         col: i32,
         row: i32,
     },
+    /// `LevelEventActionType.CallHellPortal` (19): spawns `HeroLevelExitPortal`
+    /// offset by `PLACE` from `(col, row)`.
+    CallHellPortal {
+        delay: f32,
+        col: i32,
+        row: i32,
+    },
+    /// `LevelEventActionType.DamageUnit` (23): deals `damage` bullet damage to
+    /// the tagged actor placed at `cell`.
+    DamageUnit {
+        delay: f32,
+        cell: (i32, i32),
+        damage: i32,
+    },
     /// `SpawnResourceAction`: spawns an alien unit at `(col, row)` with `Role((col, row))`.
     SpawnAlien {
         delay: f32,
@@ -295,6 +314,8 @@ impl TriggerActionDef {
             | Self::Orders { delay, .. }
             | Self::Call { delay, .. }
             | Self::CallHelicopter { delay, .. }
+            | Self::CallHellPortal { delay, .. }
+            | Self::DamageUnit { delay, .. }
             | Self::SpawnAlien { delay, .. }
             | Self::Variable { delay, .. }
             | Self::TextDisplayContinuous { delay, .. }

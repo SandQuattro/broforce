@@ -103,6 +103,19 @@ impl Emitter {
             due: 0.0,
         }
     }
+
+    /// `FireSpawner` on `Brazier` (`hangingDoodads[1]` in Hell): `range = 4`,
+    /// `frequency = 0.04`, `fire = true`, `sparks = true`, `y = -4.6 + 9.0 = 4.4`.
+    pub fn brazier_flame() -> Self {
+        Self::new(
+            Fire::Flame {
+                half: 4.0,
+                pause: 0.04,
+                sparks: true,
+            },
+            Vec2::new(0.0, 4.4),
+        )
+    }
 }
 
 /// A particle: a square of one colour, or a puff with a sheet of its life.
@@ -187,6 +200,34 @@ const LAMP_FOOT: f32 = -14.97;
 const LANTERN_HALF: Vec2 = Vec2::new(8.0, 20.0);
 const LANTERN_MIDDLE: Vec2 = Vec2::new(0.0, 1.5);
 
+/// `Wall Mannacle` (`hellDecorations[10]`): mount, 5 alternating chain links, and cuff
+/// from `Torture Devices` (`sprites.torture_devices`).
+const MANACLE_MOUNT: Rect = Rect {
+    min: Vec2::new(63.0, 53.0),
+    max: Vec2::new(68.0, 60.0),
+};
+const MANACLE_LINK_A: Rect = Rect {
+    min: Vec2::new(43.0, 73.0),
+    max: Vec2::new(46.0, 76.0),
+};
+const MANACLE_LINK_B: Rect = Rect {
+    min: Vec2::new(43.0, 69.0),
+    max: Vec2::new(46.0, 72.0),
+};
+const MANACLE_CUFF: Rect = Rect {
+    min: Vec2::new(48.0, 54.0),
+    max: Vec2::new(53.0, 59.0),
+};
+const MANACLE_PARTS: [(Rect, f32, f32); 7] = [
+    (MANACLE_MOUNT, 0.0, 0.0),
+    (MANACLE_LINK_A, -3.9, 1.0),
+    (MANACLE_LINK_B, -5.9, 2.0),
+    (MANACLE_LINK_A, -7.9, 3.0),
+    (MANACLE_LINK_B, -9.9, 4.0),
+    (MANACLE_LINK_A, -11.9, 5.0),
+    (MANACLE_CUFF, -14.9, 6.0),
+];
+
 type NoShot = (Without<Bullet>, Without<EnemyBullet>, Without<Player>);
 
 /// Everything that `ThemeHolder.hellDecorations` places: the air of Hell, its
@@ -201,7 +242,7 @@ pub fn place_decoration(
 ) {
     match (theme, variation) {
         (BiomeTheme::Hell, 1 | 2) => return place_maggot(commands, sprites, pos, variation == 2),
-        (BiomeTheme::Hell, 4) => return fill_pit(commands, sprites, pos, Fluid::Blood),
+        (BiomeTheme::Hell, 4 | 5) => return fill_pit(commands, sprites, pos, Fluid::Blood),
         (BiomeTheme::Hell, 6) => return raise_cross(commands, sprites, pos),
         _ => {}
     }
@@ -262,6 +303,35 @@ fn place_torch(
     // Of its own for every torch in the level.
     let z = Z_DOODAD - 0.5 + pos.x.rem_euclid(4096.0) * 1e-5;
     match variation {
+        10 => {
+            let lantern = Lantern {
+                phase: 1.0,
+                swing: 1.0,
+                rest: 0.0,
+            };
+            commands
+                .spawn((
+                    lantern,
+                    Transform::from_translation(pos.extend(z)),
+                    Visibility::default(),
+                ))
+                .with_children(|chain| {
+                    for (i, (rect, y, weight)) in MANACLE_PARTS.into_iter().enumerate() {
+                        let sprite = Sprite {
+                            image: sprites.torture_devices.clone(),
+                            rect: Some(rect),
+                            custom_size: Some(rect.size()),
+                            ..default()
+                        };
+                        let place = Transform::from_xyz(0.0, y, i as f32 * 1e-6);
+                        if weight > 0.0 {
+                            chain.spawn((Link(weight), sprite, place));
+                        } else {
+                            chain.spawn((sprite, place));
+                        }
+                    }
+                });
+        }
         14 => {
             let col = cell_of(pos.x);
             let row = cell_of(pos.y);

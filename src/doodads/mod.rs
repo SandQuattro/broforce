@@ -77,13 +77,13 @@ pub use mook_mind::{Foe, Nature};
 pub(crate) use mook_spawn::{MOOK_CANOPY, canopy_sprite, spawn_parachute};
 pub use mook_spawn::{spawn_mook_entity, spawn_mook_with_vel};
 pub(crate) use mooks::{
-    MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, settle, trigger_suicide_detonation, unit_in_reach,
-    wall_ahead,
+    MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, crush, settle, trigger_suicide_detonation,
+    unit_in_reach, wall_ahead,
 };
 pub use mooks::{Mook, MookExtra, MookGun, update_mooks};
 pub use pulses::{apply_freeze_pulse, apply_panic_pulses};
 pub(crate) use pulses::{disarm_shield, scare};
-pub use pure_evil::{PureEvil, update_pure_evil};
+pub use pure_evil::{PureEvil, SatanAi, update_pure_evil};
 pub use shocks::{Shock, plasma_after, run_shocks};
 pub(crate) use tear_gas::burst_gas;
 pub use tear_gas::{GAS_GRENADE, run_tear_gas};
@@ -221,6 +221,7 @@ pub struct DoodadSprites {
     pub chain: Handle<Image>,
     pub corpse_cages: Handle<Image>,
     pub saw_blade: Handle<Image>,
+    pub saw_blade_hell: Handle<Image>,
     pub saw_blade_broken: Handle<Image>,
     pub beehive: Handle<Image>,
     pub beehive_rope: Handle<Image>,
@@ -252,6 +253,11 @@ pub struct DoodadSprites {
     pub blood_pool: Handle<Image>,
     pub torture_devices: Handle<Image>,
     pub seagull: Handle<Image>,
+    pub crushing_wall: Handle<Image>,
+    pub blood_altar_base: Handle<Image>,
+    pub blood_altar_skull: Handle<Image>,
+    pub blood_altar_progress: Handle<Image>,
+    pub blood_altar_anim: Handle<Image>,
     pub decor: HashMap<&'static str, Handle<Image>>,
 }
 
@@ -368,6 +374,7 @@ impl DoodadSprites {
             chain: load("hanging/chain.rgba", images),
             corpse_cages: load("hanging/cages.rgba", images),
             saw_blade: load("biomes/interactive/saw_blade.rgba", images),
+            saw_blade_hell: load("biomes/interactive/saw_blade_hell.rgba", images),
             saw_blade_broken: load("biomes/interactive/saw_blade_broken.rgba", images),
             beehive: load("biomes/interactive/beehive.rgba", images),
             beehive_rope: load("biomes/interactive/beehive_rope.rgba", images),
@@ -399,6 +406,11 @@ impl DoodadSprites {
             blood_pool: load("biomes/interactive/blood_pool.rgba", images),
             torture_devices: load("biomes/interactive/torture_devices.rgba", images),
             seagull: load("biomes/interactive/seagull.rgba", images),
+            crushing_wall: load("biomes/interactive/crushing_wall.rgba", images),
+            blood_altar_base: load("biomes/interactive/blood_altar_base.rgba", images),
+            blood_altar_skull: load("biomes/interactive/blood_altar_skull.rgba", images),
+            blood_altar_progress: load("biomes/interactive/blood_altar_progress.rgba", images),
+            blood_altar_anim: load("biomes/interactive/blood_altar_anim.rgba", images),
             decor: sheets()
                 .into_iter()
                 .map(|sheet| (sheet, load(sheet, images)))
@@ -619,6 +631,7 @@ pub fn spawn_doodads(
                     _ => continue,
                 };
                 let mook = spawn_mook_entity(commands, sprites, feet, kind, false, false);
+                commands.entity(mook).insert(role);
                 if kind == MookKind::LostSoul && chance(feet.x + feet.y) > 0.5 {
                     // `AlienMosquito.Start`.
                     let mut mook = commands.entity(mook);
@@ -644,11 +657,16 @@ pub fn spawn_doodads(
                 let theme = level.biome_theme();
                 place_decoration(commands, sprites, grid, theme, d.variation, pos);
             }
+            // `Themeholder Hell.indoorDoodads[3, 4]`: `Maggot Small` and `Maggot`.
+            12 if grid.is_hell && matches!(d.variation, 3 | 4) => {
+                crate::maggots::place_maggot(commands, sprites, pos, d.variation == 3);
+            }
             29 if is_beehive(level, d) => hang_beehive(commands, sprites, grid, pos),
             29 => crate::corpse_cages::spawn_corpse_cage(commands, sprites, grid, level, d),
             _ => {}
         }
     }
+    crate::hell_temple::spawn_hell_temple_doodads(commands, sprites, grid, level);
 }
 
 /// `Satan::Start` snaps Y to `CalculateGroundHeight()` so he stands on the

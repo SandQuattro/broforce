@@ -256,10 +256,12 @@ impl ExplosiveCook {
 }
 
 /// Looks of a [`WideCrate`] among the crate prefabs: first the wooden ones, then the
-/// containers of the City, the boulders, and those of Hell.
+/// containers of the City, the boulders, those of Hell, and `Hell Chandelier 1`.
 pub(super) const CONTAINERS: usize = 5;
 pub(super) const BOULDERS: usize = 7;
 pub(super) const HELL_BOULDERS: usize = 9;
+/// `Themeholder Hell.boulders[4]` (`Hell Chandelier 1`): 3×1 hanging `BoulderBlock`.
+pub const HELL_CHANDELIER: usize = 14;
 
 /// `BoulderBlock`: a wide wooden crate, a container (`DoodadCrate`), or a boulder. It
 /// takes one or two columns and rows, and its cells break, fall and stand together.
@@ -310,6 +312,7 @@ impl WideCrate {
             (11, 5, BiomeTheme::Forest) => SMALL_CRATE,
             (12, 16 | 17, BiomeTheme::City) => CONTAINERS + d.variation as usize - 16,
             (63, 0..=3, BiomeTheme::Hell) => HELL_BOULDERS + d.variation as usize,
+            (63, 4, BiomeTheme::Hell) => HELL_CHANDELIER,
             (63, 0 | 1, _) => BOULDERS + d.variation as usize,
             _ => return None,
         };
@@ -339,15 +342,26 @@ impl WideCrate {
 
     /// `collumnWidth`.
     pub fn width(self) -> usize {
-        if self.is_small() { 1 } else { 2 }
-    }
-
-    pub(super) fn rows(self) -> usize {
-        if (1..CONTAINERS).contains(&self.look) || self.is_small() {
+        if self.look == HELL_CHANDELIER {
+            3
+        } else if self.is_small() {
             1
         } else {
             2
         }
+    }
+
+    pub(super) fn rows(self) -> usize {
+        if (1..CONTAINERS).contains(&self.look) || self.is_small() || self.look == HELL_CHANDELIER {
+            1
+        } else {
+            2
+        }
+    }
+
+    /// Suspended by a `ChainAnchor` (`Hell Chandelier 1`) until the chain snaps.
+    pub fn is_chained(self) -> bool {
+        self.look == HELL_CHANDELIER
     }
 
     /// A small boulder.

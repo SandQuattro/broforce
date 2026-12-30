@@ -25,6 +25,7 @@ from extract_biome_assets import (  # noqa: E402
     BG_FIELDS,
     THEMEHOLDERS,
     as_it_hangs,
+    chains,
     city_props,
     denizen_strip,
     denizens,
@@ -148,6 +149,14 @@ def main() -> None:
                 [piece] = pieces_with(root, swaps(root, weather))
                 picture = as_it_hangs(root, piece["crop"])
                 el1.save_rgba(f"weather/{theme}/{weather}/{tag}.rgba", picture)
+                count += 1
+        for tag, _, obj, _, skip in chains(holder) if theme == "hell" else ():
+            for weather in weathers:
+                textures = swaps(obj, weather)
+                if not textures:
+                    continue
+                [piece] = pieces_with(obj, textures, skip)
+                el1.save_rgba(f"weather/{theme}/{weather}/{tag}.rgba", piece["crop"])
                 count += 1
         for tag, _, child, frames in denizens(holder) if theme == "hell" else ():
             for weather in weathers:

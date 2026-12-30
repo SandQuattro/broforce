@@ -582,8 +582,8 @@ def quick_trigger(d: dict) -> list[str]:
 
 
 # Doodads whose units take the orders of a `CharacterAction`: Satan, the mooks,
-# the aliens, and the villagers.
-ACTORS = (4, 5, 6, 42)
+# the aliens, the villagers, and the Hell enemies.
+ACTORS = (4, 5, 6, 42, 74)
 CALLS = {
     "GoUp": (48,),
     "GoDown": (48,),
@@ -600,8 +600,13 @@ SPAWN_RESOURCES = {
 
 
 def doodads_tagged(lvl: dict, tag: str, kinds: tuple[int, ...]) -> list[dict]:
-    """`Map.GetDoodadsByTag`."""
-    return [d for d in lvl["doodads"] if d["tag"] == tag and d["type_id"] in kinds and not d["only_hard"]]
+    """`Map.GetDoodadsByTag` (case-insensitive)."""
+    want = tag.upper()
+    return [
+        d
+        for d in lvl["doodads"]
+        if d["tag"] and d["tag"].upper() == want and d["type_id"] in kinds and not d["only_hard"]
+    ]
 
 
 def order(command: dict) -> str | None:
@@ -616,11 +621,15 @@ def order(command: dict) -> str | None:
         1: f"fire:{seconds}",
         2: f"move:{col},{row}",
         3: "look",
+        4: "greet",
+        5: "question",
         6: f"face:{col},{seconds}",
         7: "idle",
         8: f"special:{seconds}",
+        12: "sound",
         14: "alert",
         15: f"panic:{seconds}",
+        20: "laugh",
     }.get(command["ai_cmd"])
 
 
@@ -717,11 +726,12 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 lines.append(f"ACTION {t} {delay} {a['col']} {a['row']} {a.get('damage', 0)}")
             elif t == "SpawnMooks":
                 para = 1 if a.get("parachute") else 0
+                undead = " 1" if a.get("spawn_undead") else ""
                 lines.append(
                     f"ACTION SpawnMooks {delay} {a['col']} {a['row']} "
                     f"{a.get('mooks', 0)} {a.get('suicide_mooks', 0)} {para} "
                     f"{a.get('x_range', 0)} {a.get('y_range', 0)} "
-                    f"{int(a['is_alert'])} {int(a['spawn_truck'])}"
+                    f"{int(a['is_alert'])} {int(a['spawn_truck'])}{undead}"
                 )
             elif t == "Bombardment":
                 rep = 1 if a.get("repeat") else 0
@@ -815,8 +825,18 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 )
             elif t == "LevelEvent" and a.get("level_action_type") == 18:  # ChangeImageEffectsIntensity
                 lines.append(f"ACTION Bloom {delay} {a['value1']} {a['value2']}")
+            elif t == "LevelEvent" and a.get("level_action_type") == 19:  # CallHellPortal
+                col, row = a["pos"] or (0, 0)
+                lines.append(f"ACTION CallHellPortal {delay} {col} {row}")
             elif t == "LevelEvent" and a.get("level_action_type") == 22:  # SetCameraZoom
                 lines.append(f"ACTION CameraZoom {delay} {a['value1']} {a['value2']}")
+            elif t == "LevelEvent" and a.get("level_action_type") == 23:  # DamageUnit
+                targets = doodads_tagged(lvl, a.get("trigger_name", ""), ACTORS)
+                if targets:
+                    for d in targets:
+                        lines.append(f"ACTION DamageUnit {delay} {d['col']} {d['row']} {a['int1']}")
+                else:
+                    lines.append(f"ACTION LevelEvent {delay} 23 {a['int1']}")
             elif t == "LevelEvent":
                 arg = a.get("cutscene", 0)
                 # SwitchToBossMusic, SwitchToOminousMusic, DamageUnit
@@ -833,6 +853,34 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
     for d in lvl["doodads"]:
         if d["type_id"] in (55, 82) and not d["only_hard"]:
             lines += quick_trigger(d)
+    # Doodad-attached entity triggers (e.g. `AltarBase` on `DoodadType.Switch`).
+    for d in lvl["doodads"]:
+        tr = d.get("trigger")
+        if tr is None or d["only_hard"] or d["type_id"] != 24:
+            continue
+        once = 1 if tr["only_once"] else 0
+        brotality = 1 if tr["use_default_brotality"] else 0
+        lines.append(
+            f"TRIGGER Altar {d['col']} {d['row']} {d['col']} {d['row']} {once} {brotality}"
+        )
+        for a in tr["actions"]:
+            if a.get("only_hard"):
+                continue
+            t = a["type"]
+            delay = a.get("time_offset", 0.0)
+            if t == "SpawnMooks":
+                para = 1 if a.get("parachute") else 0
+                undead = " 1" if a.get("spawn_undead") else ""
+                lines.append(
+                    f"ACTION SpawnMooks {delay} {a['col']} {a['row']} "
+                    f"{a.get('mooks', 0)} {a.get('suicide_mooks', 0)} {para} "
+                    f"{a.get('x_range', 0)} {a.get('y_range', 0)} "
+                    f"{int(a['is_alert'])} {int(a['spawn_truck'])}{undead}"
+                )
+            elif t in ("Collapse", "Explosion"):
+                lines.append(f"ACTION {t} {delay} {a['col']} {a['row']} {a.get('damage', 0)}")
+            else:
+                print(f"  not ported: altar action {t!r} of {lvl['name']!r}")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(lines) + "\n")
@@ -890,7 +938,12 @@ def main() -> None:
         (
             "WM_Hell",
             {
+                0: "level_hell_portal_intro",
+                1: "level_hell_intro_zip",
                 2: "level_hell1",
+                3: "level_hell_tomb",
+                4: "level_hell_temple",
+                5: "level_hell_trench",
                 7: "level_hell_portal",
                 11: "level_beefysatan",
                 13: "level_megasatan",

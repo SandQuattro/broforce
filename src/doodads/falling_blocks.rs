@@ -80,7 +80,8 @@ pub fn update_falling_blocks(
         let mut struck = false;
         let (drop, reach) = match extra_cols {
             0 => (12.0, Vec2::splat(6.0)),
-            _ => (10.0, Vec2::new(14.0, 6.0)),
+            1 => (10.0, Vec2::new(14.0, 6.0)),
+            _ => (10.0, Vec2::new(22.0, 6.0)),
         };
         let is_under = |feet: Vec2, kind: MookKind| {
             unit_in_reach(pos - Vec2::new(0.0, drop), reach, feet, kind.unit_size())

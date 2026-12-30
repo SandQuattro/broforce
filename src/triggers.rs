@@ -19,8 +19,8 @@ use crate::bosses::{Elevator, GiantElevator};
 use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{
-    Blaze, DoodadSprites, Mook, MookExtra, MookKind, spawn_mook_corpse, spawn_mook_entity,
-    spawn_parachuted_cage,
+    Blaze, DoodadSprites, Mook, MookExtra, MookKind, PureEvil, SatanAi, spawn_mook_corpse,
+    spawn_mook_entity, spawn_parachuted_cage,
 };
 use crate::enemies::ground_top_at;
 use crate::extraction::ExtractionState;
@@ -437,6 +437,11 @@ type QuietVictim = (
     &'static Transform,
 );
 type QuietVillager = (&'static Villager, &'static Transform);
+type TaggedEvil = (
+    &'static mut PureEvil,
+    Option<&'static mut SatanAi>,
+    &'static Transform,
+);
 type NotHeroOrCam = (Without<Player>, Without<ParallaxCamera>);
 
 /// Those whom the events of the level can call.
@@ -447,6 +452,7 @@ pub struct Cast<'w, 's> {
     giant_elevators: Query<'w, 's, &'static mut GiantElevator>,
     mooks: Query<'w, 's, QuietVictim, NotHeroOrCam>,
     villagers: Query<'w, 's, QuietVillager, NotHeroOrCam>,
+    evils: Query<'w, 's, TaggedEvil, NotHeroOrCam>,
 }
 
 impl Cast<'_, '_> {
@@ -488,6 +494,7 @@ pub fn update_triggers(
     player_q: Query<(&Transform, Option<&PlayerIntro>), With<Player>>,
     cam_q: Query<&Transform, (With<ParallaxCamera>, Without<Player>)>,
     tanks: Query<&MookTank>,
+    altars: Query<&crate::hell_temple::BloodAltar>,
     mut cast: Cast,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
@@ -584,6 +591,7 @@ pub fn update_triggers(
                 }
                 any_dead
             }
+            TriggerKind::Altar(cell) => altars.iter().any(|a| a.cell == *cell && a.triggered),
             TriggerKind::CheckTerrain { is_terrain_empty } => rt
                 .terrain_snapshots
                 .get(idx)
@@ -693,8 +701,25 @@ pub fn update_triggers(
                 y_range,
                 alert,
                 truck,
+                undead,
                 ..
             } => {
+                if undead {
+                    crate::warlock::spawn_portals(
+                        &mut commands,
+                        world.doodad_sprites.as_deref(),
+                        &world.grid,
+                        col,
+                        row,
+                        mooks,
+                        suicide_mooks,
+                        8,
+                        3,
+                        0.333,
+                        &mut rng,
+                    );
+                    continue;
+                }
                 let Some(sprites) = world.doodad_sprites.as_deref() else {
                     continue;
                 };
@@ -898,6 +923,87 @@ pub fn update_triggers(
             TriggerActionDef::CallHelicopter { col, row, .. } => {
                 if let Some(end) = world.extraction.as_deref_mut() {
                     end.call_at(Vec2::new(col as f32 * TILE, row as f32 * TILE));
+                }
+            }
+            TriggerActionDef::CallHellPortal { col, row, .. } => {
+                let pos = Vec2::new(col as f32 * TILE, row as f32 * TILE);
+                crate::exit_portal::spawn_exit_portal(&mut commands, pos);
+            }
+            TriggerActionDef::DamageUnit { cell, damage, .. } => {
+                let Some(actor) = cast.find(cell) else {
+                    continue;
+                };
+                if let Ok((mut evil, mut sai, tf)) = cast.evils.get_mut(actor)
+                    && evil.alive
+                {
+                    let dmg = damage.max(1);
+                    evil.health -= dmg;
+                    let pos = tf.translation.truncate();
+                    if evil.health <= 0 {
+                        evil.alive = false;
+                        emit_sfx(&mut world.sfx, Sfx::SatanDeath);
+                        if dmg >= 6 || sai.is_none() {
+                            commands.entity(actor).try_despawn();
+                            emit_sfx(&mut world.sfx, Sfx::GibSplat);
+                            emit_vfx(
+                                &mut world.vfx,
+                                VfxEvent::GibSplat {
+                                    pos,
+                                    vel: Vec2::ZERO,
+                                },
+                            );
+                            emit_vfx(&mut world.vfx, VfxEvent::EvilSpunk { pos, count: 8 });
+                        } else if let Some(s) = sai.as_deref_mut() {
+                            s.using_special = false;
+                            s.vel_x = -s.facing * 45.0;
+                            evil.vel_y = 95.0;
+                            s.dead_frames = 0;
+                            s.death_frame = 0;
+                            s.death_counter = 0.0;
+                            emit_vfx(
+                                &mut world.vfx,
+                                VfxEvent::BloodBurst {
+                                    pos,
+                                    count: 8,
+                                    big: false,
+                                },
+                            );
+                        }
+                    } else if let Some(s) = sai.as_deref_mut() {
+                        s.using_special = false;
+                        s.panic_timer = 1.6;
+                        s.flee_dir = -s.facing;
+                    }
+                } else if let Ok((mut mook, mut extra, tf)) = cast.mooks.get_mut(actor)
+                    && mook.alive
+                {
+                    let dmg = damage.max(1);
+                    let survived = if let Some(ex) = extra.as_deref_mut() {
+                        ex.hp -= dmg;
+                        ex.hp > 0
+                    } else {
+                        false
+                    };
+                    if !survived {
+                        mook.alive = false;
+                        if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
+                            commands.entity(para).try_despawn();
+                        }
+                        let who = Victim::of(extra.as_deref());
+                        let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
+                        spawn_mook_corpse(
+                            &mut commands,
+                            world.doodad_sprites.as_deref(),
+                            tf.translation.truncate(),
+                            Vec2::ZERO,
+                            mook.facing,
+                            who,
+                            extra.as_deref().map(|e| e.hp),
+                        );
+                        emit_sfx(&mut world.sfx, kind.voice(Sfx::MookDeath));
+                        commands.entity(mook.gun).try_despawn();
+                        commands.entity(actor).try_despawn();
+                    }
                 }
             }
             TriggerActionDef::SpawnAlien { col, row, kind, .. } => {
@@ -1432,6 +1538,7 @@ mod tests {
             y_range: 0.0,
             alert: !truck,
             truck,
+            undead: false,
         }]);
         app.init_resource::<DoodadSprites>();
         app.world_mut().resource_mut::<TerrainGrid>().cells[22].fill(2);
@@ -1451,6 +1558,7 @@ mod tests {
             y_range,
             alert: false,
             truck: false,
+            undead: false,
         }]);
         app.init_resource::<DoodadSprites>();
         app.update();
@@ -1502,6 +1610,7 @@ mod tests {
             y_range: 0.0,
             alert,
             truck,
+            undead: false,
         };
         let levels = [
             (mooks(0, false, false, false), 1),
@@ -1599,6 +1708,7 @@ mod tests {
                 y_range: 0.0,
                 alert: false,
                 truck: false,
+                undead: false,
             }]);
             app.init_resource::<DoodadSprites>();
             run(&mut app, 0.1);

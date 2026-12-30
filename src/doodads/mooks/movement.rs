@@ -85,6 +85,7 @@ pub(super) fn step_movement(
         || decision.hunting
         || decision.keys.is_some()
         || decision.thinks
+        || decision.deed.is_some()
         || decision.is_pig;
     if !ignore_ledges && dir != 0.0 && mook.grounded {
         let lead_x = pos.x + dir * (MOOK_HALF.x + 2.0);

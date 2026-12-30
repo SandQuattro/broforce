@@ -334,6 +334,7 @@ impl MookKind {
             (Self::Grenadier, Sfx::MookMocks) => Sfx::GrenadierMocks,
             (Self::Skinless, Sfx::MookAlert) => Sfx::SkinlessAlert,
             (Self::Skinless, Sfx::MookConfused) => Sfx::SkinlessConfused,
+            (Self::Warlock, Sfx::MookAlert) => Sfx::WarlockAlert,
             (Self::Warlock, Sfx::MookConfused) => Sfx::WarlockConfused,
             (Self::Warlock, Sfx::MookPanic) => Sfx::WarlockPanic,
             (Self::Warlock, Sfx::MookDeath) => Sfx::WarlockDeath,
@@ -342,6 +343,7 @@ impl MookKind {
             (Self::HellBoomer | Self::SoulCatcher, Sfx::MookConfused) => Sfx::BoomerConfused,
             (Self::HellBigGuy, Sfx::MookConfused) => Sfx::HellBruteConfused,
             (Self::HellBigGuy, Sfx::MookAlert) => Sfx::HellBruteAlert,
+            (Self::HellBigGuy, Sfx::MookMocks) => Sfx::BigGuyMocks,
             (Self::HellBigGuy, Sfx::MookPanic) => Sfx::HellBrutePanic,
             (Self::HellBigGuy, Sfx::MookDeath) => Sfx::HellBruteDeath,
             (Self::LostSoul, Sfx::MookAlert) => Sfx::LostSoulAlert,
@@ -414,6 +416,18 @@ impl MookKind {
             Self::Dog | Self::MegaDog => Sfx::DogLeap,
             Self::HellDog => Sfx::HellDogJump,
             _ => Sfx::MookAlert,
+        }
+    }
+
+    /// `TestVanDammeAnim.PlaySpecialSound` (`EnemyActionType.PlaySpecialSound`).
+    pub(crate) fn special_sound(self) -> Sfx {
+        match self {
+            Self::UndeadBomber => Sfx::BomberCharge,
+            Self::Suicide | Self::SuicideBig => Sfx::SuicideScream,
+            Self::Skinless => Sfx::SkinlessScream,
+            Self::Dog | Self::MegaDog => Sfx::DogLeap,
+            Self::HellDog => Sfx::HellDogJump,
+            _ => self.voice(Sfx::MookAlert),
         }
     }
 

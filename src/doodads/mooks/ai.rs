@@ -467,6 +467,26 @@ pub(super) fn decide_behavior(
             ex.brute.halt((ex.brute.rest - dt).max(0.0));
         }
     } else if let Some(deed) = deed {
+        if deed.greets {
+            emit_sfx(sfx, kind.voice(Sfx::MookAlert));
+            let pos = pos + Vec2::new(0.0, 28.0);
+            emit_vfx(vfx, VfxEvent::AlertBubble { pos });
+        }
+        if deed.special_sound {
+            emit_sfx(sfx, kind.special_sound());
+        }
+        if deed.questions {
+            ask(sfx, vfx, entity, kind);
+        }
+        if deed.laughs && !matches!(kind, MookKind::Dog | MookKind::MegaDog) {
+            emit_sfx(sfx, kind.voice(Sfx::MookMocks));
+            emit_vfx(
+                vfx,
+                VfxEvent::AlertBubble {
+                    pos: pos + Vec2::new(0.0, 28.0),
+                },
+            );
+        }
         dir = deed.side;
         if dir != 0.0 {
             mook.facing = dir;

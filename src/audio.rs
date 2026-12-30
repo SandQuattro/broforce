@@ -203,6 +203,8 @@ pub enum Sfx {
     DrillThrow,
     BalloonTear,
     BeehiveBurst,
+    CrushWallHit,
+    CrushWallGrind,
     TurretRise,
     TurretStop,
     TurretShot,
@@ -666,6 +668,8 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::DrillThrow => bro_audio::WORLD_DRILL_THROW,
         Sfx::BalloonTear => bro_audio::WORLD_BALLOON_TEAR,
         Sfx::BeehiveBurst => bro_audio::WORLD_BEEHIVE_BURST,
+        Sfx::CrushWallHit => bro_audio::WORLD_CRUSH_WALL_HIT,
+        Sfx::CrushWallGrind => bro_audio::WORLD_CRUSH_WALL_GRIND,
         Sfx::TurretRise => bro_audio::WORLD_TURRET_RISE,
         Sfx::TurretStop => bro_audio::WORLD_TURRET_STOP,
         Sfx::TurretShot => bro_audio::WORLD_TURRET_SHOT,
@@ -906,6 +910,8 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::LostSoulCharge => 0.16,
         Sfx::LostSoulHit => 0.2,
         Sfx::PortalOpen | Sfx::BeehiveBurst => 0.23,
+        Sfx::CrushWallHit => 0.4,
+        Sfx::CrushWallGrind => 0.35,
         Sfx::UndeadPanic
         | Sfx::HellDogBirth
         | Sfx::WarlockPanic
@@ -1253,20 +1259,29 @@ pub struct HeliLoopAudio;
 impl MusicState {
     /// `SwitchToBossMusic` (3), `SwitchToOminousMusic` (17), `FadeInMusic` (11),
     /// `FadeOutMusic` (12).
-    fn order(&mut self, cue: &LevelCue, has_satan: bool, has_fade_in: bool, is_alien: bool) {
+    fn order(
+        &mut self,
+        cue: &LevelCue,
+        has_satan: bool,
+        has_fade_in: bool,
+        is_alien: bool,
+        is_hell: bool,
+    ) {
         let (track, hush, fade) = match (cue.kind, cue.arg) {
             (3, 20) if has_satan => (Some(MusicTrack::Satan), 0.0, 0.0),
             (3, 10) => (Some(MusicTrack::AlienBoss), 0.0, 0.0),
             (3, 0) if is_alien => (Some(MusicTrack::AlienBoss), 0.0, 0.0),
             // `fadeSpeed` of 0.02 up to 0.66 of the volume of 0.3.
-            (17, 10) if has_satan => (Some(MusicTrack::SatanChant), 1.0, -0.1),
+            (17, 10) => (Some(MusicTrack::SatanChant), 1.0, -0.1),
             (17, 13) if has_satan => (Some(MusicTrack::HellChase), 0.0, 0.0),
             (17, 12) => (Some(MusicTrack::AlienCreepy), 1.0, -0.1),
             (17, 1) => (Some(MusicTrack::MechPulse), 0.0, 0.0),
             (17, 0) => (Some(MusicTrack::SoldierPulse), 1.0, -0.1),
             // `Sound.FadeInMusic`: `fadeSpeed = musicVolume`.
             (11, _) => (self.ordered, self.hush, -1.0),
-            (12, _) if has_satan || has_fade_in || is_alien || self.ordered.is_some() => {
+            (12, _)
+                if has_satan || has_fade_in || is_alien || is_hell || self.ordered.is_some() =>
+            {
                 (self.ordered, self.hush, 0.5)
             }
             _ => return,
@@ -1327,6 +1342,9 @@ pub fn update_music(
     };
     let has_satan = !satan.is_empty();
     let is_alien = level.as_deref().is_some_and(|l| l.meta.music == 6);
+    let is_hell = level
+        .as_deref()
+        .is_some_and(|l| l.biome_theme() == crate::level::BiomeTheme::Hell);
     let has_fade_in = level.as_deref().is_some_and(|l| {
         l.triggers.iter().any(|t| {
             t.actions.iter().any(|a| {
@@ -1341,7 +1359,7 @@ pub fn update_music(
         })
     });
     for cue in cues.read() {
-        state.order(cue, has_satan, has_fade_in, is_alien);
+        state.order(cue, has_satan, has_fade_in, is_alien, is_hell);
     }
     state.hush = (state.hush + state.fade * time.delta_secs()).clamp(0.0, 1.0);
     let shows = |wanted| screen.as_deref() == Some(&wanted);

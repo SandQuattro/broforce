@@ -29,13 +29,13 @@ pub use collision::{
     standing_on_floor, standing_on_one_way_platform, standing_on_solid, sweep_hit_solid_cell,
     sweep_solid_centered,
 };
-#[cfg(test)]
-pub use crates::EXPLOSIVE_CRATE;
 pub use crates::{
     AMMO_CRATE, BarrelPhase, BarrelPushState, ExplosiveCook, FallingBlock, LadderLook, Loose,
     Rolled, RollingBarrel, WIDE_AMMO_CRATE, WideCrate, is_barrel_supported, quarter_turns,
     shake_loose_blocks, spawn_rolling_barrel, warning_sprite,
 };
+#[cfg(test)]
+pub use crates::{EXPLOSIVE_CRATE, HELL_CHANDELIER};
 pub use grid::TerrainGrid;
 pub(crate) use health::propane_fuse;
 use health::{BROKEN, BROKEN_EARTH, BROKEN_HELL_BRICK, CITY_BRICK, VAULT, WINDOWS};

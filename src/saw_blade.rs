@@ -20,8 +20,9 @@ use crate::terrain::TerrainGrid;
 use crate::triggers::view_half;
 use crate::vfx::{Breakable, VfxEvent, emit_vfx};
 
-/// `rotSpeed`, degrees per second.
+/// `rotSpeed`, degrees per second (`SawBlade`: 1000, `SawBlade Hell`: 700).
 const SPIN: f32 = 1000.0;
+const HELL_SPIN: f32 = 700.0;
 /// The `SphereCollider` on the holder and off it.
 const HELD_RADIUS: f32 = 9.0;
 const LOOSE_RADIUS: f32 = 15.0;
@@ -107,9 +108,14 @@ pub fn mount_blade(
     z: f32,
 ) {
     let pos = Vec2::new(col as f32, row as f32) * TILE;
+    let sheet = if grid.is_hell {
+        &sprites.saw_blade_hell
+    } else {
+        &sprites.saw_blade
+    };
     let saw = SawBlade {
         side,
-        spin: SPIN * side,
+        spin: (if grid.is_hell { HELL_SPIN } else { SPIN }) * side,
         hp: HELD_HP,
         is_loose: false,
         vel: Vec2::ZERO,
@@ -124,7 +130,7 @@ pub fn mount_blade(
         last_wall: Vec2::ZERO,
     };
     let sprite = Sprite {
-        image: sprites.saw_blade.clone(),
+        image: sheet.clone(),
         rect: Some(frame_rect(0, 0, 32.0)),
         flip_x: side < 0.0,
         ..default()
@@ -135,7 +141,7 @@ pub fn mount_blade(
     let mut below = (row - ATTACH_DEPTH..row).rev().map(|row| (col, row));
     let block = below.find(|&(col, row)| side < 0.0 && grid.is_solid(col, row));
     let sprite = Sprite {
-        image: sprites.saw_blade.clone(),
+        image: sheet.clone(),
         rect: Some(Rect::new(0.0, 32.0, 48.0, 48.0)),
         ..default()
     };

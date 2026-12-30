@@ -66,6 +66,7 @@ mod helicopter;
 mod hell_air;
 mod hell_brute;
 mod hell_sky;
+mod hell_temple;
 mod hud;
 mod idle;
 mod input;
@@ -206,6 +207,9 @@ use helicopter::{
 use hell_air::{break_torches, drift_motes, run_emitters, sway_lanterns};
 use hell_brute::raise_flames;
 use hell_sky::rain_denizens;
+use hell_temple::{
+    update_blood_altars, update_braziers, update_chandelier_chains, update_crushing_walls,
+};
 use hud::{
     spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator, update_letterbox,
     update_top_text,
@@ -409,6 +413,13 @@ fn main() {
                         (run_doors, run_shocks, resolve_doodad_hits).chain(),
                         hang_victims,
                         strike_cages,
+                        (
+                            update_crushing_walls,
+                            update_blood_altars,
+                            update_braziers,
+                            update_chandelier_chains,
+                        )
+                            .chain(),
                         (update_checkpoints, blow_to_exit_portal).chain(),
                     )
                         .chain(),

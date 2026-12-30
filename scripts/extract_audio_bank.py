@@ -784,6 +784,14 @@ EXTRA_BANKS: dict[str, list[str]] = {
     # `MookArtilleryTruck`: `attackSounds` (`SoundHolder Car`) and `engineSettleClip`.
     "WORLD_ARTILLERY_FIRE": ["Howitzer2_Short", "Howitzer3_v_short", "Howitzer4_v_short"],
     "WORLD_ARTILLERY_UNFOLD": ["Dump_Servo_MultiStop_ShortV3"],
+    # `HellCrushingWall`: `SoundHolder Crushing Wall.hitSounds` and `AudioSource`.
+    "WORLD_CRUSH_WALL_HIT": [
+        "HitLargeMetalSlamStone",
+        "HitLargeMetalSlamStoneHuger",
+        "HitLargeMetalSlamStoneShort",
+        "HitLargeMetalSlamStoneShortHuger",
+    ],
+    "WORLD_CRUSH_WALL_GRIND": ["Stone_Grind2"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {
@@ -803,6 +811,7 @@ AMBIENCE_FIELDS: dict[str, str] = {
     "AMBIENCE_CITY": "soundholderAmbientCity",
     "AMBIENCE_BURNING_JUNGLE": "soundholderAmbientJungleBurning",
     "AMBIENCE_ALIEN_CAVE": "soundholderAmbientCaveAlien",
+    "AMBIENCE_HELL": "soundholderAmbientHell",
     "AMBIENCE_HELL_FIRE": "soundholderAmbientHellFirey",
     "AMBIENCE_RAIN": "soundholderAmbientRainy",
     "AMBIENCE_HEAVY_RAIN": "soundholderAmbientHeavyRain",

@@ -138,6 +138,75 @@ pub fn spawn_layer(
     ));
 }
 
+/// `BackgroundChain` (`DoodadType.ParallaxDecoration` var 0/1): pairs matching
+/// anchor doodads in `DoodadList` order and spans alternating `link1`/`link2`
+/// sprites with a slight catenary sag and matching `ParallaxFollow` factor.
+fn spawn_background_chains(
+    commands: &mut Commands,
+    bg: &L1Background,
+    doodads: &[Doodad],
+    camera: Vec2,
+    seq: &mut u32,
+) {
+    const LINK_LEN: f32 = 18.0;
+    let mut open: [Option<Vec2>; 2] = [None; 2];
+    for d in doodads {
+        if d.dtype != PARALLAX_DECORATION || !matches!(d.variation, 0 | 1) {
+            continue;
+        }
+        let var = d.variation as usize;
+        let end = Vec2::new(d.x as f32, d.y as f32) * TILE;
+        let Some(start) = open[var].take() else {
+            open[var] = Some(end);
+            continue;
+        };
+        let Some((anchor_depth, anchor)) = bg.by_name.get(&format!("chain_{var}_anchor")) else {
+            continue;
+        };
+        let Some((link_depth, link1)) = bg.by_name.get(&format!("chain_{var}_link1")) else {
+            continue;
+        };
+        let Some((_, link2)) = bg.by_name.get(&format!("chain_{var}_link2")) else {
+            continue;
+        };
+        for at in [start, end] {
+            let z = backdrop_z(*anchor_depth + at.y * DEPTH_PER_PX);
+            spawn_layer(commands, anchor, at, z, camera, seq);
+        }
+        let dist = start.distance(end);
+        let count = ((dist / LINK_LEN).floor() as usize).max(1);
+        let sag = (dist * 0.08).min(36.0);
+        let point = |t: f32| start.lerp(end, t) - Vec2::Y * (sag * 4.0 * t * (1.0 - t));
+        for i in 0..count {
+            let t0 = i as f32 / count as f32;
+            let t1 = (i + 1) as f32 / count as f32;
+            let mid = point((t0 + t1) * 0.5);
+            let dir = point(t1) - point(t0);
+            let angle = dir.to_angle() - std::f32::consts::FRAC_PI_2;
+            let piece = if i % 2 == 0 { link1 } else { link2 };
+            let z = backdrop_z(*link_depth + mid.y * DEPTH_PER_PX) + (*seq as f32) * Z_UNIQUE_STEP;
+            *seq += 1;
+            let layer = ParallaxLayer {
+                base: mid,
+                factor: piece.parallax,
+                center: Vec2::ZERO,
+                z,
+            };
+            let pos = layer.sprite_position(camera, 0.0);
+            commands.spawn((
+                Sprite {
+                    image: piece.image.clone(),
+                    custom_size: Some(piece.size),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, z).with_rotation(Quat::from_rotation_z(angle)),
+                layer,
+                Looks::of(piece),
+            ));
+        }
+    }
+}
+
 /// The falling sinners of a doodad of Hell; other `parallaxDecorations` are left out.
 fn spawn_denizen(
     commands: &mut Commands,
@@ -301,7 +370,11 @@ pub fn spawn_background(
                     .by_name
                     .get(&format!("{kind}_{}_{}", d.dtype, d.variation));
                 if let Some((depth, piece)) = found {
-                    let z = backdrop_z(depth + base.y * DEPTH_PER_PX);
+                    let z = if *depth < 0.0 {
+                        crate::decor::layer(*depth)
+                    } else {
+                        backdrop_z(depth + base.y * DEPTH_PER_PX)
+                    };
                     spawn_layer(commands, piece, base, z, camera, &mut seq);
                 }
                 continue;
@@ -333,6 +406,7 @@ pub fn spawn_background(
         // TreeBackground and TreeBushBackground are static prefabs.
         spawn_piece(commands, piece, base, z, camera, true, &mut seq);
     }
+    spawn_background_chains(commands, bg, &level.doodads, camera, &mut seq);
 }
 
 /// Reproduces `ParallaxFollow.LateUpdate` for every following background layer.

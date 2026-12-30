@@ -288,6 +288,8 @@ fn prefab(d: &Doodad, grid: &TerrainGrid) -> Option<&'static DecorDef> {
         GRASS if d.variation >= list.len() as i32 => return None,
         // The freight containers are blocks (`WideCrate`).
         12 if grid.is_city && matches!(d.variation, 16 | 17) => return None,
+        // `Themeholder Hell.indoorDoodads[3, 4]` are `Maggot Small` and `Maggot`.
+        12 if grid.is_hell && matches!(d.variation, 3 | 4) => return None,
         // The tyre and the crates of the forest are blocks as well.
         11 if grid.theme == BiomeTheme::Forest && matches!(d.variation, 0 | 1 | 4 | 5) => {
             return None;

@@ -275,8 +275,13 @@ fn the_last_checkpoint_of_a_mission_is_the_one_that_satan_guards() {
             .doodads
             .iter()
             .any(|d| d.dtype == 48 && d.variation == 1);
+        let ends_by_portal_event = level
+            .triggers
+            .iter()
+            .flat_map(|t| &t.actions)
+            .any(|a| matches!(a, crate::level::TriggerActionDef::CallHellPortal { .. }));
         let is_evil = |d: &&Doodad| d.dtype == SATAN;
-        let Some(satan) = (!ends_on_elevator)
+        let Some(satan) = (!ends_on_elevator && !ends_by_portal_event)
             .then(|| level.doodads.iter().rfind(is_evil))
             .flatten()
         else {
@@ -292,7 +297,7 @@ fn the_last_checkpoint_of_a_mission_is_the_one_that_satan_guards() {
             mission.id
         );
     }
-    assert_eq!(without_heli, 19);
+    assert_eq!(without_heli, 24);
 }
 
 #[test]

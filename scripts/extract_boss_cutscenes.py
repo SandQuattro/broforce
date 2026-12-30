@@ -43,7 +43,9 @@ CARDS = {
     110: "Intro_Boss_SuperSatan",
     112: "Intro_Boss_Terrorkopter",
     117: "Intro_Boss_Boomer",
+    118: "Intro_Boss_Executioner",
     119: "Intro_Boss_Bonewurm",
+    120: "Intro_Boss_Satan",
 }
 SCENES = {
     103: "CutsceneFirstWurm",

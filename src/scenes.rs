@@ -50,12 +50,20 @@ pub enum Order {
     Path(Cell),
     /// `EnemyActionType.LookForEnemy`: scan for heroes or NPC enemies and alert if seen.
     Look,
+    /// `EnemyActionType.GreetPlayer`: greeting voice clip + exclamation bubble.
+    Greet,
+    /// `EnemyActionType.QuestionMark`: confused vocal + `?` bubble.
+    Question,
     /// The column to look at.
     Face(i32, f32),
     /// `EnemyActionType.UseSpecial` (e.g. Satan laughing in `"Zoom Crucifix"`).
     Special(f32),
+    /// `EnemyActionType.PlaySpecialSound`: plays the unit's special vocal cue.
+    SpecialSound,
     Alert,
     Panic(f32),
+    /// `EnemyActionType.Laugh`: mocking laugh vocal + `!` bubble.
+    Laugh,
     Idle,
 }
 
@@ -70,10 +78,14 @@ impl Order {
             "move" => Self::Move((first.parse().ok()?, second.parse().ok()?)),
             "path" => Self::Path((first.parse().ok()?, second.parse().ok()?)),
             "look" => Self::Look,
+            "greet" => Self::Greet,
+            "question" => Self::Question,
             "face" => Self::Face(first.parse().ok()?, second.parse().ok()?),
             "special" => Self::Special(first.parse().ok()?),
+            "sound" => Self::SpecialSound,
             "alert" => Self::Alert,
             "panic" => Self::Panic(first.parse().ok()?),
+            "laugh" => Self::Laugh,
             "idle" => Self::Idle,
             _ => return None,
         })
@@ -115,8 +127,16 @@ pub struct Deed {
     pub special: bool,
     /// He presses the key for a jump: a dog, or an undead bomber.
     pub leaps: bool,
+    /// `GreetPlayer`: alert voice + exclamation bubble.
+    pub greets: bool,
+    /// `PlaySpecialSound`: special sound cue (e.g. undead bomber scream).
+    pub special_sound: bool,
     /// `Panic`, for so long.
     pub panics: Option<f32>,
+    /// `QuestionMark`: confused bubble + vocal.
+    pub questions: bool,
+    /// `Laugh`: laugh vocal + alert bubble.
+    pub laughs: bool,
 }
 
 impl Acting {
@@ -201,12 +221,28 @@ impl Acting {
                     || self.on_spot > SPOT_TIME
             }
             Order::Look => true,
+            Order::Greet => {
+                deed.greets = true;
+                true
+            }
+            Order::SpecialSound => {
+                deed.special_sound = true;
+                true
+            }
+            Order::Question => {
+                deed.questions = true;
+                true
+            }
             Order::Alert => {
                 self.is_alerted = true;
                 true
             }
             Order::Panic(time) => {
                 deed.panics = Some(time);
+                true
+            }
+            Order::Laugh => {
+                deed.laughs = true;
                 true
             }
             Order::Idle => {
@@ -344,5 +380,18 @@ mod tests {
         assert!(acting.is_alerted);
         while acting.step(&grid, at(5), DT).is_some() {}
         assert!(!acting.is_alerted);
+    }
+
+    #[test]
+    fn greet_and_special_sound_fire_once_and_advance_queue() {
+        assert_eq!(Order::parse("greet"), Some(Order::Greet));
+        assert_eq!(Order::parse("sound"), Some(Order::SpecialSound));
+        let deeds = play(
+            &[Order::Greet, Order::SpecialSound, Order::Wait(0.05)],
+            &mut at(5),
+        );
+        assert!(deeds[0].greets && !deeds[0].special_sound);
+        assert!(deeds[1].special_sound && !deeds[1].greets);
+        assert!(deeds[2..].iter().all(|d| !d.greets && !d.special_sound));
     }
 }
