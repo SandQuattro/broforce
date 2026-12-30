@@ -56,7 +56,7 @@ impl Sky {
             BiomeTheme::Hell | BiomeTheme::Forest => Some(Self::Day),
             BiomeTheme::BurningJungle => Some(Self::Burning),
             // A city would have a rainy night, but every one names its weather.
-            BiomeTheme::Jungle | BiomeTheme::City => None,
+            BiomeTheme::Jungle | BiomeTheme::City | BiomeTheme::America => None,
         })
     }
 
@@ -196,7 +196,7 @@ impl Ambience {
     fn of(theme: BiomeTheme) -> Option<Self> {
         match theme {
             BiomeTheme::Jungle | BiomeTheme::Forest => Some(Self::Jungle),
-            BiomeTheme::City => Some(Self::City),
+            BiomeTheme::City | BiomeTheme::America => Some(Self::City),
             BiomeTheme::BurningJungle => Some(Self::BurningJungle),
             BiomeTheme::Hell => None,
         }

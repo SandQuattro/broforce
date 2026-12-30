@@ -32,6 +32,7 @@ THEMEHOLDERS = {
     "burning_jungle": 5537550319809204922,
     "forest": -3043908484749651337,
     "hell": el1.THEMEHOLDER_HELL,
+    "america": -3191530389694883849,
 }
 
 # `Map.PlaceDoodad`: the depth of a doodad.
@@ -138,6 +139,7 @@ def extract_caves() -> int:
 FOGS = {
     "burning_jungle": (("caveFog", 79, (0, 1, 2, 3, 4, 5)),),
     "hell": (("caveFog", 79, (2, 4, 5, 6, 8)), ("hellFog", 83, (4, 6, 7, 12))),
+    "america": (("caveFog", 79, (1, 2, 8)),),
 }
 # `parallaxDecorations` of Hell with a `BackgroundChain` (`near`, `mid`).
 CHAINS = (0, 1)
@@ -515,6 +517,10 @@ def extract_biome_tiles_and_enemies() -> int:
         ("brood_worm_destroyed", "alien_Wurm_Facehugger_sheet_Destroyed"),
         ("sandworm_body_destroyed", "wurm_sheet Destroyed"),
         ("mammoth_tank", "mook_tank_mammoth_chassis"),
+        # `DolphLundrenSoldier` (`DoodadType.Miniboss = 9`, variation 2).
+        ("dolf_body", "Universal erk anim"),
+        ("dolf_gun", "universal_jerk_gun_rocket_anim"),
+        ("dolf_glow", "FlareRedLight"),
         # Remaining iconic campaign bosses (Goliath Mech, Alien Queen, Beefy Satan, Mega Satan)
         ("goliath_mech", "mechMook_turn_anim_new"),
         ("goliath_gun", "mechMook_chaingun_front_anim"),
@@ -623,6 +629,16 @@ def extract_biome_tiles_and_enemies() -> int:
         ("rail_boss_rocket_battery", "ExperimentalRocketCannonBattery"),
         ("rail_boss_brovil_tv", "Brovil_TV_01"),
         ("rail_boss_screen", "televisions2"),
+        # `Themeholder America`: cheering citizens, Bill Clinton, Secret Service agents, and Oval Office TV.
+        *(
+            (f"america_citizen_{i}", f"CitizenMERICA_Disarmed_anim-{i}")
+            for i in range(1, 9)
+        ),
+        ("america_president", "PresidantMERICA_Clinton_anim"),
+        ("america_agent", "Agent_Anim"),
+        ("america_agent_gun", "Agent_Gun_Anim"),
+        ("america_tv_screen", "America_TV"),
+        ("oval_office_props", "OvalOfficeProps"),
     ]
     for out_name, tex_name in interactive_textures:
         tex = find_texture(tex_name)

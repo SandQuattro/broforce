@@ -45,9 +45,15 @@ pub struct BossCutscene {
     /// never gets past this time.
     pub hold_at: f32,
     pub slowdown: f32,
+    /// `ChangeCutsceneSpeed.NewSpeed` (1.0 when absent).
+    pub speed: f32,
     /// `delayBeforeSkippable`.
     pub skip_after: f32,
     pub pause_music: bool,
+    /// `SkipCutsceneAfterAnimation` / `LoadNextCutscene`: automatically ends at `hold_at`.
+    pub auto_end: bool,
+    /// `LoadNextCutscene`: finishes the mission cleanly when the cutscene ends or is skipped.
+    pub finish_mission: bool,
     /// Parents come before their children.
     pub nodes: &'static [BossNode],
     pub sounds: &'static [BossSound],
@@ -59,10 +65,12 @@ pub struct BossNode {
     pub pos: [f32; 3],
     pub rot: [f32; 4],
     pub scale: [f32; 3],
+    pub color: [f32; 4],
     pub visual: Visual,
     pub pos_keys: &'static [(f32, [f32; 3])],
     pub rot_keys: &'static [(f32, [f32; 4])],
     pub scale_keys: &'static [(f32, [f32; 3])],
+    pub color_keys: &'static [(f32, [f32; 4])],
     /// `m_IsActive` steps; empty for a node that is always active.
     pub active_keys: &'static [(f32, bool)],
 }
@@ -73,10 +81,12 @@ impl BossNode {
         pos: [0.0; 3],
         rot: [0.0, 0.0, 0.0, 1.0],
         scale: [1.0; 3],
+        color: [1.0; 4],
         visual: Visual::None,
         pos_keys: &[],
         rot_keys: &[],
         scale_keys: &[],
+        color_keys: &[],
         active_keys: &[],
     };
 }
@@ -150,7 +160,11 @@ pub fn by_id(id: usize) -> Option<&'static BossCutscene> {
 
 /// Clip speed at clip time `t`.
 fn clip_speed(card: &BossCutscene, t: f32) -> f32 {
-    ((card.hold_at - t) / card.slowdown).clamp(0.0, 1.0)
+    if card.slowdown <= 0.0 {
+        card.speed
+    } else {
+        ((card.hold_at - t) / card.slowdown).clamp(0.0, 1.0) * card.speed
+    }
 }
 
 fn sample<const N: usize>(keys: &[(f32, [f32; N])], rest: [f32; N], t: f32) -> [f32; N] {
@@ -573,6 +587,7 @@ pub fn update_boss_cutscene(
     input: Option<Res<PlayerInput>>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     audio: BossAudio,
+    mut cues: Option<ResMut<Messages<crate::triggers::LevelCue>>>,
     mut flags: Option<ResMut<Assets<EvilFlagMaterial>>>,
     cam_q: Query<&Projection, With<ParallaxCamera>>,
     overlays: Query<Entity, With<CutsceneOverlay>>,
@@ -584,14 +599,22 @@ pub fn update_boss_cutscene(
     let card = run.card;
     let dt = time.delta_secs().clamp(0.0, 0.05);
     let skipped = run.seconds > card.skip_after && skip_pressed(input.as_deref(), keys.as_deref());
+    let finished_clip = card.auto_end && run.clip >= card.hold_at;
     // A restarted level clears `state.active` itself.
-    if skipped || !state.active {
+    if skipped || finished_clip || !state.active {
+        let should_finish = card.finish_mission
+            && state.active
+            && (skipped || finished_clip)
+            && std::env::var_os("BF_CUTSCENE").is_none();
         state.active = false;
         active.0 = None;
         for e in overlays.iter().chain(audio.sounds.iter().map(|s| s.0)) {
             commands.entity(e).try_despawn();
         }
         audio.music.iter().for_each(|sink| sink.play());
+        if should_finish && let Some(cues) = cues.as_deref_mut() {
+            cues.write(crate::triggers::LevelCue { kind: 7, arg: 1 });
+        }
         return;
     }
 
@@ -639,11 +662,18 @@ pub fn update_boss_cutscene(
         };
         *vis = Visibility::Inherited;
         let z = stage_z(m.w_axis.z, node);
+        let [r, g, b, a] = sample(
+            card.nodes[node].color_keys,
+            card.nodes[node].color,
+            run.clip,
+        );
+        let tint = Color::srgba(r, g, b, a);
         match (&card.nodes[node].visual, sprite) {
             (Visual::Sprite(s), Some(mut sprite)) => {
                 *tf = flat_transform(m, s.centre.into(), z);
                 let texture = part.map_or(Vec2::ONE, |p| p.texture);
                 sprite.rect = Some(sprite_rect(s, texture, run.seconds));
+                sprite.color = tint;
             }
             (Visual::Title(t), Some(_)) => {
                 let stage = title_stage(card, &nodes, node);
@@ -887,7 +917,7 @@ mod tests {
         called.dedup();
         let missing: Vec<_> = called.iter().filter(|&&id| by_id(id).is_none()).collect();
         assert!(missing.is_empty(), "{missing:?}");
-        assert_eq!(called.len(), 19);
+        assert_eq!(called.len(), 24);
     }
 
     #[test]
@@ -927,7 +957,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(checked, 17);
+        assert_eq!(checked, 19);
     }
 
     #[test]

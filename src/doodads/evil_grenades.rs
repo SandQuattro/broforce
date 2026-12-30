@@ -99,6 +99,41 @@ fn launch(commands: &mut Commands, make: &Make, at: Vec2, vel: Vec2) {
     ));
 }
 
+/// `GrenadeEvilMedium` (`DolphLundrenSoldier.specialGrenade`: damage 8, range 50).
+pub fn launch_medium_grenade(commands: &mut Commands, at: Vec2, vel: Vec2) {
+    let luck = |n: f32| chance(at.x * 1.7 + at.y + vel.x * 0.31 + n);
+    let grenade = Grenade {
+        vel,
+        life: (2.0 + luck(1.0)) * 0.9,
+        spin: -vel.x.signum() * (200.0 + luck(2.0) * 300.0).to_radians(),
+        def: SpecialDef {
+            class: "GrenadeEvilMedium",
+            sprite: None,
+            frame_w: 16.0,
+            frame_h: 16.0,
+            frames: 1,
+            draw_w: 16.0,
+            draw_h: 16.0,
+            damage: 8,
+            range: 50.0,
+        },
+        stuck: false,
+    };
+    let evil = EvilGrenade {
+        half: 5.0,
+        flicker: 0.0,
+        glows: false,
+        pulses: 0,
+    };
+    commands.spawn((
+        grenade,
+        evil,
+        Sprite::from_color(Color::WHITE, Vec2::splat(16.0)),
+        Anchor(Vec2::splat(1.0 / 32.0)),
+        Transform::from_translation(at.extend(Z_ENEMY_BULLET + luck(3.0) * 0.05)),
+    ));
+}
+
 /// `MookGrenadier.AnimateThrowingHeldObject`. `hero` are the feet of the one whom he
 /// knows of: the farther away he is, the stronger is the throw.
 pub(super) fn throw(

@@ -865,7 +865,7 @@ pub fn spawn_terrain(
     let sets = &art.sets;
     let bt = &art.biome_tiles;
     let theme = level.biome_theme();
-    let is_city = theme == BiomeTheme::City;
+    let is_city = matches!(theme, BiomeTheme::City | BiomeTheme::America);
     let is_hell = theme == BiomeTheme::Hell;
     let start = TerrainGrid {
         width: level.width,
@@ -1022,6 +1022,7 @@ pub fn spawn_terrain(
                 1 if !is_city => Some((&sets.earth_fg, true)),
                 1 | 57 => Some((&sets.city_earth, true)),
                 27 => Some((&sets.earth_fg, false)),
+                21 if theme == BiomeTheme::America => Some((&sets.america_road, true)),
                 21 if !is_city => Some((&sets.cave_rock_fg, false)),
                 21 | 78 => Some((&sets.city_road, true)),
                 43 if !is_hell => Some((&sets.cave_earth_fg, false)),

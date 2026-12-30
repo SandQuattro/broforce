@@ -228,12 +228,16 @@ pub const PIECES: &[(&str, &str)] = &[
     ("panama_land", "continentsnormal"),
     ("panama_normal", "worldtree"),
     ("panama_outline", "mapborder"),
+    ("philippines_land", "continentsnormal"),
+    ("philippines_outline", "mapborder"),
     ("southkorea_land", "continentsnormal"),
     ("southkorea_outline", "mapborder"),
     ("ukraine_land", "continentsnormal"),
     ("ukraine_outline", "mapborder"),
     ("vietnam_land", "continentsnormal"),
     ("vietnam_outline", "mapborder"),
+    ("whitehouse_land", "continentsnormal"),
+    ("whitehouse_outline", "mapborder"),
     ("world", "continentsnormal"),
     ("world", "desertscrollafrica"),
     ("world", "desertscrollaustralasia"),
@@ -263,6 +267,7 @@ pub struct TerritoryDef {
     pub terror: u32,
     pub is_burning: bool,
     pub is_infested: bool,
+    pub is_white_house: bool,
     pub centre: [f32; 3],
     pub landing: [f32; 3],
     /// Place, rotation and scale of the flag.
@@ -281,6 +286,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 100,
         is_burning: false,
         is_infested: false,
+        is_white_house: false,
         centre: [4.269, -2.57, -1.857],
         landing: [3.604, -3.081, -1.597],
         flag: (
@@ -298,6 +304,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 150,
         is_burning: false,
         is_infested: false,
+        is_white_house: false,
         centre: [3.9, -2.441, -2.627],
         landing: [3.47, -2.86401, -2.20601],
         flag: (
@@ -320,6 +327,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 200,
         is_burning: false,
         is_infested: false,
+        is_white_house: false,
         centre: [2.933, -4.106, -1.161],
         landing: [2.916, -3.79, -1.468],
         flag: (
@@ -341,6 +349,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 250,
         is_burning: false,
         is_infested: false,
+        is_white_house: false,
         centre: [4.829, -2.045, -0.755],
         landing: [4.42, -2.203, -1.018],
         flag: (
@@ -364,6 +373,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 250,
         is_burning: true,
         is_infested: false,
+        is_white_house: false,
         centre: [3.04, -2.459, -3.445],
         landing: [2.894, -2.365, -3.389],
         flag: (
@@ -381,12 +391,35 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         ],
     },
     TerritoryDef {
+        territory: Territory::Philippines,
+        id: "philippines",
+        turn: 5,
+        terror: 300,
+        is_burning: false,
+        is_infested: false,
+        is_white_house: false,
+        centre: [3.899, -3.549, -0.104],
+        landing: [3.369, -3.702, -0.053],
+        flag: (
+            [3.812, -3.24117, -0.10401],
+            [-0.27461, 0.67634, -0.6048, 0.31839],
+            0.7000,
+        ),
+        fall: [[8.07581, -6.83649, -0.47117], [3.812, -3.24117, -0.10401]],
+        enemies: &[
+            [3.60482, -3.46577, 0.02272],
+            [3.55565, -3.51318, 0.1465],
+            [3.34477, -3.70578, -0.30563],
+        ],
+    },
+    TerritoryDef {
         territory: Territory::SouthKorea,
         id: "southkorea",
         turn: 6,
         terror: 280,
         is_burning: false,
         is_infested: false,
+        is_white_house: false,
         centre: [5.081, -0.921, -0.101],
         landing: [4.895, -0.93, -0.409],
         flag: (
@@ -408,6 +441,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 280,
         is_burning: true,
         is_infested: false,
+        is_white_house: false,
         centre: [2.769, -2.921, 3.431],
         landing: [3.1828, -2.7087, 2.9171],
         flag: (
@@ -429,6 +463,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 300,
         is_burning: false,
         is_infested: false,
+        is_white_house: false,
         centre: [3.099, 0.085, -4.306],
         landing: [2.888, 0.284, -4.189],
         flag: (
@@ -453,6 +488,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 350,
         is_burning: false,
         is_infested: false,
+        is_white_house: false,
         centre: [1.36, 0.897, -4.818],
         landing: [1.409, 0.6, -4.763],
         flag: (
@@ -478,6 +514,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 50,
         is_burning: false,
         is_infested: false,
+        is_white_house: false,
         centre: [-4.541, -2.444, 0.875],
         landing: [-4.494, -2.103, 0.669],
         flag: (
@@ -495,6 +532,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 300,
         is_burning: false,
         is_infested: true,
+        is_white_house: false,
         centre: [-0.172, -4.024, -3.291],
         landing: [-0.199, -4.08809, -2.92705],
         flag: (
@@ -512,6 +550,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 300,
         is_burning: false,
         is_infested: true,
+        is_white_house: false,
         centre: [-2.772, -1.938, 4.123],
         landing: [-2.58, -1.93301, 3.85602],
         flag: (
@@ -533,6 +572,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 900,
         is_burning: false,
         is_infested: true,
+        is_white_house: false,
         centre: [-3.806, -3.671, -0.734],
         landing: [-3.38, -3.66, -0.613],
         flag: (
@@ -553,6 +593,7 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         terror: 9001,
         is_burning: false,
         is_infested: false,
+        is_white_house: false,
         centre: [-5.06, 0.5, 1.792],
         landing: [-4.8, -0.114, 1.72901],
         flag: (
@@ -563,11 +604,29 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         fall: [[-10.0942, -0.3244, 3.50899], [-4.8, -0.114, 1.72902]],
         enemies: &[],
     },
+    TerritoryDef {
+        territory: Territory::WhiteHouse,
+        id: "whitehouse",
+        turn: 15,
+        terror: 1,
+        is_burning: false,
+        is_infested: false,
+        is_white_house: true,
+        centre: [-5.246, -0.594, 0.176],
+        landing: [-4.942, -0.704, 0.348],
+        flag: (
+            [-4.964, -0.16, 0.526],
+            [0.47549, -0.45785, -0.49667, 0.56357],
+            0.7000,
+        ),
+        fall: [[-10.4884, -0.61355, 1.24468], [-4.964, -0.16, 0.526]],
+        enemies: &[],
+    },
 ];
 
-/// `becomeTerrorBaseAtTurn` of the story territory that the port lacks:
-/// the Philippines.
-pub const MISSING_TURNS: [u32; 1] = [5];
+/// `becomeTerrorBaseAtTurn` of any story territory that the port lacks
+/// (empty now that all 15 turn-gated story territories are ported).
+pub const MISSING_TURNS: [u32; 0] = [];
 
 /// The sounds with variants, `<name>_<n>.wav`.
 pub const VARIANTS: &[(&str, u32)] = &[

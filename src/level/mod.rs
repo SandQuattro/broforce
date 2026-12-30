@@ -92,6 +92,16 @@ pub struct LevelMeta {
     /// `MapData.onlyTriggersCanWinLevel`: boarding a helicopter flies away
     /// without finishing the level (e.g. fake extraction in `Satan Run`).
     pub only_triggers_win: bool,
+    /// `MapData.forcedBros`: fixed hero roster when non-empty (e.g. `[0, 2, 1, 5]`
+    /// in `WM_Whitehouse`).
+    pub forced_bros_buf: [u8; 8],
+    pub forced_bros_len: u8,
+}
+
+impl LevelMeta {
+    pub fn forced_bros(&self) -> &[u8] {
+        &self.forced_bros_buf[..self.forced_bros_len as usize]
+    }
 }
 
 impl Default for LevelMeta {
@@ -110,6 +120,8 @@ impl Default for LevelMeta {
             music: 0,
             bloom: None,
             only_triggers_win: false,
+            forced_bros_buf: [0; 8],
+            forced_bros_len: 0,
         }
     }
 }
@@ -202,6 +214,12 @@ pub enum TriggerActionDef {
         delay: f32,
         zoom: f32,
         seconds: f32,
+    },
+    /// `LevelEventActionType.TimeSlowdown` (9): `TimeController.StopTime(duration, scale)`.
+    TimeSlowdown {
+        delay: f32,
+        scale: f32,
+        duration: f32,
     },
     LevelEvent {
         delay: f32,
@@ -335,6 +353,13 @@ pub enum TriggerActionDef {
         row: i32,
         direction: i32,
     },
+    /// `LevelEventActionType.TeleportBros (25)`: warps all active heroes to `(col, row)`
+    /// and snaps the camera to that cell.
+    TeleportBros {
+        delay: f32,
+        col: i32,
+        row: i32,
+    },
 }
 
 /// `ExecuteFunctionAction` methods invoked on all active heroes (`callFunctionOnBros`).
@@ -342,12 +367,15 @@ pub enum TriggerActionDef {
 pub enum BroCall {
     /// `TestVanDammeAnim.SetImmuneToOutOfBounds`: suppresses bottom-of-level pit death.
     SetImmuneToOutOfBounds,
+    /// `TestVanDammeAnim.Stun()`: briefly stops and stuns the hero (0.33 s).
+    Stun,
 }
 
 impl BroCall {
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "SetImmuneToOutOfBounds" => Some(Self::SetImmuneToOutOfBounds),
+            "Stun" => Some(Self::Stun),
             _ => None,
         }
     }
@@ -372,6 +400,7 @@ impl TriggerActionDef {
             | Self::Bombardment { delay, .. }
             | Self::CameraMove { delay, .. }
             | Self::CameraZoom { delay, .. }
+            | Self::TimeSlowdown { delay, .. }
             | Self::LevelEvent { delay, .. }
             | Self::Weather { delay, .. }
             | Self::Bloom { delay, .. }
@@ -391,7 +420,8 @@ impl TriggerActionDef {
             | Self::StopTriggerAction { delay, .. }
             | Self::CallLaserBeam { delay, .. }
             | Self::CallBros { delay, .. }
-            | Self::CallSandworm { delay, .. } => delay,
+            | Self::CallSandworm { delay, .. }
+            | Self::TeleportBros { delay, .. } => delay,
             Self::Ambush(ambush) => ambush.delay,
         }
     }

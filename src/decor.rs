@@ -8,14 +8,15 @@ use bevy::prelude::*;
 
 use crate::alarms::{ALARM, ON_TOWER, equip_tower};
 use crate::assets::decor_prefabs::{
-    ALARM_TOWER, ALIEN_CAGE, ALIEN_DOORS, ALIEN_PIECES, ASHES_CAR, BLOOD_FALL, BLOODY_WIRE,
-    BURNING_BUSHES, BURNING_EVIL, BURNING_INDOOR, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS,
-    CITY_INDOOR, CITY_OUTDOOR, CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FACTORY_WINDOWS, FENCES,
-    FLOTSAM, FOREST_BUSHES, FOREST_INDOOR, FOREST_OUTDOOR, Fits, Flip, HELICOPTER_WRECK,
-    HELL_FENCES, HELL_GULL, HELL_TREE_GULLS, HELL_WINDOWS, HELL_ZIPLINE_POSTS, HELL_ZIPLINES,
-    INDOOR, LONG_GRASS, MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND,
-    SEWAGE, SKULL_PILE, STONE_WINDOWS, Scaffold, Strip, TOWER_LEDGES, TOWERS, TREE_GULLS,
-    VAULT_WINDOWS, VENTS, WEBS, ZIPLINE_POSTS, ZIPLINES,
+    ALARM_TOWER, ALIEN_CAGE, ALIEN_DOORS, ALIEN_PIECES, AMERICA_FENCES, AMERICA_INDOOR,
+    AMERICA_OUTDOOR, ASHES_CAR, BLOOD_FALL, BLOODY_WIRE, BURNING_BUSHES, BURNING_EVIL,
+    BURNING_INDOOR, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR, CITY_OUTDOOR,
+    CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FACTORY_WINDOWS, FENCES, FLOTSAM, FOREST_BUSHES,
+    FOREST_INDOOR, FOREST_OUTDOOR, Fits, Flip, HELICOPTER_WRECK, HELL_FENCES, HELL_GULL,
+    HELL_TREE_GULLS, HELL_WINDOWS, HELL_ZIPLINE_POSTS, HELL_ZIPLINES, INDOOR, LONG_GRASS,
+    MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, SKULL_PILE,
+    STONE_WINDOWS, Scaffold, Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS, WEBS,
+    ZIPLINE_POSTS, ZIPLINES,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -147,9 +148,13 @@ pub struct Crumbling {
 /// The prefabs of `DoodadType`, and how many of them stand for a random one.
 pub fn prefabs(dtype: u16, grid: &TerrainGrid) -> Option<(&'static [DecorDef], usize)> {
     let (is_city, is_hell) = (grid.is_city, grid.is_hell);
+    let is_america = grid.theme == BiomeTheme::America;
     let is_forest = grid.theme == BiomeTheme::Forest;
     let is_burning = grid.theme == BiomeTheme::BurningJungle;
     let list = match dtype {
+        11 if is_america => AMERICA_OUTDOOR,
+        12 if is_america => AMERICA_INDOOR,
+        FENCE if is_america => AMERICA_FENCES,
         11 if is_forest => FOREST_OUTDOOR,
         12 if is_forest => FOREST_INDOOR,
         13 if is_forest => FOREST_BUSHES,
@@ -174,7 +179,7 @@ pub fn prefabs(dtype: u16, grid: &TerrainGrid) -> Option<(&'static [DecorDef], u
         STONE_WINDOW if is_hell => HELL_WINDOWS,
         STONE_WINDOW => STONE_WINDOWS,
         FACTORY_WINDOW => FACTORY_WINDOWS,
-        GRASS if is_city => CITY_GRASS,
+        GRASS if is_city && !is_america => CITY_GRASS,
         GRASS if !is_hell => LONG_GRASS,
         ALIEN_GROUND => WEBS,
         76 => VAULT_WINDOWS,
@@ -201,6 +206,9 @@ pub fn sheets() -> BTreeSet<&'static str> {
         CITY_OUTDOOR,
         CITY_INDOOR,
         CITY_FENCES,
+        AMERICA_OUTDOOR,
+        AMERICA_INDOOR,
+        AMERICA_FENCES,
         CITY_GRASS,
         LONG_GRASS,
         VAULT_WINDOWS,
@@ -274,7 +282,7 @@ fn prefab(d: &Doodad, grid: &TerrainGrid) -> Option<&'static DecorDef> {
     match d.dtype {
         ALARM => return (d.variation == ON_TOWER).then_some(&ALARM_TOWER),
         TUTORIAL => return (d.variation == WRECK).then_some(&HELICOPTER_WRECK),
-        _ if is_wire(d, grid.is_city) => return None,
+        _ if is_wire(d, grid.is_city && grid.theme != BiomeTheme::America) => return None,
         _ => {}
     }
     let (list, random) = prefabs(d.dtype, grid)?;

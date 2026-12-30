@@ -239,6 +239,16 @@ pub enum Sfx {
     FireSatanGreet,
     FireSatanLaugh,
     BassDrop,
+    DolfSiege,
+    DolfLaugh,
+    DolfGreet,
+    DolfThrow,
+    DolfJump,
+    DolfLand,
+    DolfRise,
+    DolfHit,
+    DolfDeath,
+    DolfDash,
     FieldHit,
     FieldDeath,
     EggPulse,
@@ -417,6 +427,7 @@ pub struct SoundBank {
     pub music_alien_boss: Handle<AudioSource>,
     pub music_swiss_army_pulse: Handle<AudioSource>,
     pub music_forest_boss: Handle<AudioSource>,
+    pub music_star_spangled: Handle<AudioSource>,
     pub heart_beat: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
     pub music_flight: Handle<AudioSource>,
@@ -483,6 +494,7 @@ impl SoundBank {
             music_alien_boss: clip("music_alien_boss"),
             music_swiss_army_pulse: clip("music_swiss_army_pulse"),
             music_forest_boss: clip("music_forest_boss"),
+            music_star_spangled: clip("music_star_spangled"),
             heart_beat: clip("heart_beat"),
             music_victory: clip("victory"),
             music_flight: clip("music_flight"),
@@ -712,6 +724,16 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::FireSatanGreet => bro_audio::WORLD_FIRE_SATAN_GREET,
         Sfx::FireSatanLaugh => bro_audio::WORLD_FIRE_SATAN_LAUGH,
         Sfx::BassDrop => bro_audio::WORLD_BASS_DROP,
+        Sfx::DolfSiege => bro_audio::WORLD_DOLF_SIEGE,
+        Sfx::DolfLaugh => bro_audio::WORLD_DOLF_LAUGH,
+        Sfx::DolfGreet => bro_audio::WORLD_DOLF_GREET,
+        Sfx::DolfThrow => bro_audio::WORLD_DOLF_THROW,
+        Sfx::DolfJump => bro_audio::WORLD_DOLF_JUMP,
+        Sfx::DolfLand => bro_audio::WORLD_DOLF_LAND,
+        Sfx::DolfRise => bro_audio::WORLD_DOLF_RISE,
+        Sfx::DolfHit => bro_audio::WORLD_DOLF_HIT,
+        Sfx::DolfDeath => bro_audio::WORLD_DOLF_DEATH,
+        Sfx::DolfDash => bro_audio::WORLD_DOLF_DASH,
         Sfx::FieldHit => bro_audio::WORLD_FIELD_HIT,
         Sfx::FieldDeath => bro_audio::WORLD_FIELD_DEATH,
         Sfx::EggPulse | Sfx::EggWarn | Sfx::CageHit => bro_audio::WORLD_EGG_PULSE,
@@ -1253,6 +1275,8 @@ pub enum MusicTrack {
     SwissArmyPulse,
     /// `BossMusicType.Forest` (`Boss Fight ALPHA - Full`, `LevelEvent(3, 4)`).
     ForestBoss,
+    /// `BossPulseType.StarSpangledBanner` (`WM_Whitehouse`, `LevelEvent(17, 11)`).
+    StarSpangledBanner,
 }
 
 #[derive(Resource, Default)]
@@ -1298,6 +1322,7 @@ impl MusicState {
             (17, 8) => (Some(MusicTrack::AlienPulse), 0.0, 0.0),
             (17, 1) => (Some(MusicTrack::MechPulse), 0.0, 0.0),
             (17, 0) => (Some(MusicTrack::SoldierPulse), 1.0, -0.1),
+            (17, 11) => (Some(MusicTrack::StarSpangledBanner), 0.0, 0.0),
             // `Sound.FadeInMusic`: `fadeSpeed = musicVolume`.
             (11, _) => (self.ordered, self.hush, -1.0),
             (12, _)
@@ -1357,6 +1382,7 @@ pub fn update_music(
         MusicTrack::Alien => 0.35,
         MusicTrack::Victory => 0.55,
         MusicTrack::Satan | MusicTrack::HellChase => 0.47,
+        MusicTrack::StarSpangledBanner => 0.45,
         MusicTrack::SatanChant
         | MusicTrack::HellPulse
         | MusicTrack::MechPulse
@@ -1377,7 +1403,7 @@ pub fn update_music(
                 matches!(
                     a,
                     crate::level::TriggerActionDef::LevelEvent {
-                        action_type: 11,
+                        action_type: 11 | 17,
                         ..
                     }
                 )
@@ -1449,6 +1475,7 @@ pub fn update_music(
             MusicTrack::AlienBoss => Some(&bank.music_alien_boss),
             MusicTrack::SwissArmyPulse => Some(&bank.music_swiss_army_pulse),
             MusicTrack::ForestBoss => Some(&bank.music_forest_boss),
+            MusicTrack::StarSpangledBanner => Some(&bank.music_star_spangled),
             MusicTrack::Silent | MusicTrack::None => None,
         };
         let playback = match desired {
@@ -1495,6 +1522,7 @@ pub(crate) mod tests {
             music_alien_boss: Handle::default(),
             music_swiss_army_pulse: Handle::default(),
             music_forest_boss: Handle::default(),
+            music_star_spangled: Handle::default(),
             heart_beat: Handle::default(),
             music_victory: Handle::default(),
             music_flight: Handle::default(),

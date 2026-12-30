@@ -158,6 +158,18 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                                     .and_then(|(i, t)| Some((i.parse().ok()?, t.parse().ok()?)));
                             }
                             "only_triggers_win" => meta.only_triggers_win = v == "1",
+                            "forced_bros" => {
+                                meta.forced_bros_len = 0;
+                                for part in v.split(',') {
+                                    if let Ok(id) = part.parse::<u8>()
+                                        && (meta.forced_bros_len as usize)
+                                            < meta.forced_bros_buf.len()
+                                    {
+                                        meta.forced_bros_buf[meta.forced_bros_len as usize] = id;
+                                        meta.forced_bros_len += 1;
+                                    }
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -340,6 +352,11 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         zoom: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
                         seconds: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
                     }),
+                    "TimeSlowdown" => Some(TriggerActionDef::TimeSlowdown {
+                        delay,
+                        scale: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.25),
+                        duration: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.5),
+                    }),
                     "LevelEvent" => Some(TriggerActionDef::LevelEvent {
                         delay,
                         action_type: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
@@ -496,6 +513,11 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                         row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                         direction: parts.next().and_then(|v| v.parse().ok()).unwrap_or(5),
+                    }),
+                    "TeleportBros" => Some(TriggerActionDef::TeleportBros {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                     }),
                     _ => None,
                 };

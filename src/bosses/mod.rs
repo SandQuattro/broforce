@@ -4,6 +4,7 @@ mod alien_heart;
 mod alien_turrets;
 mod boss_tank;
 mod brood_worm;
+mod dolf;
 mod elevators;
 mod giant_elevator;
 mod hawaii_worms;
@@ -38,6 +39,9 @@ pub use boss_tank::{
 #[cfg(test)]
 pub use brood_worm::BROOD_WORM_HEALTH;
 pub use brood_worm::{BroodWorm, draw_brood_worms, strike_brood_worms, update_brood_worms};
+#[cfg(test)]
+pub use dolf::{DOLF_INITIAL_HP, DOLF_REVIVE_HP};
+pub use dolf::{DolfBoss, strike_dolf, update_dolf};
 #[cfg(test)]
 pub use elevators::Wires;
 pub use elevators::{Elevator, press_elevator_buttons, run_elevators};
@@ -91,6 +95,9 @@ pub struct InteractiveSprites {
     pub brood_worm_destroyed: Handle<Image>,
     pub sandworm_body_destroyed: Handle<Image>,
     pub mammoth_tank: Handle<Image>,
+    pub dolf_body: Handle<Image>,
+    pub dolf_gun: Handle<Image>,
+    pub dolf_glow: Handle<Image>,
     pub alien_heart_elevator: Handle<Image>,
     pub alien_heart_elevator_damaged: Handle<Image>,
     pub alien_heart_bottom: Handle<Image>,
@@ -147,6 +154,9 @@ impl InteractiveSprites {
             brood_worm_destroyed: opt("biomes/interactive/brood_worm_destroyed.rgba", images),
             sandworm_body_destroyed: opt("biomes/interactive/sandworm_body_destroyed.rgba", images),
             mammoth_tank: opt("biomes/interactive/mammoth_tank.rgba", images),
+            dolf_body: opt("biomes/interactive/dolf_body.rgba", images),
+            dolf_gun: opt("biomes/interactive/dolf_gun.rgba", images),
+            dolf_glow: opt("biomes/interactive/dolf_glow.rgba", images),
             alien_heart_elevator: opt("biomes/interactive/alien_heart_elevator.rgba", images),
             alien_heart_elevator_damaged: opt(
                 "biomes/interactive/alien_heart_elevator_damaged.rgba",
@@ -349,6 +359,10 @@ pub fn spawn_interactive_and_bosses(
             9 if d.variation == 0 => {
                 let z = next_z(Z_BOSS_BIG, &mut seq);
                 mammoth::spawn(commands, sprites, grid, pos, z);
+            }
+            9 if d.variation == 2 => {
+                let z = next_z(Z_BOSS_BIG, &mut seq);
+                dolf::spawn(commands, sprites, grid, (d.x, d.y), pos, z);
             }
             65 => {
                 let z_off = (seq as f32) * 0.004;

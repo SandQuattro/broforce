@@ -150,10 +150,11 @@ use boss_strikes::strike_bulks;
 use bosses::{
     InteractiveSprites, PilotedMech, draw_brood_worms, press_elevator, press_elevator_buttons,
     run_elevators, run_giant_elevator, spawn_interactive_and_bosses, strike_alien_heart,
-    strike_alien_turrets, strike_brood_worms, strike_giant_boss_worms, update_alien_heart,
-    update_alien_turrets, update_boss_airstrike_rockets, update_boss_tank, update_brood_worms,
-    update_giant_boss_worms, update_giant_sandworms, update_mammoth_tank, update_pilotable_mechs,
-    update_rail_boss, update_sandworm, update_walls_of_guns,
+    strike_alien_turrets, strike_brood_worms, strike_dolf, strike_giant_boss_worms,
+    update_alien_heart, update_alien_turrets, update_boss_airstrike_rockets, update_boss_tank,
+    update_brood_worms, update_dolf, update_giant_boss_worms, update_giant_sandworms,
+    update_mammoth_tank, update_pilotable_mechs, update_rail_boss, update_sandworm,
+    update_walls_of_guns,
 };
 use brotality::{Brotality, run_brotality};
 use cars::run_cars;
@@ -506,6 +507,7 @@ fn main() {
                                 strike_bone_worms,
                                 strike_brood_worms,
                                 strike_giant_boss_worms,
+                                strike_dolf,
                             )
                                 .chain(),
                             (strike_saw_blades, strike_bones).chain(),
@@ -541,6 +543,7 @@ fn main() {
                             sway_lanterns,
                             update_crosses,
                             fly_gulls,
+                            doodads::animate_america_tv,
                             (flow_blood, ripple_blood, float_trash).chain(),
                             (
                                 sway_grass,
@@ -618,6 +621,7 @@ fn main() {
                             draw_bone_worms,
                             update_brood_worms,
                             draw_brood_worms,
+                            update_dolf,
                             (fly_fireballs, mark_falls).chain(),
                             (fight_satan, update_health_bar, grow_fields, draw_fields).chain(),
                             (
@@ -890,6 +894,7 @@ fn setup(
     let bro_id = std::env::var("BF_BRO")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
+        .or_else(|| level.meta.forced_bros().first().map(|&id| id as usize))
         .unwrap_or(0);
     let bro_def = *bro_defs::by_id(bro_id).unwrap_or(&bro_defs::BROS[0]);
     let rambro = PlayerSprites::load(&root, &mut images, &bro_def);

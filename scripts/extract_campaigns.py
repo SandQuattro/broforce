@@ -17,13 +17,18 @@ from __future__ import annotations
 
 import json
 import struct
+import sys
 from pathlib import Path
 
 import UnityPy
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import nrbf  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "local"
 STREAMING = Path("/Applications/Broforce.app/Contents/Resources/Data/StreamingAssets")
+MAGIC_BINARY_V1 = nrbf.MAGIC_BINARY_V1
 MAGIC_BINARY_V2 = 2424244810
 
 DOODAD_NAMES = {
@@ -532,6 +537,8 @@ def read_map_data(r: Reader) -> dict:
 def load_campaign(raw: bytes) -> dict:
     r = Reader(raw)
     magic = r.read_u32()
+    if magic == MAGIC_BINARY_V1:
+        return nrbf.load_campaign(raw, DOODAD_NAMES, TRIGGER_TYPES, ACTION_TYPES)
     if magic != MAGIC_BINARY_V2:
         raise ValueError(f"Unexpected campaign magic {magic:#x}")
     name = r.read_nullable_string()
@@ -628,8 +635,8 @@ def format_spawn_mooks(a: dict) -> str:
 
 
 # Doodads whose units take the orders of a `CharacterAction`: Satan, the mooks,
-# the aliens, the vehicles, the villagers, and the Hell enemies.
-ACTORS = (4, 5, 6, 7, 42, 74)
+# the aliens, the vehicles, the minibosses (Dolf), the villagers, and the Hell enemies.
+ACTORS = (4, 5, 6, 7, 9, 42, 74)
 CALLS = {
     "GoUp": (48,),
     "GoDown": (48,),
@@ -733,13 +740,18 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
     bloom = " bloom={},{}".format(*lvl["bloom"]) if lvl["bloom"] else ""
     music = f" music={lvl['music_type']}" if lvl["music_type"] else ""
     only_win = " only_triggers_win=1" if lvl.get("only_triggers_win") else ""
+    forced = (
+        f" forced_bros={','.join(str(b) for b in lvl['forced_bros'])}"
+        if lvl.get("forced_bros")
+        else ""
+    )
     lines.append(
         f"META theme={lvl['theme']} spawn_mode={lvl['hero_spawn_mode']} "
         f"suicide_mook={lvl['probs']['suicide_mook']} big_mook={lvl['probs']['big_mook']} "
         f"oil={lvl['probs']['oil_barrel']} propane={lvl['probs']['propane']} "
         f"acid={lvl['probs']['acid_barrel']} "
         f"ammo_crates={int(lvl['ammo_crates'])} "
-        f"weather={lvl['weather_type']} ambience={lvl['ambience']}{music}{bloom}{only_win}"
+        f"weather={lvl['weather_type']} ambience={lvl['ambience']}{music}{bloom}{only_win}{forced}"
     )
 
     for d in lvl["doodads"]:
@@ -863,7 +875,7 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 for col, row in actor_cells:
                     lines.append(f"ACTION Orders {delay} {col} {row} {' '.join(orders)}")
             elif t == "ExecuteFunction":
-                if a.get("on_bros") and a.get("function") == "SetImmuneToOutOfBounds":
+                if a.get("on_bros") and a.get("function") in ("SetImmuneToOutOfBounds", "Stun"):
                     lines.append(f"ACTION CallBros {delay} {a['function']}")
                     continue
                 callees = doodads_tagged(lvl, a["entity"], CALLS.get(a["function"], ()))
@@ -906,6 +918,8 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             elif t == "LevelEvent" and a.get("level_action_type") == 8:  # CallHelicopter
                 col, row = a["pos"] or (0, 0)
                 lines.append(f"ACTION CallHelicopter {delay} {col} {row}")
+            elif t == "LevelEvent" and a.get("level_action_type") == 9:  # TimeSlowdown
+                lines.append(f"ACTION TimeSlowdown {delay} {a['value1']} {a['value2']}")
             elif t == "LevelEvent" and a.get("level_action_type") == 15:  # StopTriggerAction
                 lines.append(f"ACTION StopTriggerAction {delay} {a.get('trigger_name', '')}")
             elif t == "LevelEvent" and a.get("level_action_type") == 16:  # TextDisplayContinuous
@@ -934,6 +948,9 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                         lines.append(f"ACTION DamageUnit {delay} {d['col']} {d['row']} {a['int1']}")
                 else:
                     lines.append(f"ACTION LevelEvent {delay} 23 {a['int1']}")
+            elif t == "LevelEvent" and a.get("level_action_type") == 25:  # TeleportBros
+                col, row = a["pos"] or (0, 0)
+                lines.append(f"ACTION TeleportBros {delay} {col} {row}")
             elif t == "LevelEvent":
                 arg = a.get("cutscene", 0)
                 # SwitchToBossMusic, SwitchToOminousMusic, DamageUnit
@@ -960,7 +977,7 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
     # Doodad-attached entity triggers (e.g. `AltarBase` on `DoodadType.Switch`).
     for d in lvl["doodads"]:
         tr = d.get("trigger")
-        if tr is None or d["only_hard"] or d["type_id"] != 24:
+        if tr is None or d["only_hard"] or d["type_id"] != 24 or not tr["actions"]:
             continue
         once = 1 if tr["only_once"] else 0
         brotality = 1 if tr["use_default_brotality"] else 0
@@ -1117,6 +1134,21 @@ def main() -> None:
                 1: "level_kz_base1",
                 2: "level_kz_industrial",
                 3: "level_kz_boss",
+            },
+        ),
+        (
+            "WM_Village1(mouse)",
+            {
+                0: "level_ph_village",
+                1: "level_ph_mookdoor",
+                2: "level_ph_knife_suicide",
+                3: "level_ph_dolph_boss",
+            },
+        ),
+        (
+            "WM_Whitehouse",
+            {
+                0: "level_whitehouse",
             },
         ),
     ]

@@ -1,6 +1,7 @@
 //! `Villager`: the people of the City. One who gets a gun follows the hero
 //! (`FollowerMinion`). `TorturedVillager`: those who are tied up or hanged.
 
+use bevy::ecs::message::MessageCursor;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
@@ -16,13 +17,13 @@ use crate::gore;
 use crate::hanging::chance;
 use crate::idle::Idle;
 use crate::input::PlayerInput;
-use crate::level::Doodad;
+use crate::level::{BiomeTheme, Doodad};
 use crate::parallax::ParallaxCamera;
 use crate::pathing::{Cell, Keys, PathAgent, Place, Skills, cell_at, find_path};
 use crate::player::walker::{Gait, Ground, JUMP_TIME, MAX_FALL};
 use crate::player::{
-    EnemyExplosion, HERO_MIDDLE, Player, PlayerFeedback, SPRITE_OFFSET_Y, raycast_solid_terrain,
-    spawn_primary_shot,
+    Bullet, EnemyExplosion, Explosion, HERO_MIDDLE, Player, PlayerFeedback, SPRITE_OFFSET_Y,
+    raycast_solid_terrain, spawn_primary_shot,
 };
 use crate::scenes::{Acting, Stance};
 use crate::terrain::TerrainGrid;
@@ -71,13 +72,37 @@ const BUBBLE_REACH: Vec2 = Vec2::splat(20.0);
 const HAND_OVER: f32 = 0.25;
 
 /// `villager1` of the City from variation 2 on, the two of its
-/// `TorturedVillager`, and the `Denizen1` of Hell.
-const PEOPLE: [&str; 9] = ["1", "3", "6", "7", "8", "9", "_man", "_woman", "_denizen"];
+/// `TorturedVillager`, the `Denizen1` of Hell, and the 10 citizens/President/FBI
+/// agents of `Themeholder America`.
+const PEOPLE: [&str; 19] = [
+    "1",
+    "3",
+    "6",
+    "7",
+    "8",
+    "9",
+    "_man",
+    "_woman",
+    "_denizen",
+    "america_citizen_1",
+    "america_citizen_2",
+    "america_citizen_3",
+    "america_citizen_4",
+    "america_citizen_5",
+    "america_citizen_6",
+    "america_citizen_7",
+    "america_citizen_8",
+    "america_president",
+    "america_agent",
+];
 /// The pictures of `stunnedStars1Prefab` and the other two.
 const STAR_FRAMES: [usize; 3] = [21, 21, 18];
 const MAN: usize = 6;
 const WOMAN: usize = 7;
 const DENIZEN: usize = 8;
+const AMERICA_CITIZEN_0: usize = 9;
+pub const AMERICA_PRESIDENT: usize = 17;
+pub const AMERICA_AGENT: usize = 18;
 
 /// His sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,13 +140,29 @@ impl VillagerSprites {
         let bullet = load("proj/0.rgba");
         let mut load = |name: &str| load(&format!("biomes/interactive/{name}.rgba"));
         let gun = load("villager_gun");
-        let people = PEOPLE.map(|name| Person {
-            armed: load(&format!("villager{name}_armed")),
-            unarmed: load(&format!("villager{name}_unarmed")),
-            gun: match name {
-                "_man" | "_woman" => gun.clone(),
-                _ => load(&format!("villager{name}_gun")),
-            },
+        let people = PEOPLE.map(|name| {
+            if name.starts_with("america_") {
+                let sheet = load(name);
+                let gun_sheet = if name == "america_agent" {
+                    load("america_agent_gun")
+                } else {
+                    gun.clone()
+                };
+                Person {
+                    armed: sheet.clone(),
+                    unarmed: sheet,
+                    gun: gun_sheet,
+                }
+            } else {
+                Person {
+                    armed: load(&format!("villager{name}_armed")),
+                    unarmed: load(&format!("villager{name}_unarmed")),
+                    gun: match name {
+                        "_man" | "_woman" => gun.clone(),
+                        _ => load(&format!("villager{name}_gun")),
+                    },
+                }
+            }
         });
         Self {
             people,
@@ -176,6 +217,14 @@ pub struct Villager {
     is_promoted: bool,
     /// The enemies may notice him.
     pub is_on_screen: bool,
+    /// `Unit.health` (`1` for citizens/President, `4` for FBI agents).
+    pub health: i32,
+    /// `Citizen.becomeTerroristOnGunfire`: player shots/explosions can hurt and kill
+    /// this citizen (President & Secret Service agents in `WM_Whitehouse`).
+    pub killable_by_hero: bool,
+    /// `Citizen.runRightAfterHighFive`: Bill Clinton runs right after a high-five.
+    pub run_right_after_high_five: bool,
+    pub high_fived: bool,
     rolls: f32,
 }
 
@@ -199,6 +248,10 @@ impl Villager {
             has_killed: false,
             is_promoted: false,
             is_on_screen: false,
+            health: 1,
+            killable_by_hero: false,
+            run_right_after_high_five: false,
+            high_fived: false,
             rolls: feet.x + feet.y,
         }
     }
@@ -452,8 +505,39 @@ pub fn place_villager(
     sprites: &DoodadSprites,
     doodad: &Doodad,
     feet: Vec2,
-    is_city: bool,
+    theme: BiomeTheme,
 ) -> Entity {
+    if theme == BiomeTheme::America {
+        let (person, armed_guard, health, killable, high_five) = match doodad.variation {
+            0..=7 => (
+                AMERICA_CITIZEN_0 + doodad.variation as usize,
+                false,
+                1,
+                false,
+                false,
+            ),
+            8 => (AMERICA_PRESIDENT, false, 1, true, true),
+            9 => (AMERICA_AGENT, true, 4, true, false),
+            _ => (
+                AMERICA_CITIZEN_0 + doodad.variant_index(8),
+                false,
+                1,
+                false,
+                false,
+            ),
+        };
+        return spawn_america_citizen(
+            commands,
+            sprites,
+            person,
+            feet,
+            armed_guard,
+            health,
+            killable,
+            high_five,
+        );
+    }
+    let is_city = theme == BiomeTheme::City;
     let person = match doodad.variation {
         v if v < 0 && !is_city => MAN + doodad.variant_index(2),
         v if v < 0 => doodad.variant_index(MAN),
@@ -462,6 +546,51 @@ pub fn place_villager(
         v => usize::try_from(v - 2).unwrap_or_default() % MAN,
     };
     spawn_villager(commands, sprites, person, feet, false)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_america_citizen(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    person: usize,
+    feet: Vec2,
+    armed_guard: bool,
+    health: i32,
+    killable_by_hero: bool,
+    run_right_after_high_five: bool,
+) -> Entity {
+    let z = Z_VILLAGER + 2.0 * chance(feet.x + feet.y * 0.37);
+    let sprite = |image: Handle<Image>| Sprite {
+        image,
+        rect: Some(frame_rect(0, 0, CELL)),
+        custom_size: Some(Vec2::splat(CELL)),
+        ..default()
+    };
+    let gun = commands
+        .spawn((
+            sprite(sprites.villagers.gun(person, false).clone()),
+            Transform::from_xyz(0.0, 0.0, 0.004),
+            if armed_guard {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            },
+        ))
+        .id();
+    let mut villager = Villager::new(person, feet, gun);
+    villager.look.armed = armed_guard;
+    villager.health = health;
+    villager.killable_by_hero = killable_by_hero;
+    villager.run_right_after_high_five = run_right_after_high_five;
+    commands
+        .spawn((
+            sprite(sprites.villagers.body(villager.look).clone()),
+            Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y, z),
+            villager,
+            Idle::default(),
+        ))
+        .add_child(gun)
+        .id()
 }
 
 /// `MapController.SpawnVillager_Networked` with a parachute. `roll` says which of
@@ -770,6 +899,7 @@ pub fn arm_villagers(
         Option<&mut Villager>,
         Option<&Captive>,
     )>,
+    mut high_fivers: Query<(&mut Villager, &Transform), Without<Switch>>,
     mut bubbles: Query<&mut Bubble>,
 ) {
     let (Some(dt), Some(sprites)) = (enemy_step(&fb, &time), sprites) else {
@@ -818,11 +948,29 @@ pub fn arm_villagers(
         }
         emit_sfx(&mut fb.sfx, Sfx::VillagerUsed);
         emit_vfx(&mut fb.vfx, VfxEvent::PuffRing { pos: at });
+    } else if input.melee_just_pressed
+        && let Some(hero) = hero
+    {
+        // `Citizen.TryConnectHighFive`: high-fiving the President hops and makes him run right.
+        for (mut villager, tf) in &mut high_fivers {
+            if villager.run_right_after_high_five && !villager.high_fived {
+                let feet = feet_of(tf, SPRITE_OFFSET_Y);
+                if (hero - feet).abs().cmplt(PRESS_REACH).all() {
+                    input.melee_just_pressed = false;
+                    villager.high_fived = true;
+                    villager.state.vel.y = 140.0;
+                    villager.state.grounded = false;
+                    emit_sfx(&mut fb.sfx, Sfx::Cheer);
+                    break;
+                }
+            }
+        }
     }
 }
 
-/// What the enemies do to villagers and captives (`playerNum = 5`). The hero
-/// hurts neither.
+/// What the enemies do to villagers and captives (`playerNum = 5`). Player
+/// bullets and explosions also hurt `Citizen`s with `becomeTerroristOnGunfire`
+/// (President & FBI agents in `WM_Whitehouse`).
 #[allow(clippy::too_many_arguments)]
 pub fn strike_villagers(
     mut commands: Commands,
@@ -830,17 +978,25 @@ pub fn strike_villagers(
     mut fb: PlayerFeedback,
     sprites: Option<Res<DoodadSprites>>,
     mut blasts: MessageReader<EnemyExplosion>,
+    mut hero_blast_cursor: Local<MessageCursor<Explosion>>,
     bullets: Query<(Entity, &EnemyBullet, &Transform), Without<Stray>>,
-    villagers: Query<(Entity, &Villager, &Transform)>,
+    hero_bullets: Query<(Entity, &Bullet, &Transform), Without<EnemyBullet>>,
+    mut villagers: Query<(Entity, &mut Villager, &Transform)>,
     captives: Query<(Entity, &Captive, &Transform)>,
 ) {
     let (Some(dt), Some(sprites)) = (enemy_step(&fb, &time), sprites) else {
         return;
     };
     let blasts: Vec<EnemyExplosion> = blasts.read().copied().collect();
+    let hero_blasts: Vec<Explosion> = fb
+        .booms
+        .as_deref()
+        .map(|msgs| hero_blast_cursor.read(msgs).copied().collect())
+        .unwrap_or_default();
     let mut spent = Vec::new();
+    let mut spent_hero = Vec::new();
     // The blow and the damage of the first who strikes the body over `feet`.
-    let mut struck = |feet: Vec2| {
+    let mut struck = |feet: Vec2, by_hero: bool| {
         let middle = feet + BODY;
         for (bullet, shot, tf) in &bullets {
             let at = tf.translation.truncate();
@@ -853,39 +1009,63 @@ pub fn strike_villagers(
                 return Some((shot.vel, 1, Some(nearest.y)));
             }
         }
+        if by_hero {
+            for (bullet, shot, tf) in &hero_bullets {
+                let at = tf.translation.truncate();
+                let nearest = at
+                    + (middle - at).clamp(Vec2::ZERO.min(shot.vel * dt), {
+                        Vec2::ZERO.max(shot.vel * dt)
+                    });
+                if !spent_hero.contains(&bullet) && (nearest - middle).abs().cmple(BODY_HALF).all()
+                {
+                    spent_hero.push(bullet);
+                    return Some((shot.vel, shot.def.damage.max(1), Some(nearest.y)));
+                }
+            }
+            if let Some(blast) = hero_blasts
+                .iter()
+                .find(|blast| blast.pos.distance(feet + HERO_MIDDLE) < blast.radius)
+            {
+                let away = if feet.x >= blast.pos.x { 1.0 } else { -1.0 };
+                return Some((Vec2::new(away * 200.0, 220.0), blast.damage.max(1), None));
+            }
+        }
         let blast = blasts
             .iter()
             .find(|blast| blast.pos.distance(feet + HERO_MIDDLE) < blast.radius)?;
         let away = if feet.x >= blast.pos.x { 1.0 } else { -1.0 };
         Some((Vec2::new(away * 200.0, 220.0), blast.damage, None))
     };
-    for (entity, villager, tf) in &villagers {
+    for (entity, mut villager, tf) in &mut villagers {
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         let kind = MookKind::Villager(villager.look);
-        let Some((blow, damage, hole)) = struck(feet) else {
+        let Some((blow, damage, hole)) = struck(feet, villager.killable_by_hero) else {
             continue;
         };
         if let Some(y) = hole {
             gore::gush(&mut fb.vfx, kind, feet, y, blow);
         }
-        kill(
-            &mut commands,
-            &mut fb,
-            &sprites,
-            entity,
-            villager,
-            feet,
-            blow,
-            damage,
-        );
+        villager.health -= damage;
+        if villager.health <= 0 {
+            kill(
+                &mut commands,
+                &mut fb,
+                &sprites,
+                entity,
+                &villager,
+                feet,
+                blow,
+                damage,
+            );
+        }
     }
     for (entity, captive, tf) in &captives {
         let at = tf.translation.truncate();
-        if matches!(captive.bond, Bond::Stake) && struck(at - BODY).is_some() {
+        if matches!(captive.bond, Bond::Stake) && struck(at - BODY, false).is_some() {
             captive.free(&mut commands, &sprites, entity, at, false);
         }
     }
-    for bullet in spent {
+    for bullet in spent.into_iter().chain(spent_hero) {
         commands.entity(bullet).try_despawn();
     }
 }
@@ -1069,6 +1249,8 @@ pub fn run_villagers(
                 keys.turn(if side == facing { 0.0 } else { side });
                 follower.move_delay = 0.1 + roll() * 1.3;
             }
+        } else if villager.high_fived && villager.run_right_after_high_five {
+            keys.turn(1.0);
         } else if let Some(deed) = deed {
             idle.forget();
             keys.turn(deed.side);
