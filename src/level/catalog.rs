@@ -321,6 +321,13 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::Panama,
         stage: 2,
     },
+    CampaignMission {
+        id: "level_panama_facehuggers",
+        display_name: "39. PANAMA FACEHUGGERS",
+        file: "levels/level_panama_facehuggers.full",
+        territory: Territory::Panama,
+        stage: 3,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

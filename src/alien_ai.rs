@@ -723,6 +723,13 @@ pub fn run_climbers(
                     }
                     led_by_scene = false;
                 }
+                Some(Order::Alert) => {
+                    script.pop_front();
+                    if script.is_empty() {
+                        commands.entity(alien).remove::<Acting>();
+                    }
+                    led_by_scene = false;
+                }
                 Some(Order::Look) => {
                     script.pop_front();
                     if let Some(target) = me.notices() {

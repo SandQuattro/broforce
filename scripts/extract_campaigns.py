@@ -578,6 +578,12 @@ CALLS = {
     "DestroyCharacter": (4, 5, 6),
     "QuietDeath": (5, 42),
 }
+SPAWN_RESOURCES = {
+    "Aliens/ZAlienFaceHugger": "AlienFaceHugger",
+    "Aliens/ZAlienXenomorph": "AlienXenomorph",
+    "Aliens/ZAlienBrute": "AlienBrute",
+    "Aliens/ZAlienMelter": "AlienMelter",
+}
 
 
 def doodads_tagged(lvl: dict, tag: str, kinds: tuple[int, ...]) -> list[dict]:
@@ -723,19 +729,32 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             elif t == "SpawnBlock" and a["ground_type"] == 81:  # StandardCage
                 assert a["disturbed"], "a cage without a parachute is not ported"
                 lines.append(f"ACTION Cage {delay} {a['col']} {a['row']}")
+            elif t == "SpawnResource" and a.get("resource") in SPAWN_RESOURCES:
+                kind = SPAWN_RESOURCES[a["resource"]]
+                lines.append(f"ACTION SpawnAlien {delay} {a['col']} {a['row']} {kind}")
             elif t == "Character" and a["commanding_bros"]:
                 for command in a["commands"]:
                     if command["cmd_type"] == 0:  # Move
                         col, row = command["target"]
                         lines.append(f"ACTION Walk {delay} {col} {row} {command['max_time']}")
             elif t == "Character":
-                actors = doodads_tagged(lvl, a["character_tag"], ACTORS)
+                actor_cells = [(d["col"], d["row"]) for d in doodads_tagged(lvl, a["character_tag"], ACTORS)]
+                for other_tr in triggers:
+                    for sa in other_tr["actions"]:
+                        if (
+                            sa.get("type") == "SpawnResource"
+                            and sa.get("tag") == a["character_tag"]
+                            and sa.get("resource") in SPAWN_RESOURCES
+                        ):
+                            cell = (sa["col"], sa["row"])
+                            if cell not in actor_cells:
+                                actor_cells.append(cell)
                 orders = [order(command) for command in a["commands"]]
-                if not actors or None in orders:
+                if not actor_cells or None in orders:
                     print(f"  not ported: orders for {a['character_tag']!r} of {lvl['name']!r}")
                     continue
-                for d in actors:
-                    lines.append(f"ACTION Orders {delay} {d['col']} {d['row']} {' '.join(orders)}")
+                for col, row in actor_cells:
+                    lines.append(f"ACTION Orders {delay} {col} {row} {' '.join(orders)}")
             elif t == "ExecuteFunction":
                 callees = doodads_tagged(lvl, a["entity"], CALLS.get(a["function"], ()))
                 if not callees:
@@ -838,6 +857,7 @@ def main() -> None:
                 0: "level_panama_start",
                 1: "level_panama_prelude",
                 2: "level_panama_aliens",
+                3: "level_panama_facehuggers",
                 5: "level_sandworm",
             },
         ),

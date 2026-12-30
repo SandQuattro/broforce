@@ -352,6 +352,23 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                         row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                     }),
+                    "SpawnAlien" => {
+                        let col = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                        let row = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                        let kind = match parts.next() {
+                            Some("AlienFaceHugger") => Some(0),
+                            Some("AlienXenomorph") => Some(1),
+                            Some("AlienBrute") => Some(2),
+                            Some("AlienMelter") => Some(3),
+                            _ => None,
+                        };
+                        kind.map(|kind| TriggerActionDef::SpawnAlien {
+                            delay,
+                            col,
+                            row,
+                            kind,
+                        })
+                    }
                     _ => None,
                 };
                 if let Some(a) = action {
