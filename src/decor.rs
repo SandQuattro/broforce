@@ -15,8 +15,8 @@ use crate::assets::decor_prefabs::{
     FOREST_INDOOR, FOREST_OUTDOOR, Fits, Flip, HELICOPTER_WRECK, HELL_FENCES, HELL_GULL,
     HELL_TREE_GULLS, HELL_WINDOWS, HELL_ZIPLINE_POSTS, HELL_ZIPLINES, INDOOR, LONG_GRASS,
     MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, SKULL_PILE,
-    STONE_WINDOWS, Scaffold, Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS, WEBS,
-    ZIPLINE_POSTS, ZIPLINES,
+    STONE_WINDOWS, Scaffold, Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, TUTORIAL_ARROWS,
+    VAULT_WINDOWS, VENTS, WEBS, ZIPLINE_POSTS, ZIPLINES,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -78,7 +78,7 @@ const FIRST_REFUGEE: i32 = 3;
 pub const STONE_WINDOW: u16 = 51;
 /// `DoodadType.BackgroundWindowFactory`.
 const FACTORY_WINDOW: u16 = 50;
-/// `DoodadType.TutorialObject`: the only one that the levels have.
+/// `DoodadType.TutorialObject`: arrow signs and the crashed helicopter.
 const TUTORIAL: u16 = 56;
 const WRECK: i32 = 15;
 /// `Map.PlaceBlock`: the depth of the back wall.
@@ -229,6 +229,7 @@ pub fn sheets() -> BTreeSet<&'static str> {
         HELL_WINDOWS,
         ZIPLINE_POSTS,
         HELL_ZIPLINE_POSTS,
+        TUTORIAL_ARROWS,
     ];
     let all = lists.into_iter().chain(TOWERS).flatten().flat_map(|def| {
         let tough = def.toughness.iter();
@@ -281,7 +282,15 @@ pub fn is_wire(d: &Doodad, is_city: bool) -> bool {
 fn prefab(d: &Doodad, grid: &TerrainGrid) -> Option<&'static DecorDef> {
     match d.dtype {
         ALARM => return (d.variation == ON_TOWER).then_some(&ALARM_TOWER),
-        TUTORIAL => return (d.variation == WRECK).then_some(&HELICOPTER_WRECK),
+        TUTORIAL => {
+            return if d.variation == WRECK {
+                Some(&HELICOPTER_WRECK)
+            } else if (1..=12).contains(&d.variation) {
+                TUTORIAL_ARROWS.get((d.variation - 1) as usize)
+            } else {
+                None
+            };
+        }
         _ if is_wire(d, grid.is_city && grid.theme != BiomeTheme::America) => return None,
         _ => {}
     }

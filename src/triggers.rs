@@ -1172,6 +1172,11 @@ pub fn update_triggers(
                     end.call_at(Vec2::new(col as f32 * TILE, row as f32 * TILE));
                 }
             }
+            TriggerActionDef::CallFakeHelicopter { col, row, .. } => {
+                if let Some(end) = world.extraction.as_deref_mut() {
+                    end.call_fake_at(Vec2::new(col as f32 * TILE, row as f32 * TILE));
+                }
+            }
             TriggerActionDef::CallHellPortal { col, row, .. } => {
                 let pos = Vec2::new(col as f32 * TILE, row as f32 * TILE);
                 crate::exit_portal::spawn_exit_portal(&mut commands, pos);
@@ -1280,6 +1285,11 @@ pub fn update_triggers(
             TriggerActionDef::Lives { count, .. } => {
                 if let Some(lives) = world.lives.as_deref_mut() {
                     lives.0 = count;
+                }
+            }
+            TriggerActionDef::Specials { count, .. } => {
+                for (_, mut player, ..) in &mut player_q {
+                    player.special_ammo = count.min(u8::MAX as u32) as u8;
                 }
             }
             TriggerActionDef::Variable {

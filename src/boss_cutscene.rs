@@ -917,7 +917,7 @@ mod tests {
         called.dedup();
         let missing: Vec<_> = called.iter().filter(|&&id| by_id(id).is_none()).collect();
         assert!(missing.is_empty(), "{missing:?}");
-        assert_eq!(called.len(), 24);
+        assert_eq!(called.len(), 30);
     }
 
     #[test]

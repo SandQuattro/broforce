@@ -3,6 +3,7 @@
 
 use bevy::prelude::Resource;
 
+use crate::assets::hero_type_to_bro_id;
 use crate::assets::world_map::{MISSING_TURNS, TERRITORIES, TerritoryDef};
 use crate::level::{BiomeTheme, CAMPAIGN_MISSIONS, Territory};
 use crate::save::CampaignProgress;
@@ -44,11 +45,46 @@ pub struct Journey {
 
 /// `GetStartingTerritory`: the last liberated one. The save does not tell the
 /// order, so after a start of the game it is the one with the latest turn.
+#[cfg(test)]
 pub fn start(journey: Journey, progress: &CampaignProgress) -> Option<&'static TerritoryDef> {
-    let is_free = |def: &&TerritoryDef| state(def, progress) == State::Liberated;
+    start_with(journey, progress, None, false)
+}
+
+pub fn start_with(
+    journey: Journey,
+    progress: &CampaignProgress,
+    unlocked_bros: Option<&[usize]>,
+    ironbro: bool,
+) -> Option<&'static TerritoryDef> {
+    let is_free =
+        |def: &&TerritoryDef| state_with(def, progress, unlocked_bros, ironbro) == State::Liberated;
     let known = |def: &&TerritoryDef| journey.freed == Some(def.territory);
     let free = || TERRITORIES.iter().filter(is_free);
     free().find(known).or(free().max_by_key(|def| def.turn))
+}
+
+/// Whether `def` is a Covert Mission territory (unlocks a supply-drop pickup
+/// and is excluded from `WorldMapProgress.CalculateTurnCount`).
+pub fn is_covert(def: &TerritoryDef) -> bool {
+    def.unlocked_pickup != 0
+}
+
+fn has_missions(territory: Territory) -> bool {
+    CAMPAIGN_MISSIONS.iter().any(|m| m.territory == territory)
+}
+
+fn is_liberated(territory: Territory, progress: &CampaignProgress) -> bool {
+    has_missions(territory) && next_mission(territory, progress).is_none()
+}
+
+/// `PlayerProgress.IsPickupUnlocked`: pickup `0` (`PickupType.None`) is always
+/// unlocked; supply-drop pickups (`1..`) unlock as soon as their corresponding
+/// Covert Mission territory is liberated (`WorldMapProgressController.cs:170`).
+pub fn is_pickup_unlocked(pickup: u8, progress: &CampaignProgress) -> bool {
+    pickup == 0
+        || TERRITORIES
+            .iter()
+            .any(|def| def.unlocked_pickup == pickup && is_liberated(def.territory, progress))
 }
 
 /// The first mission of the territory that is not completed.
@@ -61,15 +97,15 @@ pub fn next_mission(territory: Territory, progress: &CampaignProgress) -> Option
         .map(|(index, _)| index)
 }
 
-/// `TurnCount`: the liberated territories. Those that the port lacks count as
-/// soon as their turn comes, or the later ones would stay closed.
+/// `TurnCount`: the liberated story territories. Covert/challenge territories
+/// do not advance `TurnCount` (`WorldMapProgress.CalculateTurnCount`).
 fn turn_after(liberated: u32) -> u32 {
     let skip = |turn, missing| turn + u32::from(turn >= missing);
     MISSING_TURNS.into_iter().fold(liberated, skip)
 }
 
 fn liberated(progress: &CampaignProgress) -> u32 {
-    let is_free = |def: &&TerritoryDef| next_mission(def.territory, progress).is_none();
+    let is_free = |def: &&TerritoryDef| !is_covert(def) && is_liberated(def.territory, progress);
     TERRITORIES.iter().filter(is_free).count() as u32
 }
 
@@ -77,19 +113,36 @@ pub fn turn(progress: &CampaignProgress) -> u32 {
     turn_after(liberated(progress))
 }
 
-/// `RunTurn`.
-pub fn state(def: &TerritoryDef, progress: &CampaignProgress) -> State {
+/// `WorldMapProgressController.RunTurn` / `CanBeTerroristBase`.
+pub fn state_with(
+    def: &TerritoryDef,
+    progress: &CampaignProgress,
+    unlocked_bros: Option<&[usize]>,
+    ironbro: bool,
+) -> State {
+    if !has_missions(def.territory) {
+        return State::Empty;
+    }
+    let locked_hero = def.required_hero.is_some_and(|hero_type| {
+        !unlocked_bros.is_some_and(|bros| {
+            hero_type_to_bro_id(hero_type).is_some_and(|bro_id| bros.contains(&bro_id))
+        })
+    });
+    let locked_pickup =
+        def.required_pickup != 0 && !is_pickup_unlocked(def.required_pickup, progress);
+    let hidden_ironbro = def.unlocked_pickup != 0 && ironbro;
+
     if next_mission(def.territory, progress).is_none() {
         State::Liberated
     } else if def.is_white_house {
         // `WorldMapProgressController.RunTurn`: `usaTerrain` opens ONLY when
         // `hellTerrain` (`Territory::America`) is `Liberated`.
-        if next_mission(Territory::America, progress).is_none() {
+        if is_liberated(Territory::America, progress) {
             State::Terrorists
         } else {
             State::Empty
         }
-    } else if turn(progress) < def.turn {
+    } else if turn(progress) < def.turn || locked_hero || locked_pickup || hidden_ironbro {
         State::Empty
     } else if def.is_burning {
         State::Burning
@@ -102,15 +155,39 @@ pub fn state(def: &TerritoryDef, progress: &CampaignProgress) -> State {
     }
 }
 
+/// `RunTurn` for story territories (without hero unlock state).
+#[cfg(test)]
+pub fn state(def: &TerritoryDef, progress: &CampaignProgress) -> State {
+    state_with(def, progress, None, false)
+}
+
+#[cfg(test)]
 pub fn states(progress: &CampaignProgress) -> States {
-    std::array::from_fn(|index| state(&TERRITORIES[index], progress))
+    states_with(progress, None, false)
+}
+
+pub fn states_with(
+    progress: &CampaignProgress,
+    unlocked_bros: Option<&[usize]>,
+    ironbro: bool,
+) -> States {
+    std::array::from_fn(|index| state_with(&TERRITORIES[index], progress, unlocked_bros, ironbro))
 }
 
 /// What the player saw before the start of the game, which the save does not
 /// tell. The original keeps it since the last landing: the territories of the
 /// newest turn are news until a mission is done there.
+#[cfg(test)]
 pub fn seen_before(progress: &CampaignProgress) -> States {
-    let mut seen = states(progress);
+    seen_before_with(progress, None, false)
+}
+
+pub fn seen_before_with(
+    progress: &CampaignProgress,
+    unlocked_bros: Option<&[usize]>,
+    ironbro: bool,
+) -> States {
+    let mut seen = states_with(progress, unlocked_bros, ironbro);
     let is_begun = |&index: &usize| {
         let mission = CAMPAIGN_MISSIONS.get(index);
         mission.is_some_and(|m| next_mission(m.territory, progress).is_some())

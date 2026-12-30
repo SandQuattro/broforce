@@ -58,12 +58,18 @@ SCENES = {
     114: "CutsceneHeart",
     115: "CutsceneForcefield",
     116: "CutsceneMegaSatan",
+    253: "CutsceneMech",
+    254: "CutsceneVitamins",
+    255: "CutsceneRacecar",
     300: "SuicideMookCutscene",
 }
 # Story/epilogue cutscene scenes played at 1x speed to completion (`SkipCutsceneAfterAnimation`
 # or `LoadNextCutscene`): `CutsceneName` -> `(scene_name, finish_mission)`.
 ENDING_SCENES = {
     205: ("FinalCutscene_Intro", False),
+    250: ("CutsceneAmmo", True),
+    252: ("CutscenePheromones", True),
+    256: ("CutsceneTimeslow", True),
     301: ("FinalCutscene_Normal", True),
     302: ("KilledPresident", True),
 }
@@ -387,8 +393,8 @@ class LetterSet:
             cls._cache[key] = cls(comp, data)
         return cls._cache[key]
 
-    def text_mesh(self, text: str, merge_scale: float):
-        """`Text3D.UpdateText` with the `TopLeft` anchor and merged meshes."""
+    def text_mesh(self, text: str, merge_scale: float, anchor: int = 0):
+        """`Text3D.UpdateText` with `UpdatePivot(Anchor)` and merged meshes."""
         verts, norms, tris, x, base = [], [], [], 0.0, 0
         lo, hi = np.zeros(3), np.zeros(3)
         for ch in text.upper():
@@ -404,7 +410,19 @@ class LetterSet:
             else:
                 x -= self.advances[" "]
         centre = (lo + hi) / 2.0
-        shift = np.array([0.0, -2.0 * centre[1], -centre[2]])
+        # `Text3D.UpdatePivot`: child verts shift by `position - bounds.center`.
+        pivot_pos = {
+            0: np.array([centre[0], -centre[1], 0.0]),  # TopLeft
+            1: np.array([0.0, -centre[1], -centre[2]]),  # TopMiddle
+            2: -centre,  # TopRight
+            3: np.array([centre[0], 0.0, centre[2]]),  # MiddleLeft
+            4: np.zeros(3),  # Middle
+            5: np.array([-centre[0], 0.0, -centre[2]]),  # MiddleRight
+            6: centre,  # BottomLeft
+            7: np.array([0.0, centre[1], centre[2]]),  # BottomMiddle
+            8: np.array([-centre[0], centre[1], 0.0]),  # BottomRight
+        }[anchor]
+        shift = pivot_pos - centre
         return (
             (np.concatenate(verts) + shift) * merge_scale,
             np.concatenate(norms),
@@ -633,7 +651,10 @@ class Builder:
         mat, mt, _ = self.material(node)
         envs = dict(mt["m_SavedProperties"]["m_TexEnvs"])
         floats = dict(mt["m_SavedProperties"]["m_Floats"])
-        flag = R.resolve(mat, envs["_MainTex"]["m_Texture"]).read().image
+        flag_tex = R.resolve(mat, envs["_MainTex"]["m_Texture"])
+        flag_name = tree(flag_tex)["m_Name"]
+        flag_key = "flag_evil" if flag_name == "flagEvil" else slug(flag_name)
+        flag = flag_tex.read().image
         bump = R.resolve(mat, envs["_BumpTex"]["m_Texture"]).read().image
         smat, st, _ = self.material(node.children[0])
         senvs = dict(st["m_SavedProperties"]["m_TexEnvs"])
@@ -642,7 +663,7 @@ class Builder:
         _, sm = node.comps["SpriteSM"]
         _, ssm = node.children[0].comps["SpriteSM"]
         return (
-            f'Visual::Flag(BossFlag {{ image: "{self.save_image("flag_evil", flag)}", '
+            f'Visual::Flag(BossFlag {{ image: "{self.save_image(flag_key, flag)}", '
             f'normals: "{self.save_image("flag_normals", bump)}", '
             f'shadows: "{self.save_image("flag_shadows", shade)}", '
             f"size: {arr((sm['width'], sm['height']))}, "
@@ -677,7 +698,7 @@ class Builder:
     def text(self, key: str, node: Node, tracks: dict, hold: float, text: str) -> str:
         comp, data = node.comps["Text3D"]
         _, mt, shader = self.material(node)
-        assert shader == "Custom/3DText" and data["Anchor"] == 0
+        assert shader == "Custom/3DText" and 0 <= data["Anchor"] <= 8
         props = mt["m_SavedProperties"]
         colours, floats = dict(props["m_Colors"]), dict(props["m_Floats"])
         mat = {
@@ -687,7 +708,7 @@ class Builder:
             "light": vec(colours["_LightDir"])[:3],
             "thickness": floats["_Thickness"],
         }
-        mesh = LetterSet.of(comp, data).text_mesh(text, data["ScaleOnMerge"])
+        mesh = LetterSet.of(comp, data).text_mesh(text, data["ScaleOnMerge"], data["Anchor"])
         model = world_matrix(node, tracks, hold)
         rel = f"{REL}/{key}.rgba"
         self.text_jobs.append((rel, *mesh, model, mat))
@@ -877,6 +898,10 @@ class Builder:
         for child in root.children:
             visit(child, None)
         _, cut = root.comps["Cutscene"]
+        finish_campaign = (
+            "CutsceneFinishCampaign" in root.comps
+            and bool(root.comps["CutsceneFinishCampaign"][1].get("m_Enabled", 1))
+        )
         self.scenes.append(
             {
                 "id": cid,
@@ -887,7 +912,7 @@ class Builder:
                 "skip": skip,
                 "pause": bool(cut["pauseGameplayMusic"]),
                 "auto_end": auto_end,
-                "finish_mission": finish_mission,
+                "finish_mission": finish_mission or finish_campaign,
                 "nodes": nodes,
                 "sounds": sounds,
             }

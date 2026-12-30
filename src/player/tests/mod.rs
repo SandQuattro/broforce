@@ -49,6 +49,8 @@ mod congo_caves;
 mod congo_deeper;
 mod congo_elevator;
 mod corpse_cages;
+mod covert_missions;
+mod covert_missions_2;
 mod crates;
 mod cross;
 mod decor;

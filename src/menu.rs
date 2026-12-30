@@ -4,11 +4,11 @@
 //!   with the waving US flag backdrop (`flagUSSprite` + scrolling `flagShadows`),
 //!   the official animated **BROFORCE** logo (`MenuLogoAnimation`), looping
 //!   `music_menu.wav`, and keyboard/gamepad navigation (`PLAY CAMPAIGN` on the
-//!   [`crate::world_map`], `MISSION` for one mission without the map,
-//!   `SELECT BRO` cycling all 48 bros, `RESET PROGRESS`, `QUIT`).
+//!   [`crate::world_map`], `MODE`, `VOLUME`, `CONTROLS`, `RESET PROGRESS`,
+//!   `QUIT`).
 //! - During gameplay, `Esc` (or Gamepad `Start`) opens [`GameScreen::Paused`]
-//!   (`RESUME`, `RESTART MISSION`, `RETURN TO MAP` in the missions from the map,
-//!   `MAIN MENU`) freezing all simulation systems.
+//!   (`RESUME`, `VOLUME`, `CONTROLS`, `RESTART MISSION`, `RETURN TO MAP` in the
+//!   missions from the map, `MAIN MENU`) freezing all simulation systems.
 //! - Headless tests and offscreen capture runs (`BF_SCREENSHOT`, `BF_BRO`, etc.)
 //!   default straight to [`GameScreen::Playing`] unless `BF_MENU=1` or `BF_PAUSE=1`.
 
@@ -23,9 +23,7 @@ use crate::assets::{bro_defs, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::{CutsceneState, SeenIntros};
 use crate::extraction::ExtractionState;
-use crate::flight::Flight;
 use crate::flow::MissionFail;
-use crate::level::{CAMPAIGN_MISSIONS, CampaignState};
 use crate::parallax::ParallaxCamera;
 use crate::player::{ActiveBroDef, BroUnlocks, PendingBroSwitch};
 use crate::save::{
@@ -37,6 +35,7 @@ use crate::world_map::progress::Journey;
 const WORLD_W: f32 = 454.0;
 const WORLD_H: f32 = 260.0;
 const SHADOW_TILE_W: f32 = 512.0;
+const MAIN_MENU_ITEMS: usize = 6;
 
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GameScreen {
@@ -163,7 +162,6 @@ pub enum SpawnedMenu {
 pub struct MenuState {
     pub selected: usize,
     pub prev_selected: usize,
-    pub selected_bro: usize,
     pub selected_mission: usize,
     pub controls_open: bool,
     /// RESET PROGRESS waits for a second press.
@@ -179,7 +177,6 @@ impl Default for MenuState {
         Self {
             selected: 0,
             prev_selected: 0,
-            selected_bro: 0,
             selected_mission: 0,
             controls_open: std::env::var_os("BF_CONTROLS").is_some(),
             asks_to_reset: false,
@@ -260,16 +257,6 @@ fn control_row_label(idx: usize, settings: GameSettings, rebinding: Option<usize
     }
 }
 
-fn mission_label(idx: usize, progress: Option<&CampaignProgress>) -> String {
-    let m = idx % CAMPAIGN_MISSIONS.len();
-    let name = CAMPAIGN_MISSIONS[m].display_name;
-    if progress.is_some_and(|p| p.is_completed(m)) {
-        format!("MISSION: < {name} [LIBERATED] >")
-    } else {
-        format!("MISSION: < {name} >")
-    }
-}
-
 fn reset_label(state: &MenuState) -> String {
     let label = if state.asks_to_reset {
         "RESET PROGRESS: PRESS AGAIN"
@@ -285,11 +272,7 @@ fn spawn_main_menu_ui(
     assets: &MenuAssets,
     state: &MenuState,
     settings: GameSettings,
-    progress: Option<&CampaignProgress>,
 ) {
-    let bro_name = bro_defs::BROS[state.selected_bro % bro_defs::BROS.len()]
-        .name
-        .to_uppercase();
     commands.entity(cam).with_children(|p| {
         // Waving patriotic US flag backdrop + dark cinema vignette.
         p.spawn((
@@ -340,44 +323,30 @@ fn spawn_main_menu_ui(
             Sprite {
                 image: assets.white.clone(),
                 color: Color::srgba(0.0, 0.02, 0.08, 0.82),
-                custom_size: Some(Vec2::new(330.0, 114.0)),
+                custom_size: Some(Vec2::new(290.0, 108.0)),
                 ..default()
             },
             Transform::from_xyz(0.0, -46.0, 706.0),
             MenuOverlay,
         ));
-        spawn_menu_item(p, 0, "PLAY CAMPAIGN".into(), 0.0, state.selected == 0);
+        spawn_menu_item(p, 0, "PLAY CAMPAIGN".into(), -6.0, state.selected == 0);
         spawn_menu_item(
             p,
             1,
-            mission_label(state.selected_mission, progress),
-            -13.0,
+            format!("MODE: < {} >", settings.mode.label()),
+            -22.0,
             state.selected == 1,
         );
         spawn_menu_item(
             p,
             2,
-            format!("BRO: < {bro_name} >"),
-            -26.0,
+            format!("VOLUME: < {}% >", settings.volume_pct),
+            -38.0,
             state.selected == 2,
         );
-        spawn_menu_item(
-            p,
-            3,
-            format!("MODE: < {} >", settings.mode.label()),
-            -39.0,
-            state.selected == 3,
-        );
-        spawn_menu_item(
-            p,
-            4,
-            format!("VOLUME: < {}% >", settings.volume_pct),
-            -52.0,
-            state.selected == 4,
-        );
-        spawn_menu_item(p, 5, "CONTROLS".into(), -65.0, state.selected == 5);
-        spawn_menu_item(p, 6, reset_label(state), -78.0, state.selected == 6);
-        spawn_menu_item(p, 7, "QUIT".into(), -91.0, state.selected == 7);
+        spawn_menu_item(p, 3, "CONTROLS".into(), -54.0, state.selected == 3);
+        spawn_menu_item(p, 4, reset_label(state), -70.0, state.selected == 4);
+        spawn_menu_item(p, 5, "QUIT".into(), -86.0, state.selected == 5);
 
         p.spawn((
             Text2d::new("ARROWS / WASD: SELECT   |   ENTER / Z / SPACE: CONFIRM"),
@@ -547,11 +516,9 @@ pub struct MenuGameRefs<'w> {
     active_bro: Option<ResMut<'w, ActiveBroDef>>,
     pending_bro: Option<ResMut<'w, PendingBroSwitch>>,
     unlocks: Option<ResMut<'w, BroUnlocks>>,
-    campaign: Option<ResMut<'w, CampaignState>>,
     settings: Option<ResMut<'w, GameSettings>>,
     progress: Option<ResMut<'w, CampaignProgress>>,
     seen_intros: Option<ResMut<'w, SeenIntros>>,
-    flight: Option<ResMut<'w, Flight>>,
     journey: Option<ResMut<'w, Journey>>,
     sfx: Option<ResMut<'w, Messages<Sfx>>>,
 }
@@ -559,6 +526,13 @@ pub struct MenuGameRefs<'w> {
 impl MenuGameRefs<'_> {
     /// The campaign begins anew. The mode, the volume and the keys stay.
     fn reset_progress(&mut self, state: &mut MenuState) {
+        if let Some(ab) = self.active_bro.as_deref_mut() {
+            ab.0 = bro_defs::BROS[0];
+        }
+        if let Some(pb) = self.pending_bro.as_deref_mut() {
+            pb.0 = None;
+            pb.1 = false;
+        }
         if let Some(unlocks) = self.unlocks.as_deref_mut() {
             *unlocks = BroUnlocks::default();
         }
@@ -576,22 +550,7 @@ impl MenuGameRefs<'_> {
         if let Some(journey) = self.journey.as_deref_mut() {
             *journey = Journey::default();
         }
-        (state.selected_bro, state.selected_mission) = (0, 0);
-    }
-
-    fn choose_bro(&mut self, bro: usize) {
-        let chosen = bro_defs::BROS[bro % bro_defs::BROS.len()];
-        if let Some(ab) = self.active_bro.as_deref_mut() {
-            ab.0 = chosen;
-        }
-        if let Some(pb) = self.pending_bro.as_deref_mut() {
-            pb.0 = Some(chosen);
-            pb.1 = false;
-        }
-        if let Some(u) = self.unlocks.as_deref_mut() {
-            u.reset_ironbro();
-            u.ensure_unlocked(chosen.id);
-        }
+        state.selected_mission = 0;
     }
 
     fn is_from_map(&self) -> bool {
@@ -611,7 +570,6 @@ pub fn update_menu_and_pause(
     mut refs: MenuGameRefs,
     mut exit: MessageWriter<AppExit>,
     mut announced_title: Local<bool>,
-    mut last_selected: Local<usize>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     overlays: Query<Entity, With<MenuOverlay>>,
     mut visuals: Query<(
@@ -724,30 +682,14 @@ pub fn update_menu_and_pause(
             }
             GameScreen::MainMenu => {
                 if up {
-                    state.selected = (state.selected + 7) % 8;
+                    state.selected = (state.selected + MAIN_MENU_ITEMS - 1) % MAIN_MENU_ITEMS;
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 } else if down {
-                    state.selected = (state.selected + 1) % 8;
+                    state.selected = (state.selected + 1) % MAIN_MENU_ITEMS;
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 }
-                state.asks_to_reset &= state.selected == 6;
+                state.asks_to_reset &= state.selected == 4;
                 if state.selected == 1 && (left || right) {
-                    let len = CAMPAIGN_MISSIONS.len();
-                    state.selected_mission = if right {
-                        (state.selected_mission + 1) % len
-                    } else {
-                        (state.selected_mission + len - 1) % len
-                    };
-                    emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
-                } else if state.selected == 2 && (left || right) {
-                    let len = bro_defs::BROS.len();
-                    state.selected_bro = if right {
-                        (state.selected_bro + 1) % len
-                    } else {
-                        (state.selected_bro + len - 1) % len
-                    };
-                    emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
-                } else if state.selected == 3 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.mode = if right {
                             gs.mode.next()
@@ -756,49 +698,44 @@ pub fn update_menu_and_pause(
                         };
                     }
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
-                } else if state.selected == 4 && (left || right) {
+                } else if state.selected == 2 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.adjust_volume(if right { 10 } else { -10 });
                     }
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 }
                 if confirm {
-                    emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                     match state.selected {
                         0 => {
-                            refs.choose_bro(state.selected_bro);
+                            emit_sfx(&mut refs.sfx, Sfx::TargetLock);
+                            if let Some(u) = refs.unlocks.as_deref_mut() {
+                                u.reset_ironbro();
+                            }
                             *screen = GameScreen::Map;
                         }
-                        1..=4 => {
-                            refs.choose_bro(state.selected_bro);
-                            if let Some(journey) = refs.journey.as_deref_mut() {
-                                journey.is_on = false;
+                        1 => {
+                            if let Some(gs) = refs.settings.as_deref_mut() {
+                                gs.mode = gs.mode.next();
                             }
-                            if let Some(camp) = refs.campaign.as_deref_mut() {
-                                camp.index = state.selected_mission % CAMPAIGN_MISSIONS.len();
-                            }
-                            state.keep_bro_on_restart = true;
-                            if let Some(f) = refs.fail.as_deref_mut() {
-                                f.restart = true;
-                            }
-                            if let Some(flight) = refs.flight.as_deref_mut() {
-                                flight.is_due = true;
-                            }
-                            *screen = GameScreen::Playing;
+                            emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                         }
-                        5 => {
+                        2 => {}
+                        3 => {
+                            emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             state.prev_selected = state.selected;
                             state.controls_open = true;
                             state.rebinding = None;
                             state.selected = 0;
                         }
-                        6 => {
+                        4 => {
+                            emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             if state.asks_to_reset {
                                 refs.reset_progress(&mut state);
                             }
                             state.asks_to_reset = !state.asks_to_reset;
                         }
                         _ => {
+                            emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             exit.write(AppExit::Success);
                         }
                     }
@@ -860,15 +797,6 @@ pub fn update_menu_and_pause(
         }
     }
 
-    if *screen == GameScreen::MainMenu
-        && !state.controls_open
-        && state.selected == 2
-        && *last_selected != 2
-    {
-        emit_sfx(&mut refs.sfx, Sfx::AnnouncerChooseBro);
-    }
-    *last_selected = state.selected;
-
     let cur_settings = refs.settings.as_deref().copied().unwrap_or_default();
 
     // 2) Spawn / despawn overlay entities when GameScreen or submenu changes.
@@ -885,14 +813,9 @@ pub fn update_menu_and_pause(
         state.spawned_for = want;
         if let (Some(target), Some(assets), Ok(cam)) = (want, assets.as_deref(), cam_q.single()) {
             match target {
-                SpawnedMenu::Main => spawn_main_menu_ui(
-                    &mut commands,
-                    cam,
-                    assets,
-                    &state,
-                    cur_settings,
-                    refs.progress.as_deref(),
-                ),
+                SpawnedMenu::Main => {
+                    spawn_main_menu_ui(&mut commands, cam, assets, &state, cur_settings);
+                }
                 SpawnedMenu::Paused => spawn_pause_menu_ui(
                     &mut commands,
                     cam,
@@ -920,9 +843,6 @@ pub fn update_menu_and_pause(
     };
     let scroll = (state.anim_time * 180.0).rem_euclid(SHADOW_TILE_W);
     let logo_scale = 1.0 + (state.anim_time * 3.0).sin() * 0.025;
-    let bro_name = bro_defs::BROS[state.selected_bro % bro_defs::BROS.len()]
-        .name
-        .to_uppercase();
 
     for (vis, mut tf, text, color) in &mut visuals {
         match *vis {
@@ -941,16 +861,12 @@ pub fn update_menu_and_pause(
                         control_row_label(i, cur_settings, state.rebinding)
                     }
                     (SpawnedMenu::Main, 0) => "PLAY CAMPAIGN".to_string(),
-                    (SpawnedMenu::Main, 1) => {
-                        mission_label(state.selected_mission, refs.progress.as_deref())
-                    }
-                    (SpawnedMenu::Main, 2) => format!("BRO: < {bro_name} >"),
-                    (SpawnedMenu::Main, 3) => format!("MODE: < {} >", cur_settings.mode.label()),
-                    (SpawnedMenu::Main, 4) => {
+                    (SpawnedMenu::Main, 1) => format!("MODE: < {} >", cur_settings.mode.label()),
+                    (SpawnedMenu::Main, 2) => {
                         format!("VOLUME: < {}% >", cur_settings.volume_pct)
                     }
-                    (SpawnedMenu::Main, 5) => "CONTROLS".to_string(),
-                    (SpawnedMenu::Main, 6) => reset_label(&state),
+                    (SpawnedMenu::Main, 3) => "CONTROLS".to_string(),
+                    (SpawnedMenu::Main, 4) => reset_label(&state),
                     (SpawnedMenu::Main, _) => "QUIT".to_string(),
                     (SpawnedMenu::Paused, 0) => "RESUME".to_string(),
                     (SpawnedMenu::Paused, 1) => {
@@ -985,6 +901,7 @@ pub fn update_menu_and_pause(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flight::Flight;
     use crate::level::Territory;
 
     #[test]
@@ -1002,7 +919,7 @@ mod tests {
     }
 
     #[test]
-    fn menu_selects_bro_starts_play_and_esc_toggles_pause() {
+    fn main_menu_wraps_six_items_quits_and_esc_toggles_pause() {
         let mut app = App::new();
         app.add_message::<AppExit>();
         app.add_message::<Sfx>();
@@ -1011,63 +928,80 @@ mod tests {
         app.insert_resource(GameScreen::MainMenu);
         app.insert_resource(MenuState::default());
         app.insert_resource(MissionFail::default());
-        app.insert_resource(Flight::default());
-        app.insert_resource(ActiveBroDef(bro_defs::BROS[0]));
+        app.insert_resource(GameSettings::default());
         app.add_systems(Update, update_menu_and_pause);
 
-        // Move down twice to BRO selector, press Right twice -> bro 2 (Broracus).
-        for _ in 0..2 {
-            app.world_mut()
-                .resource_mut::<ButtonInput<KeyCode>>()
-                .press(KeyCode::ArrowDown);
-            app.update();
-            app.world_mut()
-                .resource_mut::<ButtonInput<KeyCode>>()
-                .reset_all();
+        // Down 6 times wraps around cleanly back to row 0 (PLAY CAMPAIGN).
+        for expected in [1, 2, 3, 4, 5, 0] {
+            press(&mut app, KeyCode::ArrowDown);
+            assert_eq!(app.world().resource::<MenuState>().selected, expected);
         }
-        assert_eq!(app.world().resource::<MenuState>().selected, 2);
 
-        for _ in 0..2 {
-            app.world_mut()
-                .resource_mut::<ButtonInput<KeyCode>>()
-                .press(KeyCode::ArrowRight);
-            app.update();
-            app.world_mut()
-                .resource_mut::<ButtonInput<KeyCode>>()
-                .reset_all();
-        }
-        assert_eq!(app.world().resource::<MenuState>().selected_bro, 2);
+        // Up from 0 wraps to row 5 (QUIT), and Enter exits.
+        press(&mut app, KeyCode::ArrowUp);
+        assert_eq!(app.world().resource::<MenuState>().selected, 5);
+        press(&mut app, KeyCode::Enter);
+        assert!(app.should_exit().is_some());
 
-        // Press Enter -> launches Playing as bro 2!
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::Enter);
-        app.update();
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .reset_all();
-        assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Playing);
-        assert_eq!(
-            app.world().resource::<ActiveBroDef>().0.id,
-            bro_defs::BROS[2].id
-        );
-        assert!(app.world().resource::<Flight>().is_due);
-
-        // Press Esc -> Paused; press Esc again -> Playing!
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::Escape);
-        app.update();
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .reset_all();
+        // During Playing, Esc toggles Paused <-> Playing.
+        *app.world_mut().resource_mut::<GameScreen>() = GameScreen::Playing;
+        press(&mut app, KeyCode::Escape);
         assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Paused);
-
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::Escape);
-        app.update();
+        press(&mut app, KeyCode::Escape);
         assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Playing);
+    }
+
+    #[test]
+    fn main_menu_spawns_six_evenly_spaced_items_without_mission_or_bro() {
+        let mut app = App::new();
+        app.add_message::<AppExit>();
+        app.add_message::<Sfx>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(ButtonInput::<KeyCode>::default());
+        app.insert_resource(GameScreen::MainMenu);
+        app.insert_resource(MenuState::default());
+        app.insert_resource(GameSettings::default());
+        let mut images = Assets::<Image>::default();
+        let white = images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false));
+        app.insert_resource(MenuAssets {
+            logo: white.clone(),
+            flag: white.clone(),
+            flag_shadows: white.clone(),
+            white,
+        });
+        app.world_mut().spawn(ParallaxCamera);
+        app.add_systems(Update, update_menu_and_pause);
+
+        app.update();
+
+        let world = app.world_mut();
+        let mut items: Vec<(usize, f32, String)> = world
+            .query::<(&MenuVisual, &Transform, &Text2d)>()
+            .iter(world)
+            .filter_map(|(vis, tf, text)| match *vis {
+                MenuVisual::Item(idx) => Some((idx, tf.translation.y, text.0.clone())),
+                _ => None,
+            })
+            .collect();
+        items.sort_by_key(|(idx, _, _)| *idx);
+        assert_eq!(items.len(), 6);
+        let labels: Vec<&str> = items.iter().map(|(_, _, t)| t.as_str()).collect();
+        assert_eq!(
+            labels,
+            vec![
+                ">  PLAY CAMPAIGN  <",
+                "MODE: < NORMAL >",
+                "VOLUME: < 100% >",
+                "CONTROLS",
+                "RESET PROGRESS",
+                "QUIT",
+            ]
+        );
+        // Verify uniform vertical spacing across all 6 rows.
+        for pair in items.windows(2) {
+            let gap = pair[0].1 - pair[1].1;
+            assert!((gap - 16.0).abs() < 1e-4, "expected 16.0 gap, got {gap}");
+        }
     }
 
     #[test]
@@ -1081,24 +1015,11 @@ mod tests {
         app.insert_resource(MenuState::default());
         app.insert_resource(MissionFail::default());
         app.insert_resource(GameSettings::default());
-        app.insert_resource(ActiveBroDef(bro_defs::BROS[0]));
         app.add_systems(Update, update_menu_and_pause);
 
-        let press = |app: &mut App, key: KeyCode| {
-            app.world_mut()
-                .resource_mut::<ButtonInput<KeyCode>>()
-                .press(key);
-            app.update();
-            app.world_mut()
-                .resource_mut::<ButtonInput<KeyCode>>()
-                .reset_all();
-        };
-
-        // Row 3 = MODE: Normal -> Hard -> Ironbro
-        for _ in 0..3 {
-            press(&mut app, KeyCode::ArrowDown);
-        }
-        assert_eq!(app.world().resource::<MenuState>().selected, 3);
+        // Row 1 = MODE: Normal -> Hard -> Ironbro -> Normal (via Enter)
+        press(&mut app, KeyCode::ArrowDown);
+        assert_eq!(app.world().resource::<MenuState>().selected, 1);
         press(&mut app, KeyCode::ArrowRight);
         assert_eq!(
             app.world().resource::<GameSettings>().mode,
@@ -1109,17 +1030,31 @@ mod tests {
             app.world().resource::<GameSettings>().mode,
             crate::save::GameMode::Ironbro
         );
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(
+            app.world().resource::<GameSettings>().mode,
+            crate::save::GameMode::Normal
+        );
+        assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::MainMenu);
 
-        // Row 4 = VOLUME: 100% -> 80%
+        // Row 2 = VOLUME: 100% -> 80%
         press(&mut app, KeyCode::ArrowDown);
-        assert_eq!(app.world().resource::<MenuState>().selected, 4);
+        assert_eq!(app.world().resource::<MenuState>().selected, 2);
         press(&mut app, KeyCode::ArrowLeft);
         press(&mut app, KeyCode::ArrowLeft);
         assert_eq!(app.world().resource::<GameSettings>().volume_pct, 80);
 
-        // Enter Playing, then Pause -> Row 1 = VOLUME -> 70%
+        // Row 3 = CONTROLS from Main Menu -> opens and Esc returns to row 3
+        press(&mut app, KeyCode::ArrowDown);
+        assert_eq!(app.world().resource::<MenuState>().selected, 3);
         press(&mut app, KeyCode::Enter);
-        assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Playing);
+        assert!(app.world().resource::<MenuState>().controls_open);
+        press(&mut app, KeyCode::Escape);
+        assert!(!app.world().resource::<MenuState>().controls_open);
+        assert_eq!(app.world().resource::<MenuState>().selected, 3);
+
+        // During Playing, Pause -> Row 1 = VOLUME -> 70%
+        *app.world_mut().resource_mut::<GameScreen>() = GameScreen::Playing;
         press(&mut app, KeyCode::Escape);
         assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Paused);
         press(&mut app, KeyCode::ArrowDown);
@@ -1157,7 +1092,8 @@ mod tests {
         assert!(!app.world().resource::<MenuState>().controls_open);
         assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Paused);
     }
-    /// The main menu after some play: mission 3 and Brodell are chosen.
+
+    /// The main menu after some play: mission 3 and Brodell were active.
     fn played() -> App {
         let mut app = App::new();
         app.add_message::<AppExit>();
@@ -1166,11 +1102,12 @@ mod tests {
         app.insert_resource(ButtonInput::<KeyCode>::default());
         app.insert_resource(GameScreen::MainMenu);
         app.insert_resource(MenuState {
-            selected_bro: 3,
             selected_mission: 2,
             ..default()
         });
         app.insert_resource(MissionFail::default());
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[3]));
+        app.insert_resource(PendingBroSwitch::default());
         app.insert_resource(BroUnlocks::from_save(9, vec![0, 3, 5], vec![7], 3));
         app.insert_resource(CampaignProgress {
             completed_missions: vec![0, 1],
@@ -1215,6 +1152,7 @@ mod tests {
         let mut app = played();
         press(&mut app, KeyCode::ArrowUp);
         press(&mut app, KeyCode::ArrowUp);
+        assert_eq!(app.world().resource::<MenuState>().selected, 4);
         press(&mut app, KeyCode::Enter);
         assert_eq!(kept(&app), (9, 3, 2, 40), "it does not ask");
 
@@ -1222,8 +1160,11 @@ mod tests {
         assert_eq!(kept(&app), (0, 1, 0, 40));
         assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::MainMenu);
         assert!(app.world().resource::<CampaignProgress>().dirty);
-        let state = app.world().resource::<MenuState>();
-        assert_eq!((state.selected_bro, state.selected_mission), (0, 0));
+        assert_eq!(app.world().resource::<MenuState>().selected_mission, 0);
+        assert_eq!(
+            app.world().resource::<ActiveBroDef>().0.id,
+            bro_defs::BROS[0].id
+        );
         // Rambro, who starts, has no card on his rescue.
         let seen = &app.world().resource::<SeenIntros>().0;
         assert_eq!(seen.iter().filter(|seen| **seen).count(), 1);
@@ -1255,6 +1196,7 @@ mod tests {
         assert!(app.world().resource::<MissionFail>().restart);
         assert!(!app.world().resource::<Flight>().is_due);
     }
+
     fn on_the_map(is_on: bool) -> Journey {
         Journey {
             is_on,
@@ -1267,28 +1209,16 @@ mod tests {
     fn the_campaign_begins_on_the_map() {
         let mut app = played();
         app.insert_resource(Flight::default());
-        app.insert_resource(ActiveBroDef(bro_defs::BROS[0]));
+        app.world_mut()
+            .resource_mut::<BroUnlocks>()
+            .mark_ironbro_dead(3);
         press(&mut app, KeyCode::Enter);
         let world = app.world();
         assert_eq!(*world.resource::<GameScreen>(), GameScreen::Map);
-        assert_eq!(world.resource::<ActiveBroDef>().0.id, bro_defs::BROS[3].id);
+        assert!(world.resource::<BroUnlocks>().dead_ironbros.is_empty());
         // The mission starts after the landing.
         assert!(!world.resource::<MissionFail>().restart);
         assert!(!world.resource::<Flight>().is_due);
-    }
-
-    #[test]
-    fn a_mission_from_the_menu_does_not_lead_to_the_map() {
-        let mut app = played();
-        app.insert_resource(CampaignState::default());
-        app.insert_resource(on_the_map(true));
-        press(&mut app, KeyCode::ArrowDown);
-        press(&mut app, KeyCode::Enter);
-        let world = app.world();
-        assert_eq!(*world.resource::<GameScreen>(), GameScreen::Playing);
-        assert!(world.resource::<MissionFail>().restart);
-        assert_eq!(world.resource::<CampaignState>().index, 2);
-        assert!(!world.resource::<Journey>().is_on);
     }
 
     #[test]

@@ -109,6 +109,7 @@ DOODAD_NAMES = {
     77: "VentDoodad",
     78: "BackgroundPiecesAlien",
     85: "BackgroundWindowCity",
+    91: "CityBackgroundProp",
 }
 
 TRIGGER_TYPES = {
@@ -889,8 +890,11 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                         print(f"  not ported: {a['function']} of {a['entity']!r} of {lvl['name']!r}")
                 for d in callees:
                     lines.append(f"ACTION Call {delay} {d['col']} {d['row']} {a['function']}")
-            elif t == "BroChange" and a["lives"] > 0:
-                lines.append(f"ACTION Lives {delay} {a['lives']}")
+            elif t == "BroChange":
+                if a["specials"] >= 0:
+                    lines.append(f"ACTION Specials {delay} {a['specials']}")
+                if a["lives"] > 0:
+                    lines.append(f"ACTION Lives {delay} {a['lives']}")
             elif t == "Weather":
                 lines.append(f"ACTION Weather {delay} {a['weather']} {a['rain']} {a['ambience']}")
             elif t == "AlienSpawn":
@@ -933,6 +937,9 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             elif t == "LevelEvent" and a.get("level_action_type") == 19:  # CallHellPortal
                 col, row = a["pos"] or (0, 0)
                 lines.append(f"ACTION CallHellPortal {delay} {col} {row}")
+            elif t == "LevelEvent" and a.get("level_action_type") == 20:  # CallFakeHelicopter
+                col, row = a["pos"] or (0, 0)
+                lines.append(f"ACTION CallFakeHelicopter {delay} {col} {row}")
             elif t == "LevelEvent" and a.get("level_action_type") == 21:  # CallLaserBeam
                 c1, r1 = a["pos"] or (0, 0)
                 c2, r2 = a["pos2"] or (0, 0)
@@ -1149,6 +1156,42 @@ def main() -> None:
             "WM_Whitehouse",
             {
                 0: "level_whitehouse",
+            },
+        ),
+        (
+            "Challenge_Ammo",
+            {
+                0: "level_covert_ammo",
+            },
+        ),
+        (
+            "Challenge_Dash",
+            {
+                0: "level_covert_dash",
+            },
+        ),
+        (
+            "Challenge_MacBrover",
+            {
+                0: "level_covert_macbrover",
+            },
+        ),
+        (
+            "Challenge_Mech1",
+            {
+                0: "level_covert_mech",
+            },
+        ),
+        (
+            "Challenge_TimeBro",
+            {
+                0: "level_covert_timebro",
+            },
+        ),
+        (
+            "Challenge_Alien",
+            {
+                0: "level_covert_alien",
             },
         ),
     ]

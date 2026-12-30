@@ -29,7 +29,7 @@ fn a_territory_looks_like_its_levels() {
     assert!(
         others.iter().all(|&(territory, theme)| matches!(
             territory,
-            Territory::Amazon | Territory::Hawaii
+            Territory::Amazon | Territory::Hawaii | Territory::CovertAlien
         ) && theme == BiomeTheme::Forest),
         "{others:?}"
     );

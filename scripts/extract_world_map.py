@@ -64,6 +64,12 @@ TERRITORIES = [
     ("amazonTerrain", "Amazon"),
     ("hellTerrain", "America"),
     ("usaTerrain", "WhiteHouse"),
+    ("ammoChallengeTerrain", "CovertAmmo"),
+    ("dashChallengeTerrain", "CovertDash"),
+    ("macbroverChallengeTerrain", "CovertMacBrover"),
+    ("mechChallengeTerrain", "CovertMech"),
+    ("timebroChallengeTerrain", "CovertTimeBro"),
+    ("ellenChallengeTerrain", "CovertAlien"),
 ]
 # Story territories without a level in the port, except the White House, which
 # waits for Hell and not for a turn.
@@ -872,6 +878,12 @@ def write_table(
         "    pub is_burning: bool,",
         "    pub is_infested: bool,",
         "    pub is_white_house: bool,",
+        "    /// `RequiredHeroType` (`HeroType` enum, `None` when `-1`).",
+        "    pub required_hero: Option<i32>,",
+        "    /// `RequiredPickup` (`PickupType` enum, `0` = `None`).",
+        "    pub required_pickup: u8,",
+        "    /// `UnlockedPickup` (`PickupType` enum, `0` = `None`; non-zero marks a Covert Mission).",
+        "    pub unlocked_pickup: u8,",
         "    pub centre: [f32; 3],",
         "    pub landing: [f32; 3],",
         "    /// Place, rotation and scale of the flag.",
@@ -895,6 +907,7 @@ def write_table(
         fall = [floats(point(holder.world, (0.0, 0.0, z))) for z in (height, 0.0)]
         army = ref("terroristMapPiece")
         spots = [n.place() for n in army.walk() if n.name == "MookPivot"] if army else []
+        req_hero = "None" if p["RequiredHeroType"] < 0 else f"Some({p['RequiredHeroType']})"
         lines.append(
             f"    TerritoryDef {{ territory: Territory::{story[node.name]},"
             f" id: {rust_str(slug(story[node.name]))},"
@@ -903,6 +916,9 @@ def write_table(
             f" is_burning: {str(bool(p['isBurning'])).lower()},"
             f" is_infested: {str(p['infestationLevel'] >= 2).lower()},"
             f" is_white_house: {str(bool(p['IsWhiteHouse'])).lower()},"
+            f" required_hero: {req_hero},"
+            f" required_pickup: {p['RequiredPickup']},"
+            f" unlocked_pickup: {p['UnlockedPickup']},"
             f" centre: {floats(ref('centreObject').place())},"
             f" landing: {floats(ref('LandingPoint').place())},"
             f" flag: ({floats(pole.place())}, {floats(quat)}, {scale:.4f}),"

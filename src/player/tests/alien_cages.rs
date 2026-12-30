@@ -405,6 +405,11 @@ fn the_campaign_has_its_alien_cages_and_ammo_crates() {
         ("level_amazon_survival", [2, 0]),
         ("level_amazon_boss", [1, 0]),
         ("level_ph_dolph_boss", [0, 7]),
+        ("level_covert_ammo", [0, 8]),
+        ("level_covert_macbrover", [0, 3]),
+        ("level_covert_mech", [0, 6]),
+        ("level_covert_timebro", [0, 10]),
+        ("level_covert_alien", [0, 9]),
     ];
     assert_eq!(found, all);
 }

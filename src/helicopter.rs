@@ -136,6 +136,8 @@ pub struct Helicopter {
     is_bloody: bool,
     smoke: f32,
     time: f32,
+    /// `HelicopterFake`: does not summon a replacement on crash and never wins on board.
+    pub fake: bool,
     parts: Parts,
 }
 
@@ -337,6 +339,7 @@ fn spawn_helicopter(
         is_bloody: false,
         smoke: 0.0,
         time: 0.0,
+        fake: order.fake,
         parts: Parts {
             body,
             rotor,
@@ -373,10 +376,13 @@ pub fn board_helicopters(
         let at = tf.translation.truncate();
         if heli.health <= 0 && !heli.is_crashing() {
             heli.crash();
-            end.order = Some(HeliOrder {
-                pickup: heli.pickup,
-                delay: NEXT_DELAY,
-            });
+            if !heli.fake {
+                end.order = Some(HeliOrder {
+                    pickup: heli.pickup,
+                    delay: NEXT_DELAY,
+                    fake: false,
+                });
+            }
             if let (Some(_), Some((_, hero, _, life))) = (heli.rider.take(), &mut hero) {
                 hero.translation.z = Z_PLAYER;
                 if end.phase == ExtractionPhase::FakeRide {
@@ -407,7 +413,7 @@ pub fn board_helicopters(
             player.vel.y = 0.0;
             heli.rider = Some(seat - top);
             heli.leave(&grid, at);
-            if only_triggers_win {
+            if only_triggers_win || heli.fake {
                 end.fly_away_fake(feet);
             } else {
                 end.fly_away(feet);

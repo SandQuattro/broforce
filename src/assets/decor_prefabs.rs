@@ -11627,6 +11627,130 @@ pub const WRECK_SMOKE: &[([f32; 2], f32, f32)] = &[
     ([37.30, -5.70], 0.025, 11.0),
 ];
 
+/// `Tutorial Arrow Sign` prefabs (`DoodadType.TutorialObject`, vars 1..=12).
+pub const TUTORIAL_ARROWS: &[DecorDef] = &[
+    // Tutorial Arrow Sign Left
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [12.0, 262.0, 90.0, 82.0],
+            at: [0.00, 29.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Tutorial Arrow Sign Right
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [12.0, 179.0, 90.0, 82.0],
+            at: [0.00, 29.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Tutorial Arrow Sign Up
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [238.0, 121.0, 60.0, 110.0],
+            at: [0.00, 43.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Tutorial Arrow Sign Down
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [238.0, 234.0, 60.0, 110.0],
+            at: [0.00, 43.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Tutorial Arrow Sign Diag Up Left
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [124.0, 96.0, 90.0, 82.0],
+            at: [0.00, 29.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Tutorial Arrow Sign Diag Up Right
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [124.0, 11.0, 90.0, 82.0],
+            at: [0.00, 29.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Tutorial Arrow Sign Diag Down Left
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [307.0, 96.0, 90.0, 82.0],
+            at: [0.00, 29.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Tutorial Arrow Sign Diag Down Right
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [307.0, 11.0, 90.0, 82.0],
+            at: [0.00, 29.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Tutorial Arrow Sign Up Left
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [124.0, 179.0, 90.0, 82.0],
+            at: [0.00, 29.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Tutorial Arrow Sign Up Right
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [124.0, 262.0, 90.0, 82.0],
+            at: [0.00, 29.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Tutorial Arrow Sign Diag Down Left
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [307.0, 96.0, 90.0, 82.0],
+            at: [0.00, 29.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Tutorial Arrow Sign Diag Down Right
+    DecorDef {
+        sheet: "decor/arrows_signs.rgba",
+        cell: Piece {
+            rect: [307.0, 11.0, 90.0, 82.0],
+            at: [0.00, 29.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+];
+
 /// `HeroLevelEnterPortal.ashesCar`, which looks to the other side.
 pub const ASHES_CAR: DecorDef = DecorDef {
     sheet: "decor/car_ash.rgba",
