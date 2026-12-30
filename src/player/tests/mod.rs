@@ -108,6 +108,7 @@ mod saw_blades;
 mod scenes;
 mod scout;
 mod shocks;
+mod short_bunker;
 mod skulls;
 mod slime;
 mod small_cages;
