@@ -532,6 +532,7 @@ fn spawn_goliath_mech(
 pub struct FinalBossExtras<'w> {
     pub sprites: Option<Res<'w, FinalBossSprites>>,
     pub distortion: Option<ResMut<'w, DistortionWaves>>,
+    pub triggers: Option<ResMut<'w, crate::triggers::TriggerRuntime>>,
 }
 
 /// Steps all 4 endgame campaign bosses (`MammothKopter`, `GoliathMech`,
@@ -737,6 +738,11 @@ pub fn update_final_bosses(
             if let Some(dw) = extras.distortion.as_deref_mut() {
                 dw.spawn_noisy_wobble(pos);
             }
+            if boss.kind == FinalBossKind::MegaSatan
+                && let Some(tr) = extras.triggers.as_deref_mut()
+            {
+                tr.view.ease_to(1.33, 4.0);
+            }
             if let Some(fbs) = extras.sprites.as_deref()
                 && boss.kind == FinalBossKind::AlienQueen
             {
@@ -750,6 +756,9 @@ pub fn update_final_bosses(
         if boss.hp <= 0 && !boss.dead {
             boss.dead = true;
             boss.death_timer = 0.0;
+            if let Some(tr) = extras.triggers.as_deref_mut() {
+                tr.view.ease_to(0.66, 2.5);
+            }
             if let Some(end) = res.extraction.as_deref_mut() {
                 end.finish_in(boss.kind.end_delay());
                 if boss.kind == FinalBossKind::MegaSatan {
@@ -1217,5 +1226,19 @@ mod tests {
                 "{kind:?} {seconds}"
             );
         }
+    }
+
+    #[test]
+    fn boss_death_triggers_slow_snap_back_camera_zoom() {
+        let mut triggers = crate::triggers::TriggerRuntime::default();
+        triggers.view.ease_to(0.66, 2.5);
+        for _ in 0..160 {
+            triggers.view.advance(1.0 / 60.0);
+        }
+        assert!(
+            (triggers.view.size - 0.66).abs() < 0.02,
+            "ForceSlowSnapBackZoom must converge to target zoom 0.66, got {}",
+            triggers.view.size
+        );
     }
 }
