@@ -185,7 +185,7 @@ impl CameraView {
     }
 
     /// `SortOfFollow.ForceSlowSnapBackZoom`.
-    fn ease_to(&mut self, zoom: f32, seconds: f32) {
+    pub fn ease_to(&mut self, zoom: f32, seconds: f32) {
         self.locked = false;
         self.snap_back = Some(SnapBack {
             from: None,
@@ -290,6 +290,15 @@ struct PendingSandwormCall {
     direction: i32,
 }
 
+/// `TimeController.StopTime`: smooth slowdown and recovery of `time_scale`.
+#[derive(Debug, Clone, Copy)]
+struct TimeSlowState {
+    left: f32,
+    elapsed: f32,
+    target: f32,
+    scaling_down: bool,
+}
+
 /// Runtime state of all triggers on the active level.
 #[derive(Resource, Debug)]
 pub struct TriggerRuntime {
@@ -313,6 +322,8 @@ pub struct TriggerRuntime {
     pub hud_hidden: bool,
     /// Speed of the game, above 1 while the player skips through a camera move.
     pub time_scale: f32,
+    /// `TimeController.StopTime` active slowdown state.
+    time_slow: Option<TimeSlowState>,
     /// A boss that draws the camera to itself.
     pub boss_view: Option<Vec2>,
     walk: Option<Walk>,
@@ -342,6 +353,7 @@ impl Default for TriggerRuntime {
             letterbox: LetterBox::default(),
             hud_hidden: false,
             time_scale: 1.0,
+            time_slow: None,
             boss_view: None,
             walk: None,
             bombardments: Vec::new(),
@@ -373,6 +385,34 @@ impl TriggerRuntime {
         self.view.lock_y = None;
         self.view.set_goal(1.0);
         self.view.glide_from(camera);
+    }
+
+    /// `TimeController.Update`: steps active `TimeSlowdown` using unscaled `dt`.
+    fn advance_time_slow(&mut self, unscaled_dt: f32) {
+        let Some(mut slow) = self.time_slow else {
+            return;
+        };
+        if slow.left > 0.0 {
+            slow.left -= unscaled_dt;
+            slow.elapsed += unscaled_dt;
+            if slow.scaling_down {
+                let t = (slow.elapsed * 4.0).clamp(0.0, 1.0);
+                self.time_scale = 1.0 + (slow.target - 1.0) * t;
+                if self.time_scale <= slow.target {
+                    self.time_scale = slow.target;
+                    slow.scaling_down = false;
+                }
+            }
+        }
+        if slow.left <= 0.0 {
+            self.time_scale += unscaled_dt * 5.0;
+            if self.time_scale >= 1.0 {
+                self.time_scale = 1.0;
+                self.time_slow = None;
+                return;
+            }
+        }
+        self.time_slow = Some(slow);
     }
 
     fn advance_cameras(&mut self, dt: f32) {
@@ -518,8 +558,8 @@ pub fn update_triggers(
     fail: Option<Res<MissionFail>>,
     mut world: TriggerWorld,
     mut rng: Local<u32>,
-    player_q: Query<(Entity, &Transform, Option<&PlayerIntro>), With<Player>>,
-    cam_q: Query<&Transform, (With<ParallaxCamera>, Without<Player>)>,
+    mut player_q: Query<(Entity, &mut Player, &mut Transform, Option<&PlayerIntro>)>,
+    mut cam_q: Query<&mut Transform, (With<ParallaxCamera>, Without<Player>)>,
     tanks: Query<&MookTank>,
     altars: Query<&crate::hell_temple::BloodAltar>,
     mut cast: Cast,
@@ -563,18 +603,20 @@ pub fn update_triggers(
             .collect();
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    let unscaled_dt = (dt / rt.time_scale.max(0.05)).clamp(0.0, MAX_DT);
     rt.elapsed += dt;
     rt.letterbox.elapsed += dt;
+    rt.advance_time_slow(unscaled_dt);
     rt.advance_cameras(dt);
 
-    let player_feet = player_q.single().ok().and_then(|(_, tf, intro)| {
+    let player_feet = player_q.single().ok().and_then(|(_, _, tf, intro)| {
         if intro.is_some_and(|i| i.pending) {
             None
         } else {
             Some(tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
         }
     });
-    let cam = cam_q.single().ok();
+    let cam = cam_q.single().ok().copied();
     let cam_pos = cam.map(|tf| tf.translation.truncate());
 
     // 1) Evaluate unfired enabled triggers.
@@ -588,7 +630,7 @@ pub fn update_triggers(
                 let (col, row) = hero_cell(feet);
                 (min.0..=max.0).contains(&col) && (min.1..=max.1).contains(&row)
             }),
-            TriggerKind::OnScreen => cam.is_some_and(|cam| {
+            TriggerKind::OnScreen => cam.as_ref().is_some_and(|cam| {
                 let (min, max) = (corner(tr.bottom_left), corner(tr.upper_right));
                 let (middle, half) = (cam.translation.truncate(), view_half(cam));
                 min.cmplt(middle + half + Vec2::new(16.0, 32.0)).all()
@@ -793,7 +835,10 @@ pub fn update_triggers(
                 } else if truck {
                     if let Some(sprites) = world.doodad_sprites.as_deref() {
                         let at = corner((col, row));
-                        if let Some(feet) = cam.and_then(|cam| truck_place(&world.grid, cam, at)) {
+                        if let Some(feet) = cam
+                            .as_ref()
+                            .and_then(|cam| truck_place(&world.grid, cam, at))
+                        {
                             // The trucks of the level lie below it.
                             spawn_truck(&mut commands, sprites, feet, Z_TRUCK + 0.9);
                         }
@@ -801,14 +846,18 @@ pub fn update_triggers(
                 } else if let Some(sprites) = world.doodad_sprites.as_deref() {
                     let range = Vec2::new(x_range, y_range);
                     // `Mook.Start`: nobody sees a parachute open.
-                    let sky = cam.filter(|_| parachute).map(|cam| {
+                    let sky = cam.as_ref().filter(|_| parachute).map(|cam| {
                         let (middle, half) = (cam.translation.truncate(), view_half(cam));
                         Rect::from_center_half_size(middle, half)
                     });
-                    for (kind, count) in [
-                        (MookKind::Regular, mooks),
-                        (MookKind::Suicide, suicide_mooks),
-                    ] {
+                    let mook_kind = if satan {
+                        // `SpawnMooksAction.Start` (`SpawnMooksAction.cs:48-68`):
+                        // `spawnSatan && mooksCount > 0` spawns `mookBigGuy`.
+                        MookKind::BigGuy
+                    } else {
+                        MookKind::Regular
+                    };
+                    for (kind, count) in [(mook_kind, mooks), (MookKind::Suicide, suicide_mooks)] {
                         for i in 0..count {
                             let mut feet =
                                 corner((col, row)) + place_in_row(i, count, range, &mut rng);
@@ -833,7 +882,7 @@ pub fn update_triggers(
                         );
                     let ground = ground_top_at(&world.grid, pos);
                     let fade_in = cam.is_none_or(|c| {
-                        let (mid, half) = (c.translation.truncate(), view_half(c));
+                        let (mid, half) = (c.translation.truncate(), view_half(&c));
                         (pos.x - mid.x).abs() <= half.x + 16.0
                             && (ground - mid.y).abs() <= half.y + 16.0
                     });
@@ -902,6 +951,16 @@ pub fn update_triggers(
             }
             TriggerActionDef::CameraZoom { zoom, seconds, .. } => {
                 rt.view.ease_to(zoom, seconds);
+            }
+            TriggerActionDef::TimeSlowdown {
+                scale, duration, ..
+            } => {
+                rt.time_slow = Some(TimeSlowState {
+                    left: duration.max(0.0),
+                    elapsed: 0.0,
+                    target: scale.clamp(0.05, 1.0),
+                    scaling_down: true,
+                });
             }
             // `LevelEventActionType.PlayCutscene`.
             TriggerActionDef::LevelEvent {
@@ -1274,7 +1333,28 @@ pub fn update_triggers(
                         commands.entity(entity).insert(ImmuneToOutOfBounds);
                     }
                 }
+                BroCall::Stun => {
+                    for (entity, mut player, ..) in &mut player_q {
+                        player.vel.x = 0.0;
+                        commands
+                            .entity(entity)
+                            .insert(crate::player::PlayerStun(0.33));
+                    }
+                }
             },
+            TriggerActionDef::TeleportBros { col, row, .. } => {
+                let target = Vec2::new(col as f32 * TILE, row as f32 * TILE);
+                if let Ok((_, mut player, mut tf, _)) = player_q.single_mut() {
+                    tf.translation.x = target.x;
+                    tf.translation.y = target.y + SPRITE_OFFSET_Y;
+                    player.vel = Vec2::ZERO;
+                }
+                rt.walk = None;
+                if let Ok(mut cam_tf) = cam_q.single_mut() {
+                    cam_tf.translation.x = target.x;
+                    cam_tf.translation.y = target.y;
+                }
+            }
             TriggerActionDef::CallSandworm {
                 col,
                 row,
@@ -1330,14 +1410,14 @@ pub fn update_triggers(
         }
     }
     for repeated in &mut rt.bombardments {
-        if let Some(target) = repeated.run(cam, &mut rng, dt) {
+        if let Some(target) = repeated.run(cam.as_ref(), &mut rng, dt) {
             let sprites = world.doodad_sprites.as_deref();
             repeated.bomb.send(&mut commands, sprites, target);
         }
     }
     for ambush in &mut rt.ambushes {
         if ambush.is_due(dt)
-            && let (Some(sprites), Some(cam)) = (world.doodad_sprites.as_deref(), cam)
+            && let (Some(sprites), Some(cam)) = (world.doodad_sprites.as_deref(), cam.as_ref())
         {
             ambush.send(&mut commands, sprites, &world.grid, cam, &mut rng);
         }
@@ -1345,7 +1425,7 @@ pub fn update_triggers(
     rt.ambushes.retain(|ambush| ambush.count > 0);
     // Tick pending `SandwormCallAction`s (`SortOfFollow.IsItSortOfVisible(pos, -80, 48)`).
     rt.sandworm_calls.retain(|call| {
-        let visible = cam.is_none_or(|c| {
+        let visible = cam.as_ref().is_none_or(|c| {
             let mid = c.translation.truncate();
             let half = view_half(c);
             let dx = (call.pos.x - mid.x).abs();
@@ -1356,7 +1436,7 @@ pub fn update_triggers(
             return true;
         }
         for mut worm in &mut cast.giant_worms {
-            if worm.is_available_for_call(cam) {
+            if worm.is_available_for_call(cam.as_ref()) {
                 worm.reposition_and_restart(call.pos.x, call.pos.y, call.direction);
                 return false;
             }

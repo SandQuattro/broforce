@@ -2,7 +2,7 @@
 
 **Broforce rebuilt from scratch in Rust + Bevy `0.20.1` for Apple Silicon.**
 
-Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the full campaign boss roster — **Terrorcopter**, **Alien Sandworm**, **Terrorkrawler**, **Mammoth Tank**, **Mammoth Kopter**, **GR666 Swiss Army Tank**, **Rail Fortress**, **Alien Queen**, **Alien Heart**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **seventy-one full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
+Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, purple Alien hives, and the White House lawn. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the complete campaign boss roster — **Terrorcopter**, **Dolf Laserhawk (GR666)**, **Alien Sandworm**, **Terrorkrawler**, **Mammoth Tank**, **Mammoth Kopter**, **GR666 Swiss Army Tank**, **Rail Fortress**, **Alien Queen**, **Alien Heart**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **all seventy-six story campaign missions (100% of the main campaign)**, **16 3D World Map territories**, and **6 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros**, **24 original cutscenes**, and all **48 playable bros**, running natively on Metal.
 
 Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model). No original game files live in this repository.
 
@@ -23,7 +23,7 @@ BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs   # Bridge Ambush as Bro in Bla
 
 ## What's Playable Today
 
-### Seventy-One Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_Hell`)
+### All Seventy-Six Story Campaign Missions Across 6 Biomes (`WM_Intro`..`WM_Whitehouse`)
 
 Parsed directly from the original binary `Campaign` and `MapData` files, with **Mission 1 (`Level1a`) verified byte-for-byte** against `/Applications/Broforce.app`:
 
@@ -100,6 +100,11 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 69 | **Brood Worms 2.0** | `68` / `level_hi_broodworms` | Hawaii Mission 3 (`WM_AlienMission3(mouse)[2]`): `237×32` `DampCave` Forest cavern with 8 rising facehugger-spitting **`BroodWorm`s** (`44/1` foreground & `44/2` behind, `FinalWorm` `Call::Activate`), `FollowPath` melter drops & `QuickTriggerAliens` mass charges |
 | 70 | **Worm Diving** | `69` / `level_hi_worm_diving` | Hawaii Mission 4 (`WM_AlienMission3(mouse)[3]`): `241×32` `DampCave` Jungle tunnel run pursued by the arcing terrain-carving **`AlienGiantSandWorm`** (`44/3`, triggered via 14 `CallSandworm` zones) with `BossPulseType.Alien` (`AlienPulse`) music |
 | 71 | **Worm Boss Big** | `70` / `level_hi_worm_boss` | Hawaii Mission 5 (`WM_AlienMission3(mouse)[4]`): `200×32` cavern gauntlet ending in the **`AlienGiantBossSandworm` (`Terrorkrawler`, `44/5`)** boss fight (`600 HP`, head-mounted 6-rocket battery, sweeping acid vomit, 5 articulated legs, `ShowHealthBar (10)`, **`CutsceneAlienWurm` (`100`)**, and Entity death victory — completing **Hawaii 5/5** on the 3D World Map!) |
+| 72 | **Jungle Village** | `71` / `level_ph_village` | Philippines Mission 1 (`WM_Village1(mouse)[0]`, parsed via MS-NRBF): `132×92` Jungle village assault with thatch huts, villagers, pigs, bombardment zones & Satan summit |
+| 73 | **Mook Fortress** | `72` / `level_ph_mookdoor` | Philippines Mission 2 (`WM_Village1(mouse)[1]`): `210×84` Overcast multi-tier stone fortress with `MookDoor` waves, paradrop ambushes & weather shift |
+| 74 | **Suicide Flashback** | `73` / `level_ph_knife_suicide` | Philippines Mission 3 (`WM_Village1(mouse)[2]`): `256×64` Jungle gauntlet featuring **`SuicideMookCutscene` (`300`)**, `TimeSlowdown (9)` & `MookBigGuy` paradrops |
+| 75 | **Dolf Laserhawk** | `74` / `level_ph_dolph_boss` | Philippines Mission 4 (`WM_Village1(mouse)[3]`): `189×44` showdown against **`DolfBoss` (`DolphLundrenSoldier`, `9/2`)** with siege rockets, grenades, super-jump slam, 11-shell airstrikes, invincible revive loop, pit slow-mo death, **`Intro_Boss_Dolf` (`101`)** cutscene & 34 voice clips (completing **Philippines 4/4** & removing all `MISSING_TURNS`!) |
+| 76 | **The White House** | `75` / `level_whitehouse` | White House Epilogue (`WM_Whitehouse[0]`, unlocks on 3D World Map after liberating Hell): `185×44` **`BiomeTheme::America`** victory walk past the cheering crowd, eagles, White House facade & Oval Office (Bill Clinton + 4 FBI agents), `StarSpangledBanner`, `TeleportBros`, peaceful ending (**`Cutscene 205` + `301`**) or President-killed ending (**`Cutscene 302`**) — **completing 76/76 story missions (100% of the main campaign)!** |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -149,7 +154,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 2695 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 2706 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
@@ -171,7 +176,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads/`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling crates and slabs, wood and fuel that burn and pass the fire on, blast-swaying foliage, gore ballistics, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 2,695 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 2,706 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

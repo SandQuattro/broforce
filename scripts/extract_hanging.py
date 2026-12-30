@@ -55,16 +55,22 @@ def walk(go, x=0.0, y=0.0, parents=()):
         yield from walk(owner(sub), x + at["x"], y + at["y"], (*parents, go))
 
 
-def piece(go, x, y) -> str:
+def piece(go, x, y, tex_h: int | None = None) -> str:
     """The cell of a `SpriteSM` and its centre relative to the root."""
     _, sprite = script(go, "pixelDimensions")
     corner, size, offset = (sprite[k] for k in ("lowerLeftPixel", "pixelDimensions", "offset"))
     left, w, h = int(corner["x"]), int(size["x"]), int(size["y"])
+    bottom = int(corner["y"])
+    if tex_h and bottom - h >= tex_h:
+        bottom = ((bottom - 1) % tex_h) + 1
     # The larger cage begins one empty pixel above the sheet.
-    above = max(h - int(corner["y"]), 0)
-    top = int(corner["y"]) - h + above
+    above = max(h - bottom, 0)
+    top = bottom - h + above
     rect = f"[{left}.0, {top}.0, {w}.0, {h - above}.0]"
-    return f"rect: {rect}, at: [{x + offset['x']:.2f}, {y + offset['y'] - above / 2:.2f}]"
+    anchor = int(sprite.get("anchor", 4))
+    ax = (1 - (anchor % 3)) * 0.5 * float(sprite.get("width", w))
+    ay = ((anchor // 3) - 1) * 0.5 * float(sprite.get("height", h))
+    return f"rect: {rect}, at: [{x + offset['x'] + ax:.2f}, {y + offset['y'] + ay - above / 2:.2f}]"
 
 
 def find_script(field: str, accept=lambda comp, tree: True):

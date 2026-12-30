@@ -66,7 +66,9 @@ pub use checkpoints::{Checkpoint, update_checkpoint_flags, update_checkpoints};
 pub use corpses::{MookCorpse, revive_corpse, update_mook_corpses};
 pub(crate) use corpses::{fell_mook, spawn_mook_corpse};
 pub use enemy_bullets::{EnemyBullet, WildBullet, update_enemy_bullets};
-pub use evil_grenades::{Dropped, EvilGrenade, drop_another, run_evil_grenades};
+pub use evil_grenades::{
+    Dropped, EvilGrenade, drop_another, launch_medium_grenade, run_evil_grenades,
+};
 pub(crate) use explosions::show_debris;
 pub use explosions::{apply_explosions, throw_heroes_up};
 pub use falling_blocks::update_falling_blocks;
@@ -259,6 +261,8 @@ pub struct DoodadSprites {
     pub blood_altar_skull: Handle<Image>,
     pub blood_altar_progress: Handle<Image>,
     pub blood_altar_anim: Handle<Image>,
+    pub oval_office_props: Handle<Image>,
+    pub america_tv_screen: Handle<Image>,
     pub decor: HashMap<&'static str, Handle<Image>>,
 }
 
@@ -412,6 +416,8 @@ impl DoodadSprites {
             blood_altar_skull: load("biomes/interactive/blood_altar_skull.rgba", images),
             blood_altar_progress: load("biomes/interactive/blood_altar_progress.rgba", images),
             blood_altar_anim: load("biomes/interactive/blood_altar_anim.rgba", images),
+            oval_office_props: load("biomes/interactive/oval_office_props.rgba", images),
+            america_tv_screen: load("biomes/interactive/america_tv_screen.rgba", images),
             decor: sheets()
                 .into_iter()
                 .map(|sheet| (sheet, load(sheet, images)))
@@ -646,9 +652,38 @@ pub fn spawn_doodads(
                         .and_modify(|mut mook| mook.facing = 1.0);
                 }
             }
+            // `Themeholder America.switchPrefab[2]`: `America TV` (`OvalOfficeProps` +
+            // animated looping `America_TV` screen, 16 frames @ 15 fps).
+            24 if d.variation == 2 && grid.theme == crate::level::BiomeTheme::America => {
+                let body_pos = pos + Vec2::new(0.0, -12.0 + 20.5);
+                let z = crate::decor::layer(5.0);
+                commands
+                    .spawn((
+                        Sprite {
+                            image: sprites.oval_office_props.clone(),
+                            rect: Some(Rect::new(76.0, 151.0, 116.0, 192.0)),
+                            custom_size: Some(Vec2::new(40.0, 41.0)),
+                            ..default()
+                        },
+                        Transform::from_translation(body_pos.extend(z)),
+                    ))
+                    .with_child((
+                        Sprite {
+                            image: sprites.america_tv_screen.clone(),
+                            rect: Some(frame_rect(0, 0, 32.0)),
+                            custom_size: Some(Vec2::new(36.0, 32.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(-0.01, -20.5 + 17.1, 0.05),
+                        AmericaTvScreen {
+                            frame: 0,
+                            timer: 0.0,
+                        },
+                    ));
+            }
             42 => {
                 let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
-                let villager = place_villager(commands, sprites, d, feet, grid.is_city);
+                let villager = place_villager(commands, sprites, d, feet, grid.theme);
                 commands.entity(villager).insert(role);
             }
             57 if matches!(d.variation, 0 | 5) => {
@@ -688,6 +723,25 @@ fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
         ty -= 1;
     }
     pos.y
+}
+
+/// Looping animated screen on `Themeholder America.switchPrefab[2]` (`America TV`).
+#[derive(Component)]
+pub struct AmericaTvScreen {
+    frame: usize,
+    timer: f32,
+}
+
+pub fn animate_america_tv(time: Res<Time>, mut q: Query<(&mut AmericaTvScreen, &mut Sprite)>) {
+    let dt = time.delta_secs().clamp(0.0, 0.05);
+    for (mut tv, mut sprite) in &mut q {
+        tv.timer += dt;
+        while tv.timer >= 0.0667 {
+            tv.timer -= 0.0667;
+            tv.frame = (tv.frame + 1) % 16;
+            sprite.rect = Some(frame_rect(tv.frame, 0, 32.0));
+        }
+    }
 }
 
 pub(crate) fn feet_of(transform: &Transform, offset_y: f32) -> Vec2 {

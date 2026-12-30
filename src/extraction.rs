@@ -1016,6 +1016,21 @@ pub fn leave_level(
                 let start = if duration <= 0.0 { 1.0 } else { 0.0 };
                 next_mode = Some((FadeMode::ToBlack { duration }, Some(start)));
             }
+            // `SilentlyFinishWorldMapCampaign (28)`: `WorldMapProgressController.FinishCampaign`
+            // marks the current campaign mission/territory liberated without leaving the scene
+            // (so the White House ending cutscene can play first).
+            28 => {
+                if let (Some(progress), Some(campaign)) =
+                    (menu.progress.as_deref_mut(), menu.campaign.as_deref())
+                {
+                    progress.mark_completed(campaign.index);
+                    if let Some(journey) = menu.journey.as_deref_mut()
+                        && journey.is_on
+                    {
+                        journey.freed = Some(campaign.territory());
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -1032,7 +1047,8 @@ pub fn leave_level(
             commands.spawn((
                 LevelFade { alpha, mode },
                 Sprite::from_color(Color::BLACK.with_alpha(alpha), Vec2::new(800.0, 600.0)),
-                Transform::from_xyz(0.0, 0.0, 600.0),
+                // Above world/HUD/letterbox (560.0) and below cutscenes (573.9).
+                Transform::from_xyz(0.0, 0.0, 565.0),
                 ChildOf(camera),
             ));
         }

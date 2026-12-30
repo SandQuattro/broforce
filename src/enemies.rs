@@ -406,7 +406,11 @@ pub fn spawn_world_hazards_and_bosses(
                 let blades = if d.variation == 5 { &SWORDS } else { &SHORT };
                 plant_spikes(commands, sprites, grid, (d.x, d.y), blades);
             }
-            _ if is_wire(d, grid.is_city) => {
+            _ if is_wire(
+                d,
+                grid.is_city && grid.theme != crate::level::BiomeTheme::America,
+            ) =>
+            {
                 plant_spikes(commands, sprites, grid, (d.x, d.y), &WIRE);
             }
             // `var == 2` -> `SawBlade`, `var == 3` -> `SawBladeReversed`.
@@ -465,9 +469,9 @@ pub fn spawn_world_hazards_and_bosses(
                 commands.entity(vehicle).insert(Role((d.x, d.y)));
             }
             // `Miniboss` (`dtype == 9`): `var == 0` -> `MammothTankBoss`,
-            // `var == 1 | 2` -> `Mookopter` Terrorcopter, `var == 3` -> `MammothKopterBoss`,
-            // `var == 4` -> `GoliathMechBoss`.
-            9 if d.variation == 1 || d.variation == 2 => {
+            // `var == 1` -> `Mookopter` Terrorcopter, `var == 2` -> `DolphLundrenSoldier`,
+            // `var == 3` -> `MammothKopterBoss`, `var == 4` -> `GoliathMechBoss`.
+            9 if d.variation == 1 => {
                 let z = next_z(Z_BOSS, &mut seq);
                 let rotor_img = heli_sprites.map(|h| h.rotor.clone()).unwrap_or_default();
                 let tail_img = heli_sprites

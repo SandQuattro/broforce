@@ -81,6 +81,14 @@ pub fn turn(progress: &CampaignProgress) -> u32 {
 pub fn state(def: &TerritoryDef, progress: &CampaignProgress) -> State {
     if next_mission(def.territory, progress).is_none() {
         State::Liberated
+    } else if def.is_white_house {
+        // `WorldMapProgressController.RunTurn`: `usaTerrain` opens ONLY when
+        // `hellTerrain` (`Territory::America`) is `Liberated`.
+        if next_mission(Territory::America, progress).is_none() {
+            State::Terrorists
+        } else {
+            State::Empty
+        }
     } else if turn(progress) < def.turn {
         State::Empty
     } else if def.is_burning {
@@ -164,12 +172,13 @@ mod tests {
     #[test]
     fn territories_open_by_turns() {
         use Territory::*;
-        let steps: [(&[Territory], &[Territory]); 12] = [
+        let steps: [(&[Territory], &[Territory]); 13] = [
             (&[], &[Vietnam]),
             (&[Vietnam], &[Cambodia, Indonesia]),
             (&[Cambodia], &[Indonesia]),
             (&[Indonesia], &[HongKong, India]),
-            (&[HongKong, India], &[SouthKorea, NewGuinea]),
+            (&[HongKong, India], &[Philippines]),
+            (&[Philippines], &[SouthKorea, NewGuinea]),
             (&[SouthKorea], &[NewGuinea]),
             (&[NewGuinea], &[Kazakhstan, Ukraine]),
             (&[Kazakhstan], &[Ukraine]),
@@ -186,6 +195,8 @@ mod tests {
         free.push(Amazon);
         assert_eq!(open(&liberated_ones(&free)), [America]);
         free.push(America);
+        assert_eq!(open(&liberated_ones(&free)), [WhiteHouse]);
+        free.push(WhiteHouse);
         assert_eq!(open(&liberated_ones(&free)), []);
     }
 
@@ -218,6 +229,7 @@ mod tests {
         assert_eq!(all_but(Congo), State::Infested);
         assert_eq!(all_but(Hawaii), State::Infested);
         assert_eq!(all_but(America), State::Hell);
+        assert_eq!(all_but(Philippines), State::Terrorists);
         assert_eq!(all_but(Kazakhstan), State::Terrorists);
         assert_eq!(all_but(Panama), State::Terrorists);
     }
@@ -279,13 +291,22 @@ mod tests {
         assert_eq!(news(&progress), []);
         // Indonesia has been open for longer.
         assert_eq!(news(&liberated_ones(&[Vietnam, Cambodia])), []);
-        // The Philippines, which the port lacks, do not stop the turns.
         let progress = liberated_ones(&[Vietnam, Cambodia, Indonesia]);
         assert_eq!(news(&progress), [HongKong, India]);
         let progress = liberated_ones(&[Vietnam, Cambodia, Indonesia, HongKong, India]);
+        assert_eq!(news(&progress), [Philippines]);
+        let progress =
+            liberated_ones(&[Vietnam, Cambodia, Indonesia, HongKong, India, Philippines]);
         assert_eq!(news(&progress), [SouthKorea, NewGuinea]);
         let progress = liberated_ones(&[
-            Vietnam, Cambodia, Indonesia, HongKong, India, SouthKorea, NewGuinea,
+            Vietnam,
+            Cambodia,
+            Indonesia,
+            HongKong,
+            India,
+            Philippines,
+            SouthKorea,
+            NewGuinea,
         ]);
         assert_eq!(news(&progress), [Kazakhstan, Ukraine]);
     }

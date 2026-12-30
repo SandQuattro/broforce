@@ -36,6 +36,7 @@ THEMEHOLDER_JUNGLE = -2817327561457268070
 THEMEHOLDER_CITY = -7929249493625210574
 THEMEHOLDER_HELL = -6087027985247222328
 THEMEHOLDER_FOREST = -3043908484749651337
+THEMEHOLDER_AMERICA = -3191530389694883849
 # The shapes that a hut (`HutScaffoldingBlock`) takes: the floor and its posts.
 HUT_FIELDS = [
     "topLeftCornerSingle",
@@ -368,6 +369,9 @@ city = theme_holder(THEMEHOLDER_CITY)
 city_tt = city.read_typetree()
 for prefix, field in (("CITY", "blockPrefabEarthTop"), ("CITY_ROAD", "CityRoad")):
     extract_set(prefix, city, city_tt[field], "foregroundPrefabs", FG_FIELDS)
+america = theme_holder(THEMEHOLDER_AMERICA)
+america_tt = america.read_typetree()
+extract_set("AMERICA_ROAD", america, america_tt["blockPrefabCaveRock"], "foregroundPrefabs", FG_FIELDS)
 extract_set("CITY_BG", city, city_tt["blockPrefabEarthBehind"], "backgroundPrefabs", BG_FIELDS)
 extract_set(
     "DESERT_EARTH_BG", city, city_tt["DesertBackgroundEarth"], "backgroundPrefabs", BG_FIELDS
@@ -598,6 +602,7 @@ extract_edge_blood("CAVE_EARTH", th, tt["blockPrefabCaveEarth"])
 extract_edge_blood("FLESH", th, tt["blockPrefabAlienFlesh"])
 extract_edge_blood("CITY", city, city_tt["blockPrefabEarthTop"])
 extract_edge_blood("CITY_ROAD", city, city_tt["CityRoad"])
+extract_edge_blood("AMERICA_ROAD", america, america_tt["blockPrefabCaveRock"])
 extract_brick_blood()
 
 lines = [

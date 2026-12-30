@@ -233,7 +233,10 @@ fn debug_start(
     progress: &mut CampaignProgress,
 ) -> Option<&'static TerritoryDef> {
     let id = std::env::var("BF_MAP").ok()?;
-    let start = TERRITORIES.iter().find(|def| def.id == id)?;
+    let norm = id.replace('_', "");
+    let start = TERRITORIES
+        .iter()
+        .find(|def| def.id == id || def.id == norm)?;
     for def in TERRITORIES.iter().filter(|def| def.turn < start.turn) {
         journey.seen = Some(states(progress));
         while let Some(mission) = next_mission(def.territory, progress) {

@@ -36,6 +36,7 @@ RS_OUT = ROOT / "src" / "assets" / "boss_cutscenes.rs"
 # we ship. `HellCutscene2` (201, `level_megasatan`) has neither: the original shows
 # nothing for it.
 CARDS = {
+    101: "Intro_Boss_Dolf",
     102: "Intro_Boss_Elevator",
     104: "Intro_Boss_Goliath",
     105: "Intro_Boss_Heavy",
@@ -57,6 +58,14 @@ SCENES = {
     114: "CutsceneHeart",
     115: "CutsceneForcefield",
     116: "CutsceneMegaSatan",
+    300: "SuicideMookCutscene",
+}
+# Story/epilogue cutscene scenes played at 1x speed to completion (`SkipCutsceneAfterAnimation`
+# or `LoadNextCutscene`): `CutsceneName` -> `(scene_name, finish_mission)`.
+ENDING_SCENES = {
+    205: ("FinalCutscene_Intro", False),
+    301: ("FinalCutscene_Normal", True),
+    302: ("KilledPresident", True),
 }
 
 # `3DTextCam`: a perspective camera with a vertical field of view of 30 degrees, drawn
@@ -104,7 +113,7 @@ class Node:
                 script = R.resolve(comp, ct["m_Script"])
                 kind = script.read().m_ClassName if script else "?"
             self.comps[kind] = (comp, ct)
-        transform, tt = self.comps["Transform"]
+        transform, tt = self.comps.get("Transform") or self.comps["RectTransform"]
         self.pos = vec(tt["m_LocalPosition"])
         self.rot = vec(tt["m_LocalRotation"])
         self.scale = vec(tt["m_LocalScale"])
@@ -191,8 +200,19 @@ def sample(keys: list[tuple[float, tuple]], t: float) -> tuple:
     return keys[-1][1]
 
 
+def clip_duration(clip) -> float:
+    t = tree(clip)
+    times = [
+        k["time"]
+        for fld in ("m_PositionCurves", "m_RotationCurves", "m_ScaleCurves", "m_FloatCurves")
+        for c in t[fld]
+        for k in c["curve"]["m_Curve"]
+    ]
+    return max(times) if times else 1.0
+
+
 def load_tracks(clip, end: float) -> dict[str, dict[str, list]]:
-    """Node path -> `pos`/`rot`/`scale` linear keys and `active` steps."""
+    """Node path -> `pos`/`rot`/`scale`/`color_ch` linear keys and `active` steps."""
     t = tree(clip)
     tracks: dict[str, dict[str, list]] = {}
     for field, kind, tol in (
@@ -206,14 +226,100 @@ def load_tracks(clip, end: float) -> dict[str, dict[str, list]]:
             )
     assert not t["m_EulerCurves"], "euler curves are not used by the cutscene clips"
     for c in t["m_FloatCurves"]:
-        if c["attribute"] == "m_IsActive":
+        attr = c["attribute"]
+        if attr in ("m_IsActive", "m_Enabled"):
             steps: list[tuple[float, bool]] = []
             for k in c["curve"]["m_Curve"]:
                 on = k["value"] >= 0.5
                 if not steps or steps[-1][1] != on:
                     steps.append((round(k["time"], 4), on))
-            tracks.setdefault(c["path"], {})["active"] = steps
+            key = "active" if attr == "m_IsActive" else "enabled"
+            tracks.setdefault(c["path"], {})[key] = steps
+        elif attr in ("color.r", "color.g", "color.b", "color.a"):
+            tracks.setdefault(c["path"], {}).setdefault("color_raw", {})[attr[-1]] = c["curve"]["m_Curve"]
+        elif attr == "m_Volume":
+            tracks.setdefault(c["path"], {})["volume"] = c["curve"]["m_Curve"]
     return tracks
+
+
+def linearise_color(raw: dict[str, list[dict]], rest: tuple[float, float, float, float], end: float):
+    """Combines per-channel `color.{r,g,b,a}` curves into 4D RGBA linear keys."""
+    times = sorted(
+        {round(i / 60.0, 4) for i in range(int(end * 60) + 1)}
+        | {round(k["time"], 4) for keys in raw.values() for k in keys if k["time"] <= end}
+    )
+
+    def eval_rgba(t: float) -> np.ndarray:
+        return np.array(
+            [
+                float(hermite(raw[ch], t)[0]) if ch in raw else rest[idx]
+                for idx, ch in enumerate("rgba")
+            ],
+            dtype=float,
+        )
+
+    samples = [(t, eval_rgba(t)) for t in times]
+
+    def reduce(lo: int, hi: int) -> list[int]:
+        (t0, v0), (t1, v1) = samples[lo], samples[hi]
+        worst, at = 0.0, None
+        for i in range(lo + 1, hi):
+            t, v = samples[i]
+            err = float(np.abs(v - (v0 + (v1 - v0) * (t - t0) / (t1 - t0))).max())
+            if err > worst:
+                worst, at = err, i
+        if at is None or worst <= 0.005:
+            return [lo]
+        return reduce(lo, at) + reduce(at, hi)
+
+    keep = reduce(0, len(samples) - 1) + [len(samples) - 1]
+    out = [(samples[i][0], tuple(float(x) for x in samples[i][1])) for i in keep]
+    if all(max(abs(a - b) for a, b in zip(out[0][1], v)) <= 0.005 for _, v in out):
+        return out[:1]
+    return out
+
+
+_SUBTITLE_FONT = None
+
+
+def render_subtitle(text: str) -> Image.Image:
+    """Renders a cutscene Canvas `Text` subtitle with black outline (`HUDSONNY_BROFORCE`)."""
+    global _SUBTITLE_FONT
+    import io
+    from PIL import ImageDraw, ImageFont
+
+    if _SUBTITLE_FONT is None:
+        for objects in R.by_file.values():
+            for obj in objects.values():
+                if obj.type.name == "Font" and obj.peek_name() == "HUDSONNY_BROFORCE":
+                    data = bytes(obj.read_typetree()["m_FontData"])
+                    if data:
+                        _SUBTITLE_FONT = ImageFont.truetype(io.BytesIO(data), 44)
+                        break
+            if _SUBTITLE_FONT is not None:
+                break
+        if _SUBTITLE_FONT is None:
+            raise SystemExit("font not found: HUDSONNY_BROFORCE")
+    face = _SUBTITLE_FONT
+    w, h = 1280, 180
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    line_h = face.font.height + 6
+    y0 = (h - line_h * len(lines)) / 2
+    for idx, line in enumerate(lines):
+        tw = face.getlength(line)
+        x = (w - tw) / 2
+        y = y0 + idx * line_h
+        draw.text(
+            (x, y),
+            line,
+            font=face,
+            fill=(255, 255, 255, 255),
+            stroke_width=3,
+            stroke_fill=(0, 0, 0, 255),
+        )
+    return img
 
 
 # --- Matrices ----------------------------------------------------------------
@@ -446,10 +552,10 @@ class Builder:
         shader = R.resolve(mat, tree(mat)["m_Shader"])
         return mat, tree(mat), tree(shader)["m_ParsedForm"]["m_Name"]
 
-    def sprite(self, key: str, node: Node, card: dict | None) -> str | None:
+    def sprite(self, key: str, node: Node, card: dict | None, allow_disabled: bool = False) -> str | None:
         _, sm = node.comps["SpriteSM"]
         _, renderer = node.comps["MeshRenderer"]
-        if not renderer["m_Enabled"]:
+        if not renderer["m_Enabled"] and not allow_disabled:
             return None
         mat, mt, shader = self.material(node)
         envs = dict(mt["m_SavedProperties"]["m_TexEnvs"])
@@ -481,17 +587,29 @@ class Builder:
             scroll = vec(envs["_MainTex"]["m_Offset"])
         if shader in ("Custom/ScrollingMultiplyTransparent", "Mobile/Particles/Multiply"):
             image = multiply_to_alpha(image)
+        col = sm.get("color")
+        if col and any(col[ch] < 0.999 for ch in ("r", "g", "b")):
+            arr_img = np.asarray(image, dtype=np.float32)
+            arr_img[..., 0] *= col["r"]
+            arr_img[..., 1] *= col["g"]
+            arr_img[..., 2] *= col["b"]
+            image = Image.fromarray(np.clip(arr_img, 0, 255).astype(np.uint8), "RGBA")
 
         w, h = int(dims[0]), int(dims[1])
         left, top = int(llp[0]), int(llp[1]) - h
         if scroll != (0.0, 0.0):
             # The scroll wraps over the whole texture, so it is kept whole.
-            assert left == 0 and h == image.height and anim is None
+            assert abs(left) <= 2 and h == image.height and anim is None
             rel = self.save_image(slug(tree(tex)["m_Name"]), image)
+            frames, rate = 1, 0.0
+        elif anim is None and (w > image.width or h > image.height):
+            # Solid fade quads (`whiteFade`/`blackFade`) stretch a tiny white texture.
+            rel = self.save_image(key, image)
+            w, h = image.width, image.height
             frames, rate = 1, 0.0
         else:
             cells = anim[1] if anim else 1
-            per_row = image.width // w
+            per_row = max(1, image.width // w)
             strip = Image.new("RGBA", (w * cells, h))
             for i in range(cells):
                 # `AnimatedTexture.SetFrame`.
@@ -582,9 +700,30 @@ class Builder:
 
     # Scenes ------------------------------------------------------------------
 
-    def scene(self, cid: int, name: str, root: Node, clip, card=None) -> None:
-        _, control = root.comps["IntroCutsceneController"]
-        hold = control["FadeoutFrame"]
+    def scene(self, cid: int, name: str, root: Node, clip, card=None, finish_mission: bool = False) -> None:
+        is_ending = "IntroCutsceneController" not in root.comps
+        if is_ending:
+            hold = clip_duration(clip)
+            slowdown = 0.0
+            slowmo_audio = False
+            skip = (
+                root.comps["LoadNextCutscene"][1]["delayBeforeSkippable"]
+                if "LoadNextCutscene" in root.comps
+                else root.comps["SkippableCutsceneControl"][1]["delayBeforeSkippable"]
+            )
+            auto_end = True
+        else:
+            _, control = root.comps["IntroCutsceneController"]
+            hold = control["FadeoutFrame"]
+            slowdown = control["SlowmoLength"]
+            slowmo_audio = bool(control["SlowmoAudio"])
+            skip = root.comps["SkippableCutsceneControl"][1]["delayBeforeSkippable"]
+            auto_end = False
+        speed = (
+            float(root.comps["ChangeCutsceneSpeed"][1]["NewSpeed"])
+            if "ChangeCutsceneSpeed" in root.comps
+            else 1.0
+        )
         tracks = load_tracks(clip, hold)
         key = slug(name)
         texts = {}
@@ -603,13 +742,14 @@ class Builder:
         nodes: list[str] = []
         sounds: list[str] = []
 
-        def sound(clip_obj, src: dict, at: float) -> None:
+        def sound(clip_obj, src: dict, at: float, vol_override: float | None = None) -> None:
             slow = src is root.comps.get("AudioSource", (None, None))[1]
+            vol = vol_override if vol_override is not None else src["m_Volume"]
             sounds.append(
                 f'BossSound {{ clip: "{self.save_sound(clip_obj)}", '
-                f"volume: {f(src['m_Volume'])}, at: {f(at)}, "
+                f"volume: {f(vol)}, at: {f(at)}, "
                 f"looped: {str(bool(src['Loop'])).lower()}, "
-                f"slowed: {str(bool(slow and control['SlowmoAudio'])).lower()} }}"
+                f"slowed: {str(bool(slow and slowmo_audio)).lower()} }}"
             )
 
         if "AudioSource" in root.comps:
@@ -625,6 +765,7 @@ class Builder:
         def visit(node: Node, parent: int | None) -> None:
             tr = tracks.get(node.path, {})
             steps = tr.get("active")
+            enabled_steps = tr.get("enabled")
             if not node.active and not (steps and any(on for _, on in steps)):
                 return
             if "AudioSource" in node.comps and "ForcefieldElectricity" not in node.comps:
@@ -634,34 +775,77 @@ class Builder:
                     if card is not None
                     else R.resolve(comp, src["m_audioClip"])
                 )
-                at = next(t for t, on in steps if on) if steps else 0.0
+                at = next((t for t, on in steps if on), 0.0) if steps else 0.0
+                vol_curve = tr.get("volume")
+                vol_override = None
+                if vol_curve:
+                    peak = max(k["value"] for k in vol_curve)
+                    if peak > 0.0:
+                        vol_override = peak
                 if bark is not None:
-                    sound(bark, src, at)
+                    sound(bark, src, at, vol_override)
                 return
             if "Camera" in node.comps:
                 return
+            if "Canvas" in node.comps:
+                # Screen-space subtitle Canvas: flatten transform so Text children position cleanly.
+                index = len(nodes)
+                fields = [f"parent: Some({parent})"] if parent is not None else []
+                fields.append("..BossNode::EMPTY")
+                nodes.append(f"// {node.path}\nBossNode {{ {', '.join(fields)} }}")
+                for child in node.children:
+                    visit(child, index)
+                return
             visual, children = "Visual::None", node.children
             nkey = f"{key}_{slug(node.path.split('camShake/')[-1])}"
-            if "Text3D" in node.comps:
+            pos, rot, scale = node.pos, node.rot, node.scale
+            rest_color = (1.0, 1.0, 1.0, 1.0)
+            if "Text" in node.comps and "LocalisedText" in node.comps:
+                subtitle_text = node.comps["Text"][1].get("m_Text", "")
+                if subtitle_text:
+                    sub_img = render_subtitle(subtitle_text)
+                    rel = self.save_image(nkey, sub_img)
+                    sw, sh = 1.45, 1.45 * sub_img.height / sub_img.width
+                    visual = (
+                        f'Visual::Sprite(BossSprite {{ image: "{rel}", '
+                        f"cell: [{sub_img.width}, {sub_img.height}], "
+                        f"size: {arr((sw, sh))}, centre: [0.0, 0.0], "
+                        f"frames: 1, frame_time: 0.0, scroll: [0.0, 0.0] }})"
+                    )
+                    # Parented under `camShake` (world z ≈ 9.0); local z = -1.6 places subtitles at
+                    # world z ≈ 7.4 (above art/letterbox at z ≥ 8.8, below root `blackFade` at z = 7.0).
+                    pos, rot, scale = (0.0, -0.36, -1.6), (0.0, 0.0, 0.0, 1.0), (1.0, 1.0, 1.0)
+                    children = []
+            elif "Text3D" in node.comps:
                 text = texts.get(node.path, node.comps["Text3D"][1]["TextString"])
                 if text:
                     visual = self.text(nkey, node, tracks, hold, text)
             elif "ForcefieldElectricity" in node.comps:
                 visual, children = self.lightning(nkey, node), []
             elif "SpriteSM" in node.comps:
+                _, sm = node.comps["SpriteSM"]
+                c = sm.get("color", {})
+                rest_color = (
+                    float(c.get("r", 1.0)),
+                    float(c.get("g", 1.0)),
+                    float(c.get("b", 1.0)),
+                    float(c.get("a", 1.0)),
+                )
                 if self.material(node)[2] == "Custom/DistortedFlag":
                     visual, children = self.flag(node), node.children[1:]
                 else:
                     figure = card if node.path == "camShake/figure" else None
-                    visual = self.sprite(nkey, node, figure) or visual
+                    visual = self.sprite(nkey, node, figure, allow_disabled=bool(enabled_steps)) or visual
+            # Merge `m_Enabled` steps (e.g. `blackFade.m_Enabled`) into `active_keys`.
+            merged_steps = steps or enabled_steps
             # Only what differs from `BossNode::EMPTY`.
             fields = [f"visual: {visual}"] if visual != "Visual::None" else []
             if parent is not None:
                 fields.insert(0, f"parent: Some({parent})")
             for kind, value, rest in (
-                ("pos", node.pos, (0, 0, 0)),
-                ("rot", node.rot, (0, 0, 0, 1)),
-                ("scale", node.scale, (1, 1, 1)),
+                ("pos", pos, (0, 0, 0)),
+                ("rot", rot, (0, 0, 0, 1)),
+                ("scale", scale, (1, 1, 1)),
             ):
                 keys = tr.get(kind, [])
                 if len(keys) == 1:
@@ -671,8 +855,18 @@ class Builder:
                 if keys:
                     items = ", ".join(f"({f(t)}, {arr(v)})" for t, v in keys)
                     fields.append(f"{kind}_keys: &[{items}]")
-            if steps and not all(on for _, on in steps):
-                items = ", ".join(f"({f(t)}, {str(on).lower()})" for t, on in steps)
+            color_keys = (
+                linearise_color(tr["color_raw"], rest_color, hold) if "color_raw" in tr else []
+            )
+            if len(color_keys) == 1:
+                rest_color, color_keys = color_keys[0][1], []
+            if arr(rest_color) != arr((1, 1, 1, 1)) and not color_keys:
+                fields.append(f"color: {arr(rest_color)}")
+            if color_keys:
+                items = ", ".join(f"({f(t)}, {arr(v)})" for t, v in color_keys)
+                fields.append(f"color_keys: &[{items}]")
+            if merged_steps and not all(on for _, on in merged_steps):
+                items = ", ".join(f"({f(t)}, {str(on).lower()})" for t, on in merged_steps)
                 fields.append(f"active_keys: &[{items}]")
             fields.append("..BossNode::EMPTY")
             index = len(nodes)
@@ -688,9 +882,12 @@ class Builder:
                 "id": cid,
                 "name": name,
                 "hold": hold,
-                "slowdown": control["SlowmoLength"],
-                "skip": root.comps["SkippableCutsceneControl"][1]["delayBeforeSkippable"],
+                "slowdown": slowdown,
+                "speed": speed,
+                "skip": skip,
                 "pause": bool(cut["pauseGameplayMusic"]),
+                "auto_end": auto_end,
+                "finish_mission": finish_mission,
                 "nodes": nodes,
                 "sounds": sounds,
             }
@@ -716,8 +913,11 @@ class Builder:
             lines += [
                 f"// {s['name']}",
                 f"BossCutscene {{ id: {s['id']}, hold_at: {f(s['hold'])}, "
-                f"slowdown: {f(s['slowdown'])}, skip_after: {f(s['skip'])}, "
-                f"pause_music: {str(s['pause']).lower()}, nodes: &[",
+                f"slowdown: {f(s['slowdown'])}, speed: {f(s['speed'])}, "
+                f"skip_after: {f(s['skip'])}, "
+                f"pause_music: {str(s['pause']).lower()}, "
+                f"auto_end: {str(s['auto_end']).lower()}, "
+                f"finish_mission: {str(s['finish_mission']).lower()}, nodes: &[",
                 *(n + "," for n in s["nodes"]),
                 "], sounds: &[",
                 *(n + "," for n in s["sounds"]),
@@ -744,6 +944,7 @@ def main() -> None:
     datas: dict[str, object] = {}
     roots: dict[str, object] = {}
     wanted = set(CARDS.values())
+    all_scenes = set(SCENES.values()) | {name for name, _ in ENDING_SCENES.values()}
     for obj in R.env.objects:
         kind, file = obj.type.name, obj.assets_file.name
         if kind == "MonoBehaviour":
@@ -756,7 +957,7 @@ def main() -> None:
         elif kind == "GameObject":
             scene = file.removeprefix("BuildPlayer-")
             name = obj.peek_name()
-            if scene in SCENES.values() and name == "CutsceneCamera":
+            if scene in all_scenes and name == "CutsceneCamera":
                 roots[scene] = obj
             elif file == "BuildPlayer-Graveyard" and name == "BossIntroRoot":
                 roots["BossIntroRoot"] = obj
@@ -774,6 +975,10 @@ def main() -> None:
         root = Node(roots[name], None, "")
         comp, anim = root.comps["Animation"]
         b.scene(cid, name, root, R.resolve(comp, anim["m_Animation"]))
+    for cid, (name, finish_mission) in ENDING_SCENES.items():
+        root = Node(roots[name], None, "")
+        comp, anim = root.comps["Animation"]
+        b.scene(cid, name, root, R.resolve(comp, anim["m_Animation"]), finish_mission=finish_mission)
     b.write()
 
 

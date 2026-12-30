@@ -134,7 +134,7 @@ impl TerrainGrid {
             lit_barrels: BTreeMap::new(),
             caged: crate::corpse_cages::covered_cells(level),
             theme: level.biome_theme(),
-            is_city: level.biome_theme() == BiomeTheme::City,
+            is_city: matches!(level.biome_theme(), BiomeTheme::City | BiomeTheme::America),
             is_hell: level.biome_theme() == BiomeTheme::Hell,
             flesh: Flesh::of(&level.raw_terrain),
             pipes: Pipes::of(&level.raw_terrain),
@@ -197,7 +197,10 @@ impl TerrainGrid {
         for d in level.doodads.iter().filter(is_cage) {
             grid.stand_cage((d.x, d.y - 1), CAGE_HEALTH, d.dtype == ALIEN_CAGE);
         }
-        let wire = level.doodads.iter().filter(|d| is_wire(d, grid.is_city));
+        let wire = level
+            .doodads
+            .iter()
+            .filter(|d| is_wire(d, grid.is_city && grid.theme != BiomeTheme::America));
         let wire = wire.map(|d| (d.x, d.y - 1));
         grid.wire = wire
             .filter(|&(x, y)| grid.is_solid(x, y))

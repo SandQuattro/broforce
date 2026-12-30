@@ -118,6 +118,7 @@ mod panama_start;
 mod panes;
 mod panic;
 mod parachute;
+mod philippines;
 mod pigs;
 mod pipes;
 mod quiet_city;
@@ -153,6 +154,7 @@ mod wall_jump;
 mod warlock;
 mod webs;
 mod whip;
+mod white_house;
 mod ziplines;
 
 #[test]

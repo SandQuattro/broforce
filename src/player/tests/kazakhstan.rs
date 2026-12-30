@@ -115,7 +115,7 @@ fn kazakhstan_app(level: LevelData) -> App {
 fn kazakhstan_world_map_metadata_and_three_stage_progression() {
     assert_eq!(Territory::Kazakhstan.theme(), BiomeTheme::Forest);
     assert_eq!(Territory::Kazakhstan.sky(), Sky::Burning);
-    assert_eq!(MISSING_TURNS, [5]);
+    assert!(MISSING_TURNS.is_empty());
 
     let def = TERRITORIES
         .iter()
@@ -164,6 +164,7 @@ fn kazakhstan_world_map_metadata_and_three_stage_progression() {
                 | Territory::Indonesia
                 | Territory::HongKong
                 | Territory::India
+                | Territory::Philippines
                 | Territory::SouthKorea
                 | Territory::NewGuinea
         ) {

@@ -296,6 +296,7 @@ pub struct TerrainSets {
     pub brick_back: BackgroundSet,
     pub city_earth: ForegroundSet,
     pub city_road: ForegroundSet,
+    pub america_road: ForegroundSet,
     pub city_earth_back: BackgroundSet,
     pub city_brick: BrickSet,
     pub sewer: BrickSet,
@@ -416,6 +417,21 @@ impl TerrainSets {
                     ],
                 ),
                 ..ForegroundSet::load(root, images, terrain_prefabs::CITY_ROAD_SET)
+            },
+            america_road: ForegroundSet {
+                blood: EdgeBlood::load(
+                    root,
+                    images,
+                    [
+                        terrain_prefabs::AMERICA_ROAD_TOPEDGESOPEN_BLOOD,
+                        terrain_prefabs::AMERICA_ROAD_TOPEDGES_BLOOD,
+                        terrain_prefabs::AMERICA_ROAD_BOTTOMEDGES_BLOOD,
+                        terrain_prefabs::AMERICA_ROAD_LEFTEDGES_BLOOD,
+                        terrain_prefabs::AMERICA_ROAD_RIGHTEDGES_BLOOD,
+                        terrain_prefabs::AMERICA_ROAD_BOTTOMDECORATIONS_BLOOD,
+                    ],
+                ),
+                ..ForegroundSet::load(root, images, terrain_prefabs::AMERICA_ROAD_SET)
             },
             city_earth_back: BackgroundSet::load(root, images, terrain_prefabs::CITY_BG_SET),
             city_brick: BrickSet {

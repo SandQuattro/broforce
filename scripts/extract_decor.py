@@ -83,6 +83,12 @@ CITY_LISTS = {
     # The same in every theme.
     "decorationAlienTerrain": ("WEBS", slice(9, 12, 2), "The webs of `DoodadType.AlienTerrainDecoration`."),
 }
+# Those that America (`Themeholder America`, White House) has of its own.
+AMERICA_LISTS = {
+    "outdoorDoodads": ("AMERICA_OUTDOOR", ALL, "`DoodadType.OutdoorDoodad` of America."),
+    "indoorDoodads": ("AMERICA_INDOOR", ALL, "`DoodadType.IndoorDoodad` of America."),
+    "fenceDoodads": ("AMERICA_FENCES", ALL, "`DoodadType.Fence` of America."),
+}
 # Those of `sharedObjectsReference`: they are the same everywhere.
 SHARED_LISTS = {
     "backgroundwindowsVault": ("VAULT_WINDOWS", ALL, "`DoodadType.BackgroundWindowVault`."),
@@ -387,6 +393,8 @@ def grass(root, shrapnels: dict) -> tuple[str, str] | None:
     if not script(root, "wobbleSprite")[0]:
         return None
     parts = [script(go, "grassColor") for go, *_ in walk(root) if script(go, "grassColor")[0]]
+    if len(parts) < 2:
+        return None
     bloody = ", ".join(text(sheet(doodad, tree["bloodyMaterial"])) for doodad, tree in parts)
     (backing, tree), (_, blade) = parts[:2]
     kind = "" if blade["CreateLeavesOnDeath"] else "Dry"
@@ -401,8 +409,9 @@ def grass(root, shrapnels: dict) -> tuple[str, str] | None:
 
 def layer(go, x: float, y: float, z: float) -> str:
     _, sprite = script(go, "pixelDimensions")
+    file = sheet_of(go)
     return (
-        f"Layer {{ sheet: {text(sheet_of(go))}, cell: Piece {{ {piece(go, x, y)} }}, "
+        f"Layer {{ sheet: {text(file)}, cell: Piece {{ {piece(go, x, y, sheets[file].height)} }}, "
         f"depth: {z + sprite['offset']['z']:.1f} }}"
     )
 
@@ -497,7 +506,7 @@ def decor(
     panes = [f"({i}, {box})" for i, box in enumerate(glass) if box]
     values = {
         "sheet": text(file),
-        "cell": f"Piece {{ {piece(root, x, y)} }}",
+        "cell": f"Piece {{ {piece(root, x, y, sheets[file].height)} }}",
         "mirrored": f"[{flag(sprite['width'] * side < 0)}, {flag(sprite['height'] < 0)}]",
         "depth": f"{DOODAD_DEPTH + z + sprite['offset']['z']:.1f}",
         "frames": str(frames),
@@ -565,9 +574,7 @@ def tower(theme, field: str) -> tuple[list[str], list[str], list[str]]:
             flags.append(f"[{x + sprite['offset']['x']:.1f}, {y + sprite['offset']['y']:.1f}]")
             continue
         _, place = part(go, "Transform")
-        _, sprite = script(go, "pixelDimensions")
-        low = y + (sprite["height"] / 2 if sprite["anchor"] == BOTTOM_CENTER else 0.0)
-        parts.append(decor(go, {}, x, low, place["m_LocalPosition"]["z"]))
+        parts.append(decor(go, {}, x, y, place["m_LocalPosition"]["z"]))
         if any(comp.type.name == "BoxCollider" for comp in components(go)):
             _, box = part(go, "BoxCollider")
             center, size = box["m_Center"], box["m_Size"]
@@ -1087,7 +1094,11 @@ def main() -> None:
     consts += listed(shared, SHARED_LISTS, shrapnels)
     hell = find_themeholder(THEMEHOLDERS["hell"])
     consts += listed(hell, HELL_LISTS, shrapnels)
-    for whose, names in (("burning_jungle", BURNING_LISTS), ("forest", FOREST_LISTS)):
+    for whose, names in (
+        ("burning_jungle", BURNING_LISTS),
+        ("forest", FOREST_LISTS),
+        ("america", AMERICA_LISTS),
+    ):
         consts += listed(find_themeholder(THEMEHOLDERS[whose]), names, shrapnels)
     pile, pile_skulls = skull_pile(hell)
     consts += pile

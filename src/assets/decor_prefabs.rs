@@ -3848,7 +3848,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             sheet: "decor/city_tyres.rgba",
             cell: Piece {
                 rect: [2.0, 2.0, 18.0, 15.0],
-                at: [0.00, 9.00],
+                at: [0.00, 16.50],
             },
             from: [0.00, -17.00],
             turns: 0,
@@ -4343,7 +4343,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         sheet: "decor/table_and_umbrella.rgba",
         cell: Piece {
             rect: [5.0, 6.0, 42.0, 42.0],
-            at: [0.00, -24.00],
+            at: [0.00, -3.00],
         },
         depth: 10.0,
         ..PLAIN
@@ -4353,7 +4353,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         sheet: "decor/table_and_umbrella.rgba",
         cell: Piece {
             rect: [52.0, 9.0, 27.0, 38.0],
-            at: [-2.50, -24.00],
+            at: [-2.50, -5.00],
         },
         depth: 10.0,
         layers: &[
@@ -4453,7 +4453,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         sheet: "decor/table_and_umbrella.rgba",
         cell: Piece {
             rect: [103.0, 9.0, 42.0, 38.0],
-            at: [0.00, -24.00],
+            at: [0.00, -5.00],
         },
         depth: 10.0,
         ..PLAIN
@@ -4463,7 +4463,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         sheet: "decor/table_and_umbrella.rgba",
         cell: Piece {
             rect: [150.0, 9.0, 42.0, 38.0],
-            at: [0.00, -24.00],
+            at: [0.00, -5.00],
         },
         depth: 10.0,
         ..PLAIN
@@ -4888,7 +4888,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
                 sheet: "decor/elevatorwires.rgba",
                 cell: Piece {
                     rect: [0.0, 20.0, 64.0, 12.0],
-                    at: [0.00, 51.52],
+                    at: [0.00, 67.52],
                 },
                 depth: 16.4,
             },
@@ -5101,7 +5101,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
         sheet: "decor/streetlamps_off.rgba",
         cell: Piece {
             rect: [35.0, 25.0, 10.0, 7.0],
-            at: [0.00, 9.00],
+            at: [0.00, 5.50],
         },
         depth: -5.0,
         layers: &[Layer {
@@ -9214,6 +9214,1867 @@ pub const FOREST_BUSHES: &[DecorDef] = &[
         },
         depth: 43.5,
         holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.OutdoorDoodad` of America.
+pub const AMERICA_OUTDOOR: &[DecorDef] = &[
+    // Fence Background
+    DecorDef {
+        sheet: "decor/city_fence.rgba",
+        cell: Piece {
+            rect: [0.0, 32.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 30.0,
+        strip: Some(Strip::Random(4)),
+        gulls: &[
+            (
+                Perch {
+                    at: [-4.07, 19.18],
+                    lift: 8.0,
+                    chance: 0.33,
+                },
+                43.0,
+            ),
+            (
+                Perch {
+                    at: [16.09, 19.18],
+                    lift: 8.0,
+                    chance: 0.33,
+                },
+                43.0,
+            ),
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Fence Front
+    DecorDef {
+        sheet: "decor/city_fence.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: -4.0,
+        gulls: &[
+            (
+                Perch {
+                    at: [31.97, 19.18],
+                    lift: 8.0,
+                    chance: 0.33,
+                },
+                43.0,
+            ),
+            (
+                Perch {
+                    at: [-7.07, 19.08],
+                    lift: 8.0,
+                    chance: 0.33,
+                },
+                43.0,
+            ),
+            (
+                Perch {
+                    at: [8.00, 19.15],
+                    lift: 8.0,
+                    chance: 0.33,
+                },
+                43.0,
+            ),
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Urban Pipe Left
+    DecorDef {
+        sheet: "decor/city_signs.rgba",
+        cell: Piece {
+            rect: [0.0, 48.0, 16.0, 64.0],
+            at: [3.00, 24.00],
+        },
+        mirrored: [true, false],
+        depth: 20.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Urban Pipe Right
+    DecorDef {
+        sheet: "decor/city_signs.rgba",
+        cell: Piece {
+            rect: [0.0, 48.0, 16.0, 64.0],
+            at: [-3.00, 24.00],
+        },
+        depth: 20.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City StreetLamp
+    DecorDef {
+        sheet: "decor/streetlamps_off.rgba",
+        cell: Piece {
+            rect: [4.0, 48.0, 20.0, 80.0],
+            at: [-8.00, 32.00],
+        },
+        depth: -2.0,
+        layers: &[Layer {
+            sheet: "decor/streetlamps_off.rgba",
+            cell: Piece {
+                rect: [4.0, 0.0, 16.0, 16.0],
+                at: [-10.00, 64.00],
+            },
+            depth: -3.0,
+        }],
+        ledges: &[[-20.0, -4.0, 62.0]],
+        panes: &[(1, [-18.0, 55.0, -6.0, 63.0])],
+        pieces: &[
+            DecorPiece {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [18.0, 96.0, 8.0, 32.0],
+                    at: [0.00, 16.00],
+                },
+                from: [0.00, -8.00],
+                turns: 0,
+                mirrored: false,
+                size: 3.0,
+                delay: 0.0,
+                stuns: false,
+                bits: Bits::Wood,
+            },
+            DecorPiece {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [18.0, 64.0, 8.0, 32.0],
+                    at: [0.00, 16.00],
+                },
+                from: [0.00, 24.00],
+                turns: 0,
+                mirrored: false,
+                size: 3.0,
+                delay: 0.0,
+                stuns: false,
+                bits: Bits::Wood,
+            },
+            DecorPiece {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [4.0, 32.0, 20.0, 32.0],
+                    at: [0.00, 16.00],
+                },
+                from: [-8.00, 56.00],
+                turns: 0,
+                mirrored: false,
+                size: 8.0,
+                delay: 0.0,
+                stuns: false,
+                bits: Bits::Wood,
+            },
+        ],
+        ..PLAIN
+    },
+    // CarPolice
+    DecorDef {
+        sheet: "decor/car_police.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        car: Some(CarDef {
+            health: 12,
+            is_fragile: true,
+            half: [21.0, 10.0],
+            ledges: [
+                &[[-15.0, 19.0, 13.0], [18.0, 30.0, 5.0], [-31.0, -15.0, 5.0]],
+                &[[-12.0, 16.0, 9.0], [16.0, 30.0, 3.0], [-30.0, -12.0, 3.0]],
+                &[[-12.0, 16.0, 9.0], [16.0, 28.0, 3.0], [-30.0, -12.0, 3.0]],
+            ],
+        }),
+        ..PLAIN
+    },
+    // Urban Doodad RubbishBin
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [16.0, 29.0, 16.0, 19.0],
+            at: [0.00, 1.50],
+        },
+        depth: 13.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        ledges: &[[-6.0, 6.0, 6.0]],
+        pieces: &[DecorPiece {
+            sheet: "decor/city_randomdoodads.rgba",
+            cell: Piece {
+                rect: [16.0, 29.0, 16.0, 19.0],
+                at: [0.00, 1.50],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::RubbishBin,
+        }],
+        ..PLAIN
+    },
+    // Urban Doodad BurningBin
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [193.0, 29.0, 16.0, 19.0],
+            at: [0.00, 1.50],
+        },
+        depth: 11.0,
+        holds: [false, false, false],
+        ledges: &[[-8.0, 8.0, 8.0]],
+        ..PLAIN
+    },
+    // City_Billboard1
+    DecorDef {
+        sheet: "decor/city_billboards.rgba",
+        cell: Piece {
+            rect: [0.0, 4.0, 100.0, 90.0],
+            at: [0.00, 0.00],
+        },
+        depth: 16.0,
+        holds: [false, false, false],
+        ledges: &[[-49.0, 47.0, 38.0]],
+        ..PLAIN
+    },
+    // City_Camera
+    DecorDef {
+        sheet: "decor/camera_anim.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 16.0],
+            at: [0.00, 8.00],
+        },
+        depth: 18.0,
+        frames: 2,
+        in_row: 2,
+        frame_time: 0.1000,
+        holds: [true, false, true],
+        ..PLAIN
+    },
+    // City_AirVent
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [0.0, 160.0, 32.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 18.0,
+        frames: 2,
+        in_row: 8,
+        frame_time: 0.0667,
+        ledges: &[[-15.0, 15.0, 12.0]],
+        ..PLAIN
+    },
+    // CarTaxi
+    DecorDef {
+        sheet: "decor/car_taxi.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        car: Some(CarDef {
+            health: 12,
+            is_fragile: true,
+            half: [21.0, 10.0],
+            ledges: [
+                &[[-15.0, 19.0, 13.0], [18.0, 30.0, 5.0], [-31.0, -15.0, 5.0]],
+                &[[-12.0, 16.0, 9.0], [16.0, 30.0, 3.0], [-30.0, -12.0, 3.0]],
+                &[[-12.0, 16.0, 9.0], [16.0, 28.0, 3.0], [-30.0, -12.0, 3.0]],
+            ],
+        }),
+        ..PLAIN
+    },
+    // City_WaterTower
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [66.0, 174.0, 70.0, 66.0],
+            at: [24.00, 24.00],
+        },
+        depth: 0.0,
+        ..PLAIN
+    },
+    // City_Billboard2
+    DecorDef {
+        sheet: "decor/city_billboards.rgba",
+        cell: Piece {
+            rect: [0.0, 95.0, 158.0, 112.0],
+            at: [0.00, 8.00],
+        },
+        depth: 16.0,
+        holds: [false, false, false],
+        ledges: &[[-75.0, 75.0, 63.0]],
+        ..PLAIN
+    },
+    // City_Billboard3
+    DecorDef {
+        sheet: "decor/city_billboards.rgba",
+        cell: Piece {
+            rect: [104.0, 6.0, 100.0, 90.0],
+            at: [0.00, 0.00],
+        },
+        depth: 16.0,
+        holds: [false, false, false],
+        ledges: &[[-49.0, 47.0, 36.0]],
+        ..PLAIN
+    },
+    // City_Billboard4
+    DecorDef {
+        sheet: "decor/city_billboards.rgba",
+        cell: Piece {
+            rect: [160.0, 95.0, 128.0, 112.0],
+            at: [0.00, 14.00],
+        },
+        depth: 16.0,
+        holds: [false, false, false],
+        ledges: &[[-58.0, 64.0, 69.0]],
+        ..PLAIN
+    },
+    // CarVan
+    DecorDef {
+        sheet: "decor/car_van.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 80.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        car: Some(CarDef {
+            health: 12,
+            is_fragile: true,
+            half: [21.0, 10.0],
+            ledges: [
+                &[[-30.1, 25.9, 24.1], [-37.9, -19.5, 8.6]],
+                &[[-30.1, 25.9, 24.1], [-37.9, -19.5, 8.6]],
+                &[[-30.1, 25.9, 24.1], [-37.9, -19.5, 8.6]],
+            ],
+        }),
+        ..PLAIN
+    },
+    // Urban Doodad BurningTyres
+    DecorDef {
+        sheet: "decor/city_tyres.rgba",
+        cell: Piece {
+            rect: [2.0, 2.0, 18.0, 15.0],
+            at: [0.00, 1.50],
+        },
+        depth: 13.0,
+        layers: &[
+            Layer {
+                sheet: "decor/city_tyres.rgba",
+                cell: Piece {
+                    rect: [27.0, 5.0, 15.0, 8.0],
+                    at: [-8.73, -3.99],
+                },
+                depth: 12.5,
+            },
+            Layer {
+                sheet: "decor/city_tyres.rgba",
+                cell: Piece {
+                    rect: [3.0, 22.0, 18.0, 15.0],
+                    at: [12.83, -1.89],
+                },
+                depth: 12.5,
+            },
+            Layer {
+                sheet: "decor/city_tyres.rgba",
+                cell: Piece {
+                    rect: [3.0, 22.0, 18.0, 15.0],
+                    at: [9.01, -7.40],
+                },
+                depth: 13.2,
+            },
+            Layer {
+                sheet: "decor/city_tyres.rgba",
+                cell: Piece {
+                    rect: [3.0, 2.0, 18.0, 15.0],
+                    at: [-4.17, -7.40],
+                },
+                depth: 13.2,
+            },
+        ],
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/city_tyres.rgba",
+            cell: Piece {
+                rect: [2.0, 2.0, 18.0, 15.0],
+                at: [0.00, 16.50],
+            },
+            from: [0.00, -17.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::RubbishBin,
+        }],
+        ..PLAIN
+    },
+    // City_Billboard5
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [208.0, 160.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
+        ],
+        ..PLAIN
+    },
+    // City_Billboard6
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [111.0, 16.0, 96.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-24.00, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-23.50, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [23.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [24.40, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-48.0, 48.0, 120.0],
+            [-28.9, -19.1, 127.2],
+            [19.0, 28.8, 127.2],
+        ],
+        panes: &[
+            (2, [-29.8, 120.0, -17.8, 127.0]),
+            (4, [18.1, 120.0, 30.1, 127.0]),
+        ],
+        ..PLAIN
+    },
+    // City_Billboard7
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [224.0, 16.0, 96.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-24.00, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-23.50, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [23.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [24.40, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-48.0, 48.0, 120.0],
+            [-28.9, -19.1, 127.2],
+            [19.0, 28.8, 127.2],
+        ],
+        panes: &[
+            (2, [-29.8, 120.0, -17.8, 127.0]),
+            (4, [18.1, 120.0, 30.1, 127.0]),
+        ],
+        ..PLAIN
+    },
+    // City_Dumpster1
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [143.0, 128.0, 48.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 10.0,
+        ..PLAIN
+    },
+    // City_Billboard11
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [197.0, 463.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
+        ],
+        ..PLAIN
+    },
+    // City_Billboard10
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [0.0, 463.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
+        ],
+        ..PLAIN
+    },
+    // City_Billboard9
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [0.0, 320.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
+        ],
+        ..PLAIN
+    },
+    // City_Billboard8
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [197.0, 320.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
+        ],
+        ..PLAIN
+    },
+    // Table And Umbrella
+    DecorDef {
+        sheet: "decor/table_and_umbrella.rgba",
+        cell: Piece {
+            rect: [5.0, 6.0, 42.0, 42.0],
+            at: [0.00, -3.00],
+        },
+        depth: 10.0,
+        ..PLAIN
+    },
+    // Table And Umbrella 1
+    DecorDef {
+        sheet: "decor/table_and_umbrella.rgba",
+        cell: Piece {
+            rect: [52.0, 9.0, 27.0, 38.0],
+            at: [-2.50, -5.00],
+        },
+        depth: 10.0,
+        layers: &[
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 23.0, 9.0, 2.0],
+                    at: [6.50, 4.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 25.0, 9.0, 2.0],
+                    at: [6.50, 2.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 27.0, 9.0, 2.0],
+                    at: [6.50, 0.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 29.0, 9.0, 2.0],
+                    at: [6.50, -2.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 31.0, 9.0, 2.0],
+                    at: [6.50, -4.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 33.0, 9.0, 2.0],
+                    at: [6.50, -6.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 35.0, 9.0, 2.0],
+                    at: [6.50, -8.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 37.0, 9.0, 2.0],
+                    at: [6.50, -10.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 39.0, 9.0, 2.0],
+                    at: [6.50, -12.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 41.0, 9.0, 2.0],
+                    at: [6.50, -14.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 43.0, 9.0, 2.0],
+                    at: [6.50, -16.00],
+                },
+                depth: 10.0,
+            },
+        ],
+        ..PLAIN
+    },
+    // Table And Umbrella 2
+    DecorDef {
+        sheet: "decor/table_and_umbrella.rgba",
+        cell: Piece {
+            rect: [103.0, 9.0, 42.0, 38.0],
+            at: [0.00, -5.00],
+        },
+        depth: 10.0,
+        ..PLAIN
+    },
+    // Table And Umbrella 3
+    DecorDef {
+        sheet: "decor/table_and_umbrella.rgba",
+        cell: Piece {
+            rect: [150.0, 9.0, 42.0, 38.0],
+            at: [0.00, -5.00],
+        },
+        depth: 10.0,
+        ..PLAIN
+    },
+    // TrashBag
+    DecorDef {
+        sheet: "decor/trashcity.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 16.0],
+            at: [0.00, -3.00],
+        },
+        depth: -376.0,
+        toughness: Some(Toughness {
+            health: 1,
+            half: [5.0, 5.0],
+            delay: 0.0,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        gibs: Some(Bits::Trash),
+        ..PLAIN
+    },
+    // TrashBag 1
+    DecorDef {
+        sheet: "decor/trashcity.rgba",
+        cell: Piece {
+            rect: [17.0, 0.0, 16.0, 16.0],
+            at: [0.00, -3.00],
+        },
+        depth: 0.0,
+        toughness: Some(Toughness {
+            health: 1,
+            half: [5.0, 5.0],
+            delay: 0.0,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        gibs: Some(Bits::Trash),
+        ..PLAIN
+    },
+    // TrashCan
+    DecorDef {
+        sheet: "decor/trashcity.rgba",
+        cell: Piece {
+            rect: [34.0, 0.0, 16.0, 16.0],
+            at: [0.00, -1.00],
+        },
+        depth: 0.0,
+        toughness: Some(Toughness {
+            health: 1,
+            half: [5.0, 5.0],
+            delay: 0.0,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        gibs: Some(Bits::Trash),
+        ..PLAIN
+    },
+    // TrashCan 1
+    DecorDef {
+        sheet: "decor/trashcity.rgba",
+        cell: Piece {
+            rect: [49.0, 0.0, 16.0, 16.0],
+            at: [0.00, -1.00],
+        },
+        depth: 0.0,
+        toughness: Some(Toughness {
+            health: 1,
+            half: [5.0, 5.0],
+            delay: 0.0,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        gibs: Some(Bits::Trash),
+        ..PLAIN
+    },
+    // City_Billboard12
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 96.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-24.00, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-23.50, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [23.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [24.40, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-48.0, 48.0, 120.0],
+            [-28.9, -19.1, 127.2],
+            [19.0, 28.8, 127.2],
+        ],
+        panes: &[
+            (2, [-29.8, 120.0, -17.8, 127.0]),
+            (4, [18.1, 120.0, 30.1, 127.0]),
+        ],
+        ..PLAIN
+    },
+    // City_Billboard13
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [0.0, 160.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-96.5, 96.5, 120.0],
+            [-77.8, -68.0, 127.2],
+            [-5.8, 4.0, 127.2],
+            [66.2, 76.0, 127.2],
+        ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
+        ],
+        ..PLAIN
+    },
+    // City_Billboard14
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [416.0, 192.0, 96.0, 160.0],
+            at: [0.00, 72.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [23.80, 155.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [24.30, 155.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-24.20, 155.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-23.70, 155.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-48.0, 48.0, 152.0],
+            [18.9, 28.7, 159.1],
+            [-29.1, -19.3, 159.1],
+        ],
+        panes: &[
+            (2, [18.0, 152.0, 30.0, 159.0]),
+            (4, [-30.0, 152.0, -18.0, 159.0]),
+        ],
+        ..PLAIN
+    },
+    // City_Billboard15
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [416.0, 16.0, 96.0, 160.0],
+            at: [0.00, 72.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-24.20, 155.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-23.70, 155.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [23.80, 155.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [24.30, 155.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-48.0, 48.0, 152.0],
+            [-29.1, -19.3, 159.1],
+            [18.9, 28.7, 159.1],
+        ],
+        panes: &[
+            (2, [-30.0, 152.0, -18.0, 159.0]),
+            (4, [18.0, 152.0, 30.0, 159.0]),
+        ],
+        ..PLAIN
+    },
+    // America Gazibo Gate
+    DecorDef {
+        sheet: "decor/gazibo_america.rgba",
+        cell: Piece {
+            rect: [0.0, 79.0, 48.0, 33.0],
+            at: [24.00, 8.50],
+        },
+        depth: 16.0,
+        ..PLAIN
+    },
+    // City_Billboard_WHITEHOUSE
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [608.0, 16.0, 96.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-24.00, 51.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-23.50, 51.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [23.90, 51.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [24.40, 51.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ledges: &[
+            [-48.0, 48.0, 47.7],
+            [-28.9, -19.1, 55.2],
+            [19.0, 28.8, 55.2],
+        ],
+        panes: &[
+            (2, [-29.8, 48.0, -17.8, 55.0]),
+            (4, [18.1, 48.0, 30.1, 55.0]),
+        ],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.IndoorDoodad` of America.
+pub const AMERICA_INDOOR: &[DecorDef] = &[
+    // City Window
+    DecorDef {
+        sheet: "decor/window.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: -7.0,
+        holds: [true, true, false],
+        panes: &[(0, [-5.0, -8.0, 5.0, 24.0])],
+        ..PLAIN
+    },
+    // Urban Doodad FileCabinet
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 10.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/city_randomdoodads.rgba",
+            cell: Piece {
+                rect: [0.0, 16.0, 16.0, 32.0],
+                at: [0.00, 8.00],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::FileCabinet,
+        }],
+        ..PLAIN
+    },
+    // Urban Doodad RubbishBin
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [16.0, 29.0, 16.0, 19.0],
+            at: [0.00, 1.50],
+        },
+        depth: 10.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        ledges: &[[-6.0, 6.0, 6.0]],
+        pieces: &[DecorPiece {
+            sheet: "decor/city_randomdoodads.rgba",
+            cell: Piece {
+                rect: [16.0, 29.0, 16.0, 19.0],
+                at: [0.00, 1.50],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::RubbishBin,
+        }],
+        ..PLAIN
+    },
+    // City Elevator
+    DecorDef {
+        sheet: "decor/cityelevator.rgba",
+        cell: Piece {
+            rect: [0.0, 36.0, 64.0, 92.0],
+            at: [-1.00, 17.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/cityelevator.rgba",
+                cell: Piece {
+                    rect: [0.0, 0.0, 11.0, 16.0],
+                    at: [-16.50, -2.00],
+                },
+                depth: 15.0,
+            },
+            Layer {
+                sheet: "decor/cityelevator.rgba",
+                cell: Piece {
+                    rect: [22.0, 0.0, 11.0, 16.0],
+                    at: [16.50, -2.00],
+                },
+                depth: 15.0,
+            },
+            Layer {
+                sheet: "decor/elevatorwires.rgba",
+                cell: Piece {
+                    rect: [0.0, 20.0, 64.0, 12.0],
+                    at: [0.00, 67.52],
+                },
+                depth: 16.4,
+            },
+            Layer {
+                sheet: "decor/cityelevator.rgba",
+                cell: Piece {
+                    rect: [0.0, 107.0, 64.0, 5.0],
+                    at: [-1.00, -10.00],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/cityelevator.rgba",
+                cell: Piece {
+                    rect: [0.0, 59.0, 64.0, 5.0],
+                    at: [-1.00, 37.50],
+                },
+                depth: 0.0,
+            },
+        ],
+        ..PLAIN
+    },
+    // Urban Doodad Toilet
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [132.0, 32.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 10.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        ledges: &[[-8.0, 4.0, -2.0]],
+        pieces: &[DecorPiece {
+            sheet: "decor/city_randomdoodads.rgba",
+            cell: Piece {
+                rect: [132.0, 32.0, 16.0, 16.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Pot,
+        }],
+        ..PLAIN
+    },
+    // Urban Doodad Mirror
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [132.0, 16.0, 11.0, 15.0],
+            at: [0.00, -2.00],
+        },
+        depth: 10.0,
+        layers: &[Layer {
+            sheet: "decor/mirrorshine.rgba",
+            cell: Piece {
+                rect: [0.0, 5.0, 7.0, 11.0],
+                at: [-1.00, -2.00],
+            },
+            depth: 9.5,
+        }],
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/city_randomdoodads.rgba",
+            cell: Piece {
+                rect: [132.0, 16.0, 11.0, 15.0],
+                at: [0.00, -2.00],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Glass,
+        }],
+        ..PLAIN
+    },
+    // City Vent Left
+    DecorDef {
+        sheet: "decor/vent.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 16.0],
+            at: [-6.00, 0.00],
+        },
+        mirrored: [true, false],
+        depth: -7.0,
+        holds: [true, true, false],
+        panes: &[(0, [-8.0, -8.0, -4.0, 8.0])],
+        ..PLAIN
+    },
+    // City Vent Right
+    DecorDef {
+        sheet: "decor/vent.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 16.0],
+            at: [6.00, 0.00],
+        },
+        depth: -7.0,
+        holds: [true, true, false],
+        panes: &[(0, [4.0, -8.0, 8.0, 8.0])],
+        ..PLAIN
+    },
+    // City Vent Top
+    DecorDef {
+        sheet: "decor/ventvertical.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 16.0],
+            at: [0.00, 5.00],
+        },
+        depth: -7.0,
+        holds: [true, false, true],
+        panes: &[(0, [-8.0, 3.0, 8.0, 8.0])],
+        ..PLAIN
+    },
+    // City Vent Bottom
+    DecorDef {
+        sheet: "decor/ventvertical.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 16.0],
+            at: [0.00, -6.00],
+        },
+        mirrored: [false, true],
+        depth: -7.0,
+        holds: [true, false, true],
+        panes: &[(0, [-8.0, -8.0, 8.0, -4.0])],
+        ..PLAIN
+    },
+    // City_Computer
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [114.0, 48.0, 32.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        frames: 2,
+        in_row: 8,
+        frame_time: 0.1500,
+        ..PLAIN
+    },
+    // City_Couch
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [0.0, 80.0, 48.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // City_BigScreen
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [128.0, 99.0, 32.0, 16.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        frames: 2,
+        in_row: 8,
+        frame_time: 0.0334,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Computer2
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [47.0, 128.0, 32.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        frames: 3,
+        in_row: 8,
+        frame_time: 0.0750,
+        ..PLAIN
+    },
+    // City Window Blinds
+    DecorDef {
+        sheet: "decor/windowblinds.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: -7.0,
+        holds: [true, true, false],
+        panes: &[(0, [-5.0, -8.0, 5.0, 24.0])],
+        ..PLAIN
+    },
+    // CeilingLamp
+    DecorDef {
+        sheet: "decor/streetlamps_off.rgba",
+        cell: Piece {
+            rect: [35.0, 25.0, 10.0, 7.0],
+            at: [0.00, 5.50],
+        },
+        depth: -5.0,
+        layers: &[Layer {
+            sheet: "decor/streetlamps_off.rgba",
+            cell: Piece {
+                rect: [0.0, 34.0, 11.0, 2.0],
+                at: [0.50, 3.00],
+            },
+            depth: -6.0,
+        }],
+        holds: [true, true, false],
+        panes: &[(1, [-5.8, -0.9, 6.2, 6.1])],
+        pieces: &[DecorPiece {
+            sheet: "decor/streetlamps_off.rgba",
+            cell: Piece {
+                rect: [35.0, 25.0, 10.0, 7.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, 5.50],
+            turns: 0,
+            mirrored: false,
+            size: 8.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        }],
+        ..PLAIN
+    },
+    // Doodad Freight Container Blue
+    DecorDef {
+        sheet: "decor/shipping_container.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 6.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Doodad Freight Container Red
+    DecorDef {
+        sheet: "decor/shipping_container_red.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 6.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // OvalOffice_SideTable
+    DecorDef {
+        sheet: "decor/ovalofficeprops.rgba",
+        cell: Piece {
+            rect: [4.0, 7.0, 23.0, 25.0],
+            at: [0.00, 4.00],
+        },
+        depth: 15.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // OvalOffice_Chair
+    DecorDef {
+        sheet: "decor/ovalofficeprops.rgba",
+        cell: Piece {
+            rect: [4.0, 39.0, 23.0, 25.0],
+            at: [0.00, 4.00],
+        },
+        depth: 15.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // OvalOffice_Flag1
+    DecorDef {
+        sheet: "decor/ovalofficeprops.rgba",
+        cell: Piece {
+            rect: [20.0, 129.0, 6.0, 63.0],
+            at: [0.00, 4.00],
+        },
+        depth: 15.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // OvalOffice_Flag2
+    DecorDef {
+        sheet: "decor/ovalofficeprops.rgba",
+        cell: Piece {
+            rect: [36.0, 129.0, 6.0, 63.0],
+            at: [0.00, 4.00],
+        },
+        depth: 15.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // OvalOffice
+    DecorDef {
+        sheet: "decor/ovaloffice.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 304.0, 81.0],
+            at: [142.00, 32.50],
+        },
+        depth: 25.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // OvalOffice_PresidantTable
+    DecorDef {
+        sheet: "decor/ovalofficeprops.rgba",
+        cell: Piece {
+            rect: [6.0, 78.0, 52.0, 34.0],
+            at: [-8.00, 9.00],
+        },
+        depth: 15.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.Fence` of America.
+pub const AMERICA_FENCES: &[DecorDef] = &[
+    // America Gazibo Fence 1
+    DecorDef {
+        sheet: "decor/gazibo_america.rgba",
+        cell: Piece {
+            rect: [80.0, 0.0, 32.0, 24.0],
+            at: [16.00, 0.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // America Gazibo Fence 2
+    DecorDef {
+        sheet: "decor/gazibo_america.rgba",
+        cell: Piece {
+            rect: [80.0, 40.0, 32.0, 24.0],
+            at: [16.00, 0.00],
+        },
+        depth: 21.0,
         ..PLAIN
     },
 ];

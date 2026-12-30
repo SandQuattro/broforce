@@ -53,6 +53,7 @@ TERRITORIES = [
     ("indonesiaTerrain", "Indonesia"),
     ("hongkongTerrain", "HongKong"),
     ("indiaTerrain", "India"),
+    ("philippinesTerrain", "Philippines"),
     ("southKoreaTerrain", "SouthKorea"),
     ("newGuineaTerrain", "NewGuinea"),
     ("kazakhstanTerrain", "Kazakhstan"),
@@ -62,12 +63,11 @@ TERRITORIES = [
     ("hawaiiTerrain", "Hawaii"),
     ("amazonTerrain", "Amazon"),
     ("hellTerrain", "America"),
+    ("usaTerrain", "WhiteHouse"),
 ]
 # Story territories without a level in the port, except the White House, which
 # waits for Hell and not for a turn.
-MISSING = [
-    "philippinesTerrain",
-]
+MISSING: list[str] = []
 
 # The figures that move by clips: the mesh, the paths of the moving parts, and
 # the names of the clips.
@@ -758,15 +758,17 @@ def save_words(territories, story) -> None:
         save_image(box, OUT / f"says_{name}.rgba")
 
         # The level ends half a unit left of the middle, its name begins half a
-        # unit right of it.
+        # unit right of it. `GeneralUI.Show` hides the threat line when `threatKey`
+        # is empty (e.g. `usaTerrain`).
         box = blank(600, 48)
-        level = words(texts["THREAT_LEVEL"])
-        half_unit = 0.5 * 30 / 2.1
-        y = baseline(threat, box.height)
-        left = box.width / 2 - half_unit - width(threat, level)
-        draw_line(box, threat, left, y, level)
-        colour = words(texts[p["localisedThreatKey"]])
-        draw_line(box, threat, box.width / 2 + half_unit, y, colour)
+        if p["localisedThreatKey"]:
+            level = words(texts["THREAT_LEVEL"])
+            half_unit = 0.5 * 30 / 2.1
+            y = baseline(threat, box.height)
+            left = box.width / 2 - half_unit - width(threat, level)
+            draw_line(box, threat, left, y, level)
+            colour = words(texts[p["localisedThreatKey"]])
+            draw_line(box, threat, box.width / 2 + half_unit, y, colour)
         save_image(box, OUT / f"threat_{name}.rgba")
 
         box = blank(64, 40)
@@ -869,6 +871,7 @@ def write_table(
         "    pub terror: u32,",
         "    pub is_burning: bool,",
         "    pub is_infested: bool,",
+        "    pub is_white_house: bool,",
         "    pub centre: [f32; 3],",
         "    pub landing: [f32; 3],",
         "    /// Place, rotation and scale of the flag.",
@@ -899,6 +902,7 @@ def write_table(
             f" terror: {p['threatLevel']},"
             f" is_burning: {str(bool(p['isBurning'])).lower()},"
             f" is_infested: {str(p['infestationLevel'] >= 2).lower()},"
+            f" is_white_house: {str(bool(p['IsWhiteHouse'])).lower()},"
             f" centre: {floats(ref('centreObject').place())},"
             f" landing: {floats(ref('LandingPoint').place())},"
             f" flag: ({floats(pole.place())}, {floats(quat)}, {scale:.4f}),"
@@ -914,8 +918,8 @@ def write_table(
     lines += [
         "];",
         "",
-        "/// `becomeTerrorBaseAtTurn` of the story territory that the port lacks:",
-        "/// the Philippines.",
+        "/// `becomeTerrorBaseAtTurn` of any story territory that the port lacks",
+        "/// (empty now that all 15 turn-gated story territories are ported).",
         f"pub const MISSING_TURNS: [u32; {len(turns)}] = {turns};",
         "",
         "/// The sounds with variants, `<name>_<n>.wav`.",

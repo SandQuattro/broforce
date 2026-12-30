@@ -569,7 +569,7 @@ fn land_of(theme: BiomeTheme) -> (&'static [Row], &'static [f32]) {
         BiomeTheme::BurningJungle => (&BURNING_JUNGLE, &[56.0, 57.0]),
         BiomeTheme::Forest => (&FOREST, &[87.0, 88.0, 90.0]),
         BiomeTheme::Hell => (&HELL, &[88.0, 90.0]),
-        BiomeTheme::City => (&CITY, &[80.0, 81.0, 82.0, 83.0, 84.0]),
+        BiomeTheme::City | BiomeTheme::America => (&CITY, &[80.0, 81.0, 82.0, 83.0, 84.0]),
     }
 }
 
@@ -598,7 +598,7 @@ fn spawn_land(commands: &mut Commands, theme: BiomeTheme, land: &L1Background, r
         }
     }
     match theme {
-        BiomeTheme::City => {
+        BiomeTheme::City | BiomeTheme::America => {
             let x = -384.0 * rng.unit();
             for x in [x, x + 768.0] {
                 let y = -256.0 + 50.0 * rng.unit();

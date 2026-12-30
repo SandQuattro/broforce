@@ -364,16 +364,22 @@ def collect_prefab(root_obj, skip_names=(), paint=None, lower_left_y=None):
                     continue
                 crop = im.crop((x0, y_top - hpx, x0 + wpx, y_top))
                 off = ct.get("offset", {"x": 0.0, "y": 0.0})
-                w = ct.get("width", wpx) * csx
-                h = ct.get("height", hpx) * csy
+                raw_w = ct.get("width", wpx)
+                raw_h = ct.get("height", hpx)
+                anchor = int(ct.get("anchor", 4))
+                # `SpriteBase.CalcEdges`: anchor 0..8 is a 3x3 grid (row 0=UPPER..2=BOTTOM, col 0=LEFT..2=RIGHT).
+                ax_shift = (1 - (anchor % 3)) * 0.5 * raw_w
+                ay_shift = ((anchor // 3) - 1) * 0.5 * raw_h
+                w = raw_w * csx
+                h = raw_h * csy
                 if w < 0:
                     crop = crop.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
                     w = -w
                 if h < 0:
                     crop = crop.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
                     h = -h
-                off_x = off.get("x", 0.0) * csx
-                off_y = off.get("y", 0.0) * csy
+                off_x = (off.get("x", 0.0) + ax_shift) * csx
+                off_y = (off.get("y", 0.0) + ay_shift) * csy
                 if rot_q == 1:  # +90 deg CCW
                     crop = crop.transpose(Image.Transpose.ROTATE_90)
                     w, h = h, w

@@ -23,6 +23,7 @@ pub enum Territory {
     HongKong,
     SouthKorea,
     India,
+    Philippines,
     NewGuinea,
     Kazakhstan,
     America,
@@ -31,6 +32,7 @@ pub enum Territory {
     Hawaii,
     Amazon,
     Ukraine,
+    WhiteHouse,
 }
 
 impl Territory {
@@ -41,6 +43,7 @@ impl Territory {
             Self::India | Self::NewGuinea => BiomeTheme::BurningJungle,
             Self::America => BiomeTheme::Hell,
             Self::Ukraine | Self::Kazakhstan => BiomeTheme::Forest,
+            Self::WhiteHouse => BiomeTheme::America,
             _ => BiomeTheme::Jungle,
         }
     }
@@ -555,6 +558,41 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::Hawaii,
         stage: 4,
     },
+    CampaignMission {
+        id: "level_ph_village",
+        display_name: "72. JUNGLE VILLAGE",
+        file: "levels/level_ph_village.full",
+        territory: Territory::Philippines,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_ph_mookdoor",
+        display_name: "73. MOOK FORTRESS",
+        file: "levels/level_ph_mookdoor.full",
+        territory: Territory::Philippines,
+        stage: 1,
+    },
+    CampaignMission {
+        id: "level_ph_knife_suicide",
+        display_name: "74. SUICIDE FLASHBACK",
+        file: "levels/level_ph_knife_suicide.full",
+        territory: Territory::Philippines,
+        stage: 2,
+    },
+    CampaignMission {
+        id: "level_ph_dolph_boss",
+        display_name: "75. DOLF LASERHAWK",
+        file: "levels/level_ph_dolph_boss.full",
+        territory: Territory::Philippines,
+        stage: 3,
+    },
+    CampaignMission {
+        id: "level_whitehouse",
+        display_name: "76. THE WHITE HOUSE",
+        file: "levels/level_whitehouse.full",
+        territory: Territory::WhiteHouse,
+        stage: 0,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
@@ -566,15 +604,17 @@ pub enum BiomeTheme {
     BurningJungle,
     Forest,
     Hell,
+    America,
 }
 
 impl BiomeTheme {
     pub fn from_raw(theme: u8) -> Self {
         match theme {
-            1 | 5 => Self::City,
+            1 => Self::City,
             2 | 6 => Self::BurningJungle,
             3 => Self::Forest,
             4 => Self::Hell,
+            5 => Self::America,
             _ => Self::Jungle,
         }
     }
@@ -586,6 +626,7 @@ impl BiomeTheme {
             Self::BurningJungle => "burning_jungle",
             Self::Forest => "forest",
             Self::Hell => "hell",
+            Self::America => "america",
         }
     }
 }

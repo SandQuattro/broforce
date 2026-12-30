@@ -57,6 +57,7 @@ pub fn update_player(
     mut rng: Local<u32>,
     mut last_bro_id: Local<Option<usize>>,
     mut player_q: Query<(
+        Entity,
         &mut Player,
         &mut Transform,
         &mut Sprite,
@@ -64,6 +65,7 @@ pub fn update_player(
         Option<&PlayerIntro>,
         Option<&mut PlayerLife>,
         Option<&ImmuneToOutOfBounds>,
+        Option<&mut PlayerStun>,
         Option<&mut PlayerMelee>,
         Option<&Acid>,
         &mut Parachute,
@@ -74,6 +76,7 @@ pub fn update_player(
     >,
 ) {
     let Ok((
+        player_entity,
         mut player,
         mut transform,
         mut body_sprite,
@@ -81,6 +84,7 @@ pub fn update_player(
         intro,
         mut life,
         immune_oob,
+        player_stun,
         mut melee,
         acid,
         mut chute,
@@ -126,6 +130,18 @@ pub fn update_player(
     };
     let t = time.delta_secs().clamp(0.0, max_dt);
     let mut real_input = *input;
+    if let Some(mut stun) = player_stun {
+        if stun.0 > 0.0 {
+            stun.0 = (stun.0 - t).max(0.0);
+            player.vel.x = 0.0;
+            real_input = PlayerInput::default();
+            if stun.0 <= 0.0 {
+                commands.entity(player_entity).remove::<PlayerStun>();
+            }
+        } else {
+            commands.entity(player_entity).remove::<PlayerStun>();
+        }
+    }
     if let Some(acid) = acid {
         acid.hold(&mut real_input);
     }

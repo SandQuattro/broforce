@@ -353,7 +353,22 @@ pub fn restart_level(
         .settings
         .as_deref()
         .is_some_and(|s| s.mode.is_ironbro());
-    let next = if std::mem::take(&mut state.menu.keep_bro_on_restart) {
+    let forced = assets.level.meta.forced_bros();
+    let next = if !forced.is_empty() {
+        let cur = state.active.0.id as u8;
+        let pick_id =
+            if std::mem::take(&mut state.menu.keep_bro_on_restart) && forced.contains(&cur) {
+                cur as usize
+            } else {
+                let next_idx = forced
+                    .iter()
+                    .position(|&id| id == cur)
+                    .map(|i| (i + 1) % forced.len())
+                    .unwrap_or(0);
+                forced[next_idx] as usize
+            };
+        *crate::assets::bro_defs::by_id(pick_id).unwrap_or(&crate::assets::bro_defs::BROS[0])
+    } else if std::mem::take(&mut state.menu.keep_bro_on_restart) {
         if let Some(u) = state.unlocks.as_deref_mut() {
             u.ensure_unlocked(state.active.0.id);
         }

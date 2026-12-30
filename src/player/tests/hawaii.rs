@@ -133,7 +133,7 @@ fn set_camera(app: &mut App, pos: Vec2) {
 fn hawaii_world_map_metadata_and_three_stage_progression() {
     assert_eq!(Territory::Hawaii.theme(), BiomeTheme::Jungle);
     assert_eq!(Territory::Hawaii.sky(), Sky::Day);
-    assert_eq!(MISSING_TURNS, [5]);
+    assert!(MISSING_TURNS.is_empty());
 
     let def = TERRITORIES
         .iter()
@@ -178,6 +178,7 @@ fn hawaii_world_map_metadata_and_three_stage_progression() {
                 | Territory::Indonesia
                 | Territory::HongKong
                 | Territory::India
+                | Territory::Philippines
                 | Territory::SouthKorea
                 | Territory::NewGuinea
                 | Territory::Kazakhstan

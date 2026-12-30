@@ -997,6 +997,11 @@ pub struct PlayerLife {
 #[derive(Component, Debug, Default, Clone, Copy)]
 pub struct ImmuneToOutOfBounds;
 
+/// `TestVanDammeAnim.stunTime` (`ExecuteFunction("Stun")`): briefly halts
+/// the hero and suppresses input until the timer expires.
+#[derive(Component, Debug, Default, Clone, Copy)]
+pub struct PlayerStun(pub f32);
+
 /// Marker on the player entity while the HeroTransport intro has not released
 /// the bro yet (hidden, frozen, camera stays at start position).
 #[derive(Component)]
