@@ -93,6 +93,7 @@ mod motorbike;
 mod mouth_pipes;
 mod own_grenades;
 mod panama_aliens;
+mod panama_cliff;
 mod panama_facehuggers;
 mod panama_prelude;
 mod panama_start;

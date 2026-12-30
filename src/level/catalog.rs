@@ -328,6 +328,13 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::Panama,
         stage: 3,
     },
+    CampaignMission {
+        id: "level_panama_cliff",
+        display_name: "40. PANAMA CLIFF CHASE",
+        file: "levels/level_panama_cliff.full",
+        territory: Territory::Panama,
+        stage: 4,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
