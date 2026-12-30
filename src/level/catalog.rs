@@ -272,6 +272,13 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::SouthKorea,
         stage: 1,
     },
+    CampaignMission {
+        id: "level_grenadier_pit",
+        display_name: "32. GRENADIER PIT",
+        file: "levels/level_grenadier_pit.full",
+        territory: Territory::SouthKorea,
+        stage: 2,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
