@@ -67,8 +67,17 @@ pub(super) fn update_animation(
     let has_screamed = (extra.as_deref()).is_some_and(|ex| ex.mind.has_screamed());
 
     let (frame_w, frame_h, offset_y) = kind.frame_dims();
-    tf.translation.x = pos.x;
-    tf.translation.y = pos.y + offset_y;
+    let spiral_offset = extra
+        .as_deref()
+        .map_or(Vec2::ZERO, |ex| ex.jetpack_spiral.offset);
+    let spiral_cell = extra
+        .as_deref()
+        .and_then(|ex| ex.jetpack_spiral.spiral_cell(mook.vel));
+    if spiral_cell.is_some() && mook.vel.x.abs() > 1.0 {
+        mook.facing = mook.vel.x.signum();
+    }
+    tf.translation.x = pos.x + spiral_offset.x;
+    tf.translation.y = pos.y + offset_y + spiral_offset.y;
     sprite.flip_x = mook.facing < 0.0;
 
     // Animation: idle col 0 / row 0, run row, airborne flailing row 2 when
@@ -205,7 +214,9 @@ pub(super) fn update_animation(
     {
         emit_sfx(sfx, Sfx::MelterRoll);
     }
-    let (body_col, body_row) = if decision.is_ball {
+    let (body_col, body_row) = if let Some(cell) = spiral_cell {
+        cell
+    } else if decision.is_ball {
         melter::ball_cell(mook.frame)
     } else if pig_runs {
         ((mook.frame.max(0) % run_frames) as usize, run_row)
@@ -266,6 +277,6 @@ pub(super) fn update_animation(
         airborne,
         frame_changed,
         raised_hands: raised_hands.is_some(),
-        hides_gun: pose.is_some_and(|pose| pose.hides_gun),
+        hides_gun: spiral_cell.is_some() || pose.is_some_and(|pose| pose.hides_gun),
     }
 }

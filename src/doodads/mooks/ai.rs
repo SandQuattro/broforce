@@ -144,6 +144,12 @@ pub(super) fn tick_status(
         }
     }
     let who = Victim::of(extra.as_deref());
+    if let Some(ex) = extra.as_deref_mut()
+        && ex.jetpack_spiral.tick_timers(mook, pos, dt, sfx, vfx)
+    {
+        super::explode_jetpack(commands, entity, mook, Some(ex), who, pos, booms, sfx, vfx);
+        return None;
+    }
     if is_burnt {
         mook.alive = false;
         if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {

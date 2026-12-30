@@ -67,7 +67,10 @@ pub(super) fn update_weapons(
         }
     }
 
-    let can_fight = !(stunned || dancing || panicking || burning);
+    let jetpack_busy = extra
+        .as_deref()
+        .is_some_and(|ex| ex.jetpack_spiral.is_busy());
+    let can_fight = !(stunned || dancing || panicking || burning || jetpack_busy);
     let shoots = if let Some(nature) = &decision.nature {
         // `UseFire`: `IsItVisible` and `IsItSortOfVisible`.
         let (height, margin) = match kind {

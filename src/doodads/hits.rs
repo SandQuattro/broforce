@@ -487,6 +487,12 @@ pub fn resolve_doodad_hits(
                         ex.hp = 1;
                         ex.headless = Some(run);
                         ex.suicide_armed = false;
+                        if matches!(kind, MookKind::Jetpack | MookKind::JetpackBazooka)
+                            && (ex.alerted_for >= 0.55 || kind == MookKind::JetpackBazooka)
+                        {
+                            ex.jetpack_spiral
+                                .trigger_delay(super::mooks::SPIRAL_DELAY_HEADSHOT);
+                        }
                         ex.panic = 2.5;
                         ex.panic_dir = match kind {
                             MookKind::Skinless
@@ -560,6 +566,17 @@ pub fn resolve_doodad_hits(
                                 mook.vel.x = (mook.vel.x + hit_dir * 8.0).clamp(-200.0, 200.0);
                             }
                             if let Some(ex) = extra.as_deref_mut() {
+                                if matches!(kind, MookKind::Jetpack | MookKind::JetpackBazooka)
+                                    && ex.headless.is_none()
+                                    && (is_fire || hit_dir == mook.facing)
+                                {
+                                    let delay = if mook.grounded {
+                                        super::mooks::SPIRAL_DELAY_GROUND
+                                    } else {
+                                        super::mooks::SPIRAL_DELAY_AIR
+                                    };
+                                    ex.jetpack_spiral.trigger_delay(delay);
+                                }
                                 if is_blade && !is_fire {
                                     ex.numb_jaws = NUMB_TIME;
                                 }

@@ -21,7 +21,7 @@ use crate::villagers::ACTIVE_MARGIN;
 /// `speed`.
 const SPEED: f32 = 70.0;
 
-#[derive(Component)]
+#[derive(Component, Clone)]
 pub struct PureEvil {
     pub health: i32,
     pub alive: bool,
@@ -368,10 +368,13 @@ pub fn update_pure_evil(
             });
 
             if ai.panic_timer > 0.0 {
-                // Panicked flight after being hit (`Satan.BackSomersault`).
+                // Panicked flight after being hit (`Satan.BackSomersault`); preserve
+                // horizontal throw velocity while airborne.
                 ai.panic_timer = (ai.panic_timer - dt).max(0.0);
                 ai.using_special = false;
-                ai.vel_x = ai.flee_dir * 92.0;
+                if evil.vel_y == 0.0 {
+                    ai.vel_x = ai.flee_dir * 92.0;
+                }
                 ai.facing = ai.flee_dir;
                 running = true;
             } else if let Some(deed) = deed {

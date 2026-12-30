@@ -5,11 +5,12 @@ use super::movement::frame_rect;
 use super::*;
 use crate::dogs::{Feast, Growing};
 use crate::doodads::{
-    DoodadSprites, MOOK_HALF, Mook, MookExtra, MookGun, MookKind, ThrownMook, back_flying_cell,
-    disarm_shield, feet_of, spawn_mook_corpse,
+    DoodadSprites, MOOK_HALF, Mook, MookCorpse, MookExtra, MookGun, MookKind, PureEvil, SatanAi,
+    ThrownMook, back_flying_cell, disarm_shield, feet_of, spawn_mook_corpse,
 };
 use crate::gore;
 use crate::hanging::Strung;
+use crate::spikes::Impaled;
 use crate::terrain::move_and_collide;
 use crate::undead::Rising;
 use crate::undead_bomber::Fuse;
@@ -179,24 +180,39 @@ fn take(
     }
 }
 
-/// `Map.GetNearbyMook`: the nearest enemy up to 18 px in front of the hero and
-/// up to 12 px behind his back.
-fn find_near<'a>(
+/// A dead [`MookCorpse`] picked up in the hero's hands to be thrown
+/// (`Map.GetNearbyMook(..., canBeDead: true)`).
+#[derive(Component)]
+pub struct HeldCorpse {
+    corpse: MookCorpse,
+    z: f32,
+}
+
+/// Living [`PureEvil`] (Satan / MookGeneral) picked up in the hero's hands to be thrown.
+#[derive(Component)]
+pub struct HeldSatan {
+    evil: PureEvil,
+    ai: SatanAi,
+    z: f32,
+}
+
+/// `Map.GetNearbyMook`: the nearest throwable living mook, corpse, or Satan up
+/// to 18 px in front of the hero and up to 12 px behind his back.
+fn find_near(
     hero_feet: Vec2,
     facing: f32,
-    mooks: impl Iterator<Item = (Entity, &'a Mook, &'a MookExtra, &'a Transform)>,
+    candidates: impl Iterator<Item = (Entity, Vec2, bool)>,
 ) -> Option<Entity> {
     let from = hero_feet - Vec2::new(12.0 * facing, 0.0);
-    mooks
-        .filter_map(|(entity, mook, extra, tf)| {
-            let gap = feet_of(tf, extra.kind.frame_dims().2) - from;
+    candidates
+        .filter_map(|(entity, feet, throwable)| {
+            let gap = feet - from;
             let reached = gap.x * facing >= 0.0 && gap.abs().cmple(Vec2::new(30.0, 12.0)).all();
             let distance = gap.x.abs() + gap.y.abs();
-            (mook.alive && reached).then_some((distance, entity, extra.kind))
+            (throwable && reached).then_some((distance, entity))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
-        .filter(|(.., kind)| kind.can_be_thrown())
-        .map(|(_, entity, _)| entity)
+        .map(|(_, entity)| entity)
 }
 
 /// `SkinnedMook.RunJumpOnBack`: a skinless mook jumps on the back of the hero
@@ -218,7 +234,37 @@ pub fn update_rider(
     )>,
     mooks: Query<
         (Entity, &Mook, &MookExtra, &Transform, Has<ThrownMook>),
-        (Without<Rising>, Without<Growing>, Without<Lifted>),
+        (
+            Without<Rising>,
+            Without<Growing>,
+            Without<Lifted>,
+            Without<OnBack>,
+            Without<HeldCorpse>,
+            Without<HeldSatan>,
+        ),
+    >,
+    corpses: Query<
+        (Entity, &MookCorpse, &Transform),
+        (
+            Without<Strung>,
+            Without<Impaled>,
+            Without<Mook>,
+            Without<OnBack>,
+            Without<HeldCorpse>,
+            Without<HeldSatan>,
+            Without<Player>,
+        ),
+    >,
+    satans: Query<
+        (Entity, &PureEvil, &SatanAi, &Transform),
+        (
+            Without<Mook>,
+            Without<MookCorpse>,
+            Without<OnBack>,
+            Without<HeldCorpse>,
+            Without<HeldSatan>,
+            Without<Player>,
+        ),
     >,
     mut riders: Query<
         (
@@ -228,7 +274,36 @@ pub fn update_rider(
             &mut Transform,
             &mut Sprite,
         ),
-        (Without<Mook>, Without<Player>),
+        (
+            Without<Mook>,
+            Without<MookCorpse>,
+            Without<PureEvil>,
+            Without<HeldCorpse>,
+            Without<HeldSatan>,
+            Without<Player>,
+        ),
+    >,
+    mut held_corpses: Query<
+        (Entity, &mut HeldCorpse, &mut Transform, &mut Sprite),
+        (
+            Without<Mook>,
+            Without<MookCorpse>,
+            Without<PureEvil>,
+            Without<OnBack>,
+            Without<HeldSatan>,
+            Without<Player>,
+        ),
+    >,
+    mut held_satans: Query<
+        (Entity, &mut HeldSatan, &mut Transform, &mut Sprite),
+        (
+            Without<Mook>,
+            Without<MookCorpse>,
+            Without<PureEvil>,
+            Without<OnBack>,
+            Without<HeldCorpse>,
+            Without<Player>,
+        ),
     >,
     mut guns: Query<&mut Visibility, With<MookGun>>,
 ) {
@@ -247,12 +322,35 @@ pub fn update_rider(
     let hero_lives = !life.is_some_and(|l| l.dead);
     let id = active_bro.as_ref().map_or(0, |a| a.0.id);
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    if let Some(entity) = rider.mook.filter(|&mook| !riders.contains(mook)) {
-        match mooks.get(entity) {
-            Ok((_, mook, _, tf, _)) if rider.held => {
-                take(&mut commands, &mut guns, player, (entity, mook, tf))
+    if let Some(entity) = rider
+        .mook
+        .filter(|&e| !riders.contains(e) && !held_corpses.contains(e) && !held_satans.contains(e))
+    {
+        if rider.held {
+            if let Ok((_, mook, _, tf, _)) = mooks.get(entity) {
+                take(&mut commands, &mut guns, player, (entity, mook, tf));
+            } else if let Ok((_, corpse, tf)) = corpses.get(entity) {
+                commands
+                    .entity(entity)
+                    .remove::<MookCorpse>()
+                    .insert(HeldCorpse {
+                        corpse: corpse.clone(),
+                        z: tf.translation.z,
+                    });
+            } else if let Ok((_, evil, ai, tf)) = satans.get(entity) {
+                commands
+                    .entity(entity)
+                    .remove::<(PureEvil, SatanAi)>()
+                    .insert(HeldSatan {
+                        evil: evil.clone(),
+                        ai: ai.clone(),
+                        z: tf.translation.z,
+                    });
+            } else {
+                rider.let_go();
             }
-            _ => rider.let_go(),
+        } else {
+            rider.let_go();
         }
     }
     if let (Some(bro), Some(mook), Some(0.0)) = (&active_bro, rider.mook, rider.throw) {
@@ -265,10 +363,20 @@ pub fn update_rider(
         }
     }
     if rider.grip == Some(0.0) && rider.mook.is_none() && id != 29 {
-        let all = mooks
+        let living = mooks.iter().map(|(e, mook, extra, tf, _)| {
+            (
+                e,
+                feet_of(tf, extra.kind.frame_dims().2),
+                mook.alive && extra.kind.can_be_thrown(),
+            )
+        });
+        let dead = corpses
             .iter()
-            .map(|(e, mook, extra, tf, _)| (e, mook, extra, tf));
-        rider.near = find_near(hero_feet, player.facing, all);
+            .map(|(e, corpse, tf)| (e, corpse.feet(tf), corpse.kind.can_be_thrown()));
+        let evils = satans
+            .iter()
+            .map(|(e, evil, _, tf)| (e, feet_of(tf, SPRITE_OFFSET_Y), evil.alive));
+        rider.near = find_near(hero_feet, player.facing, living.chain(dead).chain(evils));
     }
 
     for (entity, mut back, mut extra, mut tf, mut sprite) in &mut riders {
@@ -392,6 +500,94 @@ pub fn update_rider(
         back.grounded = player.grounded;
     }
 
+    for (entity, held, mut tf, mut sprite) in &mut held_corpses {
+        let dir = player.facing;
+        let rides = hero_lives && rider.held && rider.mook == Some(entity);
+        let in_hands = rider.throw_frame().filter(|_| rides);
+        let frame = in_hands.unwrap_or(1);
+        let at = HELD_AT[frame.min(RELEASE_FRAME) - 1];
+        let offset = Vec2::new(at.x * dir, at.y * 0.5);
+        let (col, row) = back_flying_cell(at);
+        let row = row - usize::from(held.corpse.kind == MookKind::AlienFaceHugger);
+        let side = dir * at.x.signum();
+        let leaves = if !rides {
+            Some(Vec2::new(-2.0 * player.vel.x, 80.0))
+        } else if in_hands >= Some(RELEASE_FRAME) {
+            Some(throw_velocity(id, player))
+        } else {
+            None
+        };
+        let mut feet = hero_feet + offset;
+        let mut z = Z_IN_HANDS;
+        if let Some(vel) = leaves {
+            feet = move_and_collide(&grid, hero_feet, MOOK_HALF, offset).0;
+            z = held.z;
+            let mut corpse = held.corpse.clone();
+            corpse.vel = vel;
+            corpse.blow = vel;
+            corpse.grounded = false;
+            corpse.time = 0.0;
+            corpse.life = corpse.life.max(6.0);
+            commands
+                .entity(entity)
+                .remove::<HeldCorpse>()
+                .insert(corpse);
+            if rider.mook == Some(entity) {
+                rider.let_go();
+            }
+        }
+        let (_, _, offset_y) = held.corpse.kind.frame_dims();
+        tf.translation = Vec3::new(feet.x, feet.y + offset_y, z);
+        sprite.rect = Some(frame_rect(col, row));
+        sprite.flip_x = side < 0.0;
+    }
+
+    for (entity, held, mut tf, mut sprite) in &mut held_satans {
+        let dir = player.facing;
+        let rides = hero_lives && rider.held && rider.mook == Some(entity);
+        let in_hands = rider.throw_frame().filter(|_| rides);
+        let frame = in_hands.unwrap_or(1);
+        let at = HELD_AT[frame.min(RELEASE_FRAME) - 1];
+        let offset = Vec2::new(at.x * dir, at.y * 0.5);
+        let (col, row) = back_flying_cell(at);
+        let side = dir * at.x.signum();
+        let leaves = if !rides {
+            Some(Vec2::new(-2.0 * player.vel.x, 80.0))
+        } else if in_hands >= Some(RELEASE_FRAME) {
+            Some(throw_velocity(id, player))
+        } else {
+            None
+        };
+        let mut feet = hero_feet + offset;
+        let mut z = Z_IN_HANDS;
+        if let Some(vel) = leaves {
+            feet = move_and_collide(&grid, hero_feet, MOOK_HALF, offset).0;
+            z = held.z;
+            let mut evil = held.evil.clone();
+            evil.vel_y = vel.y;
+            let mut ai = held.ai.clone();
+            ai.vel_x = vel.x;
+            ai.facing = side;
+            ai.flee_dir = if vel.x.abs() > 1.0 {
+                vel.x.signum()
+            } else {
+                dir
+            };
+            ai.panic_timer = ai.panic_timer.max(2.0);
+            ai.using_special = false;
+            commands
+                .entity(entity)
+                .remove::<HeldSatan>()
+                .insert((evil, ai));
+            if rider.mook == Some(entity) {
+                rider.let_go();
+            }
+        }
+        tf.translation = Vec3::new(feet.x, feet.y + SPRITE_OFFSET_Y, z);
+        sprite.rect = Some(frame_rect(col, row));
+        sprite.flip_x = side < 0.0;
+    }
+
     let boarded = fb.extraction.as_deref().is_some_and(|e| e.is_boarded());
     if rider.mook.is_some() || !hero_lives || boarded || intro.is_some_and(|i| i.pending) {
         return;
@@ -409,5 +605,182 @@ pub fn update_rider(
         rider.mook = Some(entity);
         take(&mut commands, &mut guns, player, (entity, mook, tf));
         emit_sfx(&mut fb.sfx, Sfx::SkinlessGrab);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bevy::time::TimeUpdateStrategy;
+
+    use super::*;
+    use crate::doodads::Shock;
+    use crate::level::LevelData;
+
+    fn rider_test_app() -> App {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+            1.0 / 60.0,
+        )));
+        app.init_resource::<PlayerInput>();
+        app.init_resource::<ActiveSpecialBuffs>();
+        app.insert_resource(PlayerSprites {
+            body: Handle::default(),
+            gun: Handle::default(),
+            grenade: Handle::default(),
+            projectile: None,
+            special: None,
+            alt_body: None,
+            alt_gun: None,
+            alt_special: None,
+            indicator: Handle::default(),
+            extra: Vec::new(),
+        });
+        let mut raw_terrain = vec![vec![0u8; 20]; 12];
+        raw_terrain[0].fill(1);
+        raw_terrain[1].fill(1);
+        let level = LevelData {
+            width: 20,
+            height: 12,
+            raw_back: vec![vec![0u8; 20]; 12],
+            raw_terrain,
+            ..Default::default()
+        };
+        app.insert_resource(TerrainGrid::from_level(&level));
+        let feet = Vec2::new(64.0, 24.0);
+        app.world_mut().spawn((
+            Player::standing(feet),
+            PlayerLife::default(),
+            PlayerMelee::default(),
+            Parachute::default(),
+            Sprite::default(),
+            Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y, Z_PLAYER),
+        ));
+        app.add_systems(Update, (update_player, update_rider).chain());
+        app
+    }
+
+    #[test]
+    fn held_melee_picks_up_and_throws_corpse() {
+        let mut app = rider_test_app();
+        let corpse_feet = Vec2::new(72.0, 24.0);
+        let corpse = app
+            .world_mut()
+            .spawn((
+                MookCorpse {
+                    kind: MookKind::Regular,
+                    headless: false,
+                    hp: 0,
+                    vel: Vec2::ZERO,
+                    blow: Vec2::ZERO,
+                    life: 10.0,
+                    grounded: true,
+                    time: 1.0,
+                    is_hurt: false,
+                    shock: Shock::default(),
+                },
+                Sprite::default(),
+                Transform::from_xyz(corpse_feet.x, corpse_feet.y + SPRITE_OFFSET_Y, -91.0),
+            ))
+            .id();
+
+        // Press and hold melee next to the corpse.
+        {
+            let mut inp = app.world_mut().resource_mut::<PlayerInput>();
+            inp.melee_just_pressed = true;
+            inp.melee_held = true;
+        }
+        app.update();
+        app.world_mut()
+            .resource_mut::<PlayerInput>()
+            .melee_just_pressed = false;
+        let mut was_held = false;
+        for _ in 0..24 {
+            app.update();
+            if app.world().get::<HeldCorpse>(corpse).is_some() {
+                was_held = true;
+            }
+        }
+        assert!(
+            was_held,
+            "corpse must enter HeldCorpse while hero winds up throw"
+        );
+        let thrown = app
+            .world()
+            .get::<MookCorpse>(corpse)
+            .expect("corpse must be restored after release");
+        assert!(
+            thrown.vel.x > 150.0,
+            "thrown corpse must launch forward, got {:?}",
+            thrown.vel
+        );
+        assert!(
+            thrown.vel.y > 80.0,
+            "thrown corpse must launch upward, got {:?}",
+            thrown.vel
+        );
+        assert!(!thrown.grounded);
+    }
+
+    #[test]
+    fn held_melee_picks_up_and_throws_satan() {
+        let mut app = rider_test_app();
+        let satan_feet = Vec2::new(72.0, 24.0);
+        let satan = app
+            .world_mut()
+            .spawn((
+                PureEvil {
+                    health: 1,
+                    alive: true,
+                    vel_y: 0.0,
+                    anim_counter: 0.0,
+                },
+                SatanAi::new(satan_feet.x),
+                Sprite::default(),
+                Transform::from_xyz(satan_feet.x, satan_feet.y + SPRITE_OFFSET_Y, -91.0),
+            ))
+            .id();
+
+        {
+            let mut inp = app.world_mut().resource_mut::<PlayerInput>();
+            inp.melee_just_pressed = true;
+            inp.melee_held = true;
+        }
+        app.update();
+        app.world_mut()
+            .resource_mut::<PlayerInput>()
+            .melee_just_pressed = false;
+        let mut was_held = false;
+        for _ in 0..24 {
+            app.update();
+            if app.world().get::<HeldSatan>(satan).is_some() {
+                was_held = true;
+            }
+        }
+        assert!(
+            was_held,
+            "Satan must enter HeldSatan while hero winds up throw"
+        );
+        let evil = app
+            .world()
+            .get::<PureEvil>(satan)
+            .expect("PureEvil must be restored on throw release");
+        let ai = app
+            .world()
+            .get::<SatanAi>(satan)
+            .expect("SatanAi must be restored on throw release");
+        assert!(
+            ai.vel_x > 150.0,
+            "thrown Satan must launch forward, got {}",
+            ai.vel_x
+        );
+        assert!(
+            evil.vel_y > 80.0,
+            "thrown Satan must launch upward, got {}",
+            evil.vel_y
+        );
+        assert!(ai.panic_timer >= 1.9, "thrown Satan must panic on release");
     }
 }
