@@ -286,6 +286,13 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::SouthKorea,
         stage: 3,
     },
+    CampaignMission {
+        id: "level_short_bunker",
+        display_name: "34. SHORT BUNKER",
+        file: "levels/level_short_bunker.full",
+        territory: Territory::Ukraine,
+        stage: 0,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

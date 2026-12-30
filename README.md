@@ -62,6 +62,7 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 31 | **Big Suicide Intro** | `30` / `level_big_suicide` | South Korea Mission 2 (`WM_City2(mouse)[1]`): `252×51` DampCave City push introducing 25 HP **MookSuicideBig** heavy bombers (`60 px` blast, `explodeOnLand`), `Urban BathroomBGTile` & Desert earth/brick backwalls, `FadeOutMusic`/`FadeInMusic` bombardment ambush, `MookDumpTruck`, `MookGunplacement`, blimp, motorbike & sewage pools |
 | 32 | **Grenadier Pit** | `31` / `level_grenadier_pit` | South Korea Mission 3 (`WM_City2(mouse)[2]`): `47×180` vertical DampCave City pit descent with `Helicopter` drop-off intro, 12 **MookGrenadiers**, 3 **MookSuicideBig** bruisers, 2 pilotable **MookMechs**, 25 spike pits, 12 minefields, rolling boulders & bottom Satan summit |
 | 33 | **Quiet City** | `32` / `level_quiet_city` | South Korea Mission 4 (`WM_City2(mouse)[3]`): `160×88` DampCave City rooftop & sewer gauntlet with silent opening, scripted `Scout` ambush, 6 zipline pairs, 4 tied captives, 2 **MookSuicideBig** bruisers, `FadeOutMusic` + `Ambience::City` shift, and silent `FadeToBlack` walk-off finale (completing South Korea 5/5) |
+| 34 | **Short Bunker** | `33` / `level_short_bunker` | Ukraine Mission 1 (`WM_KazakhstanRainy(mouse)[0]`): `117×75` Forest bunker climb transitioning from `Day` (`Chernobyl`) to `Overcast` + `Drizzle` rain, with 2 `WallOfGuns` turrets (including reversed var 9), 2 `MookDoor`s, a `MookTruck`, zipline, 3 scouts & summit Satan |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -111,7 +112,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 2594 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 2597 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```

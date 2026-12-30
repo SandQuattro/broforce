@@ -22,11 +22,18 @@ pub struct WallOfGunsTurret {
     pub burst_left: u8,
 }
 
-pub(super) fn spawn(commands: &mut Commands, sprites: &InteractiveSprites, pos: Vec2, z: f32) {
+pub(super) fn spawn(
+    commands: &mut Commands,
+    sprites: &InteractiveSprites,
+    pos: Vec2,
+    z: f32,
+    reversed: bool,
+) {
     commands.spawn((
         Sprite {
             image: sprites.wall_of_guns.clone(),
             custom_size: Some(Vec2::new(56.0, 28.0)),
+            flip_x: reversed,
             ..default()
         },
         Transform::from_xyz(pos.x, pos.y + 8.0, z),

@@ -171,7 +171,9 @@ pub fn spawn_interactive_and_bosses(
             48 => elevators::spawn(commands, sprites, grid, (d.x, d.y)),
             47 => {
                 let z = next_z(Z_GADGET + 0.2, &mut seq);
-                wall_of_guns::spawn(commands, sprites, pos, z);
+                // Variations 7 & 9 (`*Reversed*`) flip horizontally (`scale.x = -1`).
+                let reversed = matches!(d.variation, 7 | 9);
+                wall_of_guns::spawn(commands, sprites, pos, z, reversed);
             }
             5 if d.variation == 6 || d.variation == 22 => {
                 let z = next_z(Z_MECH, &mut seq);

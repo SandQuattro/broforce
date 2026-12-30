@@ -823,7 +823,10 @@ def main() -> None:
         ("WM_AlienMission1(mouse)", {5: "level_sandworm"}),
         ("WM_AlienMission2(mouse)", {4: "level_alienqueen"}),
         ("WM_AlienMission4(mouse)", {1: "level_alien1"}),
-        ("WM_KazakhstanRainy(mouse)", {2: "level_turrets", 3: "level_goliath"}),
+        (
+            "WM_KazakhstanRainy(mouse)",
+            {0: "level_short_bunker", 2: "level_turrets", 3: "level_goliath"},
+        ),
     ]
     for camp_name, slug_map in campaigns:
         raw = load_text_asset_bytes(camp_name)
