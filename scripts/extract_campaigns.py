@@ -103,6 +103,7 @@ DOODAD_NAMES = {
     76: "BackgroundWindowVault",
     77: "VentDoodad",
     78: "BackgroundPiecesAlien",
+    85: "BackgroundWindowCity",
 }
 
 TRIGGER_TYPES = {
@@ -558,6 +559,7 @@ QUICK_TRIGGERS = {
     (55, 5): (0, "SpawnMooks 0.0 {col} {sky} 2 0 1 32 16 0 0"),
     (55, 6): (3, "SpawnMooks 0.0 {col} {row} 0 1 0 0 0 1 0"),
     (55, 7): (0, "AmmoCrate 0.0 {col} {drop_row}"),
+    (55, 8): (0, "Cage 0.0 {col} {drop_row}"),
     (82, 0): (0, "SpawnMooks 0.0 {col} {row} 0 4 0 0 0 0 0 1"),
     (82, 3): (0, "Bombardment 0.0 {col} {row} 0 1 0"),
     (82, 4): (5, "Bombardment 0.0 {col} {row} 0 1 0"),
@@ -590,9 +592,10 @@ def quick_trigger(d: dict) -> list[str]:
     offset, action = QUICK_TRIGGERS[kind]
     half_c, half_r = QUICK_TRIGGER_HALF_EXTENTS.get(kind, (2, 3))
     col, row = d["col"], d["row"]
-    if kind == (55, 7):
+    if kind in ((55, 7), (55, 8)):
+        right = col + 1 + (1 if kind == (55, 8) else 0)
         return [
-            f"TRIGGER Area {col - 1} {row - 4} {col + 1} {row + 12} 0 0",
+            f"TRIGGER Area {col - 1} {row - 4} {right} {row + 12} 0 0",
             "ACTION " + action.format(col=col + offset, drop_row=row + 26),
         ]
     when = "OnScreen" if kind == (55, 6) else "Area"
@@ -633,7 +636,7 @@ CALLS = {
     "DestroyUnit": (4,),
     "DestroyCharacter": (4, 5, 6),
     "QuietDeath": (5, 42),
-    "Activate": (74,),
+    "Activate": (47, 74),
     "Deactivate": (74,),
 }
 SPAWN_RESOURCES = {
@@ -1077,6 +1080,15 @@ def main() -> None:
                 1: "level_bunker_islands",
                 2: "level_turrets",
                 3: "level_goliath",
+            },
+        ),
+        (
+            "WM_KazakhstanIndustrial(mouse)",
+            {
+                0: "level_kz_sawmill",
+                1: "level_kz_base1",
+                2: "level_kz_industrial",
+                3: "level_kz_boss",
             },
         ),
     ]

@@ -215,6 +215,8 @@ pub const PIECES: &[(&str, &str)] = &[
     ("india_outline", "mapborder"),
     ("indonesia_land", "continentsnormal"),
     ("indonesia_outline", "mapborder"),
+    ("kazakhstan_land", "continentsnormal"),
+    ("kazakhstan_outline", "mapborder"),
     ("newguinea_burning", "worldprops_no_lightmap"),
     ("newguinea_land", "continentsnormal"),
     ("newguinea_normal", "worldtree"),
@@ -417,6 +419,30 @@ pub const TERRITORIES: &[TerritoryDef] = &[
         ],
     },
     TerritoryDef {
+        territory: Territory::Kazakhstan,
+        id: "kazakhstan",
+        turn: 8,
+        terror: 300,
+        is_burning: false,
+        is_infested: false,
+        centre: [3.099, 0.085, -4.306],
+        landing: [2.888, 0.284, -4.189],
+        flag: (
+            [2.983, 0.081, -4.13002],
+            [-0.65718, 0.69645, -0.1911, 0.21576],
+            0.7000,
+        ),
+        fall: [[6.06668, 0.17832, -8.79077], [2.983, 0.081, -4.13002]],
+        enemies: &[
+            [2.52019, 0.29467, -4.42337],
+            [2.5244, 0.13024, -4.42917],
+            [2.66369, 0.30895, -4.33716],
+            [2.77771, 0.30054, -4.26565],
+            [3.04646, 0.41629, -4.06812],
+            [3.30682, 0.16033, -3.87846],
+        ],
+    },
+    TerritoryDef {
         territory: Territory::Ukraine,
         id: "ukraine",
         turn: 8,
@@ -515,8 +541,8 @@ pub const TERRITORIES: &[TerritoryDef] = &[
 ];
 
 /// `becomeTerrorBaseAtTurn` of the story territories that the port lacks:
-/// the Philippines, Kazakhstan, and Hawaii.
-pub const MISSING_TURNS: [u32; 3] = [5, 8, 11];
+/// the Philippines and Hawaii.
+pub const MISSING_TURNS: [u32; 2] = [5, 11];
 
 /// The sounds with variants, `<name>_<n>.wav`.
 pub const VARIANTS: &[(&str, u32)] = &[

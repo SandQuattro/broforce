@@ -24,6 +24,7 @@ pub enum Territory {
     SouthKorea,
     India,
     NewGuinea,
+    Kazakhstan,
     America,
     Panama,
     Congo,
@@ -38,7 +39,7 @@ impl Territory {
             Self::HongKong | Self::SouthKorea => BiomeTheme::City,
             Self::India | Self::NewGuinea => BiomeTheme::BurningJungle,
             Self::America => BiomeTheme::Hell,
-            Self::Ukraine => BiomeTheme::Forest,
+            Self::Ukraine | Self::Kazakhstan => BiomeTheme::Forest,
             _ => BiomeTheme::Jungle,
         }
     }
@@ -46,7 +47,7 @@ impl Territory {
     /// `weatherType`.
     pub fn sky(self) -> Sky {
         match self {
-            Self::India | Self::NewGuinea => Sky::Burning,
+            Self::India | Self::NewGuinea | Self::Kazakhstan => Sky::Burning,
             Self::America => Sky::Overcast,
             _ => Sky::Day,
         }
@@ -488,6 +489,34 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         display_name: "62. GR666 SWISS ARMY",
         file: "levels/level_ng_boss.full",
         territory: Territory::NewGuinea,
+        stage: 3,
+    },
+    CampaignMission {
+        id: "level_kz_sawmill",
+        display_name: "63. SAW MILL",
+        file: "levels/level_kz_sawmill.full",
+        territory: Territory::Kazakhstan,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_kz_base1",
+        display_name: "64. BASE 1",
+        file: "levels/level_kz_base1.full",
+        territory: Territory::Kazakhstan,
+        stage: 1,
+    },
+    CampaignMission {
+        id: "level_kz_industrial",
+        display_name: "65. INDUSTRIAL YARD",
+        file: "levels/level_kz_industrial.full",
+        territory: Territory::Kazakhstan,
+        stage: 2,
+    },
+    CampaignMission {
+        id: "level_kz_boss",
+        display_name: "66. RAIL FORTRESS BOSS",
+        file: "levels/level_kz_boss.full",
+        territory: Territory::Kazakhstan,
         stage: 3,
     },
 ];

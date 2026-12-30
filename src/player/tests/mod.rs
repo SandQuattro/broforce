@@ -90,6 +90,8 @@ mod hell_temple;
 mod hell_tomb_trench;
 mod hell_worm_trap;
 mod hero_truck;
+mod kazakhstan;
+mod kazakhstan_boss;
 mod knife;
 mod korea_ziplines;
 mod land_mines;

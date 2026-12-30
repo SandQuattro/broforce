@@ -51,6 +51,7 @@ LUTS = [
     "Preset_Hot",
     "Preset_Lightning",
     "Preset_DampCave City",
+    "Preset_Factory",
 ]
 LUT_SIZE = (1024, 32)
 JUNGLE = -2817327561457268070
@@ -59,7 +60,7 @@ JUNGLE = -2817327561457268070
 WEATHERS = {
     "jungle": ("overcast",),
     "city": ("burning", "damp_cave"),
-    "forest": ("overcast", "night"),
+    "forest": ("overcast", "night", "burning"),
     "hell": ("overcast", "burning", "night"),
 }
 
