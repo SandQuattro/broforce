@@ -617,6 +617,9 @@ pub fn spawn_doodads(
                 let villager = place_villager(commands, sprites, d, feet);
                 commands.entity(villager).insert(role);
             }
+            57 if matches!(d.variation, 0 | 5) => {
+                crate::cross::raise_crucifix(commands, sprites, pos, d.variation == 5);
+            }
             57 if place_captive(commands, sprites, d, pos) => {}
             GRASS if grid.is_city && d.variation >= 2 => {
                 let is_littered = d.variation == 3;

@@ -289,7 +289,7 @@ pub fn update_pure_evil(
                 ai.facing = ai.flee_dir;
                 running = true;
             } else if let Some(deed) = deed {
-                if deed.fires && !ai.using_special {
+                if (deed.fires || deed.special) && !ai.using_special {
                     ai.start_laughing();
                     emit_sfx(&mut sfx, Sfx::SatanLaugh);
                 }

@@ -529,6 +529,8 @@ def extract_biome_tiles_and_enemies() -> int:
         ("villager_gun_upgraded", "villagerGunUpgrade_anim"),
         ("villager_bullet_upgraded", "Bullet Friendly Villager Upgrade"),
         ("villager_hanging", "Villager Hanging"),
+        ("villager_crucified", "Crucified_Vilager"),
+        ("villager_heads", "VillagerHeadLooking"),
         ("villager_bubble", "Bubble Gun Villager"),
         ("promoted_bubble", "Promoted Bubble 2"),
         ("puff_ring", "DisappearPuffRing"),

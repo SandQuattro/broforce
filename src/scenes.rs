@@ -28,7 +28,7 @@ impl Call {
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "GoUp" => Some(Self::GoUp),
-            "DestroyUnit" => Some(Self::DestroyUnit),
+            "DestroyUnit" | "DestroyCharacter" => Some(Self::DestroyUnit),
             _ => None,
         }
     }
@@ -42,6 +42,8 @@ pub enum Order {
     Move(Cell),
     /// The column to look at.
     Face(i32, f32),
+    /// `EnemyActionType.UseSpecial` (e.g. Satan laughing in `"Zoom Crucifix"`).
+    Special(f32),
     Alert,
     Panic(f32),
     Idle,
@@ -57,6 +59,7 @@ impl Order {
             "fire" => Self::Fire(first.parse().ok()?),
             "move" => Self::Move((first.parse().ok()?, second.parse().ok()?)),
             "face" => Self::Face(first.parse().ok()?, second.parse().ok()?),
+            "special" => Self::Special(first.parse().ok()?),
             "alert" => Self::Alert,
             "panic" => Self::Panic(first.parse().ok()?),
             "idle" => Self::Idle,
@@ -96,6 +99,8 @@ pub struct Deed {
     pub side: f32,
     /// He holds the trigger.
     pub fires: bool,
+    /// `UseSpecial` (e.g. Satan laughing).
+    pub special: bool,
     /// He presses the key for a jump: a dog, or an undead bomber.
     pub leaps: bool,
     /// `Panic`, for so long.
@@ -137,6 +142,10 @@ impl Acting {
             Order::Wait(time) => self.clock >= time,
             Order::Fire(time) => {
                 deed.fires = grounded;
+                self.clock >= time
+            }
+            Order::Special(time) => {
+                deed.special = grounded;
                 self.clock >= time
             }
             Order::Face(col, time) => {
