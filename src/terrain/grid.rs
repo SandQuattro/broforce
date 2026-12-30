@@ -181,8 +181,8 @@ impl TerrainGrid {
             let block = match (d.dtype, d.variation, level.biome_theme()) {
                 // `TyreBlock` among the `outdoorDoodads`.
                 (11, 0, BiomeTheme::Forest) => TYRE,
-                // `crateAmmo`.
-                (59, 0, _) => 18,
+                // `crateAmmo` / `cratePerk` / special crates (`Map.cs:5705-5743`).
+                (59, _, _) => 18,
                 _ => continue,
             };
             let at = (d.x as usize, d.y as usize);
@@ -931,10 +931,21 @@ impl TerrainGrid {
             50 => 77,  // Vault (City)
             52 => 79,  // AlienDirt
             53 => 80,  // SmallCageBlock
+            56 => 82,  // DesertEarth
             57 => 83,  // CityEarth
+            58 => 84,  // SacredTemple
             59 => 85,  // CityBrick
+            60 => 86,  // DesertBrick
+            67 => 93,  // SacredBigBlock
+            71 => 97,  // DesertRoof
+            75 => 101, // DesertSand
+            76 => 102, // Quicksand
+            77 => 103, // OilPipe
             78 => 104, // CityRoad
+            81 => 107, // DesertRoofRed
             83 => 109, // Sandbag
+            84 => 112, // SacredTempleGold
+            85 => 115, // Metal
             _ => 4,
         }
     }
@@ -956,11 +967,11 @@ impl TerrainGrid {
                     2
                 }
             }
-            2 | 3 | VAULT | CITY_BRICK => 7,
+            2 | 3 | VAULT | CITY_BRICK | 58 | 60 | 84 => 7,
             4 | 5 | TYRE | 40 | 61 | 83 => 12,
             6 | 39 | 63 | 64 | 65 => 16,
             7 => 3,
-            8 => 18,
+            8 | 67 => 18,
             9 => 8,
             12 => 22,
             13 => 48,
@@ -972,11 +983,11 @@ impl TerrainGrid {
             20 => 35,
             21 | 78 => 42,
             26 => 47,
-            PIPE => 49,
+            PIPE | 77 => 49,
             HEAVY => 32,
             30 => 51,
             31 => 60,
-            32 => 52,
+            32 | 71 | 81 => 52,
             34 => 54,
             36 => 62,
             37 => 63,
@@ -990,7 +1001,11 @@ impl TerrainGrid {
             48 => 75,
             52 => 79,
             53 => 80,
+            56 => 82,
             57 => 0,
+            75 => 48,
+            76 => 103,
+            85 => 115,
             _ => 4,
         }
     }

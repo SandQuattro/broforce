@@ -400,10 +400,15 @@ pub fn spawn_world_hazards_and_bosses(
             }
             10 => spawn_mook_door(commands, sprites, grid, level.biome_theme(), d),
             68 => spawn_alien_door(commands, sprites, d),
-            // `Trap` (`dtype == 21`): `var == 0` -> `Spikes`, `var == 5` -> `Spikes Hell`,
-            // `var == 1` -> `MineFieldSign` + `LandMine`.
-            21 if matches!(d.variation, 0 | 5) => {
-                let blades = if d.variation == 5 { &SWORDS } else { &SHORT };
+            // `Trap` (`dtype == 21`): `var == 0` -> `Spikes`, `var == 4` -> `Spikes Long`,
+            // `var == 5` -> `Spikes Hell`, `var == 1` -> `MineFieldSign` + `LandMine`,
+            // `var == 13 | 14` -> `RollingBoulder Left | Right`.
+            21 if matches!(d.variation, 0 | 4 | 5) => {
+                let blades = if matches!(d.variation, 4 | 5) {
+                    &SWORDS
+                } else {
+                    &SHORT
+                };
                 plant_spikes(commands, sprites, grid, (d.x, d.y), blades);
             }
             _ if is_wire(
@@ -419,7 +424,18 @@ pub fn spawn_world_hazards_and_bosses(
                 let z = next_z(Z_HAZARD, &mut seq);
                 mount_blade(commands, sprites, grid, (d.x, d.y), side, z);
             }
-            21 => {
+            // `var == 13` -> `RollingBoulder Left`, `var == 14` -> `RollingBoulder Right`.
+            21 if matches!(d.variation, 13 | 14) => {
+                let z = next_z(Z_HAZARD + 0.05, &mut seq);
+                crate::rolling_boulder::spawn_rolling_boulder(
+                    commands,
+                    Some(sprites),
+                    (d.x, d.y),
+                    d.variation == 14,
+                    z,
+                );
+            }
+            21 if d.variation <= 1 => {
                 let (cell, z) = ((d.x, d.y), next_z(Z_HAZARD - 0.1, &mut seq));
                 lay_mine(commands, sprites, grid, cell, z, &mut mined, luck.unit());
             }
@@ -452,6 +468,7 @@ pub fn spawn_world_hazards_and_bosses(
                         let kind = match d.variation {
                             0 => Some(TankKind::Rocket),
                             1 => Some(TankKind::MookLauncher),
+                            8 => Some(TankKind::Cannon),
                             _ => None,
                         };
                         if let Some(kind) = kind {

@@ -33,6 +33,7 @@ THEMEHOLDERS = {
     "forest": -3043908484749651337,
     "hell": el1.THEMEHOLDER_HELL,
     "america": -3191530389694883849,
+    "desert": 4260694815870881765,
 }
 
 # `Map.PlaceDoodad`: the depth of a doodad.
@@ -140,6 +141,7 @@ FOGS = {
     "burning_jungle": (("caveFog", 79, (0, 1, 2, 3, 4, 5)),),
     "hell": (("caveFog", 79, (2, 4, 5, 6, 8)), ("hellFog", 83, (4, 6, 7, 12))),
     "america": (("caveFog", 79, (1, 2, 8)),),
+    "desert": (("desertFog", 102, tuple(range(13))),),
 }
 # `parallaxDecorations` of Hell with a `BackgroundChain` (`near`, `mid`).
 CHAINS = (0, 1)
@@ -334,6 +336,22 @@ def extract_theme_bg(
         props = extract_city_props()
         manifest_lines += props
         count += len(props)
+    if slug == "desert":
+        shared, tree = find_script("desertParallax")
+        for field, prefix in (("desertParallax", "desert_parallax"), ("desertParallaxFiller", "desert_filler")):
+            for i, pointer in enumerate(tree[field]):
+                root = follow(shared, pointer)
+                [piece] = el1.collect_prefab(root)
+                rel = f"biomes/desert/bg/{prefix}_{i}.rgba"
+                save_brga(OUT.parent / rel, piece["crop"])
+                px, py = el1.prefab_parallax(root)
+                x, y = piece["minx"], piece["miny"]
+                w, h = piece["maxx"] - x, piece["maxy"] - y
+                depth = PROP_DEPTH + script(root, "pixelDimensions")[1]["offset"]["z"]
+                manifest_lines.append(
+                    f"{prefix}_{depth:.1f} {rel} {x:.1f} {y:.1f} {w:.1f} {h:.1f} {px:.3f} {py:.3f}"
+                )
+                count += 1
     (bg_dir / "manifest.txt").write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
     return count
 

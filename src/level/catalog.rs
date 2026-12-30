@@ -39,6 +39,10 @@ pub enum Territory {
     CovertMech,
     CovertTimeBro,
     CovertAlien,
+    MuscleTemple1,
+    MuscleTemple2,
+    MuscleTemple3,
+    MuscleTemple4,
 }
 
 impl Territory {
@@ -54,6 +58,7 @@ impl Territory {
             Self::America => BiomeTheme::Hell,
             Self::Ukraine | Self::Kazakhstan => BiomeTheme::Forest,
             Self::WhiteHouse => BiomeTheme::America,
+            Self::MuscleTemple1 | Self::MuscleTemple2 | Self::MuscleTemple3 => BiomeTheme::Desert,
             _ => BiomeTheme::Jungle,
         }
     }
@@ -62,7 +67,12 @@ impl Territory {
     pub fn sky(self) -> Sky {
         match self {
             Self::India | Self::NewGuinea | Self::Kazakhstan => Sky::Burning,
-            Self::America | Self::CovertAmmo => Sky::Overcast,
+            Self::America
+            | Self::CovertAmmo
+            | Self::MuscleTemple1
+            | Self::MuscleTemple2
+            | Self::MuscleTemple3
+            | Self::MuscleTemple4 => Sky::Overcast,
             _ => Sky::Day,
         }
     }
@@ -645,6 +655,55 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         territory: Territory::CovertAlien,
         stage: 0,
     },
+    CampaignMission {
+        id: "level_temple1",
+        display_name: "83. MUSCLE TEMPLE 1",
+        file: "levels/level_temple1.full",
+        territory: Territory::MuscleTemple1,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_temple2_oasis",
+        display_name: "84. MUSCLE TEMPLE 2: OASIS",
+        file: "levels/level_temple2_oasis.full",
+        territory: Territory::MuscleTemple2,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_temple2_flex",
+        display_name: "85. MUSCLE TEMPLE 2: INVINCIBLE FLEX",
+        file: "levels/level_temple2_flex.full",
+        territory: Territory::MuscleTemple2,
+        stage: 1,
+    },
+    CampaignMission {
+        id: "level_temple3_approach",
+        display_name: "86. MUSCLE TEMPLE 3: DESERT APPROACH",
+        file: "levels/level_temple3_approach.full",
+        territory: Territory::MuscleTemple3,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_temple3_caves",
+        display_name: "87. MUSCLE TEMPLE 3: CAVES ESCAPE",
+        file: "levels/level_temple3_caves.full",
+        territory: Territory::MuscleTemple3,
+        stage: 1,
+    },
+    CampaignMission {
+        id: "level_temple4_dig",
+        display_name: "88. MUSCLE TEMPLE 4: DESERT DIG",
+        file: "levels/level_temple4_dig.full",
+        territory: Territory::MuscleTemple4,
+        stage: 0,
+    },
+    CampaignMission {
+        id: "level_temple4_caves",
+        display_name: "89. MUSCLE TEMPLE 4: TEMPLE CAVES",
+        file: "levels/level_temple4_caves.full",
+        territory: Territory::MuscleTemple4,
+        stage: 1,
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
@@ -657,16 +716,18 @@ pub enum BiomeTheme {
     Forest,
     Hell,
     America,
+    Desert,
 }
 
 impl BiomeTheme {
     pub fn from_raw(theme: u8) -> Self {
         match theme {
             1 => Self::City,
-            2 | 6 => Self::BurningJungle,
+            2 => Self::BurningJungle,
             3 => Self::Forest,
             4 => Self::Hell,
             5 => Self::America,
+            6 => Self::Desert,
             _ => Self::Jungle,
         }
     }
@@ -679,6 +740,7 @@ impl BiomeTheme {
             Self::Forest => "forest",
             Self::Hell => "hell",
             Self::America => "america",
+            Self::Desert => "desert",
         }
     }
 }

@@ -89,6 +89,18 @@ AMERICA_LISTS = {
     "indoorDoodads": ("AMERICA_INDOOR", ALL, "`DoodadType.IndoorDoodad` of America."),
     "fenceDoodads": ("AMERICA_FENCES", ALL, "`DoodadType.Fence` of America."),
 }
+# Those that Desert (`Themeholder Desert`, Muscle Temples) has of its own.
+DESERT_LISTS = {
+    "outdoorDoodads": ("DESERT_OUTDOOR", ALL, "`DoodadType.OutdoorDoodad` of Desert."),
+    "indoorDoodads": ("DESERT_INDOOR", ALL, "`DoodadType.IndoorDoodad` of Desert."),
+    "fenceDoodads": ("DESERT_FENCES", ALL, "`DoodadType.Fence` of Desert."),
+    "scaffoldingBackgroundDoodads": (
+        "DESERT_SCAFFOLDS_BEHIND",
+        ALL,
+        "`DoodadType.ScaffoldingBackground` of Desert.",
+    ),
+    "treeBushesForeground": ("DESERT_GRASS", ALL, "`DoodadType.TreeBushForeground` of Desert."),
+}
 # Those of `sharedObjectsReference`: they are the same everywhere.
 SHARED_LISTS = {
     "backgroundwindowsVault": ("VAULT_WINDOWS", ALL, "`DoodadType.BackgroundWindowVault`."),
@@ -97,6 +109,8 @@ SHARED_LISTS = {
     "refugeeProps": ("REFUGEE_PROPS", slice(3, 39), "`DoodadType.RefugeeProps` from the third on."),
     "ventDoodads": ("VENTS", ALL, "`DoodadType.VentDoodad`."),
     "backgroundPiecesAlien": ("ALIEN_PIECES", ALL, "`DoodadType.BackgroundPiecesAlien`."),
+    "backgroundTemple": ("TEMPLE_BACKGROUNDS", ALL, "`DoodadType.BackgroundTemple`."),
+    "backgroundTrench": ("TRENCH_BACKGROUNDS", ALL, "`DoodadType.BackgroundTrench`."),
 }
 # `SpriteBase.ANCHOR_METHOD`.
 BOTTOM_CENTER = 7
@@ -1019,13 +1033,19 @@ def helicopter_wreck(shared) -> list[str]:
 
 
 def tutorial_arrows(shared) -> list[str]:
-    """`Tutorial Arrow Sign` prefabs (`DoodadType.TutorialObject`, vars 1..=12)."""
-    roots = [root_of(shared, ptr) for ptr in shared.read_typetree()["tutorialObjects"][1:13]]
+    """`Tutorial Arrow Sign` prefabs (`DoodadType.TutorialObject`, vars 1..=12 and 21..=22)."""
+    objs = shared.read_typetree()["tutorialObjects"]
+    roots = [root_of(shared, ptr) for ptr in objs[1:13]]
     rows = ",\n".join(decor(root, {}) for root in roots)
+    extra_roots = [root_of(shared, ptr) for ptr in objs[21:23]]
+    extra_rows = ",\n".join(decor(root, {}) for root in extra_roots)
     return [
         "",
         "/// `Tutorial Arrow Sign` prefabs (`DoodadType.TutorialObject`, vars 1..=12).",
         f"pub const TUTORIAL_ARROWS: &[DecorDef] = &[\n{rows}\n];",
+        "",
+        "/// Diagonal `Tutorial Arrow Sign` prefabs (`DoodadType.TutorialObject`, vars 21..=22).",
+        f"pub const TUTORIAL_ARROWS_DIAGONAL: &[DecorDef] = &[\n{extra_rows}\n];",
     ]
 
 
@@ -1109,6 +1129,7 @@ def main() -> None:
         ("burning_jungle", BURNING_LISTS),
         ("forest", FOREST_LISTS),
         ("america", AMERICA_LISTS),
+        ("desert", DESERT_LISTS),
     ):
         consts += listed(find_themeholder(THEMEHOLDERS[whose]), names, shrapnels)
     pile, pile_skulls = skull_pile(hell)

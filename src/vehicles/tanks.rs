@@ -105,6 +105,8 @@ const ENGINE: Engine = Engine {
 pub enum TankKind {
     Rocket,
     MookLauncher,
+    /// `Mook_Tank_Rhino` (`Vehicle` variation `8`): armored cannon tank (`56` HP hull & turret).
+    Cannon,
 }
 
 impl TankKind {
@@ -113,13 +115,14 @@ impl TankKind {
         match self {
             Self::Rocket => [48, 40],
             Self::MookLauncher => [80, 72],
+            Self::Cannon => [56, 56],
         }
     }
 
     /// `sightRangeX` and `sightRangeY`.
     fn sight(self) -> Vec2 {
         match self {
-            Self::Rocket => Vec2::new(300.0, 35.0),
+            Self::Rocket | Self::Cannon => Vec2::new(300.0, 35.0),
             Self::MookLauncher => Vec2::new(300.0, 20.0),
         }
     }
@@ -128,7 +131,7 @@ impl TankKind {
     /// the width, and the top.
     fn turret(self) -> (f32, f32, f32) {
         match self {
-            Self::Rocket => (2.0, 16.0, 54.0),
+            Self::Rocket | Self::Cannon => (2.0, 16.0, 54.0),
             Self::MookLauncher => (-7.0, 17.0, 55.25),
         }
     }
@@ -137,6 +140,7 @@ impl TankKind {
     fn salvo(self, hard: bool) -> (usize, f32) {
         match (self, hard) {
             (Self::Rocket, _) => (ROCKET_HOLES.len(), 1.1),
+            (Self::Cannon, _) => (1, 1.5),
             (Self::MookLauncher, false) => (3, 2.1),
             (Self::MookLauncher, true) => (5, 1.7),
         }
@@ -192,7 +196,7 @@ impl Gun {
     /// True at the end of a shot.
     fn step(&mut self, kind: TankKind, dt: f32, shot: &mut Option<usize>) -> bool {
         let leaves = match kind {
-            TankKind::Rocket => true,
+            TankKind::Rocket | TankKind::Cannon => true,
             TankKind::MookLauncher => {
                 self.frame_time += dt;
                 if self.frame_time <= FRAME_TIME {
@@ -211,7 +215,7 @@ impl Gun {
             *shot = Some(self.shots);
             self.shots += 1;
         }
-        kind == TankKind::Rocket || self.frame == 0
+        matches!(kind, TankKind::Rocket | TankKind::Cannon) || self.frame == 0
     }
 }
 
@@ -844,6 +848,14 @@ pub fn drive_tanks(
                             sprites.enemy_rocket.clone(),
                             at.extend(Z_ENEMY_BULLET + 0.1),
                         );
+                }
+                TankKind::Cannon => {
+                    let at = feet + Vec2::new(22.0, 39.0) * facing;
+                    EnemyRocket::seeking(Vec2::new(tank.facing * 220.0, 0.0), 0.0).launch(
+                        &mut commands,
+                        sprites.enemy_rocket.clone(),
+                        at.extend(Z_ENEMY_BULLET + 0.1),
+                    );
                 }
                 TankKind::MookLauncher => {
                     let (at, vel) = (feet + MUZZLE * facing, tank.throw(prey));

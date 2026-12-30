@@ -419,19 +419,20 @@ pub struct ChandelierChain {
 /// so `TerrainGrid::from_level` treats them as solid immediately.
 pub fn covered_cells(level: &LevelData) -> HashSet<(i32, i32)> {
     let mut cells = HashSet::new();
-    if level.biome_theme() != BiomeTheme::Hell {
+    let theme = level.biome_theme();
+    if !matches!(theme, BiomeTheme::Hell | BiomeTheme::Desert) {
         return cells;
     }
     for d in &level.doodads {
-        match (d.dtype, d.variation) {
-            (CRUSH_WALL_TRAP, 6) | (BLOOD_ALTAR_SWITCH, 1) => {
+        match (theme, d.dtype, d.variation) {
+            (BiomeTheme::Hell, CRUSH_WALL_TRAP, 6) | (BiomeTheme::Hell, BLOOD_ALTAR_SWITCH, 1) => {
                 for dx in 0..=1 {
                     for dy in 0..=1 {
                         cells.insert((d.x + dx, d.y + dy));
                     }
                 }
             }
-            (BRAZIER_DOODAD, 1) => {
+            (BiomeTheme::Hell, BRAZIER_DOODAD, 1) | (BiomeTheme::Desert, BRAZIER_DOODAD, 6) => {
                 cells.insert((d.x, d.y));
             }
             _ => {}
@@ -448,14 +449,15 @@ pub fn spawn_hell_temple_doodads(
     grid: &TerrainGrid,
     level: &LevelData,
 ) {
-    if level.biome_theme() != BiomeTheme::Hell {
+    let theme = level.biome_theme();
+    if !matches!(theme, BiomeTheme::Hell | BiomeTheme::Desert) {
         return;
     }
     let mut z_seq = 0u32;
     for (idx, d) in level.doodads.iter().enumerate() {
         let pos = Vec2::new(d.x as f32, d.y as f32) * TILE;
-        match (d.dtype, d.variation) {
-            (CRUSH_WALL_TRAP, 6) => {
+        match (theme, d.dtype, d.variation) {
+            (BiomeTheme::Hell, CRUSH_WALL_TRAP, 6) => {
                 let wall = CrushingWall::new(d.x, d.y);
                 let z = Z_WALL + z_seq as f32 * 1e-4;
                 z_seq += 1;
@@ -470,7 +472,7 @@ pub fn spawn_hell_temple_doodads(
                     Transform::from_xyz(pos.x + 8.0, pos.y + 8.0, z),
                 ));
             }
-            (BLOOD_ALTAR_SWITCH, 1) => {
+            (BiomeTheme::Hell, BLOOD_ALTAR_SWITCH, 1) => {
                 let z = Z_ALTAR + z_seq as f32 * 1e-4;
                 z_seq += 1;
                 let skull_progress = commands
@@ -517,7 +519,7 @@ pub fn spawn_hell_temple_doodads(
                     Transform::from_xyz(pos.x + 8.0, pos.y + 8.0, z),
                 ));
             }
-            (BRAZIER_DOODAD, 1) => {
+            (BiomeTheme::Hell, BRAZIER_DOODAD, 1) | (BiomeTheme::Desert, BRAZIER_DOODAD, 6) => {
                 let foot = pos + Vec2::new(0.0, 8.0);
                 let z = Z_BRAZIER + z_seq as f32 * 1e-4;
                 z_seq += 1;
@@ -546,7 +548,7 @@ pub fn spawn_hell_temple_doodads(
                     Transform::from_translation(pos.extend(z)),
                 ));
             }
-            (CHANDELIER_BOULDER, 4) => {
+            (BiomeTheme::Hell, CHANDELIER_BOULDER, 4) => {
                 let Ok(col) = usize::try_from(d.x) else {
                     continue;
                 };

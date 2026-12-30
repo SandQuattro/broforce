@@ -33,6 +33,7 @@ const SINKS: f32 = 8.0;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Fluid {
     Blood,
+    Water,
     Sewage {
         /// Something swims in it.
         is_littered: bool,
@@ -62,6 +63,7 @@ pub fn fill_pit(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, flu
 
     let (sheet, trash) = match fluid {
         Fluid::Blood => (sprites.blood_pool.clone(), [].as_slice()),
+        Fluid::Water => (sprites.water_pool.clone(), [].as_slice()),
         Fluid::Sewage { is_littered } => {
             let trash = if is_littered { FLOTSAM } else { &[] };
             (sprites.decor(SEWAGE), trash)

@@ -458,8 +458,13 @@ impl Art<'_> {
                 },
                 "waves" => MapMaterial::new(Paint::Waves, tint(HALF), self.picture("wavesnoise")),
                 "mapborder" => {
-                    MapMaterial::new(Paint::Border, border(), self.picture("borderchecker"))
+                    MapMaterial::new(Paint::Border, border(WHITE), self.picture("borderchecker"))
                 }
+                "mapborder_yellow" => MapMaterial::new(
+                    Paint::Border,
+                    border(Vec4::new(0.6838, 0.3658, 0.0251, 1.0)),
+                    self.picture("borderchecker"),
+                ),
                 "desertscrollafrica" => self.dust(0.12, AFRICA, "desertscrolldistortafrica"),
                 "desertscrollaustralasia" => self.dust(0.09, AUSTRALASIA, "desertscrolldistort"),
                 "snowamerica" => self.dust(0.12, SNOW, "desertscrolldistort"),
@@ -586,10 +591,10 @@ fn tint(colour: Vec4) -> Look {
 }
 
 /// Dashes that run along the border.
-fn border() -> Look {
+fn border(colour: Vec4) -> Look {
     Look {
         tiles: Vec4::new(1.0, 25.0, 0.0, 1.8),
-        ..tint(WHITE)
+        ..tint(colour)
     }
 }
 

@@ -37,6 +37,7 @@ THEMEHOLDER_CITY = -7929249493625210574
 THEMEHOLDER_HELL = -6087027985247222328
 THEMEHOLDER_FOREST = -3043908484749651337
 THEMEHOLDER_AMERICA = -3191530389694883849
+THEMEHOLDER_DESERT = 4260694815870881765
 # The shapes that a hut (`HutScaffoldingBlock`) takes: the floor and its posts.
 HUT_FIELDS = [
     "topLeftCornerSingle",
@@ -114,6 +115,8 @@ BG_FIELDS = [
 # The scripts with the sets.
 SET_SCRIPTS = (
     "DirtBlock",
+    "SandBlock",
+    "QuicksandBlock",
     "BrickBlock",
     "BrickBlockBig",
     "PipeBlock",
@@ -210,6 +213,8 @@ def extract_list(name, arr_owner, arr, prefix, paint=None):
     defs.setdefault(name, [])
     for i, ptr in enumerate(arr or []):
         obj = R.resolve(arr_owner, ptr)
+        if obj is None:
+            continue
         res = prefab_image(obj, paint)
         if res is None:
             continue
@@ -438,6 +443,28 @@ extract_set("ALIEN_FG", th, alien_earth, "foregroundBrickPrefabs", BG_FIELDS)
 extract_set("ALIEN_BG", th, tt["blockPrefabAlienEarthBehind"], "backgroundPrefabs", BG_FIELDS)
 extract_set("FLESH", th, tt["blockPrefabAlienFlesh"], "foregroundPrefabs", FG_FIELDS)
 
+desert = theme_holder(THEMEHOLDER_DESERT)
+desert_tt = desert.read_typetree()
+for prefix, field in (
+    ("DESERT_EARTH", "DesertEarth"),
+    ("DESERT_SAND", "DesertSand"),
+    ("QUICKSAND", "Quicksand"),
+):
+    extract_set(prefix, desert, desert_tt[field], "foregroundPrefabs", FG_FIELDS)
+extract_set("SACRED_BIG_FG", desert, desert_tt["SacredBigBlock"], "foregroundBrickPrefabs", BG_FIELDS)
+for prefix, holder, ptr in (
+    ("SACRED_TEMPLE", desert, desert_tt["SacredTemple"]),
+    ("DESERT_BRICK", desert, desert_tt["DesertBrick"]),
+    ("SACRED_TEMPLE_GOLD", shared, assets["SacredTempleGold"]),
+    ("METAL", shared, assets["metalBlock"]),
+):
+    extract_set(f"{prefix}_FG", holder, ptr, "foregroundBrickPrefabs", BG_FIELDS)
+    extract_set(f"{prefix}_SURF", holder, ptr, "foregroundPrefabs", FG_FIELDS)
+    extract_set(f"{prefix}_BROKEN", holder, ptr, "backgroundPrefabs", BG_FIELDS)
+oil_pipe = desert_tt["OilPipe"]
+extract_set("OIL_PIPE_FG", desert, oil_pipe, "foregroundBrickPrefabs", BG_FIELDS)
+extract_set("OIL_PIPE_BROKEN", desert, oil_pipe, "backgroundPrefabs", BG_FIELDS)
+
 # Ladder top prefabs (Map.PlaceGround): `ladderPrefabTopLeft` and `TopRight` show
 # the same picture as `TopMiddle`.
 # Every ladder of the city shows one picture, and every ladder top of Hell.
@@ -446,6 +473,10 @@ for label, holder, ptr in (
     ("LADDER_TOP_ALONE", th, tt["ladderPrefabTopAlone"]),
     ("CITY_LADDER", city, city_tt["ladderPrefabTopMiddle"]),
     ("HELL_LADDER_TOP", hell, hell_tt["ladderPrefabTopMiddle"]),
+    ("METAL_LADDER_TOP_MIDDLE", desert, desert_tt["MetalLadderPrefabTopMiddle"]),
+    ("METAL_LADDER_TOP_ALONE", desert, desert_tt["MetalLadderPrefabTopAlone"]),
+    ("DESERT_LADDER_TOP_MIDDLE", desert, desert_tt["DesertLadderPrefabTopMiddle"]),
+    ("DESERT_LADDER_TOP_ALONE", desert, desert_tt["DesertLadderPrefabTopAlone"]),
 ):
     obj = R.resolve(holder, ptr)
     res = prefab_image(obj)
@@ -457,6 +488,10 @@ for label, holder, ptr in (
 
 for i, ptr in enumerate(hell_tt["ladderPrefabs"]):
     extract_list("HELL_LADDER", hell, [ptr], f"hell_ladder_{i}")
+for i, ptr in enumerate(desert_tt["MetalLadderPrefabs"]):
+    extract_list("METAL_LADDER", desert, [ptr], f"metal_ladder_{i}")
+for i, ptr in enumerate(desert_tt["DesertLadderPrefabs"]):
+    extract_list("DESERT_LADDER", desert, [ptr], f"desert_ladder_{i}")
 
 # Single-sprite wood crates and barrels. The last barrel is the one with acid.
 barrels = [(th, ptr) for ptr in tt["blockPrefabBarrels"]] + [(shared, assets["acidBarrel"])]
@@ -557,6 +592,8 @@ extract_bridge("STONE_BRIDGE", hell, hell_tt["blockPrefabBridge2"])
 for slug, holder, field in (
     ("roof_thatch", th, "blockPrefabThatchRoof"),
     ("roof_factory", th, "blockPrefabFactoryRoof"),
+    ("roof_desert", desert, "DesertRoof"),
+    ("roof_desert_red", desert, "DesertRoofRed"),
     ("boards_wood", th, "blockPrefabWoodenBackground"),
     ("boards_metal", city, "blockPrefabWoodenBackground"),
 ):
@@ -603,6 +640,7 @@ extract_edge_blood("FLESH", th, tt["blockPrefabAlienFlesh"])
 extract_edge_blood("CITY", city, city_tt["blockPrefabEarthTop"])
 extract_edge_blood("CITY_ROAD", city, city_tt["CityRoad"])
 extract_edge_blood("AMERICA_ROAD", america, america_tt["blockPrefabCaveRock"])
+extract_edge_blood("DESERT_EARTH", desert, desert_tt["DesertEarth"])
 extract_brick_blood()
 
 lines = [

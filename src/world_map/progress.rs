@@ -63,10 +63,10 @@ pub fn start_with(
     free().find(known).or(free().max_by_key(|def| def.turn))
 }
 
-/// Whether `def` is a Covert Mission territory (unlocks a supply-drop pickup
-/// and is excluded from `WorldMapProgress.CalculateTurnCount`).
+/// Whether `def` is a Covert Mission or secret Muscle Temple territory (unlocks a
+/// supply-drop/flex pickup and is excluded from `WorldMapProgress.CalculateTurnCount`).
 pub fn is_covert(def: &TerritoryDef) -> bool {
-    def.unlocked_pickup != 0
+    def.unlocked_pickup != 0 || def.is_secret
 }
 
 fn has_missions(territory: Territory) -> bool {
@@ -213,6 +213,7 @@ pub fn music(state: State, theme: BiomeTheme) -> &'static str {
         State::Hell => "hell",
         State::Terrorists => match theme {
             BiomeTheme::Jungle => "jungle",
+            BiomeTheme::Desert => "desert",
             _ => "city",
         },
     }

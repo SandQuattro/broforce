@@ -410,6 +410,11 @@ fn the_campaign_has_its_alien_cages_and_ammo_crates() {
         ("level_covert_mech", [0, 6]),
         ("level_covert_timebro", [0, 10]),
         ("level_covert_alien", [0, 9]),
+        ("level_temple1", [0, 1]),
+        ("level_temple2_oasis", [0, 2]),
+        ("level_temple2_flex", [0, 2]),
+        ("level_temple3_approach", [0, 1]),
+        ("level_temple4_caves", [0, 2]),
     ];
     assert_eq!(found, all);
 }

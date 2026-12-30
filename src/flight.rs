@@ -565,7 +565,7 @@ static CITY: [Row; 2] = [
 /// Its rows and the depths of its clouds.
 fn land_of(theme: BiomeTheme) -> (&'static [Row], &'static [f32]) {
     match theme {
-        BiomeTheme::Jungle => (&JUNGLE, &[87.0, 88.0, 90.0]),
+        BiomeTheme::Jungle | BiomeTheme::Desert => (&JUNGLE, &[87.0, 88.0, 90.0]),
         BiomeTheme::BurningJungle => (&BURNING_JUNGLE, &[56.0, 57.0]),
         BiomeTheme::Forest => (&FOREST, &[87.0, 88.0, 90.0]),
         BiomeTheme::Hell => (&HELL, &[88.0, 90.0]),

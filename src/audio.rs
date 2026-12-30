@@ -429,6 +429,9 @@ pub struct SoundBank {
     pub music_forest_boss: Handle<AudioSource>,
     pub music_star_spangled: Handle<AudioSource>,
     pub music_war_pulse: Handle<AudioSource>,
+    pub music_desert: Handle<AudioSource>,
+    pub music_muscle_temple_pulse: Handle<AudioSource>,
+    pub music_desert_boss: Handle<AudioSource>,
     pub heart_beat: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
     pub music_flight: Handle<AudioSource>,
@@ -497,6 +500,9 @@ impl SoundBank {
             music_forest_boss: clip("music_forest_boss"),
             music_star_spangled: clip("music_star_spangled"),
             music_war_pulse: clip("music_war_pulse"),
+            music_desert: clip("music_desert"),
+            music_muscle_temple_pulse: clip("music_muscle_temple_pulse"),
+            music_desert_boss: clip("music_desert_boss"),
             heart_beat: clip("heart_beat"),
             music_victory: clip("victory"),
             music_flight: clip("music_flight"),
@@ -1281,6 +1287,12 @@ pub enum MusicTrack {
     StarSpangledBanner,
     /// `BossPulseType.War` (`Heavy` pulse, `LevelEvent(17, 7)`).
     WarPulse,
+    /// `MusicType.Desert` (`Desert High Intensity (Master)`, `music = 10` or default on `BiomeTheme::Desert`).
+    Desert,
+    /// `BossPulseType.MuscleTemple` (`Muscle Temple (Master)`, `LevelEvent(17, 16)`).
+    MuscleTemplePulse,
+    /// `BossMusicType.Desert` (`Boss Fight DELTA - Full`).
+    DesertBoss,
 }
 
 #[derive(Resource, Default)]
@@ -1310,12 +1322,14 @@ impl MusicState {
         has_fade_in: bool,
         is_alien: bool,
         is_hell: bool,
+        is_desert: bool,
     ) {
         let (track, hush, fade) = match (cue.kind, cue.arg) {
             (3, 20) if has_satan => (Some(MusicTrack::Satan), 0.0, 0.0),
             (3, 10) => (Some(MusicTrack::AlienBoss), 0.0, 0.0),
             (3, 4) => (Some(MusicTrack::ForestBoss), 0.0, 0.0),
             (3, 0) if is_alien => (Some(MusicTrack::AlienBoss), 0.0, 0.0),
+            (3, 0) if is_desert => (Some(MusicTrack::DesertBoss), 0.0, 0.0),
             (3, 0) => (Some(MusicTrack::Boss), 0.0, 0.0),
             // `fadeSpeed` of 0.02 up to 0.66 of the volume of 0.3.
             (17, 6) => (Some(MusicTrack::SwissArmyPulse), 1.0, -0.1),
@@ -1329,10 +1343,16 @@ impl MusicState {
             (17, 7) => (Some(MusicTrack::WarPulse), 0.0, 0.0),
             (17, 11) => (Some(MusicTrack::StarSpangledBanner), 0.0, 0.0),
             (17, 14) => (Some(MusicTrack::Victory), 0.0, 0.0),
+            (17, 16) => (Some(MusicTrack::MuscleTemplePulse), 1.0, -0.1),
             // `Sound.FadeInMusic`: `fadeSpeed = musicVolume`.
             (11, _) => (self.ordered, self.hush, -1.0),
             (12, _)
-                if has_satan || has_fade_in || is_alien || is_hell || self.ordered.is_some() =>
+                if has_satan
+                    || has_fade_in
+                    || is_alien
+                    || is_hell
+                    || is_desert
+                    || self.ordered.is_some() =>
             {
                 (self.ordered, self.hush, 0.5)
             }
@@ -1381,10 +1401,12 @@ pub fn update_music(
     };
     let vol_scale = settings.as_deref().map(|s| s.volume_scale()).unwrap_or(1.0);
     let track_base_vol = |t: MusicTrack| match t {
-        MusicTrack::Menu | MusicTrack::Boss | MusicTrack::AlienBoss | MusicTrack::ForestBoss => {
-            0.32
-        }
-        MusicTrack::Action => 0.28,
+        MusicTrack::Menu
+        | MusicTrack::Boss
+        | MusicTrack::AlienBoss
+        | MusicTrack::ForestBoss
+        | MusicTrack::DesertBoss => 0.32,
+        MusicTrack::Action | MusicTrack::Desert => 0.28,
         MusicTrack::Alien => 0.35,
         MusicTrack::Victory => 0.55,
         MusicTrack::Satan | MusicTrack::HellChase => 0.47,
@@ -1396,7 +1418,8 @@ pub fn update_music(
         | MusicTrack::AlienCreepy
         | MusicTrack::AlienPulse
         | MusicTrack::SwissArmyPulse
-        | MusicTrack::WarPulse => 0.31,
+        | MusicTrack::WarPulse
+        | MusicTrack::MuscleTemplePulse => 0.31,
         MusicTrack::Silent | MusicTrack::None => 0.0,
     };
     let has_satan = !satan.is_empty();
@@ -1404,6 +1427,10 @@ pub fn update_music(
     let is_hell = level
         .as_deref()
         .is_some_and(|l| l.biome_theme() == crate::level::BiomeTheme::Hell);
+    let is_desert = level.as_deref().is_some_and(|l| {
+        l.meta.music == 10
+            || (l.meta.music == 0 && l.biome_theme() == crate::level::BiomeTheme::Desert)
+    });
     let has_fade_in = level.as_deref().is_some_and(|l| {
         l.triggers.iter().any(|t| {
             t.actions.iter().any(|a| {
@@ -1418,7 +1445,7 @@ pub fn update_music(
         })
     });
     for cue in cues.read() {
-        state.order(cue, has_satan, has_fade_in, is_alien, is_hell);
+        state.order(cue, has_satan, has_fade_in, is_alien, is_hell, is_desert);
     }
     state.hush = (state.hush + state.fade * time.delta_secs()).clamp(0.0, 1.0);
     let shows = |wanted| screen.as_deref() == Some(&wanted);
@@ -1452,6 +1479,8 @@ pub fn update_music(
         MusicTrack::Silent
     } else if level.as_deref().is_some_and(|l| l.meta.music == 6) {
         MusicTrack::Alien
+    } else if is_desert {
+        MusicTrack::Desert
     } else {
         MusicTrack::Action
     };
@@ -1484,6 +1513,9 @@ pub fn update_music(
             MusicTrack::ForestBoss => Some(&bank.music_forest_boss),
             MusicTrack::StarSpangledBanner => Some(&bank.music_star_spangled),
             MusicTrack::WarPulse => Some(&bank.music_war_pulse),
+            MusicTrack::Desert => Some(&bank.music_desert),
+            MusicTrack::MuscleTemplePulse => Some(&bank.music_muscle_temple_pulse),
+            MusicTrack::DesertBoss => Some(&bank.music_desert_boss),
             MusicTrack::Silent | MusicTrack::None => None,
         };
         let playback = match desired {
@@ -1532,6 +1564,9 @@ pub(crate) mod tests {
             music_forest_boss: Handle::default(),
             music_star_spangled: Handle::default(),
             music_war_pulse: Handle::default(),
+            music_desert: Handle::default(),
+            music_muscle_temple_pulse: Handle::default(),
+            music_desert_boss: Handle::default(),
             heart_beat: Handle::default(),
             music_victory: Handle::default(),
             music_flight: Handle::default(),

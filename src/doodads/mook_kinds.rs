@@ -41,6 +41,13 @@ pub enum MookKind {
     /// `MookJetpack` (`variation = 9`): 3 HP trooper that takes off when he
     /// is alerted and explodes on death.
     Jetpack,
+    /// `ZMookJetpackBazooka` (`variation = 14`): 4 HP hovering RPG trooper.
+    JetpackBazooka,
+    /// `ZSnake` (`variation = 15`): 1 HP desert snake (`AlienFaceHugger` + `FacehuggerAI`).
+    Snake,
+    /// `Agent3 Enemy` (`DoodadType::Agents`, `variation = 1`, or `SpawnMooks` `mooks >= 200`):
+    /// 10 HP `MookTrooper` agent.
+    Agent,
     /// `ZMookSkinless` (`variation = 12` in Hell): 3 HP ferocious skinless Hell trooper.
     Skinless,
     /// `UndeadTrooper` (`DoodadType::HellEnemy`, `variation = 1`, dead from the
@@ -152,7 +159,10 @@ impl MookKind {
     }
 
     pub fn is_hoverer(self) -> bool {
-        matches!(self, Self::Jetpack | Self::AlienMosquito)
+        matches!(
+            self,
+            Self::Jetpack | Self::JetpackBazooka | Self::AlienMosquito
+        )
     }
 
     /// Running speed in px/s: calm, alerted, and frightened or burning
@@ -164,6 +174,8 @@ impl MookKind {
             | Self::Grenadier
             | Self::Bazooka
             | Self::Jetpack
+            | Self::JetpackBazooka
+            | Self::Agent
             | Self::Undead
             | Self::Warlock
             | Self::Pig => (70.0, 70.0, 70.0),
@@ -176,7 +188,7 @@ impl MookKind {
                 (90.0, 140.0, 90.0)
             }
             Self::Dog | Self::MegaDog | Self::HellDog => (100.0, 155.0, 70.0),
-            Self::AlienFaceHugger => (90.0, 135.0, 63.0),
+            Self::AlienFaceHugger | Self::Snake => (90.0, 135.0, 63.0),
             Self::AlienXenomorph => (90.0, 120.0, 63.0),
             Self::AlienMelter => (45.0, 150.0, 31.5),
             Self::AlienMosquito => (60.0, 79.8, 60.0),
@@ -209,8 +221,8 @@ impl MookKind {
         match self {
             Self::AlienXenomorph if hurries => (0.02225, 12, 3, 4),
             Self::AlienXenomorph => (0.045, 12, 1, 4),
-            Self::AlienFaceHugger | Self::AlienMelter if hurries => (0.025, 8, 3, 4),
-            Self::AlienFaceHugger | Self::AlienMelter => (0.033, 8, 1, 4),
+            Self::AlienFaceHugger | Self::Snake | Self::AlienMelter if hurries => (0.025, 8, 3, 4),
+            Self::AlienFaceHugger | Self::Snake | Self::AlienMelter => (0.033, 8, 1, 4),
             Self::Dog | Self::MegaDog | Self::HellDog if hurries => (0.025, 8, 3, 4),
             Self::Dog | Self::MegaDog | Self::HellDog => (0.033, 8, 1, 4),
             Self::RiotShield => (0.045, 4, 0, 2),
@@ -228,6 +240,7 @@ impl MookKind {
             | Self::MegaDog
             | Self::HellDog
             | Self::AlienFaceHugger
+            | Self::Snake
             | Self::AlienXenomorph
             | Self::AlienBrute
             | Self::AlienMelter => (0.04, 0, 8, 1),
@@ -249,6 +262,8 @@ impl MookKind {
             Self::Regular
                 | Self::Bazooka
                 | Self::Jetpack
+                | Self::JetpackBazooka
+                | Self::Agent
                 | Self::BigGuy
                 | Self::HellBigGuy
                 | Self::RiotShield
@@ -262,7 +277,12 @@ impl MookKind {
     pub(crate) fn is_trooper(self) -> bool {
         matches!(
             self,
-            Self::Regular | Self::Bazooka | Self::Jetpack | Self::Undead
+            Self::Regular
+                | Self::Bazooka
+                | Self::Jetpack
+                | Self::JetpackBazooka
+                | Self::Agent
+                | Self::Undead
         )
     }
 
@@ -279,7 +299,12 @@ impl MookKind {
     /// (`dancingFramesSheetPosition`).
     pub(super) fn dance_cell(self) -> (i32, usize) {
         match self {
-            Self::Regular | Self::RiotShield | Self::Jetpack | Self::Skinless => (15, 13),
+            Self::Regular
+            | Self::RiotShield
+            | Self::Jetpack
+            | Self::JetpackBazooka
+            | Self::Agent
+            | Self::Skinless => (15, 13),
             Self::Undead => (15, 12),
             Self::UndeadBomber => (15, 11),
             Self::Bazooka => (0, 12),
@@ -292,7 +317,7 @@ impl MookKind {
             Self::Suicide | Self::AlienMosquito => (0, 14),
             Self::Dog | Self::HellDog | Self::AlienMelter => (0, 10),
             Self::MegaDog => (0, 7),
-            Self::AlienFaceHugger => (10, 6),
+            Self::AlienFaceHugger | Self::Snake => (10, 6),
             Self::AlienBrute => (0, 7),
             // Only his body is of this kind. A pig has no such frames.
             Self::Villager(_) | Self::Pig => (0, 0),
@@ -305,7 +330,9 @@ impl MookKind {
         match self {
             Self::RiotShield => (if rising { 1 } else { 2 }, 0),
             Self::HellBoomer | Self::SoulCatcher => (12, 0),
-            Self::AlienFaceHugger | Self::AlienMelter => (frame.clamp(0, 7) as usize, 2),
+            Self::AlienFaceHugger | Self::Snake | Self::AlienMelter => {
+                (frame.clamp(0, 7) as usize, 2)
+            }
             Self::AlienBrute | Self::AlienMosquito => ((frame.max(0) % 4) as usize, 2),
             _ => {
                 let first = match (vel.x.abs() > 50.0, rising) {
@@ -434,9 +461,10 @@ impl MookKind {
     /// `health` of the enemy prefab.
     pub(crate) fn health(self) -> i32 {
         match self {
-            Self::Dog | Self::AlienFaceHugger => 1,
-            Self::Bazooka => 4,
+            Self::Dog | Self::AlienFaceHugger | Self::Snake => 1,
+            Self::Bazooka | Self::JetpackBazooka => 4,
             Self::AlienXenomorph => 5,
+            Self::Agent => 10,
             Self::Grenadier | Self::MegaDog => 15,
             Self::BigGuy | Self::SuicideBig | Self::HellBoomer | Self::SoulCatcher => 25,
             Self::HellBigGuy => 40,
@@ -472,7 +500,7 @@ impl MookKind {
     /// `headHeight`.
     pub(crate) fn half(self) -> Vec2 {
         match self {
-            Self::AlienFaceHugger | Self::AlienXenomorph | Self::AlienMelter => {
+            Self::AlienFaceHugger | Self::Snake | Self::AlienXenomorph | Self::AlienMelter => {
                 Vec2::new(MOOK_HALF.x, 7.5)
             }
             _ => MOOK_HALF,
@@ -489,7 +517,7 @@ impl MookKind {
             | Self::SoulCatcher => 26.0,
             Self::AlienBrute => 23.0,
             Self::MegaDog => 19.0,
-            Self::AlienFaceHugger | Self::AlienXenomorph | Self::AlienMelter => 12.0,
+            Self::AlienFaceHugger | Self::Snake | Self::AlienXenomorph | Self::AlienMelter => 12.0,
             _ => 18.0,
         }
     }

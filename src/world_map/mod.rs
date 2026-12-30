@@ -333,8 +333,8 @@ fn open(
             continue;
         }
         terror += def.terror;
-        // The gate to Hell is always news.
-        if shown[index] != State::Hell {
+        // The gate to Hell is always news; secret Muscle Temples show their glowing crate instead.
+        if shown[index] != State::Hell && !def.is_secret {
             spawn_icon(&mut commands, &mut art, index);
         }
         // The aliens take their land again each time.
@@ -487,8 +487,22 @@ fn spawn_fires(commands: &mut Commands, art: &mut Art, seed: &mut u32) {
             })
             .collect::<Vec<(Entity, Vec3)>>()
     };
-    spawn(&MAGIC);
+    let magics = spawn(&MAGIC);
     let fires = [&FIRE, &EMBERS, &SMOKE].map(&mut spawn).concat();
+    for (magic, at) in magics {
+        if let Some((index, _)) = TERRITORIES
+            .iter()
+            .enumerate()
+            .filter(|(_, def)| def.is_secret)
+            .min_by(|(_, a), (_, b)| {
+                at.distance_squared(a.centre.into())
+                    .total_cmp(&at.distance_squared(b.centre.into()))
+            })
+        {
+            let look = (Props(index, "secret"), Visibility::Hidden);
+            commands.entity(magic).insert(look);
+        }
+    }
     for (fire, at) in fires {
         if let Some((index, _)) = TERRITORIES
             .iter()
@@ -1705,9 +1719,8 @@ mod tests {
         let fires = [&FIRE, &EMBERS, &SMOKE];
         let mut app = map_after([]);
         assert!(fires.iter().all(|kind| clouds(&mut app, kind).is_empty()));
-        let sparks = clouds(&mut app, &MAGIC);
-        assert_eq!(sparks.len(), 4);
-        assert!(sparks.iter().all(|cloud| (6..=8).contains(&cloud.0)));
+        // Secret Muscle Temple sparks stay hidden until the temple opens (`ShowTerrorIcon`).
+        assert!(clouds(&mut app, &MAGIC).is_empty());
 
         let india = index_of(Territory::India);
         let earlier = TERRITORIES[..india].iter();

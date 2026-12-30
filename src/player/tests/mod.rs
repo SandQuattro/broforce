@@ -109,6 +109,8 @@ mod missiles;
 mod mook_doors;
 mod motorbike;
 mod mouth_pipes;
+mod muscle_temples;
+mod muscle_temples_2;
 mod new_guinea;
 mod new_guinea_boss;
 mod own_grenades;

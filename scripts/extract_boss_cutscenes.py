@@ -61,6 +61,8 @@ SCENES = {
     253: "CutsceneMech",
     254: "CutsceneVitamins",
     255: "CutsceneRacecar",
+    272: "CutsceneAirFlex",
+    273: "CutsceneTeleportFlex",
     300: "SuicideMookCutscene",
 }
 # Story/epilogue cutscene scenes played at 1x speed to completion (`SkipCutsceneAfterAnimation`
@@ -70,6 +72,8 @@ ENDING_SCENES = {
     250: ("CutsceneAmmo", True),
     252: ("CutscenePheromones", True),
     256: ("CutsceneTimeslow", True),
+    270: ("CutsceneGoldenFlex", True),
+    271: ("CutsceneInvincibleFlex", True),
     301: ("FinalCutscene_Normal", True),
     302: ("KilledPresident", True),
 }

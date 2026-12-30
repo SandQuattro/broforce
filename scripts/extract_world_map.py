@@ -70,6 +70,10 @@ TERRITORIES = [
     ("mechChallengeTerrain", "CovertMech"),
     ("timebroChallengeTerrain", "CovertTimeBro"),
     ("ellenChallengeTerrain", "CovertAlien"),
+    ("chinaEastTerrainMuscle", "MuscleTemple1"),
+    ("australiaTerrainMuscle", "MuscleTemple2"),
+    ("afghanistanTerrainMuscle", "MuscleTemple3"),
+    ("chileTerrainMuscle", "MuscleTemple4"),
 ]
 # Story territories without a level in the port, except the White House, which
 # waits for Hell and not for a turn.
@@ -480,6 +484,10 @@ def main() -> None:
             part = ref(key)
             if part:
                 groups[part.go.path_id] = None
+        if t["properties"]["isSecret"]:
+            sparks = ref("burningParticleParent")
+            if sparks:
+                groups[sparks.go.path_id] = f"{name}_secret" if name else None
         if name:
             territories.append((node, t, ref))
 
@@ -640,7 +648,7 @@ def save_sounds(nodes: list[Node]) -> dict[str, int]:
     script = music.script("WorldMapMusic")
     engine = next(n for n in nodes if n.name == "Helicopter").of("AudioSource")
     clips = {"engine": (engine, engine.read_typetree()["m_audioClip"])}
-    for name in ("worldMap", "jungle", "burning", "city", "alien", "hell"):
+    for name in ("worldMap", "jungle", "burning", "city", "alien", "hell", "desert"):
         clips[slug(name)] = (owner, script[f"{name}Clip"])
     for node in nodes:
         for part in node.components:
@@ -878,6 +886,8 @@ def write_table(
         "    pub is_burning: bool,",
         "    pub is_infested: bool,",
         "    pub is_white_house: bool,",
+        "    /// `properties.isSecret`: hides the skull icon and reveals the glowing secret crate instead.",
+        "    pub is_secret: bool,",
         "    /// `RequiredHeroType` (`HeroType` enum, `None` when `-1`).",
         "    pub required_hero: Option<i32>,",
         "    /// `RequiredPickup` (`PickupType` enum, `0` = `None`).",
@@ -916,6 +926,7 @@ def write_table(
             f" is_burning: {str(bool(p['isBurning'])).lower()},"
             f" is_infested: {str(p['infestationLevel'] >= 2).lower()},"
             f" is_white_house: {str(bool(p['IsWhiteHouse'])).lower()},"
+            f" is_secret: {str(bool(p['isSecret'])).lower()},"
             f" required_hero: {req_hero},"
             f" required_pickup: {p['RequiredPickup']},"
             f" unlocked_pickup: {p['UnlockedPickup']},"

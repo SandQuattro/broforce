@@ -68,6 +68,7 @@ impl News {
         self.wait = match state {
             State::Liberated => 2.0,
             State::Hell => 5.2,
+            _ if TERRITORIES[territory].is_secret => 0.0,
             _ => 1.6,
         };
         Turn::Tell(territory, state)
@@ -162,6 +163,7 @@ pub fn tell_news(
     let seen = globe.seen[index];
     globe.states[index] = state;
     match state {
+        State::Terrorists if def.is_secret => {}
         State::Terrorists => watcher.go_to(def.centre.into()),
         _ => watcher.focus_on(def.centre.into()),
     }
@@ -174,7 +176,9 @@ pub fn tell_news(
         });
         speaker.play("flag_drop", 1.0);
     } else {
-        spawn_icon(&mut commands, &mut art, index);
+        if !def.is_secret {
+            spawn_icon(&mut commands, &mut art, index);
+        }
         if seen != state {
             meter.add(def.terror);
         }
@@ -235,6 +239,13 @@ pub fn change_lands(
         }
     }
     for (&Props(index, name), mut place, mut visibility) in &mut props {
+        if name == "secret" {
+            visibility.set_if_neq(match globe.states[index].is_open() {
+                true => Visibility::Inherited,
+                false => Visibility::Hidden,
+            });
+            continue;
+        }
         let change = change_of(index);
         let is_there = match change {
             Some(change) => name == "normal" || name == change.kind,

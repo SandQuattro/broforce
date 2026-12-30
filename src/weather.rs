@@ -56,7 +56,9 @@ impl Sky {
             BiomeTheme::Hell | BiomeTheme::Forest => Some(Self::Day),
             BiomeTheme::BurningJungle => Some(Self::Burning),
             // A city would have a rainy night, but every one names its weather.
-            BiomeTheme::Jungle | BiomeTheme::City | BiomeTheme::America => None,
+            BiomeTheme::Jungle | BiomeTheme::City | BiomeTheme::America | BiomeTheme::Desert => {
+                None
+            }
         })
     }
 
@@ -169,6 +171,7 @@ pub enum Ambience {
     HellFire,
     Rain,
     HeavyRain,
+    Desert,
 }
 
 impl Ambience {
@@ -184,6 +187,7 @@ impl Ambience {
             9 => Some(Self::Rain),
             10 => Some(Self::HeavyRain),
             11 => Some(Self::HellFire),
+            12 => Some(Self::Desert),
             _ => return None,
         })
     }
@@ -198,6 +202,7 @@ impl Ambience {
             BiomeTheme::Jungle | BiomeTheme::Forest => Some(Self::Jungle),
             BiomeTheme::City | BiomeTheme::America => Some(Self::City),
             BiomeTheme::BurningJungle => Some(Self::BurningJungle),
+            BiomeTheme::Desert => Some(Self::Desert),
             BiomeTheme::Hell => None,
         }
     }

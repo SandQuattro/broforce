@@ -23,6 +23,9 @@ const TILES: u8 = 20;
 pub const HUT: u8 = 30;
 const TIN: u8 = 31;
 const THATCH: u8 = 32;
+/// `TerrainType.DesertRoof` and `DesertRoofRed`.
+const DESERT_ROOF: u8 = 71;
+const DESERT_ROOF_RED: u8 = 81;
 /// Of the back wall.
 pub const BOARDS: u8 = 33;
 
@@ -49,7 +52,10 @@ const PICKS: usize = 10;
 pub type HutPieces = [Vec<crate::assets::L1Piece>; 5];
 
 pub fn is_roof(raw: u8) -> bool {
-    matches!(raw, TILES | HUT | TIN | THATCH)
+    matches!(
+        raw,
+        TILES | HUT | TIN | THATCH | DESERT_ROOF | DESERT_ROOF_RED
+    )
 }
 
 /// A board or a post of a hut.
@@ -136,7 +142,10 @@ impl TerrainGrid {
         let raw = self.cells[y][x];
         let is_same = |col, row| match raw {
             HUT => self.raw(col, row) == HUT,
-            _ => matches!(self.raw(col, row), TIN | THATCH),
+            _ => matches!(
+                self.raw(col, row),
+                TIN | THATCH | DESERT_ROOF | DESERT_ROOF_RED
+            ),
         };
         let (left, right) = (is_same(col - 1, row), is_same(col + 1, row));
         if raw == TILES {
@@ -373,11 +382,12 @@ fn pictures(art: &L1TerrainSprites, is_city: bool, raw: u8, look: usize) -> Vec<
                 part(&art.roof_grass, grass, Vec2::new(0.0, -8.0), -10.0),
             ]
         }
-        TIN | THATCH => {
-            let sheet = if raw == TIN {
-                &art.roof_factory
-            } else {
-                &art.roof_thatch
+        TIN | THATCH | DESERT_ROOF | DESERT_ROOF_RED => {
+            let sheet = match raw {
+                TIN => &art.roof_factory,
+                DESERT_ROOF => &art.roof_desert,
+                DESERT_ROOF_RED => &art.roof_desert_red,
+                _ => &art.roof_thatch,
             };
             let rect = [col * 16, row * 32, 16, 24];
             vec![part(sheet, rect, Vec2::new(0.0, -4.0), -8.0)]

@@ -23,6 +23,9 @@ const PARALLAX_DECORATION: u16 = 81;
 const HELL_FOG: u16 = 83;
 const FINAL_BOSS_BACKGROUND_PORTAL: u16 = 88;
 const CITY_PROP: u16 = 91;
+const DESERT_PARALLAX: u16 = 95;
+const DESERT_FILLER: u16 = 96;
+const DESERT_FOG: u16 = 102;
 /// `CameraController.DefaultHalfWidth`: horizontal half extent in world units.
 pub const VIEW_HALF_WIDTH: f32 = 227.0;
 
@@ -360,7 +363,19 @@ pub fn spawn_background(
                 spawn_piece(commands, piece, base, z, camera, true, &mut seq);
                 continue;
             }
-            60..=62 | CAVE_FOG | HELL_FOG => {
+            DESERT_PARALLAX if !bg.desert_parallax.is_empty() => {
+                let (depth, piece) = &bg.desert_parallax[d.variant_index(bg.desert_parallax.len())];
+                let z = backdrop_z(depth + base.y / 5120.0);
+                spawn_piece(commands, piece, base, z, camera, true, &mut seq);
+                continue;
+            }
+            DESERT_FILLER if !bg.desert_filler.is_empty() => {
+                let (depth, piece) = &bg.desert_filler[d.variant_index(bg.desert_filler.len())];
+                let z = backdrop_z(depth + base.y / 5120.0);
+                spawn_piece(commands, piece, base, z, camera, true, &mut seq);
+                continue;
+            }
+            60..=62 | CAVE_FOG | HELL_FOG | DESERT_FOG => {
                 let kind = if CAVES.contains(&d.dtype) {
                     "cave"
                 } else {
