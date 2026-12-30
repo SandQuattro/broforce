@@ -13,6 +13,7 @@ pub mod bro_audio;
 pub mod bro_defs;
 #[allow(dead_code)]
 pub mod bro_intros;
+pub mod credits_data;
 pub mod decor_prefabs;
 pub mod gib_prefabs;
 pub mod hanging_prefabs;

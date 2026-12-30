@@ -33,6 +33,7 @@ mod chains;
 mod climbers;
 mod corpse_cages;
 mod countdown;
+mod credits;
 mod cross;
 mod cutscene;
 mod decor;
@@ -161,6 +162,7 @@ use brotality::{Brotality, run_brotality};
 use cars::run_cars;
 use corpse_cages::{strike_cages, update_cages};
 use countdown::{Countdown, CountdownArt, run_countdown, run_info_bar};
+use credits::{Credits, enter_credits, is_credits, run_credits};
 use cross::{fly_gulls, update_crosses};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use decor::{crumble, drop_pieces, lay_ledges, slide_impaled, strike_decor};
@@ -352,6 +354,7 @@ fn main() {
         .init_resource::<BossCard>()
         .insert_resource(initial_campaign_state())
         .insert_resource(Flight::at_start())
+        .insert_resource(Credits::at_start())
         .insert_resource(initial_game_screen())
         .add_message::<Explosion>()
         .add_message::<EnemyExplosion>()
@@ -378,6 +381,7 @@ fn main() {
             (
                 update_menu_and_pause,
                 take_off,
+                enter_credits,
                 restart_level,
                 reveal,
                 (
@@ -749,6 +753,7 @@ fn main() {
                 )
                     .chain()
                     .run_if(is_flying),
+                run_credits.run_if(is_credits),
                 (apply_time_scale, update_card_look, update_heat_haze),
                 (
                     sound_treads,

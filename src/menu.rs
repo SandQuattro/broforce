@@ -47,6 +47,8 @@ pub enum GameScreen {
     Flight,
     /// The globe with the territories.
     Map,
+    /// Post-campaign scrolling credits: [`crate::credits`].
+    Credits,
 }
 
 /// Returns the startup screen: `MainMenu` for normal interactive launches,
@@ -73,6 +75,8 @@ pub fn initial_game_screen() -> GameScreen {
         "BF_CUTSCENE",
         "BF_EXTRACT",
         "BF_FLIGHT",
+        "BF_CREDITS",
+        "BF_CREDITS_AT",
     ]
     .iter()
     .any(|k| std::env::var_os(k).is_some());
@@ -667,7 +671,7 @@ pub fn update_menu_and_pause(
         }
     } else {
         match *screen {
-            GameScreen::Flight | GameScreen::Map => {}
+            GameScreen::Flight | GameScreen::Map | GameScreen::Credits => {}
             GameScreen::Playing => {
                 let blocked = refs.cutscene.as_deref().is_some_and(|c| c.active)
                     || refs.fail.as_deref().is_some_and(|f| f.active)
@@ -801,7 +805,9 @@ pub fn update_menu_and_pause(
 
     // 2) Spawn / despawn overlay entities when GameScreen or submenu changes.
     let want = match (*screen, state.controls_open) {
-        (GameScreen::Playing | GameScreen::Flight | GameScreen::Map, _) => None,
+        (GameScreen::Playing | GameScreen::Flight | GameScreen::Map | GameScreen::Credits, _) => {
+            None
+        }
         (sc, true) => Some(SpawnedMenu::Controls(sc)),
         (GameScreen::MainMenu, false) => Some(SpawnedMenu::Main),
         (GameScreen::Paused, false) => Some(SpawnedMenu::Paused),
