@@ -423,8 +423,8 @@ def read_trigger(r: Reader) -> dict:
     is_terrain_empty = r.read_bool()
     use_def_brot = r.read_bool()
     use_cust_brot = r.read_bool()
-    assert not use_cust_brot, "minBrotalityLevel is not ported"
-    r.read_i32()  # minBrotalityLevel
+    min_brot = r.read_i32()  # minBrotalityLevel
+    assert not (use_cust_brot and min_brot > 0), f"minBrotalityLevel={min_brot} is not ported"
     enemy_death_freq = r.read_i32()
     only_once = r.read_bool()
     name = r.read_nullable_string()
@@ -1275,6 +1275,16 @@ def main() -> None:
             "DefaultBrodown",
             {
                 0: "brodown_0",
+            },
+        ),
+        (
+            "DefaultRace",
+            {
+                0: "race_00",
+                1: "race_01",
+                2: "race_02",
+                3: "race_03",
+                4: "race_04",
             },
         ),
     ]

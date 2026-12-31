@@ -114,6 +114,7 @@ pub fn follow_camera(
     grid: Res<TerrainGrid>,
     triggers: Option<Res<crate::triggers::TriggerRuntime>>,
     extraction: Option<Res<ExtractionState>>,
+    versus: Option<Res<crate::versus::VersusState>>,
     mut shake: Option<ResMut<CameraShake>>,
     mut roster: Option<ResMut<CoopRoster>>,
     (active_bro, coop_art): (Option<Res<ActiveBroDef>>, Option<Res<crate::coop::CoopArt>>),
@@ -213,12 +214,22 @@ pub fn follow_camera(
         Some(FlightView::Follows(at)) => Some(at),
         _ => None,
     };
+    let is_race = versus
+        .as_deref()
+        .is_some_and(|v| v.kind == crate::versus::VersusKind::Race);
+    let race_focus = if is_race {
+        // `SortOfFollow.GetRaceOffset()` (`+worldScreenWidth * 0.1`) +
+        // `SortOfFollow.Start()` (`centerY = 170f` for `GameMode.Race` Horizontal).
+        Vec2::new(hero_focus.x + half_width * 0.2, 170.0)
+    } else {
+        hero_focus
+    };
     let feet = scripted
         .or(boss)
         .or(wreck)
         .or(carried)
         .or_else(|| remote_q.iter().next().map(|tf| tf.translation.truncate()))
-        .unwrap_or(hero_focus);
+        .unwrap_or(race_focus);
     let min_x = grid.left_edge() + half_width;
     // `GameModeController.IsHelicopterVictory`.
     let (max_x, max_y) = if carried.is_some() {
@@ -270,7 +281,10 @@ pub fn follow_camera(
 
     // Co-op offscreen leash: if 2+ players are alive and one drifts outside the
     // camera view for longer than the grace window, parachute them to the lead bro.
-    if alive_positions.len() >= 2
+    // Disabled in Versus/Race (`RaceModeController` crushes trailing players instead).
+    let in_versus = versus.as_deref().is_some_and(|v| v.is_active());
+    if !in_versus
+        && alive_positions.len() >= 2
         && let Some(roster) = roster.as_deref_mut()
         && let Some((_, lead_pos)) = alive_positions
             .iter()

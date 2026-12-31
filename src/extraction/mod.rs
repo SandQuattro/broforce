@@ -159,6 +159,9 @@ pub struct ExtractionState {
     /// `LevelOverScreen.PlayerReadyFlag[0..4]`: which joined co-op players
     /// have pressed Fire on the `"AREA LIBERATED"` screen.
     pub ready_players: [bool; crate::coop::MAX_LOCAL_PLAYERS],
+    /// Player slots (`0..4`) that were hanging on the extraction helicopter
+    /// ladder when it took off (`HeroController.PlayerIsOnHelicopter`).
+    pub boarded_slots: [bool; crate::coop::MAX_LOCAL_PLAYERS],
 }
 
 impl ExtractionState {

@@ -800,6 +800,35 @@ pub const BRODOWN_ARENA: VersusArena = VersusArena {
     file: "levels/brodown_0.full",
 };
 
+/// All 5 official Race courses from `DefaultRace` (`GameMode.Race`).
+pub const RACE_COURSES: &[VersusArena] = &[
+    VersusArena {
+        id: "race_00",
+        display_name: "BOMBARDMENT RUN 1",
+        file: "levels/race_00.full",
+    },
+    VersusArena {
+        id: "race_01",
+        display_name: "FIRST RUN",
+        file: "levels/race_01.full",
+    },
+    VersusArena {
+        id: "race_02",
+        display_name: "HORIZONTAL SHORT 4",
+        file: "levels/race_02.full",
+    },
+    VersusArena {
+        id: "race_03",
+        display_name: "SECOND RUN",
+        file: "levels/race_03.full",
+    },
+    VersusArena {
+        id: "race_04",
+        display_name: "BOMBARDMENT RUN 2",
+        file: "levels/race_04.full",
+    },
+];
+
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BiomeTheme {

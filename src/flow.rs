@@ -28,7 +28,7 @@ use crate::hud::{spawn_hud, spawn_player_hud};
 use crate::intro::spawn_intro_for_level;
 use crate::level::{
     BiomeTheme, CampaignState, LevelData, LevelMeta, RestartPoint, load_brodown_arena,
-    load_mission_level, load_versus_arena,
+    load_mission_level, load_race_course, load_versus_arena,
 };
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, spawn_background};
 use crate::player::{
@@ -345,12 +345,20 @@ pub fn restart_level(
         .as_deref()
         .map_or(crate::versus::VersusKind::Off, |v| v.kind);
     let is_versus = !matches!(versus_kind, crate::versus::VersusKind::Off);
+    let uses_arena_spawns = state
+        .versus
+        .as_deref()
+        .is_some_and(crate::versus::VersusState::uses_arena_spawns);
     let mut level = match versus_kind {
         crate::versus::VersusKind::Deathmatch => {
             let idx = state.versus.as_deref().map_or(0, |v| v.arena_index);
             load_versus_arena(&root, idx)
         }
         crate::versus::VersusKind::BroDown => load_brodown_arena(&root),
+        crate::versus::VersusKind::Race => {
+            let idx = state.versus.as_deref().map_or(0, |v| v.arena_index);
+            load_race_course(&root, idx)
+        }
         crate::versus::VersusKind::Off => load_mission_level(&root, assets.campaign.index),
     };
     let again = died && level.triggers == assets.level.triggers;
@@ -493,7 +501,7 @@ pub fn restart_level(
         &assets.grid,
         &assets.level,
     );
-    if !is_versus {
+    if !uses_arena_spawns {
         spawn_intro_for_level(
             &mut commands,
             &assets.terrain_art,
@@ -532,7 +540,8 @@ pub fn restart_level(
         };
         let slot_sprites = PlayerSprites::load_for_slot(&root, &mut assets.images, &def, slot_u8);
         let slot_hud = HudSprites::load(&root, &mut assets.images, &def);
-        let spawn_override = is_versus.then(|| arena_spawns[slot_u8 as usize % arena_spawns.len()]);
+        let spawn_override =
+            uses_arena_spawns.then(|| arena_spawns[slot_u8 as usize % arena_spawns.len()]);
         spawn_player_for_slot(
             &mut commands,
             &slot_sprites,
@@ -540,7 +549,7 @@ pub fn restart_level(
             &def,
             PlayerSlot(slot_u8),
             spawn_override,
-            !is_versus,
+            !uses_arena_spawns,
         );
         spawn_player_hud(
             &mut commands,

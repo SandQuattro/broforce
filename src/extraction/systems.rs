@@ -126,6 +126,7 @@ pub fn update_extraction(
     hud: Option<Res<HudSprites>>,
     mut images: Option<ResMut<Assets<Image>>>,
     mut extraction: ResMut<ExtractionState>,
+    versus: Option<Res<crate::versus::VersusState>>,
     mut fail: ResMut<MissionFail>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
@@ -154,6 +155,11 @@ pub fn update_extraction(
     extraction.timer += dt;
     if let Some(wreck) = &mut extraction.wreck {
         wreck.y += WRECK_VIEW_SPEED * dt;
+    }
+    // In Versus / Race modes, `ScoreScreen` owns round completion instead of the
+    // Campaign `"AREA LIBERATED"` screen (`GameModeController.DetermineLevelOutcome`).
+    if versus.is_some_and(|v| v.is_active()) {
+        return;
     }
 
     // Spawn the `"AREA LIBERATED"` victory screen.

@@ -12,7 +12,6 @@ use crate::assets::{local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::coop::{CoopRoster, InputDevice, LocalInputSlots, MAX_LOCAL_PLAYERS};
 use crate::flow::MissionFail;
-use crate::level::VERSUS_ARENAS;
 use crate::menu::{GameScreen, MenuAssets};
 use crate::parallax::ParallaxCamera;
 
@@ -111,7 +110,12 @@ fn spawn_hero_select_ui(
     versus: &VersusState,
     roster: Option<&CoopRoster>,
 ) {
-    let arena_name = VERSUS_ARENAS[versus.arena_index % VERSUS_ARENAS.len()].display_name;
+    let arena_name = versus.current_arena_name();
+    let arena_prefix = if versus.kind == VersusKind::Race {
+        "NEXT COURSE"
+    } else {
+        "NEXT ARENA"
+    };
     commands.entity(cam).with_children(|p| {
         p.spawn((
             Sprite {
@@ -157,7 +161,7 @@ fn spawn_hero_select_ui(
             HeroSelectOverlay,
         ));
         p.spawn((
-            Text2d::new(format!("NEXT ARENA: {arena_name}")),
+            Text2d::new(format!("{arena_prefix}: {arena_name}")),
             TextFont {
                 font_size: FontSize::Px(16.0),
                 ..default()
@@ -472,7 +476,12 @@ pub fn update_hero_select(
         for (slot, dst) in versus.selected_bros.iter_mut().enumerate() {
             *dst = hs.selected_bro_id(slot);
         }
-        versus.reset_round(VersusKind::Deathmatch, joined_mask);
+        let target_kind = if versus.kind == VersusKind::Race {
+            VersusKind::Race
+        } else {
+            VersusKind::Deathmatch
+        };
+        versus.reset_round(target_kind, joined_mask);
         if let Some(r) = roster.as_deref_mut() {
             for (slot, &j) in joined_mask.iter().enumerate() {
                 if j {
