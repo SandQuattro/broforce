@@ -163,14 +163,14 @@ pub fn run_ammo_boxes(
         return;
     };
     let sheets = sprites.map(|s| s.ammo.clone()).unwrap_or_default();
-    let mut hero = hero.single_mut().ok().filter(|(_, _, intro, life)| {
-        !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
-    });
-    if !*debug_spawned && hero.is_some() {
+    if !*debug_spawned
+        && let Some((_, hero_tf, ..)) = hero.iter().find(|(_, _, intro, life)| {
+            !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
+        })
+    {
         let mut did = false;
         if let Ok(spec) = std::env::var("BF_SUPPLY")
             && let Some(drop) = SupplyDrop::from_env(&spec)
-            && let Some((_, hero_tf, ..)) = &hero
         {
             let at = feet_of(hero_tf, SPRITE_OFFSET_Y) + Vec2::new(24.0, 12.0);
             launch(&mut commands, &sheets, at, drop);
@@ -217,15 +217,21 @@ pub fn run_ammo_boxes(
             sprite.rect = Some(frame_rect(frame, 0, CELL));
         }
 
-        let Some((player, hero_tf, ..)) = &mut hero else {
-            continue;
-        };
-        let gap = (ammo.at - feet_of(hero_tf, SPRITE_OFFSET_Y)).abs();
-        if ammo.age <= DELAY || gap.max_element() >= REACH {
+        if ammo.age <= DELAY {
             continue;
         }
+        let Some((mut player, ..)) = hero.iter_mut().find(|(_, hero_tf, intro, life)| {
+            !intro.is_some_and(|i| i.pending)
+                && !life.is_some_and(|l| l.dead)
+                && (ammo.at - feet_of(hero_tf, SPRITE_OFFSET_Y))
+                    .abs()
+                    .max_element()
+                    < REACH
+        }) else {
+            continue;
+        };
         let collected = match ammo.drop {
-            SupplyDrop::Standard => refill(player, &bro.0, fb.buffs.as_deref_mut()),
+            SupplyDrop::Standard => refill(&mut player, &bro.0, fb.buffs.as_deref_mut()),
             SupplyDrop::Flex(power) => {
                 if let Some(b) = fb.buffs.as_deref_mut() {
                     b.flex.power = Some(power);

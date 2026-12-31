@@ -499,4 +499,136 @@ mod tests {
             "Once both P1 and P2 are dead with 0 lives, MissionFail must activate"
         );
     }
+
+    #[test]
+    fn p2_activates_checkpoint_and_updates_squad_spawn() {
+        use crate::doodads::{Checkpoint, update_checkpoints};
+        use crate::player::parachute::Parachute;
+        use std::time::Duration;
+
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| time.advance_by(Duration::from_millis(16)),
+                update_checkpoints,
+            )
+                .chain(),
+        );
+
+        let p1 = app
+            .world_mut()
+            .spawn((
+                PlayerSlot::P1,
+                Player::standing(Vec2::new(40.0, 64.0)),
+                PlayerLife::default(),
+                Parachute::default(),
+                Transform::from_xyz(40.0, 64.0 + SPRITE_OFFSET_Y, 0.0),
+            ))
+            .id();
+        app.world_mut().spawn((
+            PlayerSlot::P2,
+            Player::standing(Vec2::new(200.0, 64.0)),
+            PlayerLife::default(),
+            Parachute::default(),
+            Transform::from_xyz(200.0, 64.0 + SPRITE_OFFSET_Y, 0.0),
+        ));
+        let cp = app
+            .world_mut()
+            .spawn(Checkpoint {
+                cell: Vec2::new(200.0, 64.0),
+                is_final: false,
+                is_super: false,
+                drop: None,
+                activated: false,
+                rise: 0.0,
+                anim_time: 0.0,
+                flag: Entity::PLACEHOLDER,
+            })
+            .id();
+
+        app.update();
+
+        assert!(
+            app.world().get::<Checkpoint>(cp).unwrap().activated,
+            "P2 walking onto a checkpoint must activate it"
+        );
+        assert_eq!(
+            app.world().get::<Player>(p1).unwrap().spawn,
+            Vec2::new(208.0, 80.0),
+            "Activating a checkpoint updates P1's respawn point as well"
+        );
+    }
+
+    #[test]
+    fn enemy_bullet_kills_only_the_struck_coop_player() {
+        use crate::doodads::{EnemyBullet, update_enemy_bullets};
+        use crate::player::{EnemyExplosion, parachute::Parachute};
+        use crate::terrain::TerrainGrid;
+        use std::time::Duration;
+
+        let root = local_assets_dir();
+        if !root.join("levels/level1a.full").exists() {
+            return;
+        }
+        let level = crate::level::load_mission_level(&root, 0);
+        let grid = TerrainGrid::from_level(&level);
+        let p1_feet = Vec2::new(
+            level.spawn_tile.0 as f32 * TILE,
+            level.spawn_tile.1 as f32 * TILE,
+        );
+        let p2_feet = p1_feet + Vec2::new(48.0, 0.0);
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.add_message::<EnemyExplosion>();
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| time.advance_by(Duration::from_millis(16)),
+                update_enemy_bullets,
+            )
+                .chain(),
+        );
+
+        let p1 = app
+            .world_mut()
+            .spawn((
+                PlayerSlot::P1,
+                Player::standing(p1_feet),
+                PlayerLife::default(),
+                Parachute::default(),
+                Transform::from_xyz(p1_feet.x, p1_feet.y + SPRITE_OFFSET_Y, 0.0),
+            ))
+            .id();
+        let p2 = app
+            .world_mut()
+            .spawn((
+                PlayerSlot::P2,
+                Player::standing(p2_feet),
+                PlayerLife::default(),
+                Parachute::default(),
+                Transform::from_xyz(p2_feet.x, p2_feet.y + SPRITE_OFFSET_Y, 0.0),
+            ))
+            .id();
+        app.world_mut().spawn((
+            EnemyBullet {
+                vel: Vec2::new(-200.0, 0.0),
+                life: 1.0,
+            },
+            Transform::from_xyz(p2_feet.x + 2.0, p2_feet.y + 8.0, 0.0),
+        ));
+
+        app.update();
+
+        assert!(
+            !app.world().get::<PlayerLife>(p1).unwrap().dead,
+            "P1 standing away from the bullet stays alive"
+        );
+        assert!(
+            app.world().get::<PlayerLife>(p2).unwrap().dead,
+            "P2 struck by the enemy bullet dies"
+        );
+    }
 }

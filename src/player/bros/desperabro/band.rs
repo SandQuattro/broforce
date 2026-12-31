@@ -297,7 +297,7 @@ pub fn update_desperabro_band(
     };
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world_w = grid.world_size().x;
-    let hero_dead = player_q.single().ok().flatten().is_some_and(|l| l.dead);
+    let hero_dead = player_q.iter().next().flatten().is_some_and(|l| l.dead);
 
     let (spawn_req, serenade_end_pos, death_fight, hero_dance_pulse, roll_deflect) =
         if let Some(b) = env.fb.buffs.as_deref_mut() {

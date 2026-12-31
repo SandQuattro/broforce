@@ -522,7 +522,7 @@ pub fn draw_ziplines(
         return;
     };
     let ride = buffs.as_deref().and_then(|buffs| buffs.ride);
-    let hand = ride.zip(heroes.single().ok()).map(|(ride, (player, tf))| {
+    let hand = ride.zip(heroes.iter().next()).map(|(ride, (player, tf))| {
         let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
         let hand = feet + Vec2::new(4.0 * player.facing, 19.0);
         let is_bent = hand.y < ride.height();

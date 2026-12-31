@@ -192,7 +192,7 @@ pub fn update_tankbro_tank(
                 damage_ground_range(&mut grid, &mut env.fb, pos, size, BLAST_GROUND_DAMAGE);
                 let is_piloting =
                     (env.fb.buffs.as_deref()).is_some_and(|b| b.tank_bro.piloting.is_some());
-                if let Ok((mut hero, tf, .., mut life, mut chute)) = set.p2().single_mut()
+                if let Some((mut hero, tf, .., mut life, mut chute)) = set.p2().iter_mut().next()
                     && !is_piloting
                     && !life.as_deref().is_some_and(|l| l.dead || l.invuln > 0.0)
                 {
@@ -263,7 +263,7 @@ pub fn update_tankbro_tank(
     }
 
     // 2) Snapshot hero state (feet, alive) & TankBroState.
-    let hero_info: Option<(Vec2, bool)> = set.p2().single().ok().map(|(_, tf, _, _, life, _)| {
+    let hero_info: Option<(Vec2, bool)> = set.p2().iter().next().map(|(_, tf, _, _, life, _)| {
         (
             tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
             life.is_none_or(|l| !l.dead),
@@ -322,7 +322,7 @@ pub fn update_tankbro_tank(
                 b.tank_bro.pilot_time = 0.0;
                 b.tank_bro.smash = SmashState::default();
             }
-            if let Ok((mut player, mut ptf, mut body, vis, ..)) = set.p2().single_mut() {
+            if let Some((mut player, mut ptf, mut body, vis, ..)) = set.p2().iter_mut().next() {
                 player.vel = Vec2::ZERO;
                 player.facing = tank_facing;
                 player.grounded = true;
@@ -804,7 +804,7 @@ pub fn update_tankbro_tank(
             b.tank_bro.drive = TankInput::default();
             b.tank_bro.eject = None;
         }
-        if let Ok((mut player, mut ptf, mut body, vis, life, _)) = set.p2().single_mut() {
+        if let Some((mut player, mut ptf, mut body, vis, life, _)) = set.p2().iter_mut().next() {
             player.vel = eject_vel;
             player.grounded = false;
             ptf.translation.x = eject_feet.x;
@@ -821,7 +821,7 @@ pub fn update_tankbro_tank(
             *gv = Visibility::Inherited;
         }
     } else if let Some((tfeet, tfacing)) = sync_hero
-        && let Ok((mut player, mut ptf, mut body, vis, ..)) = set.p2().single_mut()
+        && let Some((mut player, mut ptf, mut body, vis, ..)) = set.p2().iter_mut().next()
     {
         player.facing = tfacing;
         player.vel = Vec2::ZERO;

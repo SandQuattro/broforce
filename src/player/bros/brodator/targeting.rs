@@ -78,7 +78,7 @@ pub fn update_brodator_targeting(
 
     let hero_info = {
         let pq = set.p0();
-        pq.single().ok().map(|(p, tf, life)| {
+        pq.iter().next().map(|(p, tf, life)| {
             (
                 tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
                 p.facing,
@@ -613,7 +613,7 @@ pub fn update_brodator_targeting(
         } else {
             false
         };
-        if refund && let Ok((mut player, _, _)) = set.p0().single_mut() {
+        if refund && let Some((mut player, _, _)) = set.p0().iter_mut().next() {
             player.special_ammo = player.special_ammo.saturating_add(1);
         }
         emit_sfx(&mut env.fb.sfx, Sfx::Electric);

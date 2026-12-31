@@ -662,8 +662,8 @@ pub(super) fn execute_action(
         },
         TriggerActionDef::TeleportBros { col, row, .. } => {
             let target = Vec2::new(col as f32 * TILE, row as f32 * TILE);
-            if let Ok((_, mut player, mut tf, _)) = player_q.single_mut() {
-                tf.translation.x = target.x;
+            for (idx, (_, mut player, mut tf, _)) in player_q.iter_mut().enumerate() {
+                tf.translation.x = target.x + idx as f32 * 8.0;
                 tf.translation.y = target.y + SPRITE_OFFSET_Y;
                 player.vel = Vec2::ZERO;
             }

@@ -356,8 +356,9 @@ pub fn update_sandworm(
     }
 
     if kill_hero
-        && let Ok((_, _, Some(mut life))) = player_q.single_mut()
-        && !life.dead
+        && let Some((_, _, Some(mut life))) = player_q
+            .iter_mut()
+            .find(|(_, _, life)| life.as_deref().is_some_and(|l| !l.dead))
     {
         life.dead = true;
         life.timer = 1.8;

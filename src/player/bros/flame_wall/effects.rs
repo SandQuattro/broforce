@@ -39,7 +39,7 @@ pub(super) fn bless_hero_in_puddle(
         ),
     >,
 ) {
-    let Ok((_, ptf, life)) = player_q.single() else {
+    let Some((_, ptf, life)) = player_q.iter().next() else {
         return;
     };
     if life.is_some_and(|l| l.dead) {
@@ -167,7 +167,7 @@ pub(super) fn apply_cell_effect(
                     mook.grounded = false;
                 }
             }
-            if let Ok((mut player, ptf, life)) = player_q.single_mut()
+            if let Some((mut player, ptf, life)) = player_q.iter_mut().next()
                 && !life.is_some_and(|l| l.dead)
             {
                 let pcenter = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 8.0);

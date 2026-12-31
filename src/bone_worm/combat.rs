@@ -162,29 +162,28 @@ pub fn bar_the_way(
     worms: Query<&BoneWorm>,
     mut heroes: Query<(&mut Transform, &mut Player)>,
 ) {
-    let Ok((mut tf, mut player)) = heroes.single_mut() else {
-        return;
-    };
-    let feet = feet_of(&tf, SPRITE_OFFSET_Y);
-    let middle = feet + Vec2::new(0.0, TERRAIN_HALF.y);
-    for worm in worms
-        .iter()
-        .filter(|worm| worm.enabled && worm.is_awake && worm.hp > 0)
-    {
-        for (at, _) in &worm.pose()[1..] {
-            let way = middle - at;
-            let depth = PIECE_HALF.y + TERRAIN_HALF.x - way.x.abs();
-            if depth <= 0.0 || way.y.abs() > PIECE_HALF.x + TERRAIN_HALF.y {
-                continue;
+    for (mut tf, mut player) in &mut heroes {
+        let feet = feet_of(&tf, SPRITE_OFFSET_Y);
+        let middle = feet + Vec2::new(0.0, TERRAIN_HALF.y);
+        for worm in worms
+            .iter()
+            .filter(|worm| worm.enabled && worm.is_awake && worm.hp > 0)
+        {
+            for (at, _) in &worm.pose()[1..] {
+                let way = middle - at;
+                let depth = PIECE_HALF.y + TERRAIN_HALF.x - way.x.abs();
+                if depth <= 0.0 || way.y.abs() > PIECE_HALF.x + TERRAIN_HALF.y {
+                    continue;
+                }
+                let side = way.x.signum();
+                let step = Vec2::new(side * depth, 0.0);
+                let (to, _, _) = move_and_collide(&grid, feet, TERRAIN_HALF, step);
+                tf.translation.x = to.x;
+                if player.vel.x * side < 0.0 {
+                    player.vel.x = 0.0;
+                }
+                break;
             }
-            let side = way.x.signum();
-            let step = Vec2::new(side * depth, 0.0);
-            let (to, _, _) = move_and_collide(&grid, feet, TERRAIN_HALF, step);
-            tf.translation.x = to.x;
-            if player.vel.x * side < 0.0 {
-                player.vel.x = 0.0;
-            }
-            break;
         }
     }
 }

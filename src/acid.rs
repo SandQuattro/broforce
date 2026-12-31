@@ -305,74 +305,74 @@ pub fn melt_heroes(
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     *washed -= dt;
-    let Ok((hero, mut acid, mut player, mut life, mut melee, tf, mut sprite, mut vis)) =
-        heroes.single_mut()
-    else {
-        return;
-    };
-    let feet = feet_of(tf, SPRITE_OFFSET_Y);
-    if acid.is_added() {
-        player.using_special = false;
-        player.special_thrown = false;
-        *melee = PlayerMelee::default();
-    }
-    let at_checkpoint = checkpoints.iter().any(|flag| {
-        (flag.cell - feet)
-            .abs()
-            .cmple(Vec2::splat(WASH_REACH))
-            .all()
-    });
-    let is_washed = !life.dead && *washed <= 0.0 && at_checkpoint;
-    if is_washed || bro.is_some_and(|bro| bro.is_changed()) {
+    let bro_changed = bro.is_some_and(|bro| bro.is_changed());
+    let sheets_ref = sheets.as_deref();
+    for (hero, mut acid, mut player, mut life, mut melee, tf, mut sprite, mut vis) in &mut heroes {
+        let feet = feet_of(tf, SPRITE_OFFSET_Y);
+        if acid.is_added() {
+            player.using_special = false;
+            player.special_thrown = false;
+            *melee = PlayerMelee::default();
+        }
+        let at_checkpoint = checkpoints.iter().any(|flag| {
+            (flag.cell - feet)
+                .abs()
+                .cmple(Vec2::splat(WASH_REACH))
+                .all()
+        });
+        let is_washed = !life.dead && *washed <= 0.0 && at_checkpoint;
+        if is_washed || bro_changed {
+            commands.entity(hero).remove::<Acid>();
+            if let Some(skins) = &skins {
+                sprite.image = skins.body.clone();
+            }
+            if is_washed {
+                *washed = WASH_PAUSE;
+                let drops = VfxEvent::Dots {
+                    color: SLIME,
+                    pos: feet + Vec2::new(player.vel.x.clamp(-12.0, 12.0), 8.0),
+                    spread: Vec2::splat(0.8),
+                    force: 60.0,
+                    vel: Vec2::new(player.vel.x * 0.5, 80.0),
+                    count: 101,
+                };
+                emit_vfx(&mut vfx, drops);
+            }
+            continue;
+        }
+
+        if !life.dead {
+            sprite.image = sheets_ref
+                .map(|s| s.bro_in_acid.clone())
+                .unwrap_or_default();
+            for mut gun in &mut guns {
+                *gun = Visibility::Hidden;
+            }
+            let on_ground = player.action != Action::Air;
+            let melts = acid.eats(dt, (feet, player.vel, on_ground), &mut vfx);
+            if !melts {
+                continue;
+            }
+        }
+
+        // `Melt`. A hit throws the bones about.
+        let is_hit = life.dead;
+        if !is_hit {
+            life.dead = true;
+            life.timer = RESPAWN_TIME;
+            life.hit_applied = false;
+        }
+        *vis = Visibility::Hidden;
         commands.entity(hero).remove::<Acid>();
         if let Some(skins) = &skins {
             sprite.image = skins.body.clone();
         }
-        if is_washed {
-            *washed = WASH_PAUSE;
-            let drops = VfxEvent::Dots {
-                color: SLIME,
-                pos: feet + Vec2::new(player.vel.x.clamp(-12.0, 12.0), 8.0),
-                spread: Vec2::splat(0.8),
-                force: 60.0,
-                vel: Vec2::new(player.vel.x * 0.5, 80.0),
-                count: 101,
-            };
-            emit_vfx(&mut vfx, drops);
-        }
-        return;
+        emit_sfx(&mut sfx, Sfx::Melt);
+        let blow = is_hit.then_some(Vec2::ZERO);
+        let place = (feet, player.facing);
+        let look = &gibs::MELTED_SOLDIER;
+        leave_remains(&mut commands, sheets_ref, look, place, Z_PLAYER, blow);
     }
-
-    let sheets = sheets.as_deref();
-    if !life.dead {
-        sprite.image = sheets.map(|s| s.bro_in_acid.clone()).unwrap_or_default();
-        for mut gun in &mut guns {
-            *gun = Visibility::Hidden;
-        }
-        let on_ground = player.action != Action::Air;
-        let melts = acid.eats(dt, (feet, player.vel, on_ground), &mut vfx);
-        if !melts {
-            return;
-        }
-    }
-
-    // `Melt`. A hit throws the bones about.
-    let is_hit = life.dead;
-    if !is_hit {
-        life.dead = true;
-        life.timer = RESPAWN_TIME;
-        life.hit_applied = false;
-    }
-    *vis = Visibility::Hidden;
-    commands.entity(hero).remove::<Acid>();
-    if let Some(skins) = &skins {
-        sprite.image = skins.body.clone();
-    }
-    emit_sfx(&mut sfx, Sfx::Melt);
-    let blow = is_hit.then_some(Vec2::ZERO);
-    let place = (feet, player.facing);
-    let look = &gibs::MELTED_SOLDIER;
-    leave_remains(&mut commands, sheets, look, place, Z_PLAYER, blow);
 }
 
 /// `CoverInAcidRPC` of a living enemy. No acid takes his health.

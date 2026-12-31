@@ -261,7 +261,7 @@ pub fn walk_hero(
     if cutscene.active {
         return;
     }
-    let (Some(walk), Ok((tf, hero))) = (rt.walk.as_mut(), heroes.single()) else {
+    let (Some(walk), Some((tf, hero))) = (rt.walk.as_mut(), heroes.iter().next()) else {
         return;
     };
     let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);

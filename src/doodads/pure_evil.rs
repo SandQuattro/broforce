@@ -218,11 +218,18 @@ pub fn update_pure_evil(
         1.0
     };
     let dt = time.delta_secs().clamp(0.0, 0.05) * slow;
-    let player_pos = player_q.single().ok().map(|tf| tf.translation.truncate());
+    let player_positions: Vec<Vec2> = player_q
+        .iter()
+        .map(|tf| tf.translation.truncate())
+        .collect();
     let view = cameras.single().ok();
     let floors = platforms.as_deref().map_or(&[][..], |all| &all.0);
     for (entity, mut evil, mut ai_opt, mut general_opt, acting, mut tf, mut sprite) in &mut evil_q {
         let mut feet = feet_of(&tf, SPRITE_OFFSET_Y);
+        let player_pos = player_positions.iter().copied().min_by(|a, b| {
+            a.distance_squared(feet)
+                .total_cmp(&b.distance_squared(feet))
+        });
         if let Some(general) = general_opt.as_deref_mut() {
             general.cooldown = (general.cooldown - dt).max(0.0);
         }

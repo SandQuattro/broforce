@@ -95,18 +95,21 @@ pub fn raise_undead(
     let dt = clock.step(&time);
     let boarded = clock.extraction.as_deref().is_some_and(|e| e.is_boarded());
     let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
-    let hero = hero.single().ok().and_then(|(tf, intro, life)| {
-        let away =
-            boarded || intro.is_some_and(|i| i.pending) || life.is_some_and(|life| life.dead);
-        (!away).then(|| feet_of(tf, SPRITE_OFFSET_Y))
-    });
+    let heroes: Vec<Vec2> = hero
+        .iter()
+        .filter_map(|(tf, intro, life)| {
+            let away =
+                boarded || intro.is_some_and(|i| i.pending) || life.is_some_and(|life| life.dead);
+            (!away).then(|| feet_of(tf, SPRITE_OFFSET_Y))
+        })
+        .collect();
     for (entity, mut undead, corpse, tf, mut sprite) in &mut bodies {
         if !corpse.grounded {
             continue;
         }
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         let size = MookKind::Regular.unit_size();
-        let near = hero.is_some_and(|hero| unit_in_reach(feet, REACH, hero, size));
+        let near = heroes.iter().any(|&h| unit_in_reach(feet, REACH, h, size));
         let Some(mut left) = undead.wakes.or_else(|| {
             let least = if hard { 0.4 } else { 1.0 };
             near.then(|| least + 0.5 * chance(feet.x + time.elapsed_secs()))

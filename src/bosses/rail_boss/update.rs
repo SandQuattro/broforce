@@ -241,7 +241,7 @@ pub fn update_rail_boss(
     let cam_pos = cam_tf.map(|t| t.translation.truncate());
     let cam_half = cam_tf.map_or(Vec2::new(220.0, 128.0), view_half);
 
-    let hero_feet = player_q.single().ok().and_then(|(tf, intro, life)| {
+    let hero_feet = player_q.iter().find_map(|(tf, intro, life)| {
         let waiting = intro.is_some_and(|i| i.pending);
         (!waiting && !life.dead)
             .then(|| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
@@ -282,12 +282,12 @@ pub fn update_rail_boss(
         if dy.abs() > f32::EPSILON {
             cells_dirty = true;
             boss.wheel_angle -= dy * 0.08;
-            // Carry player smoothly if standing on top of any intact boss ledge.
-            if let Ok((mut ptf, intro, life)) = player_q.single_mut() {
+            // Carry all players smoothly if standing on top of any intact boss ledge.
+            let colliders = boss.solid_colliders();
+            for (mut ptf, intro, life) in &mut player_q {
                 let waiting = intro.is_some_and(|i| i.pending);
                 if !waiting && !life.dead {
                     let feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-                    let colliders = boss.solid_colliders();
                     let riding = colliders.iter().any(|&(c, half)| {
                         let old_top = c.y - dy + half.y;
                         let new_top = c.y + half.y;

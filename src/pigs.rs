@@ -121,14 +121,13 @@ pub fn lay_backs(
     heroes: Query<&Transform, With<Player>>,
     mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
 ) {
-    let hero = heroes.single().ok();
     let mut is_over_pig = false;
     for (pig, tf, ex, body) in &pigs {
         let kind = ex.map(|ex| ex.kind).or(body.map(|body| body.kind));
         if kind == Some(MookKind::Pig) {
             let feet = feet_of(tf, MookKind::Pig.frame_dims().2);
             let back = Roofs::over(feet, &BACK);
-            is_over_pig |= hero.is_some_and(|hero| is_over(hero, &back));
+            is_over_pig |= heroes.iter().any(|hero| is_over(hero, &back));
             commands.entity(pig).try_insert(back);
         }
     }

@@ -46,11 +46,13 @@ pub fn debug_trigger_extraction(
     }
     if mode != "1"
         && extraction.phase == ExtractionPhase::Called
-        && let (Some(heli), Ok(mut hero)) = (helicopters.iter().next(), heroes.single_mut())
+        && let Some(heli) = helicopters.iter().next()
     {
         let feet = heli.translation.truncate() - Vec2::Y * 40.0;
-        hero.translation.x = feet.x;
-        hero.translation.y = feet.y + SPRITE_OFFSET_Y;
+        for mut hero in &mut heroes {
+            hero.translation.x = feet.x;
+            hero.translation.y = feet.y + SPRITE_OFFSET_Y;
+        }
     }
 }
 
@@ -128,10 +130,10 @@ pub fn update_extraction(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    if extraction.shield > 0.0
-        && let Ok(mut life) = lives.single_mut()
-    {
-        life.invuln = life.invuln.max(extraction.shield);
+    if extraction.shield > 0.0 {
+        for mut life in &mut lives {
+            life.invuln = life.invuln.max(extraction.shield);
+        }
         extraction.shield = 0.0;
     }
     if let Some(left) = &mut extraction.ends_in {

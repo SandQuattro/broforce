@@ -488,7 +488,7 @@ pub fn update_boondock_companions(
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     let elapsed = time.elapsed_secs();
 
-    let Ok((player, ptf, mut pbody, mut plife, pintro)) = player_q.single_mut() else {
+    let Some((player, ptf, mut pbody, mut plife, pintro)) = player_q.iter_mut().next() else {
         return;
     };
     if pintro.is_some_and(|i| i.pending) {

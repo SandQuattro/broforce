@@ -386,7 +386,6 @@ pub fn board_helicopters(
         end.flights += 1;
     }
     let only_triggers_win = level.as_deref().is_some_and(|l| l.meta.only_triggers_win);
-    let mut hero = heroes.single_mut().ok();
     for (mut heli, tf) in &mut helicopters {
         let at = tf.translation.truncate();
         if heli.health <= 0 && !heli.is_crashing() {
@@ -398,13 +397,16 @@ pub fn board_helicopters(
                     fake: false,
                 });
             }
-            if let (Some(_), Some((_, hero, _, life))) = (heli.rider.take(), &mut hero) {
-                hero.translation.z = Z_PLAYER;
-                if end.phase == ExtractionPhase::FakeRide {
-                    // `HeroController.DetachHeroFromHelicopter`: `SetInvulnerable(0.5f)`.
-                    if let Some(life) = life.as_deref_mut() {
+            if heli.rider.take().is_some() {
+                for (_, mut hero, _, mut life) in &mut heroes {
+                    hero.translation.z = Z_PLAYER;
+                    if end.phase == ExtractionPhase::FakeRide
+                        && let Some(life) = life.as_deref_mut()
+                    {
                         life.invuln = 0.5;
                     }
+                }
+                if end.phase == ExtractionPhase::FakeRide {
                     end.fall_off_fake();
                 } else {
                     end.fall_off();
@@ -414,24 +416,27 @@ pub fn board_helicopters(
                 end.view = Some(FlightView::Rises);
             }
         }
-        let Some((player, hero, intro, life)) = &mut hero else {
-            continue;
-        };
-        let is_away = intro.is_some_and(|i| i.pending) || life.as_deref().is_some_and(|l| l.dead);
-        let feet = feet_of(hero, SPRITE_OFFSET_Y);
         let top = heli.ladder_top(at);
-        let is_there = LADDER_ZONE.touches(feet - top, Vec2::ZERO);
-        if end.phase == ExtractionPhase::Called && !heli.is_crashing() && !is_away && is_there {
-            let side = if feet.x > at.x { 1.0 } else { -1.0 };
-            let seat = Vec2::new((at.x + side * SEAT).round(), feet.y.round());
-            player.facing = -side;
-            player.vel.y = 0.0;
-            heli.rider = Some(seat - top);
-            heli.leave(&grid, at);
-            if only_triggers_win || heli.fake {
-                end.fly_away_fake(feet);
-            } else {
-                end.fly_away(feet);
+        if end.phase == ExtractionPhase::Called && !heli.is_crashing() {
+            for (mut player, hero, intro, life) in &mut heroes {
+                let is_away =
+                    intro.is_some_and(|i| i.pending) || life.as_deref().is_some_and(|l| l.dead);
+                let feet = feet_of(&hero, SPRITE_OFFSET_Y);
+                let is_there = LADDER_ZONE.touches(feet - top, Vec2::ZERO);
+                if !is_away && is_there {
+                    let side = if feet.x > at.x { 1.0 } else { -1.0 };
+                    let seat = Vec2::new((at.x + side * SEAT).round(), feet.y.round());
+                    player.facing = -side;
+                    player.vel.y = 0.0;
+                    heli.rider = Some(seat - top);
+                    heli.leave(&grid, at);
+                    if only_triggers_win || heli.fake {
+                        end.fly_away_fake(feet);
+                    } else {
+                        end.fly_away(feet);
+                    }
+                    break;
+                }
             }
         }
     }
@@ -605,23 +610,35 @@ pub fn carry_hero(
     time: Res<Time>,
     mut end: ResMut<ExtractionState>,
     helicopters: Query<(&Helicopter, &Transform), Without<Player>>,
-    mut heroes: Query<(&Player, &mut Transform, &mut Sprite)>,
+    mut heroes: Query<(&Player, &mut Transform, &mut Sprite, Option<&PlayerLife>)>,
     mut guns: Query<&mut Visibility, With<GunVisual>>,
 ) {
-    let Ok((player, mut hero, mut sprite)) = heroes.single_mut() else {
-        return;
-    };
     for (heli, tf) in &helicopters {
         let Some(seat) = heli.rider else {
             continue;
         };
-        let feet = heli.ladder_top(tf.translation.truncate()) + seat;
-        hero.translation = (feet + Vec2::Y * SPRITE_OFFSET_Y).extend(Z_RIDER);
-        sprite.flip_x = player.facing < 0.0;
-        sprite.rect = Some(Rect::new(0.0, 5.0 * 32.0, 32.0, 6.0 * 32.0));
-        guns.iter_mut()
-            .for_each(|mut gun| *gun = Visibility::Hidden);
-        end.look_after(feet, time.delta_secs().clamp(0.0, 0.0334));
+        let base_feet = heli.ladder_top(tf.translation.truncate()) + seat;
+        let mut carried_any = false;
+        for (idx, (player, mut hero, mut sprite, life)) in heroes.iter_mut().enumerate() {
+            if life.is_some_and(|l| l.dead) {
+                continue;
+            }
+            let rung_offset = Vec2::new(
+                if idx % 2 == 0 { 0.0 } else { -seat.x * 2.0 },
+                -(idx as f32) * 10.0,
+            );
+            let feet = base_feet + rung_offset;
+            hero.translation =
+                (feet + Vec2::Y * SPRITE_OFFSET_Y).extend(Z_RIDER + idx as f32 * 0.05);
+            sprite.flip_x = player.facing < 0.0;
+            sprite.rect = Some(Rect::new(0.0, 5.0 * 32.0, 32.0, 6.0 * 32.0));
+            carried_any = true;
+        }
+        if carried_any {
+            guns.iter_mut()
+                .for_each(|mut gun| *gun = Visibility::Hidden);
+            end.look_after(base_feet, time.delta_secs().clamp(0.0, 0.0334));
+        }
     }
 }
 

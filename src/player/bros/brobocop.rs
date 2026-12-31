@@ -204,7 +204,7 @@ pub fn update_brobocop_targeting(
     let bro_ok = active_bro.as_deref().is_some_and(|a| a.0.id == 11);
     let player_info = {
         let pq = set.p0();
-        pq.single().ok().and_then(|(p, tf, life)| {
+        pq.iter().next().and_then(|(p, tf, life)| {
             if life.is_some_and(|l| l.dead) {
                 None
             } else {

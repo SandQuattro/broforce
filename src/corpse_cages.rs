@@ -273,10 +273,16 @@ pub fn strike_cages(
     let present = |intro: Option<&PlayerIntro>, life: Option<&PlayerLife>| {
         !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
     };
-    if let Ok((player, tf, intro, life)) = hero.single() {
-        let (stood, speed) = std::mem::replace(&mut *last, (player.grounded, player.vel.y));
-        let landed = player.grounded && !stood && speed < -50.0;
-        let holds_up = input.is_some_and(|i| i.jump_held || i.move_y > 0.0);
+    for (idx, (player, tf, intro, life)) in hero.iter().enumerate() {
+        let landed = if idx == 0 {
+            let (stood, speed) = std::mem::replace(&mut *last, (player.grounded, player.vel.y));
+            player.grounded && !stood && speed < -50.0
+        } else {
+            player.grounded && player.vel.y < -50.0
+        };
+        let holds_up = input
+            .as_deref()
+            .is_some_and(|i| i.jump_held || i.move_y > 0.0);
         let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
         let strained =
             |bounds| present(intro, life) && strains(bounds, player, feet, landed, holds_up);
@@ -475,7 +481,7 @@ pub fn update_cages(
                     let below = cage.pos - Vec2::new(0.0, 6.0);
                     let force = Vec2::new(0.0, speed);
                     spawn_strike(&mut commands, CRUSH, below, CRUSH_HALF, 18, 8, force);
-                    if let Ok((tf, intro, mut life)) = hero.single_mut() {
+                    for (tf, intro, mut life) in &mut hero {
                         let body = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y)
                             + Vec2::new(0.0, 9.5);
                         let reach = CRUSH_HALF + Vec2::new(7.5, 11.5);

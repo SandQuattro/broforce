@@ -81,13 +81,16 @@ pub fn update_triggers(
     rt.advance_time_slow(unscaled_dt);
     rt.advance_cameras(dt);
 
-    let player_feet = player_q.single().ok().and_then(|(_, _, tf, intro)| {
-        if intro.is_some_and(|i| i.pending) {
-            None
-        } else {
-            Some(tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
-        }
-    });
+    let player_positions: Vec<Vec2> = player_q
+        .iter()
+        .filter_map(|(_, _, tf, intro)| {
+            if intro.is_some_and(|i| i.pending) {
+                None
+            } else {
+                Some(tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
+            }
+        })
+        .collect();
     let cam = cam_q.single().ok().copied();
     let cam_pos = cam.map(|tf| tf.translation.truncate());
 
@@ -139,7 +142,7 @@ pub fn update_triggers(
         }
         let triggered = match &tr.kind {
             TriggerKind::EnemyDeath { .. } => unreachable!(),
-            TriggerKind::Area => player_feet.is_some_and(|feet| {
+            TriggerKind::Area => player_positions.iter().any(|&feet| {
                 let (min, max) = (tr.bottom_left, tr.upper_right);
                 let (col, row) = hero_cell(feet);
                 (min.0..=max.0).contains(&col) && (min.1..=max.1).contains(&row)

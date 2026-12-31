@@ -126,7 +126,7 @@ pub fn run_return_zones(
             sink.set_volume(Volume::Linear(volume.max(0.0) * scale));
         }
     }
-    let Ok((player, tf, life)) = heroes.single() else {
+    let Some((player, tf, life)) = heroes.iter().next() else {
         return;
     };
     // The zone goes away with him.

@@ -126,14 +126,15 @@ pub fn update_vehicles_and_bosses(
         .and_then(|b| b.tank_bro.piloting)
         .is_some();
     let hero_invuln = clock.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
-    let hero_feet = player_q
-        .single()
-        .ok()
+    let hero_positions: Vec<Vec2> = player_q
+        .iter()
         .filter(|(_, intro, life)| {
             !intro.is_some_and(|i| i.pending) && !life.as_deref().is_some_and(|l| l.dead)
         })
-        .map(|(tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
-    let mut rotor_kill_hero = false;
+        .map(|(tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
+        .collect();
+    let hero_feet = hero_positions.first().copied();
+    let mut rotor_kill_positions: Vec<Vec2> = Vec::new();
 
     // 1) Bullets & explosions vs `MookTruck` and `Terrorcopter`.
     for (be, mut bullet, btf) in &mut bullets {
@@ -334,14 +335,13 @@ pub fn update_vehicles_and_bosses(
             }
         }
 
-        // `RotorHitUnits`: overhead spinning blades kill hero on contact.
-        if let Some(hf) = hero_feet
-            && !piloted_tank
-            && !hero_invuln
-            && (hf.x - pos.x).abs() <= 20.0
-            && (hf.y + 10.0 - (pos.y + 32.0)).abs() <= 10.0
-        {
-            rotor_kill_hero = true;
+        // `RotorHitUnits`: overhead spinning blades kill any touched hero on contact.
+        if !piloted_tank && !hero_invuln {
+            for &hf in &hero_positions {
+                if (hf.x - pos.x).abs() <= 20.0 && (hf.y + 10.0 - (pos.y + 32.0)).abs() <= 10.0 {
+                    rotor_kill_positions.push(pos);
+                }
+            }
         }
 
         if !boss.alerted {
@@ -504,15 +504,23 @@ pub fn update_vehicles_and_bosses(
         }
     }
 
-    if rotor_kill_hero
-        && let Ok((_, intro, Some(mut life))) = player_q.single_mut()
-        && !intro.is_some_and(|i| i.pending)
-        && !life.dead
-        && life.invuln <= 0.0
-    {
-        life.dead = true;
-        life.timer = 1.8;
-        life.hit_applied = false;
+    for rotor_pos in rotor_kill_positions {
+        for (tf, intro, life) in &mut player_q {
+            if intro.is_some_and(|i| i.pending) {
+                continue;
+            }
+            let hf = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            if (hf.x - rotor_pos.x).abs() <= 22.0
+                && (hf.y + 10.0 - (rotor_pos.y + 32.0)).abs() <= 12.0
+                && let Some(mut life) = life
+                && !life.dead
+                && life.invuln <= 0.0
+            {
+                life.dead = true;
+                life.timer = 1.8;
+                life.hit_applied = false;
+            }
+        }
     }
 }
 

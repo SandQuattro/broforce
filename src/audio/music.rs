@@ -220,7 +220,7 @@ pub fn update_music(
         shows(GameScreen::Flight) || shows(GameScreen::Map) || shows(GameScreen::Credits);
     let near_boss = !on_menu
         && (kopter_q.iter().any(|k| !k.dead && k.alerted)
-            || player_q.single().ok().is_some_and(|ptf| {
+            || player_q.iter().any(|ptf| {
                 let feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
                 evil_q.iter().any(|(e, etf)| {
                     if !e.alive {

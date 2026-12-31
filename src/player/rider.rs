@@ -312,8 +312,8 @@ pub fn update_rider(
     {
         return;
     }
-    let (Some(buffs), Ok((player, hero_tf, intro, life))) =
-        (fb.buffs.as_deref_mut(), hero.single())
+    let (Some(buffs), Some((player, hero_tf, intro, life))) =
+        (fb.buffs.as_deref_mut(), hero.iter().next())
     else {
         return;
     };

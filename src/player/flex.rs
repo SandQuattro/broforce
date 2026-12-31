@@ -355,7 +355,7 @@ pub fn update_flex_teleport(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    let Ok((mut player, mut hero_tf, mut life)) = player_q.single_mut() else {
+    let Some((mut player, mut hero_tf, mut life)) = player_q.iter_mut().next() else {
         return;
     };
     let hero_feet = hero_tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;

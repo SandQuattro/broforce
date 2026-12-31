@@ -310,9 +310,12 @@ pub fn update_crushing_walls(
     }
 
     // 2) Initialize directions & handle destruction, movement, crushing, and neighbor wakeup.
-    let hero_feet = hero_q.single().ok().and_then(|(_, tf, intro, life)| {
-        (!intro.is_some_and(|i| i.pending) && !life.dead).then(|| feet_of(tf, SPRITE_OFFSET_Y))
-    });
+    let hero_positions: Vec<Vec2> = hero_q
+        .iter()
+        .filter(|(_, _, intro, life)| !intro.is_some_and(|i| i.pending) && !life.dead)
+        .map(|(_, tf, ..)| feet_of(tf, SPRITE_OFFSET_Y))
+        .collect();
+    let hero_feet = hero_positions.first().copied();
     let mut notify_cells: Vec<(i32, i32)> = Vec::new();
     let mut crush_zones: Vec<(Vec2, Vec2)> = Vec::new();
     let mut push_steps: Vec<(Vec2, Vec2, Vec2)> = Vec::new();
@@ -501,11 +504,11 @@ pub fn update_crushing_walls(
         }
     }
 
-    // 4) Push hero ahead of moving walls and crush hero/mooks caught against terrain.
-    if let Ok((_, mut htf, intro, life)) = hero_q.single_mut()
-        && !intro.is_some_and(|i| i.pending)
-        && !life.dead
-    {
+    // 4) Push heroes ahead of moving walls and crush heroes/mooks caught against terrain.
+    for (_, mut htf, intro, life) in &mut hero_q {
+        if intro.is_some_and(|i| i.pending) || life.dead {
+            continue;
+        }
         let mut feet = feet_of(&htf, SPRITE_OFFSET_Y);
         let hero_center = feet + Vec2::new(0.0, TERRAIN_HALF.y);
         for &(wcenter, whalf, step) in &push_steps {

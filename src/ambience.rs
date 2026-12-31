@@ -47,15 +47,19 @@ pub fn flap_flags(
 ) {
     const REACH: f32 = 128.0;
     let scale = settings.map_or(1.0, |settings| settings.volume_scale());
-    let Ok(hero) = heroes.single() else {
+    let hero_positions: Vec<Vec2> = heroes.iter().map(|h| h.translation.truncate()).collect();
+    if hero_positions.is_empty() {
         return;
-    };
+    }
     for (entity, flag, sink, is_playing) in &mut flags {
         if !flag.activated {
             continue;
         }
         let loudest = if flag.is_super { 0.7 } else { 0.25 };
-        let away = hero.translation.truncate().distance(flag.cell);
+        let away = hero_positions
+            .iter()
+            .map(|p| p.distance(flag.cell))
+            .fold(f32::INFINITY, f32::min);
         let volume = Volume::Linear((1.0 - away / REACH).max(0.0) * loudest * scale);
         if let Some(mut sink) = sink {
             sink.set_volume(volume);

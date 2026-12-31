@@ -102,7 +102,7 @@ pub fn update_alien_turrets(
             away.cmple(view_half(cam) + margin).all()
         })
     };
-    let mut hero = hero_q.single_mut().ok().filter(|(_, _, intro, life)| {
+    let mut hero = hero_q.iter_mut().find(|(_, _, intro, life)| {
         !intro.is_some_and(|i| i.pending) && !life.as_ref().is_some_and(|l| l.dead)
     });
     let hero_feet = hero

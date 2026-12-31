@@ -488,17 +488,23 @@ pub fn update_mooks(
         .buffs
         .as_deref()
         .is_some_and(|b| b.deflect_timer > 0.0);
-    if !boarded
-        && !stealthed
-        && let Ok((tf, intro, life)) = player_q.single()
-        && !intro.is_some_and(|i| i.pending)
-        && !life.is_some_and(|l| l.dead)
-    {
-        let hf = feet_of(tf, SPRITE_OFFSET_Y);
-        targets.push(hf);
-        hero_feet = Some(hf);
+    let mut alive_hero_count = 0usize;
+    let mut total_hero_count = 0usize;
+    for (tf, intro, life) in &player_q {
+        total_hero_count += 1;
+        if intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead) {
+            continue;
+        }
+        alive_hero_count += 1;
+        if !boarded && !stealthed {
+            let hf = feet_of(tf, SPRITE_OFFSET_Y);
+            targets.push(hf);
+            if hero_feet.is_none() {
+                hero_feet = Some(hf);
+            }
+        }
     }
-    let is_dead = (player_q.single()).is_ok_and(|(_, _, life)| life.is_some_and(|life| life.dead));
+    let is_dead = total_hero_count > 0 && alive_hero_count == 0;
     if is_dead && !mourning.was_dead {
         for (_, mook, mut extra, tf, ..) in &mut mook_q {
             if let Some(ex) = extra.as_deref_mut().filter(|_| mook.alive)
@@ -514,7 +520,7 @@ pub fn update_mooks(
     }
     mourning.was_dead = is_dead;
     let is_hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
-    let mut hero_melee_hit = false;
+    let mut melee_hit_positions: Vec<Vec2> = Vec::new();
     let mut rider_melee_hit = None;
     let rider_feet = riders
         .single()
@@ -620,7 +626,11 @@ pub fn update_mooks(
             continue;
         };
         if decision.hero_melee_hit {
-            hero_melee_hit = true;
+            let off_y = extra
+                .as_deref()
+                .map_or(SPRITE_OFFSET_Y, |e| e.kind.frame_dims().2);
+            let mook_pos = feet_of(tf.as_ref(), off_y);
+            melee_hit_positions.push(mook_pos);
         }
         if let Some(force) = decision.rider_melee_hit {
             rider_melee_hit = Some(force);
@@ -699,15 +709,23 @@ pub fn update_mooks(
     {
         back.kill(force);
     }
-    if hero_melee_hit
-        && let Ok((_, intro, Some(mut life))) = player_q.single_mut()
-        && !intro.is_some_and(|i| i.pending)
-        && !life.dead
-        && life.invuln <= 0.0
-    {
-        life.dead = true;
-        life.timer = 1.8;
-        life.hit_applied = false;
+    for hit_pos in melee_hit_positions {
+        let victim = player_q
+            .iter_mut()
+            .filter(|(_, intro, life)| {
+                !intro.is_some_and(|i| i.pending)
+                    && life.as_deref().is_some_and(|l| !l.dead && l.invuln <= 0.0)
+            })
+            .min_by(|(a, ..), (b, ..)| {
+                let da = feet_of(a, SPRITE_OFFSET_Y).distance_squared(hit_pos);
+                let db = feet_of(b, SPRITE_OFFSET_Y).distance_squared(hit_pos);
+                da.total_cmp(&db)
+            });
+        if let Some((_, _, Some(mut life))) = victim {
+            life.dead = true;
+            life.timer = 1.8;
+            life.hit_applied = false;
+        }
     }
 
     // `Parachute.Update`: never allow an orphaned canopy to hang in midair after
