@@ -33,11 +33,13 @@ use crate::flow::MissionFail;
 const WORLD_W: f32 = 454.0;
 const WORLD_H: f32 = 260.0;
 const SHADOW_TILE_W: f32 = 512.0;
-const MAIN_MENU_ITEMS: usize = 10;
+const MAIN_MENU_ITEMS: usize = 11;
 
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GameScreen {
     MainMenu,
+    /// Online Multiplayer (LAN / Direct-IP UDP) host & browser screen.
+    Online,
     /// Local 1–4 player co-op / versus join lobby (`JoinScreen.cs`).
     Join,
     /// Local 2–4 player Versus bro selection (`HeroSelectController.cs`).
@@ -59,6 +61,9 @@ pub fn initial_game_screen() -> GameScreen {
     if std::env::var_os("BF_MAP").is_some() {
         return GameScreen::Map;
     }
+    if std::env::var_os("BF_ONLINE").is_some() {
+        return GameScreen::Online;
+    }
     if std::env::var_os("BF_JOIN").is_some() {
         return GameScreen::Join;
     }
@@ -79,6 +84,8 @@ pub fn initial_game_screen() -> GameScreen {
         "BF_BOSS_RUSH",
         "BF_VERSUS",
         "BF_RACE",
+        "BF_NET_HOST",
+        "BF_NET_JOIN",
         "BF_CAM",
         "BF_BLAST",
         "BF_KILL_AT",

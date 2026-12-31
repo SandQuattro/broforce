@@ -85,6 +85,7 @@ mod melter;
 mod menu;
 mod mook_doors;
 mod mouth_pipes;
+mod net;
 mod parallax;
 mod pathing;
 mod pigs;

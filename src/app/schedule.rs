@@ -102,6 +102,10 @@ use crate::mook_doors::{run_alien_doors, send_mooks_out, walk_out};
 use crate::mouth_pipes::{
     blow_up_pipes, carry_loads, feed_mouths, show_bulges, show_mouths, strike_mouths,
 };
+use crate::net::{
+    NetSession, net_apply_inputs, net_client_apply, net_host_broadcast, net_poll_and_dispatch,
+    not_net_client, update_net_chat_hud, update_online_menu,
+};
 use crate::parallax::{change_backdrops, light_clouds, update_parallax_layers};
 use crate::pigs::{fall_on_others, lay_backs, scare_pigs};
 use crate::player::bros::return_zone::{run_return_zones, turn_shots};
@@ -163,17 +167,22 @@ pub(super) fn register_update_systems(app: &mut App) {
     app.add_systems(
         Update,
         (
+            net_poll_and_dispatch,
             update_menu_and_pause,
+            update_online_menu,
             update_join_screen,
             update_hero_select,
             update_versus_score_screen,
+            update_net_chat_hud,
             take_off,
             enter_credits,
             restart_level,
             reveal,
+            (read_player_input, net_apply_inputs)
+                .chain()
+                .run_if(is_playing),
             (
                 (
-                    read_player_input,
                     handle_coop_drop_in,
                     cycle_bro,
                     update_rescue,
@@ -546,7 +555,24 @@ pub(super) fn register_update_systems(app: &mut App) {
                     .chain(),
             )
                 .chain()
-                .run_if(is_playing),
+                .run_if(is_playing)
+                .run_if(not_net_client),
+            net_host_broadcast.run_if(is_playing),
+            (
+                (drive_hero_truck, update_intro).chain(),
+                net_client_apply,
+                apply_bro_switch,
+                update_player_bubble,
+                rebuild_terrain,
+                update_hud_pips,
+                update_hud_avatar,
+                update_parallax_layers,
+                update_weather,
+                update_vfx,
+            )
+                .chain()
+                .run_if(is_playing)
+                .run_if(|net: Option<Res<NetSession>>| net.is_some_and(|n| n.is_client())),
             (
                 fly,
                 update_parallax_layers,

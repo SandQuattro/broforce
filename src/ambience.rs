@@ -104,7 +104,7 @@ pub fn play_ambience(
     let on_menu = screen.is_some_and(|screen| {
         matches!(
             *screen,
-            GameScreen::MainMenu | GameScreen::Join | GameScreen::HeroSelect
+            GameScreen::MainMenu | GameScreen::Join | GameScreen::HeroSelect | GameScreen::Online
         )
     });
     let wanted = weather.ambience.filter(|_| !on_menu);
