@@ -190,7 +190,10 @@ pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits, spares_doodads}
 pub use buffs::ActiveSpecialBuffs;
 pub use camera::{follow_camera, update_player_bubble};
 pub use flex::{FlexPower, update_flex_teleport};
-pub use lifecycle::{apply_bro_switch, cycle_bro, next_bro_def, spawn_player, update_player_life};
+pub use lifecycle::{
+    apply_bro_switch, cycle_bro, next_bro_def, spawn_player, spawn_player_for_slot,
+    update_player_life,
+};
 pub use rider::update_rider;
 pub use specials::Grenade;
 pub use specials::{

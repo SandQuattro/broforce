@@ -17,6 +17,9 @@ use crate::blows::DoodadBlow;
 use crate::boss_cutscene::{BossCard, EvilFlagMaterial};
 use crate::bosses::PilotedMech;
 use crate::brotality::Brotality;
+use crate::coop::{
+    CoopArt, CoopInputs, CoopPendingSwitches, CoopReviveQueue, CoopRoster, LocalInputSlots,
+};
 use crate::countdown::Countdown;
 use crate::credits::Credits;
 use crate::doodads::BlindPulse;
@@ -99,6 +102,12 @@ pub fn run() {
         WorldMapPlugin,
     ))
     .init_resource::<PlayerInput>()
+    .init_resource::<LocalInputSlots>()
+    .init_resource::<CoopInputs<PlayerInput>>()
+    .init_resource::<CoopRoster>()
+    .init_resource::<CoopArt>()
+    .init_resource::<CoopPendingSwitches>()
+    .init_resource::<CoopReviveQueue>()
     .init_resource::<OneWayPlatforms>()
     .init_resource::<RestartPoint>()
     .init_resource::<Countdown>()

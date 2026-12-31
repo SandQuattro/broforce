@@ -32,6 +32,7 @@ mod brotality;
 mod cars;
 mod chains;
 mod climbers;
+mod coop;
 mod corpse_cages;
 mod countdown;
 mod credits;

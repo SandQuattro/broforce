@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use crate::assets::{local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::audio::Sfx;
 use crate::cars::throw_ashes_car;
+use crate::coop::PlayerSlot;
 use crate::doodads::DoodadSprites;
 use crate::enter_portal::EnterPortal;
 use crate::extraction::ExtractionState;
@@ -48,6 +49,7 @@ pub fn update_intro(
     mut set: ParamSet<(
         Query<&mut HeroTruck>,
         Query<(
+            Option<&PlayerSlot>,
             &mut PlayerIntro,
             &mut Player,
             &mut Transform,
@@ -125,45 +127,43 @@ pub fn update_intro(
 
     if let Some(truck) = release {
         let bump = next_unit(&mut time.elapsed().subsec_nanos()) * 70.0;
-        {
-            let mut player_q = set.p1();
-            let Ok((mut intro, mut player, mut tf, mut vis, life)) = player_q.single_mut() else {
-                return;
-            };
-            if intro.pending {
-                intro.pending = false;
-                if let Some(mut life) = life {
-                    life.invuln = START_SAFE;
-                }
-                let custom_spawn = std::env::var("BF_SPAWN_AT").ok().and_then(|s| {
-                    let (sx, sy) = s.split_once(',')?;
-                    Some((
-                        sx.trim().parse::<f32>().ok()?,
-                        sy.trim().parse::<f32>().ok()?,
-                    ))
-                });
-                if let Some((sx, sy)) = custom_spawn {
-                    player.vel = Vec2::ZERO;
-                    tf.translation.x = sx;
-                    tf.translation.y = sy + SPRITE_OFFSET_Y;
-                } else {
-                    player.vel = Vec2::new(60.0, 360.0 + bump);
-                    // The truck may have fallen out of the level.
-                    let y = if truck.y < 0.0 { 64.0 } else { truck.y + 24.0 };
-                    tf.translation.x = truck.x + 16.0;
-                    tf.translation.y = y + SPRITE_OFFSET_Y;
-                }
-                if truck.y >= 0.0 {
-                    player.spawn = truck + Vec2::new(32.0, 16.0);
-                }
-                player.grounded = false;
-                player.ducking = false;
-                player.on_ladder = false;
-                player.wall_dir = 0;
-                player.action = Action::Air;
-                player.facing = 1.0;
-                *vis = Visibility::Inherited;
+        let custom_spawn = std::env::var("BF_SPAWN_AT").ok().and_then(|s| {
+            let (sx, sy) = s.split_once(',')?;
+            Some((
+                sx.trim().parse::<f32>().ok()?,
+                sy.trim().parse::<f32>().ok()?,
+            ))
+        });
+        for (slot, mut intro, mut player, mut tf, mut vis, life) in &mut set.p1() {
+            if !intro.pending {
+                continue;
             }
+            let idx = slot.copied().unwrap_or(PlayerSlot::P1).0 as f32;
+            intro.pending = false;
+            if let Some(mut life) = life {
+                life.invuln = START_SAFE;
+            }
+            if let Some((sx, sy)) = custom_spawn {
+                player.vel = Vec2::ZERO;
+                tf.translation.x = sx + idx * 14.0;
+                tf.translation.y = sy + SPRITE_OFFSET_Y;
+            } else {
+                player.vel = Vec2::new(60.0 + idx * 22.0, 360.0 + bump + idx * 15.0);
+                // The truck may have fallen out of the level.
+                let y = if truck.y < 0.0 { 64.0 } else { truck.y + 24.0 };
+                tf.translation.x = truck.x + 16.0 - idx * 8.0;
+                tf.translation.y = y + SPRITE_OFFSET_Y;
+            }
+            if truck.y >= 0.0 {
+                player.spawn = truck + Vec2::new(32.0 + idx * 10.0, 16.0);
+            }
+            player.grounded = false;
+            player.ducking = false;
+            player.on_ladder = false;
+            player.wall_dir = 0;
+            player.action = Action::Air;
+            player.facing = 1.0;
+            *vis = Visibility::Inherited;
         }
         for mut bubble in &mut set.p2() {
             *bubble = PlayerBubble::default();
@@ -249,6 +249,7 @@ pub fn update_heli_and_portal_intro(
     >,
     at_once_q: Query<(Entity, &AtOnce)>,
     mut player_q: Query<(
+        Option<&PlayerSlot>,
         &mut PlayerIntro,
         &mut Player,
         &mut Transform,
@@ -467,27 +468,29 @@ pub fn update_heli_and_portal_intro(
     }
 
     if let Some((rpos, rvel)) = release {
-        if let Ok((mut intro, mut player, mut tf, mut vis, life)) = player_q.single_mut()
-            && intro.pending
-        {
+        let custom_spawn = std::env::var("BF_SPAWN_AT").ok().and_then(|s| {
+            let (sx, sy) = s.split_once(',')?;
+            Some((
+                sx.trim().parse::<f32>().ok()?,
+                sy.trim().parse::<f32>().ok()?,
+            ))
+        });
+        for (slot, mut intro, mut player, mut tf, mut vis, life) in &mut player_q {
+            if !intro.pending {
+                continue;
+            }
+            let idx = slot.copied().unwrap_or(PlayerSlot::P1).0 as f32;
             intro.pending = false;
             if let Some(mut life) = life {
                 life.invuln = START_SAFE;
             }
-            let custom_spawn = std::env::var("BF_SPAWN_AT").ok().and_then(|s| {
-                let (sx, sy) = s.split_once(',')?;
-                Some((
-                    sx.trim().parse::<f32>().ok()?,
-                    sy.trim().parse::<f32>().ok()?,
-                ))
-            });
             if let Some((sx, sy)) = custom_spawn {
                 player.vel = Vec2::ZERO;
-                tf.translation.x = sx;
+                tf.translation.x = sx + idx * 14.0;
                 tf.translation.y = sy + SPRITE_OFFSET_Y;
             } else {
-                player.vel = rvel;
-                tf.translation.x = rpos.x;
+                player.vel = rvel + Vec2::new(idx * 18.0, idx * 12.0);
+                tf.translation.x = rpos.x + idx * 10.0;
                 tf.translation.y = rpos.y + SPRITE_OFFSET_Y;
             }
             player.grounded = false;

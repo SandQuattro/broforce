@@ -32,6 +32,7 @@ use crate::bosses::{
 };
 use crate::brotality::run_brotality;
 use crate::cars::run_cars;
+use crate::coop::handle_coop_drop_in;
 use crate::corpse_cages::{strike_cages, update_cages};
 use crate::countdown::{run_countdown, run_info_bar};
 use crate::credits::{enter_credits, is_credits, run_credits};
@@ -166,6 +167,7 @@ pub(super) fn register_update_systems(app: &mut App) {
             (
                 (
                     read_player_input,
+                    handle_coop_drop_in,
                     cycle_bro,
                     update_rescue,
                     start_boss_cutscene,

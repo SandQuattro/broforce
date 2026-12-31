@@ -5,7 +5,10 @@
 //! standard gamepad sticks/D-pad/face buttons and `R` respawn.
 
 use bevy::prelude::*;
-use platformer_core::input::{GamepadSample, STICK_DEADZONE, axis_pair, sample_gamepad};
+use platformer_core::input::{
+    CoopInputs, GamepadSample, InputDevice, LocalInputSlots, MAX_LOCAL_PLAYERS, STICK_DEADZONE,
+    axis_pair, sample_gamepad,
+};
 
 use crate::save::{ControlAction, GameSettings, KeyBindings};
 
@@ -57,36 +60,64 @@ pub struct AutoInputState {
     melee_done: bool,
 }
 
-/// Merges keyboard, mouse, and connected gamepad state into [`PlayerInput`].
+/// Merges keyboard, mouse, and connected gamepad state into [`PlayerInput`]
+/// (slot 0) and [`CoopInputs<PlayerInput>`] (all 1–4 local player slots).
+#[allow(clippy::too_many_arguments)]
 pub fn read_player_input(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
-    gamepads: Query<&Gamepad>,
+    gamepads: Query<(Entity, &Gamepad)>,
     settings: Option<Res<GameSettings>>,
+    slots: Option<Res<LocalInputSlots>>,
+    mut coop_out: Option<ResMut<CoopInputs<PlayerInput>>>,
     mut out: ResMut<PlayerInput>,
     mut auto_state: Local<AutoInputState>,
 ) {
     let bindings = settings.as_deref().map(|s| s.keys).unwrap_or_default();
-    *out = sample_input_with_bindings(&keys, &mouse, gamepads.iter(), &bindings);
+    let active_slots = slots
+        .as_deref()
+        .cloned()
+        .unwrap_or_else(LocalInputSlots::single_player);
+    let mut per_slot = [PlayerInput::default(); MAX_LOCAL_PLAYERS];
+    for (idx, slot_out) in per_slot.iter_mut().enumerate() {
+        *slot_out = match active_slots.device_for(idx) {
+            Some(InputDevice::KeyboardAndAnyGamepad) => sample_input_with_bindings(
+                &keys,
+                &mouse,
+                gamepads.iter().map(|(_, pad)| pad),
+                &bindings,
+            ),
+            Some(InputDevice::Keyboard(0)) => sample_p1_keyboard_only(&keys, &mouse, &bindings),
+            Some(InputDevice::Keyboard(1)) => sample_p2_keyboard(&keys),
+            Some(InputDevice::Keyboard(_)) => PlayerInput::default(),
+            Some(InputDevice::Gamepad(entity)) => gamepads
+                .get(entity)
+                .map(|(_, pad)| sample_single_gamepad(pad))
+                .unwrap_or_default(),
+            None => PlayerInput::default(),
+        };
+    }
+
     let dt = time.delta_secs();
+    let p1 = &mut per_slot[0];
     if let Ok(mode) = std::env::var("BF_AUTO_FIRE") {
         if mode == "tap" {
             auto_state.fire_elapsed += dt;
             let held =
                 auto_state.fire_elapsed >= 1.5 && ((auto_state.fire_elapsed - 1.5) % 0.60) < 0.25;
             if held {
-                out.fire_held = true;
+                p1.fire_held = true;
                 if !auto_state.fire_was_held {
-                    out.fire_just_pressed = true;
+                    p1.fire_just_pressed = true;
                 }
             }
             auto_state.fire_was_held = held;
         } else {
             auto_state.fire_frames += 1;
-            out.fire_held = true;
+            p1.fire_held = true;
             if auto_state.fire_frames == 1 {
-                out.fire_just_pressed = true;
+                p1.fire_just_pressed = true;
             }
         }
     }
@@ -94,19 +125,128 @@ pub fn read_player_input(
         auto_state.special_elapsed += dt;
         if auto_state.special_elapsed >= 1.05 {
             auto_state.special_done = true;
-            out.special_just_pressed = true;
-            out.special_held = true;
+            p1.special_just_pressed = true;
+            p1.special_held = true;
         }
     }
     if let Ok(mode) = std::env::var("BF_AUTO_MELEE") {
-        out.melee_held |= auto_state.melee_done && mode == "hold";
+        p1.melee_held |= auto_state.melee_done && mode == "hold";
         auto_state.melee_elapsed += dt;
         // A number is the time of the press.
         if !auto_state.melee_done && auto_state.melee_elapsed >= mode.parse().unwrap_or(1.05) {
             auto_state.melee_done = true;
-            out.melee_just_pressed = true;
-            out.melee_held = true;
+            p1.melee_just_pressed = true;
+            p1.melee_held = true;
         }
+    }
+
+    *out = per_slot[0];
+    if let Some(coop) = coop_out.as_deref_mut() {
+        coop.slots = per_slot;
+    }
+}
+
+/// Strict P1 keyboard + mouse sampler used during split-keyboard co-op so
+/// P2's `WASD` / `T` / `Y` / `U` / `I` keys never trigger P1 actions.
+pub fn sample_p1_keyboard_only(
+    keys: &ButtonInput<KeyCode>,
+    mouse: &ButtonInput<MouseButton>,
+    bindings: &KeyBindings,
+) -> PlayerInput {
+    let left = keys.pressed(bindings.left);
+    let right = keys.pressed(bindings.right);
+    let up = keys.pressed(bindings.up);
+    let down = keys.pressed(bindings.down);
+    let up_just_pressed = keys.just_pressed(bindings.up);
+    let jump_button_just_pressed = keys.just_pressed(bindings.jump)
+        || (bindings.is_default(ControlAction::Jump)
+            && !bindings.is_primary_bound(KeyCode::KeyC)
+            && keys.just_pressed(KeyCode::KeyC));
+    let jump_just_pressed = jump_button_just_pressed || up_just_pressed;
+    let jump_held = keys.pressed(bindings.jump)
+        || up
+        || (bindings.is_default(ControlAction::Jump)
+            && !bindings.is_primary_bound(KeyCode::KeyC)
+            && keys.pressed(KeyCode::KeyC));
+    let fire_held = keys.pressed(bindings.fire) || mouse.pressed(MouseButton::Left);
+    let fire_just_pressed =
+        keys.just_pressed(bindings.fire) || mouse.just_pressed(MouseButton::Left);
+    let melee_held = keys.pressed(bindings.melee) || mouse.pressed(MouseButton::Right);
+    let melee_just_pressed =
+        keys.just_pressed(bindings.melee) || mouse.just_pressed(MouseButton::Right);
+    let dash_held =
+        keys.pressed(KeyCode::ShiftLeft) && !bindings.is_primary_bound(KeyCode::ShiftLeft);
+    let flex_free = !bindings.is_primary_bound(KeyCode::KeyG);
+    PlayerInput {
+        move_x: axis_pair(left, right),
+        move_y: axis_pair(down, up),
+        jump_just_pressed,
+        jump_button_just_pressed,
+        jump_held,
+        fire_held,
+        fire_just_pressed,
+        respawn_just_pressed: keys.just_pressed(bindings.respawn),
+        cycle_bro_just_pressed: keys.just_pressed(KeyCode::Tab),
+        special_just_pressed: keys.just_pressed(bindings.special),
+        special_held: keys.pressed(bindings.special),
+        melee_just_pressed,
+        melee_held,
+        dash_held,
+        flex_held: flex_free && keys.pressed(KeyCode::KeyG),
+        flex_just_pressed: flex_free && keys.just_pressed(KeyCode::KeyG),
+    }
+}
+
+/// Original Broforce P2 split-keyboard layout (`PlayerOptions.ResetToDefault`):
+/// `WASD` move, `W`/`E` jump, `T` fire, `Y` special, `U` melee, `I` flex, `RShift` sprint.
+pub fn sample_p2_keyboard(keys: &ButtonInput<KeyCode>) -> PlayerInput {
+    let left = keys.pressed(KeyCode::KeyA);
+    let right = keys.pressed(KeyCode::KeyD);
+    let up = keys.pressed(KeyCode::KeyW);
+    let down = keys.pressed(KeyCode::KeyS);
+    let jump_button_just_pressed = keys.just_pressed(KeyCode::KeyE);
+    let jump_just_pressed = jump_button_just_pressed || keys.just_pressed(KeyCode::KeyW);
+    let jump_held = up || keys.pressed(KeyCode::KeyE);
+    PlayerInput {
+        move_x: axis_pair(left, right),
+        move_y: axis_pair(down, up),
+        jump_just_pressed,
+        jump_button_just_pressed,
+        jump_held,
+        fire_held: keys.pressed(KeyCode::KeyT),
+        fire_just_pressed: keys.just_pressed(KeyCode::KeyT),
+        respawn_just_pressed: false,
+        cycle_bro_just_pressed: false,
+        special_just_pressed: keys.just_pressed(KeyCode::KeyY),
+        special_held: keys.pressed(KeyCode::KeyY),
+        melee_just_pressed: keys.just_pressed(KeyCode::KeyU),
+        melee_held: keys.pressed(KeyCode::KeyU),
+        dash_held: keys.pressed(KeyCode::ShiftRight),
+        flex_held: keys.pressed(KeyCode::KeyI),
+        flex_just_pressed: keys.just_pressed(KeyCode::KeyI),
+    }
+}
+
+/// Samples a single dedicated gamepad for one co-op slot.
+pub fn sample_single_gamepad(pad: &Gamepad) -> PlayerInput {
+    let sample = sample_gamepad(pad, STICK_DEADZONE);
+    PlayerInput {
+        move_x: axis_pair(sample.left, sample.right),
+        move_y: axis_pair(sample.down, sample.up),
+        jump_just_pressed: sample.south.just_pressed,
+        jump_button_just_pressed: sample.south.just_pressed,
+        jump_held: sample.south.held,
+        fire_held: sample.west.held || sample.r2.held,
+        fire_just_pressed: sample.west.just_pressed || sample.r2.just_pressed,
+        respawn_just_pressed: sample.select.just_pressed,
+        cycle_bro_just_pressed: false,
+        special_just_pressed: sample.east.just_pressed,
+        special_held: sample.east.held,
+        melee_just_pressed: sample.north.just_pressed || sample.r1.just_pressed,
+        melee_held: sample.north.held || sample.r1.held,
+        dash_held: sample.l1.held,
+        flex_held: sample.l2.held,
+        flex_just_pressed: sample.l2.just_pressed,
     }
 }
 
@@ -330,5 +470,39 @@ mod tests {
         pad.digital_mut().press(GamepadButton::LeftTrigger2);
         keys.reset_all();
         assert!(sample_input(&keys, &mouse, [&pad]).flex_just_pressed);
+    }
+
+    #[test]
+    fn split_keyboard_isolates_p1_and_p2_inputs() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(ButtonInput::<KeyCode>::default());
+        app.insert_resource(ButtonInput::<MouseButton>::default());
+        app.insert_resource(PlayerInput::default());
+        app.insert_resource(CoopInputs::<PlayerInput>::default());
+        let mut slots = LocalInputSlots::single_player();
+        assert_eq!(slots.join_keyboard(1), Some(1));
+        app.insert_resource(slots);
+        app.add_systems(Update, read_player_input);
+
+        {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(KeyCode::ArrowLeft);
+            keys.press(KeyCode::KeyZ);
+            keys.press(KeyCode::KeyD);
+            keys.press(KeyCode::KeyT);
+        }
+        app.update();
+
+        let coop = app.world().resource::<CoopInputs<PlayerInput>>();
+        assert_eq!(coop.get(0).move_x, -1.0, "P1 moves left on ArrowLeft only");
+        assert!(coop.get(0).fire_held, "P1 fires on Z");
+        assert_eq!(coop.get(1).move_x, 1.0, "P2 moves right on D");
+        assert!(coop.get(1).fire_held, "P2 fires on T");
+        assert_eq!(
+            *app.world().resource::<PlayerInput>(),
+            *coop.primary(),
+            "legacy PlayerInput mirrors slot 0"
+        );
     }
 }

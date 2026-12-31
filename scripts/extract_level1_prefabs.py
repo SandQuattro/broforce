@@ -774,14 +774,18 @@ def main() -> None:
                     save_rgba("props/hud_lives_text.rgba", rgba)
         break
 
-    # --- Player indicator bubble (`Player1Bubble`: its frames before `animatedFinishFrame`) ---
+    # --- Player indicator bubbles (`Player1..4Bubble`: frames before `animatedFinishFrame`) ---
+    found_bubbles = set()
     for o in R.env.objects:
         if o.type.name == "Texture2D":
             d = o.read()
-            if getattr(d, "m_Name", None) == "p1":
+            name = getattr(d, "m_Name", None)
+            if name in ("p1", "p2", "p3", "p4") and name not in found_bubbles:
                 im = d.image.convert("RGBA")
-                save_rgba("props/p1_bubble_strip.rgba", im.crop((0, 0, 17 * 32, 32)))
-                break
+                save_rgba(f"props/{name}_bubble_strip.rgba", im.crop((0, 0, 17 * 32, 32)))
+                found_bubbles.add(name)
+                if len(found_bubbles) == 4:
+                    break
 
     # --- Bro cage (occupied + broken) ---
     for o in R.env.objects:

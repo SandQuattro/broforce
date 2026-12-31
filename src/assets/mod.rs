@@ -924,6 +924,15 @@ pub struct PlayerSprites {
 
 impl PlayerSprites {
     pub fn load(root: &Path, images: &mut Assets<Image>, def: &bro_defs::BroDef) -> Self {
+        Self::load_for_slot(root, images, def, 0)
+    }
+
+    pub fn load_for_slot(
+        root: &Path,
+        images: &mut Assets<Image>,
+        def: &bro_defs::BroDef,
+        slot: u8,
+    ) -> Self {
         let (alt_body, alt_gun) = match def.id {
             10 => (
                 load_optional_image(root, images, "bros/10_metal_body.rgba"),
@@ -977,7 +986,17 @@ impl PlayerSprites {
                 .sprite
                 .map(|rel| images.add(load_image(root, rel, false))),
             alt_special,
-            indicator: images.add(load_image(root, "props/p1_bubble_strip.rgba", false)),
+            indicator: {
+                let bubble_rel = match slot {
+                    1 => "props/p2_bubble_strip.rgba",
+                    2 => "props/p3_bubble_strip.rgba",
+                    3 => "props/p4_bubble_strip.rgba",
+                    _ => "props/p1_bubble_strip.rgba",
+                };
+                load_optional_image(root, images, bubble_rel).unwrap_or_else(|| {
+                    images.add(load_image(root, "props/p1_bubble_strip.rgba", false))
+                })
+            },
             grenade: images.add(load_image(root, "proj/grenade.rgba", false)),
         }
     }

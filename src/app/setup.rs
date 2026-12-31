@@ -10,6 +10,10 @@ use crate::assets::{
 };
 use crate::audio::{MusicState, SoundBank};
 use crate::bosses::{InteractiveSprites, spawn_interactive_and_bosses};
+use crate::coop::{
+    CoopArt, CoopRoster, PlayerSlot, initial_bro_for_slot, initial_input_slots,
+    initial_player_count,
+};
 use crate::countdown::CountdownArt;
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::doodads::{DoodadSprites, spawn_doodads};
@@ -18,7 +22,7 @@ use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::final_bosses::{FinalBossSprites, spawn_final_bosses};
 use crate::flow::MissionFail;
 use crate::force_field::{FieldArt, spawn_level_force_fields};
-use crate::hud::spawn_hud;
+use crate::hud::{spawn_hud, spawn_player_hud};
 use crate::intro::spawn_intro_for_level;
 use crate::layers::{Layer, spawn_other_cameras};
 use crate::level::{CampaignState, load_mission_level};
@@ -26,7 +30,7 @@ use crate::menu::{MenuAssets, MenuState};
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, spawn_background};
 use crate::player::{
     self, ActiveBroDef, ActiveSpecialBuffs, PendingBroSwitch, PlayerLives, StrikeHits, TimeSlow,
-    spawn_player,
+    spawn_player, spawn_player_for_slot,
 };
 use crate::save::{CampaignProgress, GameSettings, load_initial_save};
 use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, spawn_terrain};
@@ -141,6 +145,11 @@ pub(super) fn setup(
     let cam_entity = cam_cmd.id();
     spawn_other_cameras(&mut commands, cam_entity, &projection, offscreen.as_ref());
 
+    let player_count = initial_player_count();
+    let roster = CoopRoster::with_players(player_count, 1);
+    let input_slots = initial_input_slots(player_count);
+    let mut coop_art = CoopArt::default();
+
     spawn_hud(
         &mut commands,
         cam_entity,
@@ -157,6 +166,35 @@ pub(super) fn setup(
         &level,
     );
     spawn_player(&mut commands, &rambro, &level, &bro_def);
+    for slot in 1..player_count {
+        let slot_u8 = slot as u8;
+        let def = initial_bro_for_slot(slot_u8, bro_def.id);
+        let slot_sprites = PlayerSprites::load_for_slot(&root, &mut images, &def, slot_u8);
+        let slot_hud = HudSprites::load(&root, &mut images, &def);
+        let color = roster.color(slot_u8);
+        spawn_player_for_slot(
+            &mut commands,
+            &slot_sprites,
+            &level,
+            &def,
+            PlayerSlot(slot_u8),
+            None,
+            true,
+        );
+        spawn_player_hud(
+            &mut commands,
+            cam_entity,
+            &slot_hud,
+            PlayerSlot(slot_u8),
+            color,
+            player::starting_ammo(&def) as usize,
+            roster.lives(slot_u8) as usize,
+        );
+        coop_art.set_slot(slot_u8, def, slot_sprites, slot_hud);
+    }
+    commands.insert_resource(roster);
+    commands.insert_resource(input_slots);
+    commands.insert_resource(coop_art);
     spawn_doodads(&mut commands, &doodads, &terrain_art, &grid, &level);
     spawn_world_hazards_and_bosses(
         &mut commands,
