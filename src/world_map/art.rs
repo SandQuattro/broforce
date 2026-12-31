@@ -21,6 +21,7 @@ use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dKey, Material2dPipe
 
 use super::clips::Clip;
 use super::shadows;
+use super::ssao;
 use crate::assets::world_map::{Blend, Emitter, LIT, Lit};
 use crate::assets::{load_image, local_assets_dir};
 
@@ -224,9 +225,11 @@ impl Material2d for MapMaterial {
             descriptor.primitive.cull_mode = Some(Face::Back);
         }
         if let Some(part) = &mut descriptor.fragment {
-            let is_for_the_light = key.mesh_key.target_format() == shadows::NEARNESS;
-            let fragment = if is_for_the_light {
+            let fmt = key.mesh_key.target_format();
+            let fragment = if fmt == shadows::NEARNESS {
                 "nearness"
+            } else if fmt == ssao::DEPTH_FORMAT {
+                "view_depth"
             } else {
                 fragment
             };
@@ -424,6 +427,14 @@ impl Art<'_> {
         let known = self.shelf.pictures.entry("shadows".into());
         known
             .or_insert_with(|| self.images.add(shadows::picture()))
+            .clone()
+    }
+
+    /// Linear view-space depth of opaque globe meshes for SSAO.
+    pub fn view_depth(&mut self) -> Handle<Image> {
+        let known = self.shelf.pictures.entry("view_depth".into());
+        known
+            .or_insert_with(|| self.images.add(ssao::depth_picture()))
             .clone()
     }
 
