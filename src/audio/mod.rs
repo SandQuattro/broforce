@@ -15,5 +15,5 @@ pub(crate) use catalog::variant_slice;
 #[cfg(test)]
 pub use music::MusicTrack;
 pub use music::{HeliLoopAudio, MusicPlayer, MusicState, update_music};
-pub use playback::{ClipSfx, SfxAt, camera_sound_falloff, play_clips, play_sfx};
+pub use playback::{ClipSfx, SfxAt, camera_sound_falloff, emit_sfx_at, play_clips, play_sfx};
 pub use sfx::{Sfx, SoundBank, emit_sfx, weapon_sfx};

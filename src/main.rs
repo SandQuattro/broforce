@@ -47,6 +47,7 @@ mod eggs;
 mod enemies;
 mod enter_portal;
 mod exit_portal;
+mod extra_modes;
 mod extraction;
 mod face_hugger;
 mod final_bosses;

@@ -58,6 +58,10 @@ use crate::exit_portal::{
     blow_to_exit_portal, draw_exit_portal, draw_portals, dress_portals, enter_exit_portal,
     run_exit_portal, strike_exit_portal,
 };
+use crate::extra_modes::{
+    update_explosion_run, update_extra_mode_hud, update_extra_modes_menu, update_film_mode,
+    update_suicide_horde,
+};
 use crate::extraction::{
     animate_victory_overlay, blow_up_level, debug_trigger_extraction, leave_level,
     update_extraction,
@@ -168,13 +172,18 @@ pub(super) fn register_update_systems(app: &mut App) {
     app.add_systems(
         Update,
         (
-            net_poll_and_dispatch,
-            update_menu_and_pause,
-            update_online_menu,
-            update_join_screen,
-            update_hero_select,
-            update_versus_score_screen,
-            update_net_chat_hud,
+            (
+                net_poll_and_dispatch,
+                update_menu_and_pause,
+                update_online_menu,
+                update_extra_modes_menu,
+                update_join_screen,
+                update_hero_select,
+                update_versus_score_screen,
+                update_net_chat_hud,
+                update_extra_mode_hud,
+            )
+                .chain(),
             take_off,
             enter_credits,
             restart_level,
@@ -542,8 +551,10 @@ pub(super) fn register_update_systems(app: &mut App) {
                         splash_wall,
                     )
                         .chain(),
+                    update_suicide_horde,
                     update_mission_fail,
                     follow_camera,
+                    update_explosion_run,
                     update_distortion_waves,
                     (
                         update_parallax_layers,
@@ -604,7 +615,13 @@ pub(super) fn register_update_systems(app: &mut App) {
                 .chain()
                 .run_if(is_flying),
             run_credits.run_if(is_credits),
-            (apply_time_scale, update_card_look, update_heat_haze),
+            (
+                apply_time_scale,
+                update_film_mode,
+                update_card_look,
+                update_heat_haze,
+            )
+                .chain(),
             (
                 sound_treads,
                 scrape_walls,

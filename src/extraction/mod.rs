@@ -299,12 +299,25 @@ pub struct ExtractionMenu<'w> {
     pub flight: Option<ResMut<'w, Flight>>,
     pub credits: Option<ResMut<'w, crate::credits::Credits>>,
     pub journey: Option<ResMut<'w, Journey>>,
+    pub extra: Option<ResMut<'w, crate::extra_modes::ExtraModeState>>,
 }
 
 impl ExtractionMenu<'_> {
     /// The next mission with the same bro, after a flight if it is elsewhere.
     /// The missions from the map lead back to it from a liberated territory.
     pub(super) fn go_on(&mut self, fail: &mut MissionFail) {
+        if let Some(extra) = self.extra.as_deref_mut()
+            && extra.is_explosion_run()
+        {
+            extra.wins_in_a_row += 1;
+            extra.course_index = (extra.course_index + 1) % crate::level::RACE_COURSES.len().max(1);
+            extra.reset_level_runtime();
+            if let Some(ms) = self.menu_state.as_deref_mut() {
+                ms.keep_bro_on_restart = true;
+            }
+            fail.restart = true;
+            return;
+        }
         let Some(camp) = self.campaign.as_deref_mut() else {
             fail.restart = true;
             return;

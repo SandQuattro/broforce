@@ -40,6 +40,7 @@ pub struct MenuGameRefs<'w> {
     campaign_kind: Option<ResMut<'w, crate::level::CampaignKind>>,
     lobby: Option<ResMut<'w, JoinLobbyState>>,
     versus: Option<ResMut<'w, crate::versus::VersusState>>,
+    extra: Option<ResMut<'w, crate::extra_modes::ExtraModeState>>,
     net: Option<ResMut<'w, crate::net::NetSession>>,
     sfx: Option<ResMut<'w, Messages<Sfx>>>,
 }
@@ -190,6 +191,7 @@ pub fn update_menu_and_pause(
     } else {
         match *screen {
             GameScreen::Online
+            | GameScreen::ExtraModes
             | GameScreen::Join
             | GameScreen::HeroSelect
             | GameScreen::Flight
@@ -215,8 +217,8 @@ pub fn update_menu_and_pause(
                     state.selected = (state.selected + 1) % MAIN_MENU_ITEMS;
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 }
-                state.asks_to_reset &= state.selected == 9;
-                if state.selected == 6 && (left || right) {
+                state.asks_to_reset &= state.selected == 10;
+                if state.selected == 7 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.mode = if right {
                             gs.mode.next()
@@ -225,7 +227,7 @@ pub fn update_menu_and_pause(
                         };
                     }
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
-                } else if state.selected == 7 && (left || right) {
+                } else if state.selected == 8 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.adjust_volume(if right { 10 } else { -10 });
                     }
@@ -237,6 +239,9 @@ pub fn update_menu_and_pause(
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             if let Some(v) = refs.versus.as_deref_mut() {
                                 v.stop();
+                            }
+                            if let Some(ex) = refs.extra.as_deref_mut() {
+                                ex.stop();
                             }
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::WorldMap;
@@ -253,6 +258,9 @@ pub fn update_menu_and_pause(
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             if let Some(v) = refs.versus.as_deref_mut() {
                                 v.stop();
+                            }
+                            if let Some(ex) = refs.extra.as_deref_mut() {
+                                ex.stop();
                             }
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::Arcade;
@@ -280,6 +288,9 @@ pub fn update_menu_and_pause(
                             if let Some(v) = refs.versus.as_deref_mut() {
                                 v.stop();
                             }
+                            if let Some(ex) = refs.extra.as_deref_mut() {
+                                ex.stop();
+                            }
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::BossRush;
                             }
@@ -299,6 +310,9 @@ pub fn update_menu_and_pause(
                         }
                         3 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
+                            if let Some(ex) = refs.extra.as_deref_mut() {
+                                ex.stop();
+                            }
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::WorldMap;
                             }
@@ -312,6 +326,9 @@ pub fn update_menu_and_pause(
                         }
                         4 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
+                            if let Some(ex) = refs.extra.as_deref_mut() {
+                                ex.stop();
+                            }
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::WorldMap;
                             }
@@ -325,6 +342,9 @@ pub fn update_menu_and_pause(
                         }
                         5 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
+                            if let Some(ex) = refs.extra.as_deref_mut() {
+                                ex.stop();
+                            }
                             if let Some(n) = refs.net.as_deref_mut() {
                                 n.view = crate::net::OnlineView::Root;
                                 n.selected = 0;
@@ -333,20 +353,27 @@ pub fn update_menu_and_pause(
                             *screen = GameScreen::Online;
                         }
                         6 => {
+                            emit_sfx(&mut refs.sfx, Sfx::TargetLock);
+                            if let Some(ex) = refs.extra.as_deref_mut() {
+                                ex.menu_selected = 0;
+                            }
+                            *screen = GameScreen::ExtraModes;
+                        }
+                        7 => {
                             if let Some(gs) = refs.settings.as_deref_mut() {
                                 gs.mode = gs.mode.next();
                             }
                             emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                         }
-                        7 => {}
-                        8 => {
+                        8 => {}
+                        9 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             state.prev_selected = state.selected;
                             state.controls_open = true;
                             state.rebinding = None;
                             state.selected = 0;
                         }
-                        9 => {
+                        10 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             if state.asks_to_reset {
                                 refs.reset_progress(&mut state);
@@ -407,6 +434,9 @@ pub fn update_menu_and_pause(
                                 if let Some(v) = refs.versus.as_deref_mut() {
                                     v.stop();
                                 }
+                                if let Some(ex) = refs.extra.as_deref_mut() {
+                                    ex.stop();
+                                }
                                 if let Some(n) = refs.net.as_deref_mut() {
                                     n.stop();
                                 }
@@ -431,6 +461,7 @@ pub fn update_menu_and_pause(
     let want = match (*screen, state.controls_open) {
         (
             GameScreen::Online
+            | GameScreen::ExtraModes
             | GameScreen::Join
             | GameScreen::HeroSelect
             | GameScreen::Playing
@@ -514,12 +545,13 @@ pub fn update_menu_and_pause(
                     (SpawnedMenu::Main, 3) => "VERSUS (DEATHMATCH)".to_string(),
                     (SpawnedMenu::Main, 4) => "VERSUS (RACE)".to_string(),
                     (SpawnedMenu::Main, 5) => "ONLINE MULTIPLAYER".to_string(),
-                    (SpawnedMenu::Main, 6) => format!("MODE: < {} >", cur_settings.mode.label()),
-                    (SpawnedMenu::Main, 7) => {
+                    (SpawnedMenu::Main, 6) => "EXTRA MODES".to_string(),
+                    (SpawnedMenu::Main, 7) => format!("MODE: < {} >", cur_settings.mode.label()),
+                    (SpawnedMenu::Main, 8) => {
                         format!("VOLUME: < {}% >", cur_settings.volume_pct)
                     }
-                    (SpawnedMenu::Main, 8) => "CONTROLS".to_string(),
-                    (SpawnedMenu::Main, 9) => reset_label(&state),
+                    (SpawnedMenu::Main, 9) => "CONTROLS".to_string(),
+                    (SpawnedMenu::Main, 10) => reset_label(&state),
                     (SpawnedMenu::Main, _) => "QUIT".to_string(),
                     (SpawnedMenu::Paused, 0) => "RESUME".to_string(),
                     (SpawnedMenu::Paused, 1) => {
