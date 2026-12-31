@@ -650,3 +650,69 @@ fn client_side_prediction_moves_immediately_and_reconciles_under_latency() {
     let decayed = tick_visual_offset(visual_offset, 0.08);
     assert!(decayed.length() < visual_offset.length());
 }
+
+#[test]
+fn net_session_connects_by_room_code_and_discovers_unicast_tailscale_probe() {
+    use platformer_core::net::{DEFAULT_GAME_PORT, UdpNetPeer, encode_room_code};
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let mut host = NetSession {
+        tailscale_probed: true,
+        ..Default::default()
+    };
+    let host_addr = host.start_host(0).expect("bind host");
+    let code = encode_room_code(Ipv4Addr::LOCALHOST, host_addr.port(), DEFAULT_GAME_PORT);
+
+    // Connect client using the checksummed Room Code instead of raw IP:port.
+    let mut client = NetSession {
+        tailscale_probed: true,
+        ..Default::default()
+    };
+    let resolved = client
+        .start_client(&code)
+        .expect("room code must resolve and connect");
+    assert_eq!(
+        resolved,
+        SocketAddr::from(([127, 0, 0, 1], host_addr.port()))
+    );
+
+    // Verify handshake succeeds over the resolved Room Code address.
+    let mut connected = false;
+    let mut now = 0.0;
+    for _ in 0..20 {
+        now += 0.1;
+        let _ = client.peer.as_mut().unwrap().poll(now);
+        let _ = host.peer.as_mut().unwrap().poll(now);
+        thread::sleep(Duration::from_millis(5));
+        let _ = client.peer.as_mut().unwrap().poll(now);
+        if client.peer.as_ref().unwrap().is_connected() {
+            connected = true;
+            break;
+        }
+    }
+    assert!(connected, "Client must connect to Host via Room Code");
+
+    // Verify unicast Tailscale-style LanProbe discovers Host without LAN broadcast.
+    let mut browser = UdpNetPeer::lan_browser(0).unwrap();
+    browser.set_probe_targets(vec![SocketAddr::from(([127, 0, 0, 1], host_addr.port()))]);
+    let mut discovered = false;
+    for _ in 0..20 {
+        now += 0.1;
+        let _ = browser.poll(now);
+        let _ = host.peer.as_mut().unwrap().poll(now);
+        thread::sleep(Duration::from_millis(5));
+        let _ = browser.poll(now);
+        if browser
+            .lan_rooms()
+            .iter()
+            .any(|r| r.game_port == host_addr.port())
+        {
+            discovered = true;
+            break;
+        }
+    }
+    assert!(
+        discovered,
+        "Unicast Tailscale probe must discover active Host"
+    );
+}
