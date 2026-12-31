@@ -10,6 +10,7 @@ use crate::coop::{
     CoopArt, CoopInputs, CoopPendingSwitches, CoopRoster, MAX_LOCAL_PLAYERS, PlayerSlot,
 };
 use crate::doodads::{DoodadSprites, EnemyBullet, Mook};
+use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
 use crate::level::{CampaignKind, CampaignState};
@@ -24,6 +25,7 @@ use crate::versus::{VersusKind, VersusState};
 use crate::vfx::VfxEvent;
 
 use super::NetSession;
+use super::predict::{reconcile_local_bro, step_predicted_bro, tick_visual_offset};
 use super::protocol::{
     EnemySnapshot, NetMsg, NetSfxEvent, NetVfxEvent, PROJ_KIND_BULLET, PROJ_KIND_ENEMY_BULLET,
     PROJ_KIND_GRENADE, PROJ_KIND_ROCKET, PlayerSnapshot, ProjectileSnapshot, SceneStartMsg,
@@ -211,7 +213,7 @@ pub fn net_poll_and_dispatch(
                     continue;
                 };
                 match msg {
-                    NetMsg::ClientInput { slot, input } if net.is_host() => {
+                    NetMsg::ClientInput { slot, seq, input } if net.is_host() => {
                         if let Some(expected_slot) = net.lobby.slot_for_peer(from)
                             && expected_slot == slot as usize
                             && expected_slot < MAX_LOCAL_PLAYERS
@@ -234,6 +236,7 @@ pub fn net_poll_and_dispatch(
                             dst.special_just_pressed |= input.special_just_pressed;
                             dst.melee_just_pressed |= input.melee_just_pressed;
                             dst.flex_just_pressed |= input.flex_just_pressed;
+                            net.remote_input_seqs[expected_slot] = seq;
                         }
                     }
                     NetMsg::LobbySync(state) if net.is_client() => {
@@ -250,6 +253,10 @@ pub fn net_poll_and_dispatch(
                         net.latest_world = None;
                         net.latest_actors.clear();
                         net.pending_level_flow = None;
+                        net.input_history.clear();
+                        net.pred_state = None;
+                        net.pred_visual_offset = Vec2::ZERO;
+                        net.last_reconciled_ts = -1.0;
                         *campaign_kind = decode_campaign_kind(scene.campaign_kind);
                         let v_kind = decode_versus_kind(scene.versus_kind);
                         if v_kind != VersusKind::Off {
@@ -469,14 +476,33 @@ pub(super) fn build_scene_msg(
     }
 }
 
+fn local_bro_kinematics(
+    slot: u8,
+    active_bro: Option<&ActiveBroDef>,
+    coop_art: Option<&CoopArt>,
+) -> (f32, f32) {
+    let def = if slot == 0 {
+        active_bro.map(|a| a.0)
+    } else {
+        coop_art.and_then(|a| a.def(slot))
+    };
+    let d = def.unwrap_or(bro_defs::BROS[0]);
+    (d.speed, d.jump_force)
+}
+
 /// Runs right after `read_player_input`:
 /// - **Host**: injects each remote client's `PlayerInput` into `CoopInputs<PlayerInput>`.
-/// - **Client**: streams local `PlayerInput` to Host at 60 Hz.
+/// - **Client**: predicts local bro motion immediately (0 ms feel), records
+///   numbered input ticks in `InputHistory`, and streams `ClientInput` to Host.
+#[allow(clippy::too_many_arguments)]
 pub fn net_apply_inputs(
     time: Res<Time>,
     mut net: ResMut<NetSession>,
     local_input: Res<PlayerInput>,
     mut coop_inputs: Option<ResMut<CoopInputs<PlayerInput>>>,
+    grid: Option<Res<TerrainGrid>>,
+    active_bro: Option<Res<ActiveBroDef>>,
+    coop_art: Option<Res<CoopArt>>,
 ) {
     if !net.is_online() || net.chat.typing {
         return;
@@ -531,6 +557,7 @@ pub fn net_apply_inputs(
             || p.flex_just_pressed;
         net.input_accum += time.delta_secs().clamp(0.0, 0.05);
         if has_edge || net.input_accum >= INPUT_INTERVAL {
+            let step_dt = net.input_accum.clamp(0.004, 0.0334);
             net.input_accum = 0.0;
             let to_send = net.pending_client_input;
             let p = &mut net.pending_client_input;
@@ -542,8 +569,18 @@ pub fn net_apply_inputs(
             p.special_just_pressed = false;
             p.melee_just_pressed = false;
             p.flex_just_pressed = false;
+
+            let local_slot = net.local_slot;
+            let seq = net.input_history.push(step_dt, to_send);
+            if let (Some(g), Some(pred)) = (grid.as_deref(), net.pred_state.as_mut()) {
+                let (speed, jump) =
+                    local_bro_kinematics(local_slot, active_bro.as_deref(), coop_art.as_deref());
+                step_predicted_bro(pred, g, &to_send, speed, jump, step_dt);
+            }
+
             let bytes = NetMsg::ClientInput {
                 slot: net.local_slot,
+                seq,
                 input: to_send,
             }
             .encode();
@@ -824,6 +861,11 @@ pub fn net_host_broadcast(
             gun_hidden,
             gun_offset_x,
             gun_offset_y,
+            last_input_seq: net
+                .remote_input_seqs
+                .get(slot as usize)
+                .copied()
+                .unwrap_or(0),
         });
     }
 
@@ -953,7 +995,12 @@ pub fn net_client_apply(
     mut commands: Commands,
     time: Res<Time>,
     mut net: ResMut<NetSession>,
-    (mut roster, mut versus): (Option<ResMut<CoopRoster>>, Option<ResMut<VersusState>>),
+    (mut roster, mut versus, extraction, grid): (
+        Option<ResMut<CoopRoster>>,
+        Option<ResMut<VersusState>>,
+        Option<Res<ExtractionState>>,
+        Option<Res<TerrainGrid>>,
+    ),
     (active_bro, coop_art, mut pending_bro, mut coop_pending): (
         Option<Res<ActiveBroDef>>,
         Option<Res<CoopArt>>,
@@ -1006,26 +1053,110 @@ pub fn net_client_apply(
         *s = net.player_interps[slot].sample(sample_now);
     }
 
+    // Server Reconciliation for the local player's bro (`Hero.IsMine`).
+    let local_slot = net.local_slot as usize;
+    let extracting = extraction.as_deref().is_some_and(|e| e.is_over());
+    if let Some(ref ws) = net.latest_world
+        && ws.timestamp > net.last_reconciled_ts
+        && let Some(auth) = ws.players.iter().find(|p| p.slot as usize == local_slot)
+    {
+        let auth_clone = auth.clone();
+        let ts = ws.timestamp;
+        net.last_reconciled_ts = ts;
+        if auth_clone.dead || extracting {
+            net.pred_state = None;
+            net.pred_visual_offset = Vec2::ZERO;
+            net.input_history.clear();
+        } else if let Some(g) = grid.as_deref() {
+            let (speed, jump) =
+                local_bro_kinematics(net.local_slot, active_bro.as_deref(), coop_art.as_deref());
+            let net_ref = &mut *net;
+            reconcile_local_bro(
+                &mut net_ref.pred_state,
+                &mut net_ref.pred_visual_offset,
+                &mut net_ref.input_history,
+                g,
+                auth_clone.pos,
+                auth_clone.vel,
+                if auth_clone.facing < 0 { -1.0 } else { 1.0 },
+                auth_clone.grounded,
+                auth_clone.last_input_seq,
+                speed,
+                jump,
+            );
+        }
+    }
+    net.pred_visual_offset = tick_visual_offset(net.pred_visual_offset, dt);
+
+    let local_pred_visual = net
+        .pred_state
+        .filter(|_| !extracting)
+        .map(|ps| (ps, ps.pos + net.pred_visual_offset));
+
     for (slot_opt, mut player, mut tf, mut sprite, mut vis, mut intro, mut life) in &mut set.p1() {
         let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0 as usize;
         let Some(ref snap) = sampled[slot] else {
             continue;
         };
-        tf.translation.x = snap.pos.x;
-        tf.translation.y = snap.pos.y + SPRITE_OFFSET_Y;
-        player.vel = snap.vel;
-        player.facing = if snap.facing < 0 { -1.0 } else { 1.0 };
-        player.grounded = snap.grounded;
+        let use_pred = slot == local_slot && !snap.dead && local_pred_visual.is_some();
+        if let (true, Some((pred, visual_pos))) = (use_pred, local_pred_visual) {
+            tf.translation.x = visual_pos.x;
+            tf.translation.y = visual_pos.y + SPRITE_OFFSET_Y;
+            player.vel = pred.vel;
+            player.facing = pred.facing;
+            player.grounded = pred.grounded;
+            sprite.flip_x = pred.facing < 0.0;
+            // Use Host's exact frame for special/combat/wall/ladder/duck poses;
+            // drive instant 0 ms run/air/idle frames during normal movement.
+            let host_special_pose =
+                snap.body_row >= 3 || (snap.body_row == 0 && snap.body_col >= 6);
+            let (col, row) = if host_special_pose {
+                (snap.body_col as usize, snap.body_row as usize)
+            } else if !pred.grounded {
+                net.pred_anim_time += dt;
+                let f = (net.pred_anim_time * 12.0) as usize % 3;
+                if pred.vel.y > 20.0 {
+                    (if pred.vel.x.abs() > 50.0 { f } else { 6 + f }, 2)
+                } else {
+                    (
+                        if pred.vel.x.abs() > 50.0 {
+                            3 + f
+                        } else {
+                            9 + f
+                        },
+                        2,
+                    )
+                }
+            } else if pred.vel.x.abs() > 12.0 {
+                net.pred_anim_time += dt;
+                (((net.pred_anim_time * 14.0) as usize) % 8, 1)
+            } else {
+                net.pred_anim_time = 0.0;
+                (snap.body_col as usize, snap.body_row as usize)
+            };
+            sprite.rect = Some(Rect::new(
+                col as f32 * 32.0,
+                row as f32 * 32.0,
+                (col + 1) as f32 * 32.0,
+                (row + 1) as f32 * 32.0,
+            ));
+        } else {
+            tf.translation.x = snap.pos.x;
+            tf.translation.y = snap.pos.y + SPRITE_OFFSET_Y;
+            player.vel = snap.vel;
+            player.facing = if snap.facing < 0 { -1.0 } else { 1.0 };
+            player.grounded = snap.grounded;
+            sprite.flip_x = snap.facing < 0;
+            // Apply exact Host body animation cell (idle/run/sprint/duck/ladder/wall/melee/special).
+            let (col, row) = (snap.body_col as usize, snap.body_row as usize);
+            sprite.rect = Some(Rect::new(
+                col as f32 * 32.0,
+                row as f32 * 32.0,
+                (col + 1) as f32 * 32.0,
+                (row + 1) as f32 * 32.0,
+            ));
+        }
         player.special_ammo = snap.special_ammo;
-        sprite.flip_x = snap.facing < 0;
-        // Apply exact Host body animation cell (idle/run/sprint/duck/ladder/wall/melee/special).
-        let (col, row) = (snap.body_col as usize, snap.body_row as usize);
-        sprite.rect = Some(Rect::new(
-            col as f32 * 32.0,
-            row as f32 * 32.0,
-            (col + 1) as f32 * 32.0,
-            (row + 1) as f32 * 32.0,
-        ));
         if let Some(i) = intro.as_deref_mut() {
             i.pending = false;
         }
@@ -1072,9 +1203,17 @@ pub fn net_client_apply(
         let Some(ref snap) = sampled[slot] else {
             continue;
         };
-        tf.translation.x = snap.pos.x + snap.gun_offset_x as f32;
-        tf.translation.y = snap.pos.y + SPRITE_OFFSET_Y + snap.gun_offset_y as f32;
-        sprite.flip_x = snap.facing < 0;
+        let (base_pos, facing_left) = if slot == local_slot
+            && !snap.dead
+            && let Some((pred, visual_pos)) = local_pred_visual
+        {
+            (visual_pos, pred.facing < 0.0)
+        } else {
+            (snap.pos, snap.facing < 0)
+        };
+        tf.translation.x = base_pos.x + snap.gun_offset_x as f32;
+        tf.translation.y = base_pos.y + SPRITE_OFFSET_Y + snap.gun_offset_y as f32;
+        sprite.flip_x = facing_left;
         let (gc, gr) = (snap.gun_col as usize, snap.gun_row as usize);
         sprite.rect = Some(Rect::new(
             gc as f32 * 32.0,

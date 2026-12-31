@@ -11,6 +11,7 @@
 //!   the live HUD + fading `ChatSystem` overlay.
 
 pub mod events;
+pub mod predict;
 pub mod protocol;
 pub mod sync;
 pub mod ui;
@@ -24,11 +25,12 @@ use std::net::SocketAddr;
 use crate::coop::MAX_LOCAL_PLAYERS;
 use bevy::prelude::*;
 use platformer_core::net::{
-    DEFAULT_DISCOVERY_PORT, DEFAULT_GAME_PORT, InterpBuffer, NetChatLog, NetLobbyState, NetRole,
-    PeerId, UdpNetPeer,
+    DEFAULT_DISCOVERY_PORT, DEFAULT_GAME_PORT, InputHistory, InterpBuffer, NetChatLog,
+    NetLobbyState, NetRole, PeerId, UdpNetPeer,
 };
 
 use crate::input::PlayerInput;
+use predict::PredictedState;
 
 pub use protocol::{
     ActorSnapshot, LevelFlowState, NetMsg, PlayerSnapshot, SceneStartMsg, WorldSnapshot,
@@ -114,6 +116,8 @@ pub struct NetSession {
     pub input_accum: f32,
     /// Latched remote client inputs consumed by Host each simulation tick.
     pub remote_inputs: [PlayerInput; MAX_LOCAL_PLAYERS],
+    /// Last `ClientInput.seq` applied by Host per slot (returned in `PlayerSnapshot`).
+    pub remote_input_seqs: [u32; MAX_LOCAL_PLAYERS],
     /// Host shadow copy of `TerrainGrid::cells` for computing exact cell deltas.
     pub terrain_shadow: Vec<u8>,
     pub terrain_dims: (usize, usize),
@@ -127,6 +131,16 @@ pub struct NetSession {
     /// Latched local input on Client so high-refresh displays (e.g. 120 Hz)
     /// never drop `just_pressed` edges between network input packets.
     pub pending_client_input: PlayerInput,
+    /// Unacknowledged client input history for Client-Side Prediction & Reconciliation.
+    pub input_history: InputHistory<PlayerInput>,
+    /// Client's locally predicted kinematic state for `local_slot` (`Hero.IsMine`).
+    pub pred_state: Option<PredictedState>,
+    /// Smoothly decaying visual correction offset after Server Reconciliation.
+    pub pred_visual_offset: Vec2,
+    /// Host timestamp of the last snapshot reconciled into `pred_state`.
+    pub last_reconciled_ts: f64,
+    /// Local predicted run/air animation clock for `local_slot`.
+    pub pred_anim_time: f32,
     /// Client interpolation buffers per player slot (`NetworkObject.RunSync`).
     pub player_interps: [InterpBuffer<PlayerSnapshot>; MAX_LOCAL_PLAYERS],
     pub latest_world: Option<WorldSnapshot>,
@@ -160,12 +174,18 @@ impl Default for NetSession {
             actors_accum: 0.0,
             input_accum: 0.0,
             remote_inputs: [PlayerInput::default(); MAX_LOCAL_PLAYERS],
+            remote_input_seqs: [0; MAX_LOCAL_PLAYERS],
             terrain_shadow: Vec::new(),
             terrain_dims: (0, 0),
             last_scene_sig: None,
             last_level_flow: None,
             host_clock_offset: None,
             pending_client_input: PlayerInput::default(),
+            input_history: InputHistory::default(),
+            pred_state: None,
+            pred_visual_offset: Vec2::ZERO,
+            last_reconciled_ts: -1.0,
+            pred_anim_time: 0.0,
             player_interps: std::array::from_fn(|_| InterpBuffer::new(0.035)),
             latest_world: None,
             latest_actors: Vec::new(),
@@ -277,12 +297,18 @@ impl NetSession {
         self.role = NetRole::Offline;
         self.local_slot = 0;
         self.remote_inputs = [PlayerInput::default(); MAX_LOCAL_PLAYERS];
+        self.remote_input_seqs = [0; MAX_LOCAL_PLAYERS];
         self.terrain_shadow.clear();
         self.terrain_dims = (0, 0);
         self.last_scene_sig = None;
         self.last_level_flow = None;
         self.host_clock_offset = None;
         self.pending_client_input = PlayerInput::default();
+        self.input_history.clear();
+        self.pred_state = None;
+        self.pred_visual_offset = Vec2::ZERO;
+        self.last_reconciled_ts = -1.0;
+        self.pred_anim_time = 0.0;
         for buf in &mut self.player_interps {
             buf.clear();
         }
