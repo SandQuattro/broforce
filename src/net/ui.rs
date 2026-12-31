@@ -4,7 +4,9 @@
 use bevy::prelude::*;
 use bevy::text::FontSize;
 use platformer_core::coop::DEFAULT_COOP_COLORS;
-use platformer_core::net::DEFAULT_GAME_PORT;
+use platformer_core::net::{
+    DEFAULT_GAME_PORT, copy_to_clipboard, is_tailscale_addr, paste_from_clipboard,
+};
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::coop::{CoopRoster, LocalInputSlots, MAX_LOCAL_PLAYERS};
@@ -143,13 +145,37 @@ fn spawn_online_overlay(commands: &mut Commands, cam: Entity, assets: &MenuAsset
     });
 }
 
-fn read_ip_typing(keys: &ButtonInput<KeyCode>, buf: &mut String) {
+fn read_addr_typing(keys: &ButtonInput<KeyCode>, buf: &mut String) -> Option<&'static str> {
+    let mod_held = keys.any_pressed([
+        KeyCode::SuperLeft,
+        KeyCode::SuperRight,
+        KeyCode::ControlLeft,
+        KeyCode::ControlRight,
+    ]);
+    if mod_held && keys.just_pressed(KeyCode::KeyV) {
+        if let Some(pasted) = paste_from_clipboard() {
+            let clean: String = pasted
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_'))
+                .take(48)
+                .collect();
+            if !clean.is_empty() {
+                *buf = clean;
+                return Some("PASTED FROM CLIPBOARD");
+            }
+        }
+        return None;
+    }
+    if mod_held && keys.just_pressed(KeyCode::KeyU) {
+        buf.clear();
+        return Some("CLEARED");
+    }
     if keys.just_pressed(KeyCode::Backspace) {
         buf.pop();
-        return;
+        return None;
     }
-    if buf.len() >= 24 {
-        return;
+    if buf.len() >= 48 {
+        return None;
     }
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let digits = [
@@ -169,12 +195,49 @@ fn read_ip_typing(keys: &ButtonInput<KeyCode>, buf: &mut String) {
             buf.push(ch);
         }
     }
+    let letters = [
+        (KeyCode::KeyA, 'A'),
+        (KeyCode::KeyB, 'B'),
+        (KeyCode::KeyC, 'C'),
+        (KeyCode::KeyD, 'D'),
+        (KeyCode::KeyE, 'E'),
+        (KeyCode::KeyF, 'F'),
+        (KeyCode::KeyG, 'G'),
+        (KeyCode::KeyH, 'H'),
+        (KeyCode::KeyI, 'I'),
+        (KeyCode::KeyJ, 'J'),
+        (KeyCode::KeyK, 'K'),
+        (KeyCode::KeyL, 'L'),
+        (KeyCode::KeyM, 'M'),
+        (KeyCode::KeyN, 'N'),
+        (KeyCode::KeyO, 'O'),
+        (KeyCode::KeyP, 'P'),
+        (KeyCode::KeyQ, 'Q'),
+        (KeyCode::KeyR, 'R'),
+        (KeyCode::KeyS, 'S'),
+        (KeyCode::KeyT, 'T'),
+        (KeyCode::KeyU, 'U'),
+        (KeyCode::KeyV, 'V'),
+        (KeyCode::KeyW, 'W'),
+        (KeyCode::KeyX, 'X'),
+        (KeyCode::KeyY, 'Y'),
+        (KeyCode::KeyZ, 'Z'),
+    ];
+    for (code, ch) in letters {
+        if keys.just_pressed(code) {
+            buf.push(ch);
+        }
+    }
     if keys.just_pressed(KeyCode::Period) {
         buf.push('.');
+    }
+    if keys.just_pressed(KeyCode::Minus) {
+        buf.push(if shift { '_' } else { '-' });
     }
     if keys.just_pressed(KeyCode::Semicolon) && shift {
         buf.push(':');
     }
+    None
 }
 
 fn read_chat_typing(keys: &ButtonInput<KeyCode>, buf: &mut String) {
@@ -272,6 +335,9 @@ pub fn update_online_menu(
         spawn_online_overlay(&mut commands, cam, assets);
         net.overlay_spawned = true;
     }
+    if !net.tailscale_probed {
+        net.refresh_tailscale();
+    }
 
     let dt = time.delta_secs().clamp(0.0, 0.05);
     net.anim_time += dt;
@@ -324,7 +390,8 @@ pub fn update_online_menu(
                     }
                     3 => {
                         net.view = OnlineView::DirectIp;
-                        net.status_msg = "TYPE IP:PORT AND PRESS ENTER".to_string();
+                        net.status_msg =
+                            "TYPE CODE (XXXX-XXXX), IP, OR MAGICDNS  |  CMD+V PASTE".to_string();
                     }
                     _ => {
                         net.stop();
@@ -347,6 +414,23 @@ pub fn update_online_menu(
                     net.host_mode.prev()
                 };
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
+            } else if keys.just_pressed(KeyCode::KeyC) {
+                let port = net
+                    .peer
+                    .as_ref()
+                    .map_or(DEFAULT_GAME_PORT, |p| p.local_addr().port());
+                let to_copy = net
+                    .tailscale
+                    .host_room_code(port, DEFAULT_GAME_PORT)
+                    .or_else(|| net.tailscale.host_endpoint(port))
+                    .unwrap_or_else(|| format!("127.0.0.1:{port}"));
+                if copy_to_clipboard(&to_copy) {
+                    net.status_msg = format!("COPIED TO CLIPBOARD: {to_copy}");
+                    emit_sfx(&mut sfx, Sfx::TargetLock);
+                } else {
+                    net.status_msg = format!("SHARE: {to_copy}");
+                    emit_sfx(&mut sfx, Sfx::TargetBeep);
+                }
             } else if confirm {
                 // Launch the hosted game across all connected players!
                 emit_sfx(&mut sfx, Sfx::TargetLock);
@@ -415,6 +499,15 @@ pub fn update_online_menu(
                 net.view = OnlineView::Root;
                 net.status_msg.clear();
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
+            } else if keys.just_pressed(KeyCode::KeyR) {
+                net.refresh_tailscale();
+                let ts_peers = net.tailscale.online_peer_count();
+                net.status_msg = if net.tailscale.running {
+                    format!("REFRESHED: LAN + {} TAILSCALE PEER(S)", ts_peers)
+                } else {
+                    "REFRESHED LAN SCAN (TAILSCALE OFF)".to_string()
+                };
+                emit_sfx(&mut sfx, Sfx::TargetBeep);
             } else if room_count > 0 {
                 if up {
                     net.selected = (net.selected + room_count - 1) % room_count;
@@ -449,8 +542,9 @@ pub fn update_online_menu(
                     net.status_msg = err;
                     net.view = OnlineView::DirectIp;
                 }
-            } else {
-                read_ip_typing(&keys, &mut net.direct_ip);
+            } else if let Some(msg) = read_addr_typing(&keys, &mut net.direct_ip) {
+                net.status_msg = msg.to_string();
+                emit_sfx(&mut sfx, Sfx::TargetBeep);
             }
         }
         OnlineView::ConnectedClient => {
@@ -468,9 +562,9 @@ pub fn update_online_menu(
         OnlineView::Root => {
             let rows = [
                 format!("HOST MODE: < {} >", net.host_mode.label()),
-                "HOST LAN / IP GAME".to_string(),
-                "BROWSE LAN GAMES".to_string(),
-                "DIRECT IP CONNECT".to_string(),
+                "HOST LAN / TAILSCALE GAME".to_string(),
+                "BROWSE LAN & TAILSCALE".to_string(),
+                "JOIN BY CODE / IP / DNS".to_string(),
                 "BACK".to_string(),
             ];
             let text = rows
@@ -485,17 +579,37 @@ pub fn update_online_menu(
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
+            let sub = if let Some(ip) = net.tailscale.self_ip.filter(|_| net.tailscale.running) {
+                let peers = net.tailscale.online_peer_count();
+                format!("TAILSCALE ONLINE ({ip}  |  {peers} PEER(S))")
+            } else {
+                "LAN / DIRECT-IP UDP  (TAILSCALE OFF)".to_string()
+            };
             (
-                "LAN / DIRECT-IP UDP MULTIPLAYER".to_string(),
+                sub,
                 text,
                 "ARROWS: SELECT   |   ENTER / Z: CONFIRM   |   [ESC] BACK".to_string(),
             )
         }
         OnlineView::Hosting => {
-            let mut lines = vec![
-                format!("MODE: < {} >", net.host_mode.label()),
-                String::new(),
-            ];
+            let port = net
+                .peer
+                .as_ref()
+                .map_or(DEFAULT_GAME_PORT, |p| p.local_addr().port());
+            let mut lines = vec![format!("MODE: < {} >", net.host_mode.label())];
+            if net.tailscale.running
+                && let Some(ip) = net.tailscale.self_ip
+            {
+                let code = net
+                    .tailscale
+                    .host_room_code(port, DEFAULT_GAME_PORT)
+                    .unwrap_or_default();
+                lines.push(format!("ROOM CODE: {code}   |   TS: {ip}:{port}"));
+                if !net.tailscale.self_dns.is_empty() {
+                    lines.push(format!("DNS: {}", net.tailscale.self_dns));
+                }
+            }
+            lines.push(String::new());
             for (i, slot) in net.lobby.slots.iter().enumerate() {
                 if slot.occupied {
                     let ping = if i == 0 {
@@ -511,20 +625,32 @@ pub fn update_online_menu(
             (
                 format!("HOST LOBBY - {}", net.lobby.room_name),
                 lines.join("\n"),
-                "LEFT/RIGHT: MODE   |   ENTER / Z: START MATCH   |   [ESC] STOP HOST".to_string(),
+                "LEFT/RIGHT: MODE  |  [C] COPY CODE  |  ENTER: START  |  [ESC] STOP".to_string(),
             )
         }
         OnlineView::LanBrowser => {
             let rooms = net.peer.as_ref().map(|p| p.lan_rooms()).unwrap_or(&[]);
+            let ts_peers = net.tailscale.online_peer_count();
             let body = if rooms.is_empty() {
-                "NO LAN ROOMS DETECTED YET...\n\nSTART A HOST ON ANOTHER MACHINE\nOR USE DIRECT IP CONNECT".to_string()
+                if net.tailscale.running {
+                    format!(
+                        "NO LAN OR TAILSCALE ROOMS DETECTED YET...\n\nPROBING LAN + {ts_peers} ONLINE TAILSCALE PEER(S)\nOR USE JOIN BY ROOM CODE / IP / DNS"
+                    )
+                } else {
+                    "NO LAN ROOMS DETECTED YET...\n\nSTART A HOST ON ANOTHER MACHINE\nOR CONNECT TAILSCALE / JOIN BY CODE".to_string()
+                }
             } else {
                 rooms
                     .iter()
                     .enumerate()
                     .map(|(i, r)| {
+                        let tag = if is_tailscale_addr(r.connect_addr()) {
+                            "TS"
+                        } else {
+                            "LAN"
+                        };
                         let line = format!(
-                            "{}  [{}]  {}/{}  {}",
+                            "[{tag}] {}  [{}]  {}/{}  {}",
                             r.room_name,
                             r.mode_tag,
                             r.player_count,
@@ -541,15 +667,15 @@ pub fn update_online_menu(
                     .join("\n")
             };
             (
-                "LAN GAME BROWSER".to_string(),
+                "LAN & TAILSCALE BROWSER".to_string(),
                 body,
-                "ARROWS: SELECT ROOM   |   ENTER: JOIN   |   [ESC] BACK".to_string(),
+                "ARROWS: SELECT  |  ENTER: JOIN  |  [R] REFRESH  |  [ESC] BACK".to_string(),
             )
         }
         OnlineView::DirectIp => (
-            "DIRECT IP CONNECT".to_string(),
-            format!("SERVER ADDRESS:\n\n[ {}_ ]", net.direct_ip),
-            "TYPE IP:PORT   |   ENTER: CONNECT   |   [ESC] BACK".to_string(),
+            "JOIN BY ROOM CODE / IP / MAGICDNS".to_string(),
+            format!("CODE, IP:PORT, OR MAGICDNS:\n\n[ {}_ ]", net.direct_ip),
+            "TYPE OR CMD+V PASTE  |  CTRL+U CLEAR  |  ENTER: JOIN  |  [ESC] BACK".to_string(),
         ),
         OnlineView::ConnectedClient => {
             let mut lines = vec![

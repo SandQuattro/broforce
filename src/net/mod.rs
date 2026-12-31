@@ -26,7 +26,7 @@ use crate::coop::MAX_LOCAL_PLAYERS;
 use bevy::prelude::*;
 use platformer_core::net::{
     DEFAULT_DISCOVERY_PORT, DEFAULT_GAME_PORT, InputHistory, InterpBuffer, NetChatLog,
-    NetLobbyState, NetRole, PeerId, UdpNetPeer,
+    NetLobbyState, NetRole, PeerId, TailscaleInfo, UdpNetPeer, resolve_connect_addr,
 };
 
 use crate::input::PlayerInput;
@@ -101,6 +101,8 @@ pub enum OnlineView {
 pub struct NetSession {
     pub role: NetRole,
     pub peer: Option<UdpNetPeer>,
+    pub tailscale: TailscaleInfo,
+    pub tailscale_probed: bool,
     pub lobby: NetLobbyState,
     pub chat: NetChatLog,
     pub local_slot: u8,
@@ -160,6 +162,8 @@ impl Default for NetSession {
         Self {
             role: NetRole::Offline,
             peer: None,
+            tailscale: TailscaleInfo::default(),
+            tailscale_probed: false,
             lobby: NetLobbyState::default(),
             chat: NetChatLog::default(),
             local_slot: 0,
@@ -221,9 +225,24 @@ impl NetSession {
         self.role == NetRole::Client
     }
 
-    /// Starts hosting a LAN/Direct-IP room on `port`.
+    /// Queries the local Tailscale daemon (`tailscale status --json`) and
+    /// updates unicast browser probe targets if a browser is active.
+    pub fn refresh_tailscale(&mut self) {
+        self.tailscale = TailscaleInfo::probe();
+        self.tailscale_probed = true;
+        if self.role == NetRole::Offline
+            && let Some(ref mut peer) = self.peer
+        {
+            peer.set_probe_targets(self.tailscale.online_probe_addrs(DEFAULT_GAME_PORT));
+        }
+    }
+
+    /// Starts hosting a LAN/Tailscale/Direct-IP room on `port`.
     pub fn start_host(&mut self, port: u16) -> Result<SocketAddr, String> {
         self.stop();
+        if !self.tailscale_probed {
+            self.refresh_tailscale();
+        }
         let room_name = format!("{}'S ROOM", self.local_name);
         let peer = UdpNetPeer::host(port, &room_name, &self.local_name)
             .map_err(|e| format!("HOST BIND FAILED: {e}"))?;
@@ -241,24 +260,23 @@ impl NetSession {
         self.lobby.slots[0].ready = true;
         self.peer = Some(peer);
         self.view = OnlineView::Hosting;
-        self.status_msg = format!("HOSTING ON UDP PORT {}", addr.port());
+        self.status_msg = if let Some(code) = self
+            .tailscale
+            .host_room_code(addr.port(), DEFAULT_GAME_PORT)
+        {
+            format!("HOSTING :{}  |  CODE: {}", addr.port(), code)
+        } else {
+            format!("HOSTING ON UDP PORT {}", addr.port())
+        };
         self.chat
             .push(None, "SYSTEM", format!("HOSTING ON :{}", addr.port()));
         Ok(addr)
     }
 
-    /// Connects as a Client to `addr_str` (`ip:port` or `ip`).
+    /// Connects as a Client to `addr_str` (Room Code, `ip:port`, `ip`, or MagicDNS hostname).
     pub fn start_client(&mut self, addr_str: &str) -> Result<SocketAddr, String> {
         self.stop();
-        let trimmed = addr_str.trim();
-        let normalized = if trimmed.contains(':') {
-            trimmed.to_string()
-        } else {
-            format!("{trimmed}:{DEFAULT_GAME_PORT}")
-        };
-        let target: SocketAddr = normalized
-            .parse()
-            .map_err(|_| format!("INVALID ADDRESS: {normalized}"))?;
+        let target = resolve_connect_addr(addr_str, DEFAULT_GAME_PORT)?;
         let peer = UdpNetPeer::connect(target, &self.local_name)
             .map_err(|e| format!("CLIENT SOCKET FAILED: {e}"))?;
         self.role = NetRole::Client;
@@ -271,15 +289,23 @@ impl NetSession {
         Ok(target)
     }
 
-    /// Opens a LAN broadcast listener for discovering hosted rooms on the local network.
+    /// Opens a LAN + Tailscale room browser (LAN broadcast + unicast Tailnet probes).
     pub fn open_lan_browser(&mut self) {
         self.stop();
+        self.refresh_tailscale();
         match UdpNetPeer::lan_browser(DEFAULT_DISCOVERY_PORT) {
-            Ok(browser) => {
+            Ok(mut browser) => {
+                let ts_targets = self.tailscale.online_probe_addrs(DEFAULT_GAME_PORT);
+                let ts_peers = self.tailscale.online_peer_count();
+                browser.set_probe_targets(ts_targets);
                 self.peer = Some(browser);
                 self.view = OnlineView::LanBrowser;
                 self.selected = 0;
-                self.status_msg = "SCANNING LAN FOR HOSTS...".to_string();
+                self.status_msg = if self.tailscale.running {
+                    format!("SCANNING LAN + {} TAILSCALE PEER(S)...", ts_peers)
+                } else {
+                    "SCANNING LAN FOR HOSTS...".to_string()
+                };
             }
             Err(e) => {
                 self.view = OnlineView::LanBrowser;
