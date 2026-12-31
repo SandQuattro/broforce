@@ -4453,8 +4453,8 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platformer-core"
-version = "0.22.0"
-source = "git+file:///Users/sand/MyFiles/Projects/MyProjects/platformer-core?tag=v0.22.0#8eb035c3af18c04ef26596acfaa37145e6c044cc"
+version = "0.23.0"
+source = "git+file:///Users/sand/MyFiles/Projects/MyProjects/platformer-core?tag=v0.23.0#19944a0c4391dd56a13d6811bb3f90dde590e891"
 dependencies = [
  "bevy",
  "flate2",
