@@ -14,7 +14,10 @@ mod tests;
 
 use bevy::prelude::*;
 
-pub use distortion::{DistortionUniform, DistortionWaves, picture_half, update_distortion_waves};
+pub use distortion::{
+    DistortionRenderPlugin, DistortionUniform, DistortionWaves, picture_half, spawn_large_ring,
+    spawn_zone_end, update_distortion_waves,
+};
 pub use events::{
     AnimatedVfx, BeamFade, BlockDebrisKind, Breakable, DebrisParticle, DustKind, GridSheet,
     HARD_LANDING, LAND_DUST_MIN_FALL, Leaf, PlumeTrail, PuffDrag, RightAngleShrapnel, VfxEvent,

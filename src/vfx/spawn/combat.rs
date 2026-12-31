@@ -277,7 +277,7 @@ pub(super) fn handle(ctx: &mut SpawnCtx, ev: VfxEvent) -> bool {
                 s.add(0.88);
             }
             if let Some(dist) = distortion.as_deref_mut() {
-                dist.spawn_noisy_wobble(pos);
+                dist.spawn_shockwave(pos);
             }
             let scale = (radius / 28.0).clamp(0.85, 1.6);
             // Core blinding white-to-cyan expanding shockwave orb (`Noisy Cricket Ball`).

@@ -412,7 +412,7 @@ fn distortion_wave_expands_projects_to_uv_and_fades_out() {
     let mut app = App::new();
     app.insert_resource(Time::<()>::default());
     let mut waves = DistortionWaves::default();
-    waves.spawn_noisy_wobble(Vec2::new(100.0, 50.0));
+    waves.spawn_shockwave(Vec2::new(100.0, 50.0));
     app.insert_resource(waves);
     app.add_systems(Update, update_distortion_waves);
     let cam = app

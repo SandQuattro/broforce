@@ -41,7 +41,7 @@ use crate::spikes::Impaled;
 use crate::terrain::TerrainGrid;
 use crate::undead::Rising;
 use crate::vehicles::{Engine, is_near};
-use crate::vfx::{DistortionWaves, next_unit};
+use crate::vfx::{DistortionWaves, next_unit, spawn_large_ring};
 use crate::warlock::{Lifted, open_portal};
 use crate::weather::{Sky, Weather};
 
@@ -366,7 +366,7 @@ pub fn run_exit_portal(
 
 fn ring(around: &mut Surroundings, at: Vec2) {
     if let Some(waves) = around.waves.as_deref_mut() {
-        waves.spawn_large_ring(at);
+        spawn_large_ring(waves, at);
     }
 }
 

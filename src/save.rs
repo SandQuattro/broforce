@@ -11,11 +11,14 @@
 //! writing disk saves so unit tests and offscreen captures never pollute user
 //! progression.
 
-use std::io::ErrorKind;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
-use platformer_core::json::{JsonValue, parse_json};
+#[cfg(test)]
+use platformer_core::json::parse_json;
+use platformer_core::json::{JsonNumber, JsonValue};
+use platformer_core::saves::SaveFile;
 
 use crate::player::BroUnlocks;
 
@@ -430,43 +433,45 @@ impl SaveData {
         }
     }
 
-    pub fn to_json(&self) -> String {
-        let fmt_vec = |v: &[usize]| -> String {
-            let inner: Vec<String> = v.iter().map(|n| n.to_string()).collect();
-            format!("[{}]", inner.join(", "))
-        };
-        let mut lines = vec![
-            format!("  \"freed_bros\": {}", self.freed_bros),
-            format!("  \"unlocked\": {}", fmt_vec(&self.unlocked)),
-            format!(
-                "  \"yet_to_be_played\": {}",
-                fmt_vec(&self.yet_to_be_played)
-            ),
-            format!(
-                "  \"completed_missions\": {}",
-                fmt_vec(&self.completed_missions)
-            ),
-            format!("  \"truck_blood\": {}", self.truck.amount),
-            format!("  \"volume_pct\": {}", self.volume_pct.min(100)),
-            format!("  \"mode\": \"{}\"", self.mode.label().to_ascii_lowercase()),
-        ];
+    pub fn to_json_value(&self) -> JsonValue {
+        let int = |v: i64| JsonValue::Number(JsonNumber::Int(v));
+        let list = |v: &[usize]| JsonValue::Array(v.iter().map(|&n| int(n as i64)).collect());
+        let mut map = BTreeMap::new();
+        map.insert("freed_bros".into(), int(i64::from(self.freed_bros)));
+        map.insert("unlocked".into(), list(&self.unlocked));
+        map.insert("yet_to_be_played".into(), list(&self.yet_to_be_played));
+        map.insert("completed_missions".into(), list(&self.completed_missions));
+        map.insert("truck_blood".into(), int(i64::from(self.truck.amount)));
         if let Some(mission) = self.truck.last_mission {
-            lines.push(format!("  \"truck_blood_mission\": {mission}"));
+            map.insert("truck_blood_mission".into(), int(mission as i64));
         }
+        map.insert(
+            "volume_pct".into(),
+            int(i64::from(self.volume_pct.min(100))),
+        );
+        map.insert(
+            "mode".into(),
+            JsonValue::String(self.mode.label().to_ascii_lowercase()),
+        );
         for action in ControlAction::ALL {
             if let Some(name) = key_to_storage(self.keys.get(action)) {
-                lines.push(format!("  \"{}\": \"{}\"", action.json_key(), name));
+                map.insert(action.json_key().into(), JsonValue::String(name.into()));
             }
         }
-        format!("{{\n{}\n}}\n", lines.join(",\n"))
+        JsonValue::Object(map)
     }
 
     /// Reads a save document. Missing, unknown, and unusable fields keep their
     /// defaults; `None` means the text is not valid JSON or has no known field.
+    #[cfg(test)]
     pub fn from_json(text: &str) -> Option<Self> {
         let json = parse_json(text)
             .inspect_err(|err| warn!(%err, "save file is not valid JSON"))
             .ok()?;
+        Self::from_json_value(&json)
+    }
+
+    pub fn from_json_value(json: &JsonValue) -> Option<Self> {
         let number = |key| json.get(key)?.as_u64().and_then(|n| u32::try_from(n).ok());
         let string = |key| json.get(key)?.as_str();
         let mut data = Self::default();
@@ -475,15 +480,15 @@ impl SaveData {
             data.freed_bros = v;
             saw_any = true;
         }
-        if let Some(v) = index_list(&json, "unlocked") {
+        if let Some(v) = index_list(json, "unlocked") {
             data.unlocked = if v.is_empty() { vec![0] } else { v };
             saw_any = true;
         }
-        if let Some(v) = index_list(&json, "yet_to_be_played") {
+        if let Some(v) = index_list(json, "yet_to_be_played") {
             data.yet_to_be_played = v;
             saw_any = true;
         }
-        if let Some(v) = index_list(&json, "completed_missions") {
+        if let Some(v) = index_list(json, "completed_missions") {
             data.completed_missions = v;
             saw_any = true;
         }
@@ -532,46 +537,23 @@ pub fn default_save_path() -> Option<PathBuf> {
     if std::env::var_os("BF_NO_SAVE").is_some() || std::env::var_os("BF_SCREENSHOT").is_some() {
         return None;
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from)?;
-    #[cfg(target_os = "macos")]
-    let dir = home
-        .join("Library")
-        .join("Application Support")
-        .join("broforce-rs");
-    #[cfg(not(target_os = "macos"))]
-    let dir = home.join(".local").join("share").join("broforce-rs");
-    Some(dir.join("progress.json"))
+    SaveFile::of_user("broforce-rs", "progress.json").map(|file| file.path().to_path_buf())
 }
 
 /// Loads the save at `path`. An unreadable save is moved to `progress.json.bak`,
 /// because the next `save_to_path` would otherwise overwrite it.
 pub fn load_from_path(path: &Path) -> Option<SaveData> {
-    let data = match std::fs::read_to_string(path) {
-        Ok(text) => SaveData::from_json(&text),
-        Err(err) if err.kind() == ErrorKind::NotFound => return None,
-        Err(err) => {
-            warn!(path = %path.display(), %err, "failed to read save file");
-            None
-        }
-    };
+    let file = SaveFile::new(path);
+    let json = file.read()?;
+    let data = SaveData::from_json_value(&json);
     if data.is_none() {
-        let backup = path.with_extension("json.bak");
-        match std::fs::rename(path, &backup) {
-            Ok(()) => warn!(backup = %backup.display(), "starting fresh, old save kept"),
-            Err(err) => warn!(path = %path.display(), %err, "failed to back up save file"),
-        }
+        file.set_aside("save file has no recognized fields");
     }
     data
 }
 
 pub fn save_to_path(path: &Path, data: &SaveData) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, data.to_json())?;
-    std::fs::rename(&tmp, path)?;
-    Ok(())
+    SaveFile::new(path).write(&data.to_json_value())
 }
 
 /// Loads saved progress on startup when persistence is enabled.

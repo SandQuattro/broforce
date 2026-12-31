@@ -229,7 +229,7 @@ pub fn update_final_bosses(
             boss.phase2 = true;
             emit_sfx(&mut io.sfx, Sfx::Explosion);
             if let Some(dw) = extras.distortion.as_deref_mut() {
-                dw.spawn_noisy_wobble(pos);
+                dw.spawn_shockwave(pos);
             }
             if boss.kind == FinalBossKind::MegaSatan
                 && let Some(tr) = extras.triggers.as_deref_mut()

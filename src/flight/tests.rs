@@ -100,7 +100,7 @@ fn a_flight_takes_the_place_of_the_level() {
     let world = app.world_mut();
     world.resource_mut::<ExtractionState>().phase = ExtractionPhase::Won;
     let mut waves = world.resource_mut::<DistortionWaves>();
-    waves.spawn_noisy_wobble(Vec2::ZERO);
+    waves.spawn_shockwave(Vec2::ZERO);
     frames(&mut app, FRAME);
     let world = app.world_mut();
     assert_eq!(*world.resource::<GameScreen>(), GameScreen::Flight);
