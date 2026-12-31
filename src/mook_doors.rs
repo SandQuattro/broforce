@@ -11,7 +11,7 @@ use crate::doodads::{DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, spawn_
 use crate::flame_worm::enemy_step;
 use crate::level::{BiomeTheme, Doodad};
 use crate::parallax::ParallaxCamera;
-use crate::pathing::{Node, Skills, cell_at, find_path};
+use crate::pathing::{BOMBER, MOOK, Node, cell_at, find_path};
 use crate::player::PlayerFeedback;
 use crate::scout::{Errand, Led};
 use crate::terrain::TerrainGrid;
@@ -156,7 +156,7 @@ impl MookDoor {
     pub fn alarm(&mut self, grid: &TerrainGrid, target: Cell) {
         if self.state == State::Whole {
             self.alarmed = REINFORCEMENTS;
-            self.way = find_path(grid, self.cell(), target, Skills::MOOK).unwrap_or_default();
+            self.way = find_path(grid, self.cell(), target, MOOK).unwrap_or_default();
         }
     }
 
@@ -177,11 +177,7 @@ impl MookDoor {
         rng: &mut u32,
     ) {
         let kind = Self::next_kind(rng);
-        let skills = if kind.is_bomber() {
-            Skills::BOMBER
-        } else {
-            Skills::MOOK
-        };
+        let skills = if kind.is_bomber() { BOMBER } else { MOOK };
         let ground = ground_below(grid, self.at, 32.0);
         let feet = Vec2::new(self.at.x, ground.unwrap_or(self.at.y));
         let mook = spawn_mook_with_vel(commands, sprites, feet, Vec2::ZERO, kind, false, false);

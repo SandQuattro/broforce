@@ -179,7 +179,7 @@ fn a_fall_cuts_its_deeds_short() {
         let rests = matches!(hunts, Mind::Rests(left) if left == 0.4);
         assert_eq!(rests, is_deep, "{kind:?} {fall_speed}");
         assert_eq!(waits(&mut land(wonders()), 0.4), is_deep);
-        let comes = Errand::to((20, 1), Skills::XENOMORPH);
+        let comes = Errand::to((20, 1), XENOMORPH);
         let calms_down = matches!(land(Mind::Comes(comes, 1.0)), Mind::Calm);
         assert_eq!(calms_down, is_deep);
     }

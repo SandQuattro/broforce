@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use crate::doodads::DoodadSprites;
 use crate::hanging::chance;
-use crate::pathing::{Cell, Keys, PathAgent, Place, Skills, cell_at, find_path};
+use crate::pathing::{Cell, Keys, PathAgent, Place, VILLAGER, cell_at, find_path};
 use crate::player::Player;
 use crate::terrain::TerrainGrid;
 
@@ -122,7 +122,7 @@ impl Follower {
     pub(super) fn new(roll: &mut impl FnMut() -> f32) -> Self {
         let delay = roll();
         Self {
-            agent: PathAgent::new(Skills::VILLAGER),
+            agent: PathAgent::new(VILLAGER),
             has_leader: false,
             waits: false,
             path_delay: delay,
@@ -154,7 +154,7 @@ impl Follower {
         if !self.has_leader {
             return keys;
         }
-        let here = place.cell();
+        let here = place.cell_on(grid);
         let hero = cell_at(leader.feet);
         let apart = here.0.abs_diff(hero.0) + here.1.abs_diff(hero.1);
         self.path_delay -= dt;
@@ -165,7 +165,7 @@ impl Follower {
                 if !leader.airborne {
                     let beside = hero.0 - (roll() * 2.0) as i32;
                     self.agent
-                        .follow(find_path(grid, here, (beside, hero.1), Skills::VILLAGER));
+                        .follow(find_path(grid, here, (beside, hero.1), VILLAGER));
                     // Without a way the original looks for one in every frame.
                     self.path_delay = 0.1;
                 }
@@ -173,7 +173,7 @@ impl Follower {
                 if let Some((col, row)) = goal {
                     let beside = col - (roll() * 3.0) as i32;
                     self.agent
-                        .follow(find_path(grid, here, (beside, row), Skills::VILLAGER));
+                        .follow(find_path(grid, here, (beside, row), VILLAGER));
                 }
                 self.path_delay = 0.1 + roll() * 2.0;
             }

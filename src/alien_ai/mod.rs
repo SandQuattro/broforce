@@ -12,7 +12,7 @@ use crate::boomer::sees_within;
 use crate::climbers::Hold;
 use crate::doodads::MookKind;
 use crate::hearing::Doubts;
-use crate::pathing::{Cell, Place, Skills, cell_at};
+use crate::pathing::{Cell, HUGGER, Place, Skills, XENOMORPH, cell_at};
 use crate::scout::{Errand, Led};
 use crate::terrain::TerrainGrid;
 
@@ -88,7 +88,7 @@ impl Nature {
             speed: 45.0,
             jump: 160.0,
             lunge: 130.0,
-            skills: Skills::HUGGER,
+            skills: HUGGER,
         };
         match kind {
             MookKind::AlienFaceHugger => Some(small),
@@ -102,7 +102,7 @@ impl Nature {
                 speed: 85.0,
                 jump: 205.0,
                 lunge: 120.0,
-                skills: Skills::XENOMORPH,
+                skills: XENOMORPH,
             }),
             _ => None,
         }

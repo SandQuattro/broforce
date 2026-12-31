@@ -12,7 +12,7 @@ use crate::flame_worm::enemy_step;
 use crate::hanging::Strung;
 use crate::mook_doors::MookDoor;
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::pathing::{Cell, Keys, Node, PathAgent, Place, Skills, cell_at, find_path};
+use crate::pathing::{Cell, Keys, Node, PathAgent, Place, SCOUT, Skills, cell_at, find_path};
 use crate::player::walker::{Gait, Ground, JUMP_TIME, MAX_FALL};
 use crate::player::{Player, PlayerFeedback, SPRITE_OFFSET_Y};
 use crate::scenes::Acting;
@@ -162,12 +162,12 @@ impl Errand {
 
     /// None: he is there or gives up.
     pub fn keys(&mut self, grid: &TerrainGrid, place: &Place, dt: f32) -> Option<Keys> {
-        if place.cell() == self.goal || self.searches > MAX_SEARCHES {
+        if place.cell_on(grid) == self.goal || self.searches > MAX_SEARCHES {
             return None;
         }
         if !self.agent.has_way() {
             self.searches += 1;
-            let way = find_path(grid, place.cell(), self.goal, self.skills);
+            let way = find_path(grid, place.cell_on(grid), self.goal, self.skills);
             self.agent.follow(way);
         }
         let mut keys = self.agent.steer(grid, place, dt);
@@ -240,7 +240,7 @@ impl Pacing {
             let side = if steps.is_multiple_of(2) { -1 } else { 1 };
             (self.around.0 + side) as f32 * TILE - place.feet.x
         };
-        let here = place.cell();
+        let here = place.cell_on(grid);
         let is_there = gap(self.steps).abs() < HALF_WIDTH && here.1 == self.around.1;
         let ahead = place.feet + Vec2::new(-3.0 * facing, 6.0);
         self.stuck = match wall_ahead(grid, ahead, facing, HALF_WIDTH + 5.0) {
@@ -476,7 +476,7 @@ pub fn run_scouts(
             }
             Deed::Greets(left, goal) => {
                 *left -= dt;
-                (*left <= 0.0).then(|| Deed::Runs(Errand::to(*goal, Skills::SCOUT)))
+                (*left <= 0.0).then(|| Deed::Runs(Errand::to(*goal, SCOUT)))
             }
             Deed::Runs(errand) => {
                 keys = errand.keys(&grid, &place, dt);
