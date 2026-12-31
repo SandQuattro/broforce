@@ -1,10 +1,10 @@
 mod debug;
 mod schedule;
 mod setup;
-mod window;
 
 use bevy::{asset::io::AssetSourceBuilder, prelude::*, sprite_render::Material2dPlugin};
 use platformer_core::remote_assets::{AssetBootstrapPlugin, AssetState};
+use platformer_core::window::{WindowControlsPlugin, initial_window_mode};
 
 use crate::alarm_wave::AlarmWavePlugin;
 use crate::alarms::Alert;
@@ -69,13 +69,14 @@ pub fn run() {
                 primary_window: Some(Window {
                     title: "Broforce".into(),
                     resolution: (1280, 720).into(),
-                    mode: window::initial_window_mode(),
+                    mode: initial_window_mode("BF_FULLSCREEN", Some("BF_SCREENSHOT")),
                     ..default()
                 }),
                 ..default()
             })
             .set(ImagePlugin::default_nearest()),
     )
+    .add_plugins(WindowControlsPlugin::maximized())
     .add_plugins(AssetBootstrapPlugin::new(spec).on_ready(set_asset_root))
     .add_plugins(DistortionRenderPlugin)
     .add_plugins(Material2dPlugin::<EvilFlagMaterial>::default())
@@ -128,7 +129,6 @@ pub fn run() {
     .add_message::<LevelCue>()
     .add_message::<Alert>()
     .add_message::<Whisper>()
-    .add_systems(Startup, window::maximize_window)
     .add_systems(OnEnter(AssetState::Ready), setup::setup.after(LoadGameArt));
 
     schedule::register_update_systems(&mut app);
