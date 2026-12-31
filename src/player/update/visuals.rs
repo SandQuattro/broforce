@@ -3,6 +3,7 @@
 
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::BroDef;
+use crate::coop::PlayerSlot;
 use crate::footsteps::{Walker, emit_tread};
 use crate::input::PlayerInput;
 use crate::vfx::emit_vfx;
@@ -140,6 +141,7 @@ pub(super) fn update_action_and_cadence(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn apply_body_and_gun_visuals(
     time: &Time,
+    slot: PlayerSlot,
     player: &Player,
     def: &BroDef,
     sprites: &PlayerSprites,
@@ -150,7 +152,12 @@ pub(super) fn apply_body_and_gun_visuals(
     body_sprite: &mut Sprite,
     body_vis: Option<&mut Visibility>,
     gun_q: &mut Query<
-        (&mut Transform, &mut Sprite, &mut Visibility),
+        (
+            Option<&PlayerSlot>,
+            &mut Transform,
+            &mut Sprite,
+            &mut Visibility,
+        ),
         (With<GunVisual>, Without<Player>),
     >,
     stats: &FrameStats,
@@ -373,7 +380,10 @@ pub(super) fn apply_body_and_gun_visuals(
         emit_vfx(&mut fb.vfx, ziplines::spray(&ride, new_pos, player.facing));
     }
 
-    if let Ok((mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q.single_mut() {
+    if let Some((_, mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q
+        .iter_mut()
+        .find(|(gs, ..)| gs.copied().unwrap_or(PlayerSlot::P1) == slot)
+    {
         // Only the new ladder frames put the gun away while climbing.
         let gun_on_ladder = !def.use_new_ladder_climbing_frames;
         let mut gun_player = player.clone();

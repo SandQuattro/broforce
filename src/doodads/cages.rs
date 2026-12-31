@@ -11,6 +11,7 @@ use crate::assets::{HudSprites, L1TerrainSprites};
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
 use crate::chains::{Bouncy, Chain, ChainLink};
+use crate::coop::{CoopRoster, CoopState, PlayerSlot};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::decor::layer;
 use crate::hanging::cell_of;
@@ -92,6 +93,7 @@ pub struct Rescue {
     pub frame_counter: f32,
     pub timer: f32,
     pub done: bool,
+    pub rescuer: u8,
 }
 
 /// `RescueBro.Update` SaveMe reaction bubble: `saveMeTimer += t * 0.33`;
@@ -135,6 +137,7 @@ fn spawn_cage(
                 frame_counter: 0.0,
                 timer: 0.0,
                 done: false,
+                rescuer: 0,
             },
         ))
         .id();
@@ -378,35 +381,63 @@ pub fn update_saveme_bubbles(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_rescue(
     time: Res<Time>,
-    grid: Option<Res<TerrainGrid>>,
-    active: Option<Res<ActiveBroDef>>,
-    cutscene: Option<Res<CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
+    (grid, active, cutscene, fail, settings): (
+        Option<Res<TerrainGrid>>,
+        Option<Res<ActiveBroDef>>,
+        Option<Res<CutsceneState>>,
+        Option<Res<crate::flow::MissionFail>>,
+        Option<Res<crate::save::GameSettings>>,
+    ),
+    coop: CoopState,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
-    player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
+    player_q: Query<
+        (
+            Option<&PlayerSlot>,
+            &Transform,
+            Option<&PlayerIntro>,
+            Option<&PlayerLife>,
+        ),
+        With<Player>,
+    >,
     mut rescues: Query<
         (&mut Rescue, &mut Sprite, &mut Transform, &mut Visibility),
         (Without<HudLivesText>, Without<Player>),
     >,
     mut lives: ResMut<PlayerLives>,
     hud_sprites: ResMut<HudSprites>,
-    mut lives_text: Query<&mut Sprite, (With<HudLivesText>, Without<Rescue>)>,
+    mut lives_text: Query<
+        (Option<&PlayerSlot>, &mut Sprite),
+        (With<HudLivesText>, Without<Rescue>),
+    >,
     mut pending: ResMut<PendingBroSwitch>,
     mut unlocks: Option<ResMut<BroUnlocks>>,
-    settings: Option<Res<crate::save::GameSettings>>,
     mut cutscene_queue: ResMut<CutsceneQueue>,
     mut seen_intros: ResMut<SeenIntros>,
 ) {
+    let CoopState {
+        mut roster,
+        art: coop_art,
+        pending: mut coop_pending,
+        mut revive_queue,
+    } = coop;
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
-    let Ok((ptf, intro, life)) = player_q.single() else {
-        return;
-    };
-    if intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead) {
+    let alive_players: Vec<(u8, Vec2)> = player_q
+        .iter()
+        .filter(|(_, _, intro, life)| {
+            !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
+        })
+        .map(|(slot, ptf, ..)| {
+            (
+                slot.copied().unwrap_or(PlayerSlot::P1).0,
+                ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+            )
+        })
+        .collect();
+    if alive_players.is_empty() {
         return;
     }
-    let feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
     let t = time.delta_secs().clamp(0.0, 0.0334);
     for (mut r, mut sprite, mut tf, mut vis) in &mut rescues {
         if r.done {
@@ -437,8 +468,13 @@ pub fn update_rescue(
         match r.state {
             0 => {
                 sprite.rect = Some(Rect::new(0.0, 0.0, 32.0, 32.0));
-                if r.freed && (feet.x - hfeet.x).abs() <= 12.0 && (feet.y - hfeet.y).abs() <= 12.0 {
+                if r.freed
+                    && let Some(&(who, _)) = alive_players.iter().find(|(_, feet)| {
+                        (feet.x - hfeet.x).abs() <= 12.0 && (feet.y - hfeet.y).abs() <= 12.0
+                    })
+                {
                     r.state = 1;
+                    r.rescuer = who;
                     r.frame = 0;
                     r.frame_counter = 0.0;
                     *vis = Visibility::Inherited;
@@ -481,31 +517,86 @@ pub fn update_rescue(
                 if r.timer > 0.45 {
                     r.done = true;
                     *vis = Visibility::Hidden;
-                    lives.0 += 1;
                     emit_sfx(&mut sfx, Sfx::Rescue);
-                    let digit = (lives.0 as usize).min(9);
+                    let ironbro = settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
+
+                    // Original `HeroController.MayIRescueThisBro`: if a co-op
+                    // teammate is dead, revive them in FIFO death order right at
+                    // the captive's feet instead of awarding an extra life!
+                    let revived_slot = roster.as_deref_mut().and_then(CoopRoster::take_revive_slot);
+                    if let Some(dead_slot) = revived_slot {
+                        let cur = if dead_slot == 0 {
+                            active.as_ref().map(|a| a.0)
+                        } else {
+                            coop_art.as_deref().and_then(|a| a.def(dead_slot))
+                        }
+                        .unwrap_or(crate::assets::bro_defs::BROS[0]);
+                        let (next, _) = if let Some(u) = unlocks.as_deref_mut() {
+                            u.free_bro();
+                            u.select_next_bro_for_mode(cur.id, true, ironbro)
+                        } else {
+                            (next_bro_def(cur), false)
+                        };
+                        if let Some(r_mut) = roster.as_deref_mut() {
+                            r_mut.mark_alive(dead_slot);
+                            if r_mut.lives(dead_slot) <= 0 {
+                                r_mut.set_lives(dead_slot, 1);
+                            }
+                            if dead_slot == 0 {
+                                lives.0 = r_mut.lives(0) as u32;
+                            }
+                            let digit = (r_mut.lives(dead_slot) as usize).min(9);
+                            if let Some(handle) = hud_sprites.lives.get(digit) {
+                                for (ps, mut text) in &mut lives_text {
+                                    if ps.copied().unwrap_or(PlayerSlot::P1).0 == dead_slot {
+                                        text.image = handle.clone();
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(rq) = revive_queue.as_deref_mut() {
+                            rq.pending.push((dead_slot, hfeet, next));
+                        }
+                        continue;
+                    }
+
+                    let who = r.rescuer;
+                    let new_lives = if let Some(r_mut) = roster.as_deref_mut() {
+                        let updated = r_mut.add_lives(who, 1) as u32;
+                        if who == 0 {
+                            lives.0 = updated;
+                        }
+                        updated
+                    } else {
+                        lives.0 += 1;
+                        lives.0
+                    };
+                    let digit = (new_lives as usize).min(9);
                     if let Some(handle) = hud_sprites.lives.get(digit) {
-                        for mut text in &mut lives_text {
-                            text.image = handle.clone();
+                        for (ps, mut text) in &mut lives_text {
+                            if ps.copied().unwrap_or(PlayerSlot::P1).0 == who {
+                                text.image = handle.clone();
+                            }
                         }
                     }
-                    // `HeroController.SwapBro` + `HeroUnlockController.FreeBro` /
-                    // `CheckFreedBrosUnlocks(announce: true)`: unlock new bros
-                    // at original rescue thresholds, swap in place, and play
-                    // `BroIntroRoot` only for newly unlocked bros.
-                    let cur = pending
-                        .0
-                        .or_else(|| active.as_ref().map(|a| a.0))
-                        .unwrap_or(crate::assets::bro_defs::BROS[0]);
-                    let ironbro = settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
+                    let cur = if who == 0 {
+                        pending.0.or_else(|| active.as_ref().map(|a| a.0))
+                    } else {
+                        coop_art.as_deref().and_then(|a| a.def(who))
+                    }
+                    .unwrap_or(crate::assets::bro_defs::BROS[0]);
                     let (next, play_intro) = if let Some(u) = unlocks.as_deref_mut() {
                         u.free_bro();
                         u.select_next_bro_for_mode(cur.id, true, ironbro)
                     } else {
                         (next_bro_def(cur), true)
                     };
-                    pending.0 = Some(next);
-                    pending.1 = false;
+                    if who == 0 {
+                        pending.0 = Some(next);
+                        pending.1 = false;
+                    } else if let Some(cp) = coop_pending.as_deref_mut() {
+                        cp.queue(who, next, false);
+                    }
                     if play_intro
                         && let Some(slot) = seen_intros.0.get_mut(next.id)
                         && !*slot

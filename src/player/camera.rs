@@ -3,6 +3,10 @@
 
 use bevy::window::PrimaryWindow;
 
+use crate::coop::{
+    CoopInputs, CoopLeashConfig, CoopRoster, MAX_LOCAL_PLAYERS, OffscreenAction, PlayerSlot,
+    coop_camera_focus, step_offscreen_leash,
+};
 use crate::cutscene::CutsceneState;
 use crate::extraction::{ExtractionState, FlightView};
 use crate::input::PlayerInput;
@@ -14,15 +18,23 @@ use crate::vfx::CameraShake;
 use super::parachute::Parachute;
 use super::*;
 
-/// `ReactionBubble.Update` of `Player1Bubble`, and the `idleTime` of its hero.
+/// `ReactionBubble.Update` of `Player1Bubble` (and co-op P2..P4 bubbles), and
+/// the `idleTime` of each hero.
+#[allow(clippy::too_many_arguments)]
 pub fn update_player_bubble(
     time: Res<Time>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     input: Res<PlayerInput>,
-    lives: Query<&PlayerLife>,
-    mut was_dead: Local<bool>,
-    mut bubbles: Query<(&mut PlayerBubble, &mut Sprite, &mut Visibility)>,
+    coop_inputs: Option<Res<CoopInputs<PlayerInput>>>,
+    lives: Query<(Option<&PlayerSlot>, &PlayerLife)>,
+    mut was_dead: Local<[bool; MAX_LOCAL_PLAYERS]>,
+    mut bubbles: Query<(
+        Option<&PlayerSlot>,
+        &mut PlayerBubble,
+        &mut Sprite,
+        &mut Visibility,
+    )>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
@@ -31,15 +43,36 @@ pub fn update_player_bubble(
     const REST_TIME: f32 = 4.0;
     const LONELY: f32 = 10.0;
     let t = time.delta_secs().min(0.033);
-    let dead = lives.single().is_ok_and(|life| life.dead);
-    let next_hero = std::mem::replace(&mut *was_dead, dead) && !dead;
-    let busy = input.move_x != 0.0
-        || input.move_y != 0.0
-        || input.jump_held
-        || input.fire_held
-        || input.special_held
-        || input.melee_held;
-    for (mut bubble, mut look, mut vis) in &mut bubbles {
+    let mut dead_by_slot = [false; MAX_LOCAL_PLAYERS];
+    for (slot, life) in &lives {
+        dead_by_slot[slot.copied().unwrap_or(PlayerSlot::P1).index()] = life.dead;
+    }
+    let mut revived_by_slot = [false; MAX_LOCAL_PLAYERS];
+    for idx in 0..MAX_LOCAL_PLAYERS {
+        revived_by_slot[idx] =
+            std::mem::replace(&mut was_dead[idx], dead_by_slot[idx]) && !dead_by_slot[idx];
+    }
+    for (slot, mut bubble, mut look, mut vis) in &mut bubbles {
+        let slot = slot.copied().unwrap_or(PlayerSlot::P1);
+        let idx = slot.index();
+        let inp = coop_inputs.as_deref().map_or_else(
+            || {
+                if idx == 0 {
+                    *input
+                } else {
+                    PlayerInput::default()
+                }
+            },
+            |c| *c.get(slot.0),
+        );
+        let dead = dead_by_slot[idx];
+        let next_hero = revived_by_slot[idx];
+        let busy = inp.move_x != 0.0
+            || inp.move_y != 0.0
+            || inp.jump_held
+            || inp.fire_held
+            || inp.special_held
+            || inp.melee_held;
         bubble.flash -= t;
         bubble.idle = if dead || busy { 0.0 } else { bubble.idle + t };
         let gone = bubble.frame >= PlayerBubble::GONE;
@@ -82,11 +115,20 @@ pub fn follow_camera(
     triggers: Option<Res<crate::triggers::TriggerRuntime>>,
     extraction: Option<Res<ExtractionState>>,
     mut shake: Option<ResMut<CameraShake>>,
+    mut roster: Option<ResMut<CoopRoster>>,
     active_bro: Option<Res<ActiveBroDef>>,
     buffs: Option<Res<ActiveSpecialBuffs>>,
     windows: Query<&Window, With<PrimaryWindow>>,
-    player_q: Query<
-        (&Transform, Option<&PlayerIntro>, &Parachute, Has<InPipe>),
+    mut player_q: Query<
+        (
+            Option<&PlayerSlot>,
+            &mut Transform,
+            Option<&PlayerIntro>,
+            Option<&mut PlayerLife>,
+            &mut Parachute,
+            Has<InPipe>,
+            &mut Player,
+        ),
         (
             With<Player>,
             Without<ParallaxCamera>,
@@ -118,12 +160,33 @@ pub fn follow_camera(
         cam.translation.y = y;
         return;
     }
-    let Ok((player_tf, intro, chute, is_in_pipe)) = player_q.single() else {
+    let mut alive_positions: Vec<(u8, Vec2)> = Vec::new();
+    let mut fallback_pos: Option<Vec2> = None;
+    for (slot, player_tf, intro, life, chute, is_in_pipe, _) in player_q.iter() {
+        if intro.is_some_and(|i| i.pending) && !is_in_pipe {
+            continue;
+        }
+        let slot_idx = slot.copied().unwrap_or(PlayerSlot::P1).0;
+        let mut raw = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+        raw.y = chute.view(raw.y);
+        if slot_idx == 0
+            && active_bro.as_deref().is_some_and(|a| a.0.id == 38)
+            && let Some(b) = buffs.as_deref()
+        {
+            raw = bros::seth_brondle::camera_follow_pos(b, raw);
+        }
+        if fallback_pos.is_none() {
+            fallback_pos = Some(raw);
+        }
+        if !life.is_some_and(|l| l.dead) {
+            alive_positions.push((slot_idx, raw));
+        }
+    }
+    let Some(hero_focus) =
+        coop_camera_focus(alive_positions.iter().map(|(_, p)| *p), Some(100.0)).or(fallback_pos)
+    else {
         return;
     };
-    if intro.is_some_and(|i| i.pending) && !is_in_pipe {
-        return;
-    }
     let aspect = windows
         .single()
         .map(|w| w.width() / w.height().max(1.0))
@@ -133,7 +196,7 @@ pub fn follow_camera(
     let world = grid.world_size();
     // Original HeroController.GetGetFollowPosition + SortOfFollow.LateUpdate:
     // followPos tracks active RemoteRocket (`AddTemporaryPlayerTarget: true`),
-    // scripted `CameraMove` triggers, or otherwise the hero's feet position.
+    // scripted `CameraMove` triggers, or otherwise the alive heroes' midpoint.
     let scripted = triggers.as_deref().and_then(|tr| tr.camera_target());
     let boss = triggers.as_deref().and_then(|tr| tr.boss_view);
     let wreck = extraction.as_deref().and_then(|end| end.wreck);
@@ -147,17 +210,7 @@ pub fn follow_camera(
         .or(wreck)
         .or(carried)
         .or_else(|| remote_q.iter().next().map(|tf| tf.translation.truncate()))
-        .unwrap_or_else(|| {
-            let mut raw = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-            raw.y = chute.view(raw.y);
-            if active_bro.as_deref().is_some_and(|a| a.0.id == 38)
-                && let Some(b) = buffs.as_deref()
-            {
-                bros::seth_brondle::camera_follow_pos(b, raw)
-            } else {
-                raw
-            }
-        });
+        .unwrap_or(hero_focus);
     let min_x = grid.left_edge() + half_width;
     // `GameModeController.IsHelicopterVictory`.
     let (max_x, max_y) = if carried.is_some() {
@@ -206,4 +259,44 @@ pub fn follow_camera(
         .unwrap_or(Vec2::ZERO);
     cam.translation.x = next_base.x + next_shake.x;
     cam.translation.y = next_base.y + next_shake.y;
+
+    // Co-op offscreen leash: if 2+ players are alive and one drifts outside the
+    // camera view for longer than the grace window, parachute them to the lead bro.
+    if alive_positions.len() >= 2
+        && let Some(roster) = roster.as_deref_mut()
+        && let Some((_, lead_pos)) = alive_positions
+            .iter()
+            .max_by(|a, b| a.1.x.total_cmp(&b.1.x))
+            .copied()
+    {
+        let cfg = CoopLeashConfig::default();
+        let view_half = Vec2::new(half_width, half_height);
+        for (slot, mut tf, intro, mut life, mut chute, _, mut player) in &mut player_q {
+            if intro.is_some_and(|i| i.pending) || life.as_deref().is_some_and(|l| l.dead) {
+                continue;
+            }
+            let idx = slot.copied().unwrap_or(PlayerSlot::P1).index();
+            let pos = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            if let OffscreenAction::PullTo(anchor) = step_offscreen_leash(
+                pos,
+                lead_pos + Vec2::new(0.0, 24.0),
+                next_base,
+                view_half,
+                &cfg,
+                &mut roster.slots[idx].offscreen_secs,
+                dt,
+            ) {
+                tf.translation.x = anchor.x;
+                tf.translation.y = anchor.y + SPRITE_OFFSET_Y;
+                player.vel = Vec2::ZERO;
+                player.grounded = false;
+                player.on_ladder = false;
+                player.wall_dir = 0;
+                chute.call();
+                if let Some(l) = life.as_deref_mut() {
+                    l.invuln = l.invuln.max(1.0);
+                }
+            }
+        }
+    }
 }

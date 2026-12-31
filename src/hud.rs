@@ -12,11 +12,16 @@ use bevy::prelude::*;
 use bevy::text::FontSize;
 
 use crate::assets::HudSprites;
+use crate::coop::{CoopArt, PlayerSlot, corner_for_slot};
 use crate::doodads::Rescue;
 use crate::extraction::ExtractionState;
 use crate::parallax::{ParallaxCamera, VIEW_HALF_WIDTH};
 use crate::player::{Player, PlayerBubble, PlayerLife, PlayerLives, PlayerMelee, SPRITE_OFFSET_Y};
 use crate::triggers::TriggerRuntime;
+
+/// Marker for one player's corner HUD panel (`0..4`).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HudPanel(pub PlayerSlot);
 
 #[derive(Component)]
 pub struct HudAvatar;
@@ -60,39 +65,82 @@ const Z_LETTERBOX: f32 = 560.0;
 /// Gameplay half-height / original `UICamera` orthographicSize (128).
 pub(crate) const K: f32 = 130.052_08 / 128.0;
 
-pub fn spawn_hud(
+/// Spawns one player's corner HUD panel (`PlayerHUD.SetPosition`):
+/// - P1 (`0`): bottom-left, blue, grows rightward
+/// - P2 (`1`): bottom-right, red, mirrored leftward
+/// - P3 (`2`): top-left, orange, grows rightward
+/// - P4 (`3`): top-right, purple, mirrored leftward
+pub fn spawn_player_hud(
     commands: &mut Commands,
     camera: Entity,
     sprites: &HudSprites,
+    slot: PlayerSlot,
+    color: Color,
     special_ammo: usize,
-) {
-    let root = (HudRoot, Transform::default(), Visibility::default());
-    let root = commands.spawn((root, ChildOf(camera))).id();
-    commands.entity(root).with_children(|parent| {
-        // Portrait (avatar_rambo frame 0): SpriteSM centre is
-        // (-207.42, -96) relative to the UI camera centre, 32.1x64.1.
+    lives: usize,
+) -> Entity {
+    let (corner, dir) = corner_for_slot(slot.0);
+    let sx = -corner.x_sign(); // +1 on left corners, -1 on right corners
+    let is_top = corner.y_sign() > 0.0;
+    let flip_x = dir < 0.0;
+    let z_off = slot.0 as f32 * 0.02;
+    let (avatar_y, frame_y, back_y, pip_y, flex_y, lives_y) = if is_top {
+        (
+            96.0 * K,
+            114.5 * K,
+            114.3 * K,
+            118.4 * K,
+            119.5 * K,
+            106.2 * K,
+        )
+    } else {
+        (
+            -96.0 * K,
+            -116.0 * K,
+            -116.2 * K,
+            -112.1 * K,
+            -110.5 * K,
+            -124.35,
+        )
+    };
+    let digit = lives.min(9);
+    let lives_img = sprites
+        .lives
+        .get(digit)
+        .unwrap_or(&sprites.lives[1])
+        .clone();
+
+    let panel = commands
+        .spawn((
+            HudRoot,
+            HudPanel(slot),
+            slot,
+            Transform::default(),
+            Visibility::default(),
+            ChildOf(camera),
+        ))
+        .id();
+    commands.entity(panel).with_children(|parent| {
         parent.spawn((
             Sprite {
                 image: sprites.avatar.clone(),
+                flip_x,
                 custom_size: Some(Vec2::new(32.1, 64.1) * K),
                 ..default()
             },
-            // Portrait renders in front of the blue/black HUD backing.
-            Transform::from_xyz(-207.42 * K, -96.0 * K, 506.0),
+            Transform::from_xyz(-207.42 * sx * K, avatar_y, 506.0 + z_off),
             HudAvatar,
+            slot,
         ));
-        // Blue `Frame (1)` behind the black backing: 129x27, 1.5 border.
         parent.spawn((
             Sprite {
                 image: sprites.white.clone(),
-                color: Color::srgba(0.0, 0.5, 1.0, 1.0),
+                color,
                 custom_size: Some(Vec2::new(129.0, 27.0) * K),
                 ..default()
             },
-            Transform::from_xyz(-168.42 * K, -116.0 * K, 501.0),
+            Transform::from_xyz(-168.42 * sx * K, frame_y, 501.0 + z_off),
         ));
-        // `Player no name backing` (UI texture stretched): black 126x24.
-        // Its bottom edge sits below the screen bottom like the original.
         parent.spawn((
             Sprite {
                 image: sprites.white.clone(),
@@ -100,10 +148,8 @@ pub fn spawn_hud(
                 custom_size: Some(Vec2::new(126.0, 24.4) * K),
                 ..default()
             },
-            Transform::from_xyz(-168.42 * K, -116.2 * K, 502.0),
+            Transform::from_xyz(-168.42 * sx * K, back_y, 502.0 + z_off),
         ));
-        // `BroBase.SetPlayerHUDAmmo` calls `PlayerHUD.SetGrenades(SpecialAmmo)`
-        // (HUD has six pip slots; activate up to special_ammo of them).
         for i in 0..6 {
             parent.spawn((
                 Sprite {
@@ -112,11 +158,12 @@ pub fn spawn_hud(
                     ..default()
                 },
                 Transform::from_xyz(
-                    (-189.4 + i as f32 * 10.0) * K,
-                    -112.1 * K,
-                    503.0 + i as f32 * 0.1,
+                    (-189.4 + i as f32 * 10.0) * sx * K,
+                    pip_y,
+                    503.0 + z_off + i as f32 * 0.1,
                 ),
                 HudGrenadePip(i),
+                slot,
                 if i < special_ammo.min(6) {
                     Visibility::Inherited
                 } else {
@@ -124,28 +171,47 @@ pub fn spawn_hud(
                 },
             ));
         }
-        // `Flex Power Icon` (`PlayerHUDPrefab`): 24x24 * K icon to the right of the
-        // grenade pips showing the active Muscle Temple Flex Power (`Flex Power Icon`, 4×32×32).
         parent.spawn((
             Sprite {
                 image: sprites.white.clone(),
                 custom_size: Some(Vec2::splat(24.0 * K)),
                 ..default()
             },
-            Transform::from_xyz(-106.0 * K, -110.5 * K, 505.0),
+            Transform::from_xyz(-106.0 * sx * K, flex_y, 505.0 + z_off),
             HudFlexIcon,
+            slot,
             Visibility::Hidden,
         ));
-        // `Player2 text lives`: TextMesh "LIVES 1" (04B_11 at 8px = 40x5).
         parent.spawn((
             Sprite {
-                image: sprites.lives[1].clone(),
+                image: lives_img,
                 custom_size: Some(Vec2::new(40.0, 5.0) * K),
                 ..default()
             },
-            Transform::from_xyz(-175.5, -124.35, 504.0),
+            Transform::from_xyz(-175.5 * sx, lives_y, 504.0 + z_off),
             HudLivesText,
+            slot,
         ));
+    });
+    panel
+}
+
+pub fn spawn_hud(
+    commands: &mut Commands,
+    camera: Entity,
+    sprites: &HudSprites,
+    special_ammo: usize,
+) {
+    let root = spawn_player_hud(
+        commands,
+        camera,
+        sprites,
+        PlayerSlot::P1,
+        Color::srgba(0.0, 0.5, 1.0, 1.0),
+        special_ammo,
+        1,
+    );
+    commands.entity(root).with_children(|parent| {
         let picture = |image: &Handle<Image>| Sprite {
             image: image.clone(),
             custom_size: Some(Vec2::splat(16.0 * K)),
@@ -248,23 +314,48 @@ pub fn update_top_text(
 #[allow(clippy::type_complexity)]
 pub fn update_hud_pips(
     hud: Option<Res<HudSprites>>,
+    coop_art: Option<Res<CoopArt>>,
     supply: Option<Res<crate::ammo_box::SupplySprites>>,
     buffs: Option<Res<crate::player::ActiveSpecialBuffs>>,
-    player: Query<&Player>,
-    mut pips: Query<(&HudGrenadePip, &mut Visibility, &mut Sprite), Without<HudFlexIcon>>,
+    players: Query<(Option<&PlayerSlot>, &Player)>,
+    mut pips: Query<
+        (
+            Option<&PlayerSlot>,
+            &HudGrenadePip,
+            &mut Visibility,
+            &mut Sprite,
+        ),
+        Without<HudFlexIcon>,
+    >,
     mut flex_icon: Query<
-        (&mut Visibility, &mut Sprite),
+        (Option<&PlayerSlot>, &mut Visibility, &mut Sprite),
         (With<HudFlexIcon>, Without<HudGrenadePip>),
     >,
 ) {
-    let Ok(player) = player.single() else {
-        return;
-    };
+    let mut ammo_by_slot: [Option<usize>; 4] = [None; 4];
+    for (slot, player) in &players {
+        let idx = slot.copied().unwrap_or(PlayerSlot::P1).index();
+        ammo_by_slot[idx] = Some(player.special_ammo as usize);
+    }
     let pocketed = buffs
         .as_deref()
         .and_then(|b| b.pocketed_specials.last().copied());
-    for (pip, mut vis, mut sprite) in &mut pips {
-        if let Some(drop) = pocketed {
+    for (slot, pip, mut vis, mut sprite) in &mut pips {
+        let slot = slot.copied().unwrap_or(PlayerSlot::P1);
+        let Some(ammo) = ammo_by_slot[slot.index()] else {
+            continue;
+        };
+        let slot_hud = if slot.0 == 0 {
+            hud.as_deref()
+        } else {
+            coop_art
+                .as_deref()
+                .and_then(|a| a.hud(slot.0))
+                .or(hud.as_deref())
+        };
+        if slot.0 == 0
+            && let Some(drop) = pocketed
+        {
             *vis = if pip.0 == 0 {
                 Visibility::Inherited
             } else {
@@ -277,12 +368,12 @@ pub fn update_hud_pips(
                 sprite.image = icon;
             }
         } else {
-            *vis = if pip.0 < player.special_ammo as usize {
+            *vis = if pip.0 < ammo {
                 Visibility::Inherited
             } else {
                 Visibility::Hidden
             };
-            if let Some(h) = hud.as_deref()
+            if let Some(h) = slot_hud
                 && sprite.image != h.grenade
             {
                 sprite.image = h.grenade.clone();
@@ -290,8 +381,11 @@ pub fn update_hud_pips(
         }
     }
     let flex_power = buffs.as_deref().and_then(|b| b.flex.power);
-    for (mut vis, mut sprite) in &mut flex_icon {
-        if let Some(power) = flex_power {
+    for (slot, mut vis, mut sprite) in &mut flex_icon {
+        let slot = slot.copied().unwrap_or(PlayerSlot::P1);
+        if slot.0 == 0
+            && let Some(power) = flex_power
+        {
             *vis = Visibility::Inherited;
             if let Some(s) = supply.as_deref()
                 && sprite.image != s.flex_power_icon
@@ -316,37 +410,66 @@ pub fn update_hud_pips(
 #[allow(clippy::type_complexity)]
 pub fn update_hud_avatar(
     hud: Res<HudSprites>,
+    coop_art: Option<Res<CoopArt>>,
     buffs: Option<Res<crate::player::ActiveSpecialBuffs>>,
-    player: Query<(&Player, Option<&PlayerLife>, Option<&PlayerMelee>)>,
-    bubbles: Query<&PlayerBubble>,
-    mut avatar_q: Query<&mut Sprite, With<HudAvatar>>,
+    players: Query<(
+        Option<&PlayerSlot>,
+        &Player,
+        Option<&PlayerLife>,
+        Option<&PlayerMelee>,
+    )>,
+    bubbles: Query<(Option<&PlayerSlot>, &PlayerBubble)>,
+    mut avatar_q: Query<(Option<&PlayerSlot>, &mut Sprite), With<HudAvatar>>,
 ) {
-    for (bubble, mut sprite) in bubbles.iter().zip(&mut avatar_q) {
-        let phase = ((1.0 - bubble.flash) / 0.033).rem_euclid(4.0) as usize;
-        let light = if bubble.flash > 0.0 {
+    let mut flash_by_slot = [0.0f32; 4];
+    for (slot, bubble) in &bubbles {
+        let idx = slot.copied().unwrap_or(PlayerSlot::P1).index();
+        flash_by_slot[idx] = bubble.flash;
+    }
+    let alt_active = buffs.is_some_and(|b| b.metal_timer > 0.0 || b.rampage_timer > 0.0);
+    for (slot, mut sprite) in &mut avatar_q {
+        let slot = slot.copied().unwrap_or(PlayerSlot::P1);
+        let flash = flash_by_slot[slot.index()];
+        let phase = ((1.0 - flash) / 0.033).rem_euclid(4.0) as usize;
+        let light = if flash > 0.0 {
             [0.66, 1.0, 1.4, 1.0][phase]
         } else {
             1.0
         };
         sprite.color = Color::srgb(light, light, light);
-    }
-    let Ok((player, life, melee)) = player.single() else {
-        return;
-    };
-    if life.is_some_and(|l| l.dead) {
-        return;
-    }
-    let alt_active = buffs.is_some_and(|b| b.metal_timer > 0.0 || b.rampage_timer > 0.0);
-    let desired = if alt_active && let Some(alt) = hud.alt_avatar.as_ref() {
-        alt
-    } else if player.gun_frame >= 2 {
-        &hud.fire_avatar_2
-    } else if player.gun_frame > 0 || player.using_special || melee.is_some_and(|m| m.timer > 0.0) {
-        &hud.fire_avatar_1
-    } else {
-        &hud.avatar
-    };
-    for mut sprite in &mut avatar_q {
+
+        let Some((_, player, life, melee)) = players
+            .iter()
+            .find(|(ps, ..)| ps.copied().unwrap_or(PlayerSlot::P1) == slot)
+        else {
+            continue;
+        };
+        if life.is_some_and(|l| l.dead) {
+            continue;
+        }
+        let slot_hud = if slot.0 == 0 {
+            &*hud
+        } else {
+            coop_art
+                .as_deref()
+                .and_then(|a| a.hud(slot.0))
+                .unwrap_or(&*hud)
+        };
+        let desired = if slot.0 == 0
+            && alt_active
+            && let Some(alt) = slot_hud.alt_avatar.as_ref()
+        {
+            alt
+        } else if player.gun_frame >= 2 {
+            &slot_hud.fire_avatar_2
+        } else if player.gun_frame > 0
+            || player.using_special
+            || melee.is_some_and(|m| m.timer > 0.0)
+        {
+            &slot_hud.fire_avatar_1
+        } else {
+            &slot_hud.avatar
+        };
         if sprite.image != *desired {
             sprite.image = desired.clone();
         }
@@ -553,6 +676,7 @@ mod tests {
             frame_counter: 0.0,
             timer: 0.0,
             done: false,
+            rescuer: 0,
         };
         let place = Transform::from_xyz(at.x, at.y + SPRITE_OFFSET_Y, 0.0);
         app.world_mut().spawn((rescue, place)).id()

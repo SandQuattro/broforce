@@ -15,18 +15,25 @@ use crate::assets::{
 };
 use crate::audio::{HeliLoopAudio, MusicPlayer, MusicState, Sfx, emit_sfx};
 use crate::brotality::Brotality;
+use crate::coop::{
+    CoopArt, CoopPendingSwitches, CoopReviveQueue, CoopRoster, MAX_LOCAL_PLAYERS, PlayerSlot,
+    initial_bro_for_slot,
+};
 use crate::countdown::Countdown;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{DoodadSprites, spawn_doodads};
 use crate::enemies::spawn_world_hazards_and_bosses;
 use crate::extraction::{ExtractionSprites, ExtractionState};
-use crate::hud::spawn_hud;
+use crate::hud::{spawn_hud, spawn_player_hud};
 use crate::intro::spawn_intro_for_level;
 use crate::level::{
     BiomeTheme, CampaignState, LevelData, LevelMeta, RestartPoint, load_mission_level,
 };
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, spawn_background};
-use crate::player::{ActiveBroDef, BroUnlocks, PendingBroSwitch, PlayerLives, spawn_player};
+use crate::player::{
+    ActiveBroDef, BroUnlocks, PendingBroSwitch, PlayerLives, spawn_player, spawn_player_for_slot,
+    starting_ammo,
+};
 use crate::vfx::{CameraShake, DistortionWaves, VfxEvent, next_unit};
 use crate::weather::Weather;
 
@@ -260,6 +267,10 @@ pub struct RestartState<'w> {
     pub progress: Option<Res<'w, crate::save::CampaignProgress>>,
     pub journey: Option<Res<'w, crate::world_map::progress::Journey>>,
     pub lives: ResMut<'w, PlayerLives>,
+    pub roster: Option<ResMut<'w, CoopRoster>>,
+    pub coop_art: Option<ResMut<'w, CoopArt>>,
+    pub coop_pending: Option<ResMut<'w, CoopPendingSwitches>>,
+    pub revive_queue: Option<ResMut<'w, CoopReviveQueue>>,
     pub pending: ResMut<'w, PendingBroSwitch>,
     pub cutscene_queue: ResMut<'w, CutsceneQueue>,
     pub cutscene_state: ResMut<'w, CutsceneState>,
@@ -406,6 +417,29 @@ pub fn restart_level(
     state.lives.0 = 1;
     state.pending.0 = None;
     state.pending.1 = false;
+    if let Some(cp) = state.coop_pending.as_deref_mut() {
+        *cp = CoopPendingSwitches::default();
+    }
+    if let Some(rq) = state.revive_queue.as_deref_mut() {
+        rq.pending.clear();
+    }
+    let joined_extra: Vec<(u8, Color)> = if let Some(r_mut) = state.roster.as_deref_mut() {
+        r_mut.death_order.clear();
+        let mut extras = Vec::new();
+        for slot in 0..MAX_LOCAL_PLAYERS {
+            let slot_u8 = slot as u8;
+            if r_mut.is_joined(slot_u8) {
+                r_mut.mark_alive(slot_u8);
+                r_mut.set_lives(slot_u8, 1);
+                if slot > 0 {
+                    extras.push((slot_u8, r_mut.color(slot_u8)));
+                }
+            }
+        }
+        extras
+    } else {
+        Vec::new()
+    };
     state.cutscene_queue.0 = None;
     state.cutscene_state.active = false;
     state.cutscene_state.timer = 0.0;
@@ -413,7 +447,7 @@ pub fn restart_level(
         &mut commands,
         cam_e,
         &assets.hud_sprites,
-        next.special_ammo as usize,
+        starting_ammo(&next) as usize,
     );
     spawn_background(&mut commands, &assets.bg, &assets.level, init_cam);
     spawn_terrain(
@@ -430,6 +464,41 @@ pub fn restart_level(
         &assets.level,
     );
     spawn_player(&mut commands, &assets.sprites, &assets.level, &next);
+    for (slot_u8, color) in joined_extra {
+        let def = if let Some(u) = state.unlocks.as_deref_mut() {
+            let avoid = state
+                .coop_art
+                .as_deref()
+                .and_then(|a| a.def(slot_u8))
+                .map_or(next.id, |d| d.id);
+            u.select_next_bro_for_mode(avoid, false, ironbro).0
+        } else {
+            initial_bro_for_slot(slot_u8, next.id)
+        };
+        let slot_sprites = PlayerSprites::load_for_slot(&root, &mut assets.images, &def, slot_u8);
+        let slot_hud = HudSprites::load(&root, &mut assets.images, &def);
+        spawn_player_for_slot(
+            &mut commands,
+            &slot_sprites,
+            &assets.level,
+            &def,
+            PlayerSlot(slot_u8),
+            None,
+            true,
+        );
+        spawn_player_hud(
+            &mut commands,
+            cam_e,
+            &slot_hud,
+            PlayerSlot(slot_u8),
+            color,
+            starting_ammo(&def) as usize,
+            1,
+        );
+        if let Some(art) = state.coop_art.as_deref_mut() {
+            art.set_slot(slot_u8, def, slot_sprites, slot_hud);
+        }
+    }
     spawn_doodads(
         &mut commands,
         &assets.doodads_assets,
