@@ -271,3 +271,62 @@ fn containers_are_no_decorations() {
     let all = [doodad(INDOOR, 16, 3, 1), doodad(INDOOR, 17, 8, 1)];
     assert!(pictures(&mut street(true, &all)).is_empty());
 }
+
+/// `DoodadBloodPool.CreateBloodOnDeath` + `DamageOptional` (`BloodColor.Sewerage`):
+/// collapsing or shot sewage pools splash brown `PoopBit` drops without staining blocks.
+#[test]
+fn sewage_pools_splash_drops_on_shot_and_floor_collapse_without_stains() {
+    let mut app = sewer(2, 2);
+    app.init_resource::<crate::vfx::VfxSprites>();
+    app.add_systems(
+        Update,
+        (crate::gore::spawn_gore, crate::gore::fly_drops)
+            .chain()
+            .after(ripple_blood),
+    );
+    // Bullet passing through the pool splashes brown sewage drops.
+    let shot = app
+        .world_mut()
+        .spawn((
+            Transform::from_xyz(5.0 * TILE, TILE, 0.0),
+            crate::player::Bullet {
+                vel: Vec2::new(400.0, 0.0),
+                life: 1.0,
+                anim_time: 0.0,
+                def: crate::assets::bro_defs::BROS[0].projectile,
+                pierce_left: 0,
+                hit_cooldown: 0.0,
+            },
+        ))
+        .id();
+    run_for(&mut app, 0.1, PlayerInput::default());
+    app.world_mut().despawn(shot);
+    let shot_drops: usize = app
+        .world_mut()
+        .query::<&crate::gore::BloodDrop>()
+        .iter(app.world())
+        .filter(|d| d.is_sewage)
+        .count();
+    assert!(
+        shot_drops >= 8,
+        "shooting a City sewage pool must spawn sewage splash drops (got {shot_drops})"
+    );
+    // Breaking the floor beneath column 6 bursts the sewage pool pieces into drops.
+    app.world_mut().resource_mut::<TerrainGrid>().cells[0][6] = 0;
+    run_for(&mut app, 0.2, PlayerInput::default());
+    let total_drops: usize = app
+        .world_mut()
+        .query::<&crate::gore::BloodDrop>()
+        .iter(app.world())
+        .filter(|d| d.is_sewage)
+        .count();
+    assert!(
+        total_drops > shot_drops,
+        "collapsing floor under sewage pool must emit sewage drops ({shot_drops} -> {total_drops})"
+    );
+    // Sewage drops never leave red/green block stains.
+    assert_eq!(
+        app.world_mut().query::<&Stain>().iter(app.world()).count(),
+        0
+    );
+}

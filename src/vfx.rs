@@ -901,6 +901,14 @@ pub enum VfxEvent {
         force: f32,
         vel: Vec2,
     },
+    /// `EffectsController.CreateBloodParticles(BloodColor.Sewerage, ...)`
+    /// (`PoopParticlesBig`/`Small`/`Dots` from City sewers).
+    Sewage {
+        pos: Vec2,
+        count: u8,
+        force: f32,
+        vel: Vec2,
+    },
     /// `EffectsController.CreateBloodGushEffect`: `vel` is the speed of the bullet.
     BloodGush {
         kind: crate::doodads::MookKind,
@@ -1422,6 +1430,7 @@ pub fn spawn_vfx(
             VfxEvent::Gibs { .. }
             | VfxEvent::Head { .. }
             | VfxEvent::Blood { .. }
+            | VfxEvent::Sewage { .. }
             | VfxEvent::BloodGush { .. }
             | VfxEvent::BloodDrip { .. }
             | VfxEvent::WaterDrip { .. }
