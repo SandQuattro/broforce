@@ -103,8 +103,8 @@ use crate::mouth_pipes::{
     blow_up_pipes, carry_loads, feed_mouths, show_bulges, show_mouths, strike_mouths,
 };
 use crate::net::{
-    NetSession, net_apply_inputs, net_client_apply, net_host_broadcast, net_poll_and_dispatch,
-    not_net_client, update_net_chat_hud, update_online_menu,
+    NetSession, net_apply_inputs, net_capture_combat_events, net_client_apply, net_host_broadcast,
+    net_poll_and_dispatch, not_net_client, update_net_chat_hud, update_online_menu,
 };
 use crate::parallax::{change_backdrops, light_clouds, update_parallax_layers};
 use crate::pigs::{fall_on_others, lay_backs, scare_pigs};
@@ -557,7 +557,9 @@ pub(super) fn register_update_systems(app: &mut App) {
                 .chain()
                 .run_if(is_playing)
                 .run_if(not_net_client),
-            net_host_broadcast.run_if(is_playing),
+            (net_host_broadcast, net_capture_combat_events)
+                .chain()
+                .run_if(is_playing),
             (
                 (drive_hero_truck, update_intro).chain(),
                 net_client_apply,
@@ -568,7 +570,15 @@ pub(super) fn register_update_systems(app: &mut App) {
                 update_hud_avatar,
                 update_parallax_layers,
                 update_weather,
-                update_vfx,
+                (
+                    spawn_vfx,
+                    spawn_gore,
+                    update_vfx,
+                    fly_parts,
+                    fly_drops,
+                    update_distortion_waves,
+                )
+                    .chain(),
             )
                 .chain()
                 .run_if(is_playing)

@@ -8,6 +8,11 @@ use platformer_core::net::{
 
 use crate::input::PlayerInput;
 
+pub use super::events::{
+    NetSfxEvent, NetVfxEvent, PROJ_KIND_BULLET, PROJ_KIND_ENEMY_BULLET, PROJ_KIND_GRENADE,
+    PROJ_KIND_ROCKET, ProjectileSnapshot,
+};
+
 /// Compact replicated state of one player bro (`SyncController` / `NetworkedUnit`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayerSnapshot {
@@ -20,20 +25,63 @@ pub struct PlayerSnapshot {
     pub special_ammo: u8,
     pub lives: u8,
     pub bro_id: u8,
+    pub body_col: u8,
+    pub body_row: u8,
+    pub gun_col: u8,
+    pub gun_row: u8,
+    pub gun_hidden: bool,
+    pub gun_offset_x: i8,
+    pub gun_offset_y: i8,
 }
 
 impl NetLerp for PlayerSnapshot {
     fn net_lerp(&self, other: &Self, t: f32) -> Self {
+        let pick_other = t >= 0.5;
         Self {
             slot: other.slot,
             pos: self.pos.lerp(other.pos, t),
             vel: self.vel.lerp(other.vel, t),
-            facing: if t >= 0.5 { other.facing } else { self.facing },
+            facing: if pick_other {
+                other.facing
+            } else {
+                self.facing
+            },
             dead: other.dead,
             grounded: other.grounded,
             special_ammo: other.special_ammo,
             lives: other.lives,
             bro_id: other.bro_id,
+            body_col: if pick_other {
+                other.body_col
+            } else {
+                self.body_col
+            },
+            body_row: if pick_other {
+                other.body_row
+            } else {
+                self.body_row
+            },
+            gun_col: if pick_other {
+                other.gun_col
+            } else {
+                self.gun_col
+            },
+            gun_row: if pick_other {
+                other.gun_row
+            } else {
+                self.gun_row
+            },
+            gun_hidden: other.gun_hidden,
+            gun_offset_x: if pick_other {
+                other.gun_offset_x
+            } else {
+                self.gun_offset_x
+            },
+            gun_offset_y: if pick_other {
+                other.gun_offset_y
+            } else {
+                self.gun_offset_y
+            },
         }
     }
 }
@@ -47,13 +95,14 @@ pub struct EnemySnapshot {
     pub alive: bool,
 }
 
-/// Authoritative 30 Hz world state broadcast by Host (`SyncController`).
+/// Authoritative 60 Hz world state broadcast by Host (`SyncController`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorldSnapshot {
     pub timestamp: f64,
     pub cam_pos: Vec2,
     pub players: Vec<PlayerSnapshot>,
     pub enemies: Vec<EnemySnapshot>,
+    pub projectiles: Vec<ProjectileSnapshot>,
     pub versus_round_over: bool,
     pub versus_winner: i8,
     pub versus_is_draw: bool,
@@ -96,6 +145,8 @@ pub enum NetMsg {
         sender: String,
         text: String,
     },
+    VfxBatch(Vec<NetVfxEvent>),
+    SfxBatch(Vec<NetSfxEvent>),
 }
 
 const TAG_CLIENT_INPUT: u8 = 1;
@@ -105,6 +156,8 @@ const TAG_WORLD_SNAPSHOT: u8 = 4;
 const TAG_TERRAIN_DELTA: u8 = 5;
 const TAG_TERRAIN_FULL_RLE: u8 = 6;
 const TAG_CHAT: u8 = 7;
+const TAG_VFX_BATCH: u8 = 8;
+const TAG_SFX_BATCH: u8 = 9;
 
 pub fn pack_input_bits(i: &PlayerInput) -> u16 {
     let mut b = 0u16;
@@ -211,19 +264,32 @@ impl NetMsg {
                     w.write_vec2(p.pos);
                     w.write_vec2(p.vel);
                     w.write_i8(p.facing);
-                    let flags = u8::from(p.dead) | (u8::from(p.grounded) << 1);
+                    let flags = u8::from(p.dead)
+                        | (u8::from(p.grounded) << 1)
+                        | (u8::from(p.gun_hidden) << 2);
                     w.write_u8(flags);
                     w.write_u8(p.special_ammo);
                     w.write_u8(p.lives);
                     w.write_u8(p.bro_id);
+                    w.write_u8(p.body_col);
+                    w.write_u8(p.body_row);
+                    w.write_u8(p.gun_col);
+                    w.write_u8(p.gun_row);
+                    w.write_i8(p.gun_offset_x);
+                    w.write_i8(p.gun_offset_y);
                 }
-                let enemy_cap = ws.enemies.len().min(48);
+                let enemy_cap = ws.enemies.len().min(32);
                 w.write_u8(enemy_cap as u8);
                 for e in ws.enemies.iter().take(enemy_cap) {
                     w.write_u16(e.index);
                     w.write_vec2(e.pos);
                     w.write_i8(e.facing);
                     w.write_bool(e.alive);
+                }
+                let proj_cap = ws.projectiles.len().min(32);
+                w.write_u8(proj_cap as u8);
+                for pr in ws.projectiles.iter().take(proj_cap) {
+                    pr.encode(&mut w);
                 }
                 let vflags = u8::from(ws.versus_round_over) | (u8::from(ws.versus_is_draw) << 1);
                 w.write_u8(vflags);
@@ -255,6 +321,22 @@ impl NetMsg {
                 w.write_u8(slot.unwrap_or(255));
                 w.write_str(sender);
                 w.write_str(text);
+            }
+            Self::VfxBatch(events) => {
+                w.write_u8(TAG_VFX_BATCH);
+                let cap = events.len().min(24);
+                w.write_u8(cap as u8);
+                for ev in events.iter().take(cap) {
+                    ev.encode(&mut w);
+                }
+            }
+            Self::SfxBatch(events) => {
+                w.write_u8(TAG_SFX_BATCH);
+                let cap = events.len().min(24);
+                w.write_u8(cap as u8);
+                for ev in events.iter().take(cap) {
+                    ev.encode(&mut w);
+                }
             }
         }
         w.into_bytes()
@@ -313,6 +395,12 @@ impl NetMsg {
                     let special_ammo = r.read_u8()?;
                     let lives = r.read_u8()?;
                     let bro_id = r.read_u8()?;
+                    let body_col = r.read_u8()?;
+                    let body_row = r.read_u8()?;
+                    let gun_col = r.read_u8()?;
+                    let gun_row = r.read_u8()?;
+                    let gun_offset_x = r.read_i8()?;
+                    let gun_offset_y = r.read_i8()?;
                     players.push(PlayerSnapshot {
                         slot,
                         pos,
@@ -323,6 +411,13 @@ impl NetMsg {
                         special_ammo,
                         lives,
                         bro_id,
+                        body_col,
+                        body_row,
+                        gun_col,
+                        gun_row,
+                        gun_hidden: (flags & 4) != 0,
+                        gun_offset_x,
+                        gun_offset_y,
                     });
                 }
                 let n_enemies = r.read_u8()? as usize;
@@ -334,6 +429,11 @@ impl NetMsg {
                         facing: r.read_i8()?,
                         alive: r.read_bool()?,
                     });
+                }
+                let n_proj = r.read_u8()? as usize;
+                let mut projectiles = Vec::with_capacity(n_proj);
+                for _ in 0..n_proj {
+                    projectiles.push(ProjectileSnapshot::decode(&mut r)?);
                 }
                 let vflags = r.read_u8()?;
                 let versus_winner = r.read_i8()?;
@@ -350,6 +450,7 @@ impl NetMsg {
                     cam_pos,
                     players,
                     enemies,
+                    projectiles,
                     versus_round_over: (vflags & 1) != 0,
                     versus_winner,
                     versus_is_draw: (vflags & 2) != 0,
@@ -377,6 +478,22 @@ impl NetMsg {
                 let sender = r.read_str()?;
                 let text = r.read_str()?;
                 Some(Self::ChatMsg { slot, sender, text })
+            }
+            TAG_VFX_BATCH => {
+                let n = r.read_u8()? as usize;
+                let mut events = Vec::with_capacity(n);
+                for _ in 0..n {
+                    events.push(NetVfxEvent::decode(&mut r)?);
+                }
+                Some(Self::VfxBatch(events))
+            }
+            TAG_SFX_BATCH => {
+                let n = r.read_u8()? as usize;
+                let mut events = Vec::with_capacity(n);
+                for _ in 0..n {
+                    events.push(NetSfxEvent::decode(&mut r)?);
+                }
+                Some(Self::SfxBatch(events))
             }
             _ => None,
         }

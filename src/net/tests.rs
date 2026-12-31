@@ -4,19 +4,22 @@ use std::time::Duration;
 use bevy::prelude::*;
 use platformer_core::net::{NetRole, PeerId};
 
+use crate::audio::{Sfx, SfxAt};
 use crate::coop::{CoopInputs, CoopRoster, PlayerSlot};
+use crate::doodads::EnemyBullet;
 use crate::level::LevelData;
 
-use super::protocol::{decode_terrain_grid_rle, encode_terrain_grid_rle};
+use super::protocol::{PROJ_KIND_BULLET, decode_terrain_grid_rle, encode_terrain_grid_rle};
 use super::*;
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
 use crate::level::{CampaignKind, CampaignState};
 use crate::menu::GameScreen;
 use crate::parallax::ParallaxCamera;
-use crate::player::{Player, PlayerLife, SPRITE_OFFSET_Y};
+use crate::player::{GunVisual, Player, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::{TerrainDirty, TerrainGrid};
 use crate::versus::VersusState;
+use crate::vfx::VfxEvent;
 
 #[test]
 fn net_protocol_messages_round_trip_cleanly() {
@@ -56,12 +59,28 @@ fn net_protocol_messages_round_trip_cleanly() {
             special_ammo: 3,
             lives: 5,
             bro_id: 7,
+            body_col: 4,
+            body_row: 1,
+            gun_col: 2,
+            gun_row: 0,
+            gun_hidden: false,
+            gun_offset_x: -3,
+            gun_offset_y: 2,
         }],
         enemies: vec![EnemySnapshot {
             index: 4,
             pos: Vec2::new(400.0, 128.0),
             facing: 1,
             alive: true,
+        }],
+        projectiles: vec![ProjectileSnapshot {
+            kind: PROJ_KIND_BULLET,
+            pos: Vec2::new(310.0, 134.0),
+            rot_mrad: 150,
+            flip_x: false,
+            size_x: 10,
+            size_y: 3,
+            color_rgb: [255, 230, 90],
         }],
         versus_round_over: false,
         versus_winner: -1,
@@ -70,6 +89,33 @@ fn net_protocol_messages_round_trip_cleanly() {
         versus_wins: [1, 0, 0, 0],
     });
     assert_eq!(NetMsg::decode(&ws.encode()).unwrap(), ws);
+
+    let vfx_batch = NetMsg::VfxBatch(vec![
+        NetVfxEvent::Explosion {
+            pos: Vec2::new(150.0, 90.0),
+            radius: 36.0,
+        },
+        NetVfxEvent::MuzzleFlash {
+            pos: Vec2::new(120.0, 96.0),
+            facing: 1,
+        },
+    ]);
+    assert_eq!(NetMsg::decode(&vfx_batch.encode()).unwrap(), vfx_batch);
+
+    let sfx_batch = NetMsg::SfxBatch(vec![
+        NetSfxEvent::from_sfx(Sfx::Rifle, None),
+        NetSfxEvent::from_sfx(Sfx::Explosion, Some(Vec2::new(150.0, 90.0))),
+    ]);
+    assert_eq!(NetMsg::decode(&sfx_batch.encode()).unwrap(), sfx_batch);
+
+    // Every `Sfx` discriminant round-trips cleanly through `Sfx::from_u16`.
+    let mut id = 0u16;
+    while let Some(s) = Sfx::from_u16(id) {
+        assert_eq!(s as u16, id);
+        id += 1;
+    }
+    assert_eq!(id as usize, Sfx::HeartBeat as usize + 1);
+    assert!(Sfx::from_u16(id).is_none());
 
     let grid = vec![vec![1u8, 1, 0, 0, 2], vec![0, 0, 0, 3, 3]];
     let rle = encode_terrain_grid_rle(&grid);
@@ -93,6 +139,9 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
 
     let setup_app = |app: &mut App, net: NetSession| {
         app.insert_resource(Time::<()>::default());
+        app.add_message::<VfxEvent>();
+        app.add_message::<Sfx>();
+        app.add_message::<SfxAt>();
         app.insert_resource(GameScreen::Playing);
         app.insert_resource(CampaignState::default());
         app.insert_resource(CampaignKind::WorldMap);
@@ -117,8 +166,21 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
             Player::standing(Vec2::new(100.0, 64.0)),
             PlayerSlot::P1,
             PlayerLife::default(),
-            Sprite::default(),
+            Sprite {
+                rect: Some(Rect::new(96.0, 32.0, 128.0, 64.0)),
+                ..default()
+            },
             Transform::from_xyz(100.0, 64.0 + SPRITE_OFFSET_Y, 0.0),
+        ));
+        app.world_mut().spawn((
+            GunVisual,
+            PlayerSlot::P1,
+            Sprite {
+                rect: Some(Rect::new(64.0, 0.0, 96.0, 32.0)),
+                ..default()
+            },
+            Transform::from_xyz(103.0, 64.0 + SPRITE_OFFSET_Y, 0.1),
+            Visibility::Inherited,
         ));
         app.world_mut().spawn((
             Player::standing(Vec2::new(120.0, 64.0)),
@@ -133,6 +195,7 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
                 net_poll_and_dispatch,
                 net_apply_inputs,
                 net_host_broadcast,
+                net_capture_combat_events,
                 net_client_apply,
             )
                 .chain(),
@@ -205,6 +268,37 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
             }
         }
     }
+    // Host spawns an enemy bullet and emits combat VFX + SFX.
+    host_app.world_mut().spawn((
+        EnemyBullet {
+            vel: Vec2::new(-300.0, 0.0),
+            life: 1.0,
+        },
+        Sprite {
+            custom_size: Some(Vec2::new(8.0, 3.0)),
+            ..default()
+        },
+        Transform::from_xyz(260.0, 80.0, 15.0),
+    ));
+    host_app
+        .world_mut()
+        .resource_mut::<Messages<VfxEvent>>()
+        .write(VfxEvent::Explosion {
+            pos: Vec2::new(260.0, 80.0),
+            radius: 32.0,
+        });
+    host_app
+        .world_mut()
+        .resource_mut::<Messages<Sfx>>()
+        .write(Sfx::Rifle);
+    host_app
+        .world_mut()
+        .resource_mut::<Messages<SfxAt>>()
+        .write(SfxAt {
+            sfx: Sfx::Explosion,
+            at: Vec2::new(260.0, 80.0),
+        });
+
     // Host sends chat message.
     host_app
         .world_mut()
@@ -212,6 +306,9 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
         .send_chat("BROFORCE ONLINE".into());
 
     let mut host_got_input = false;
+    let mut client_got_vfx = false;
+    let mut client_got_sfx = false;
+    let mut client_got_sfx_at = false;
     for _ in 0..30 {
         step_both(&mut host_app, &mut client_app);
         let p2_in = *host_app
@@ -221,8 +318,36 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
         if p2_in.move_x > 0.5 && p2_in.fire_held {
             host_got_input = true;
         }
+        if !client_app
+            .world()
+            .resource::<Messages<VfxEvent>>()
+            .is_empty()
+        {
+            client_got_vfx = true;
+        }
+        if !client_app.world().resource::<Messages<Sfx>>().is_empty() {
+            client_got_sfx = true;
+        }
+        if !client_app.world().resource::<Messages<SfxAt>>().is_empty() {
+            client_got_sfx_at = true;
+        }
     }
     assert!(host_got_input, "Host must receive Client P2 input");
+    assert!(client_got_vfx, "Client must receive Host VfxEvent batch");
+    assert!(client_got_sfx, "Client must receive Host Sfx batch");
+    assert!(
+        client_got_sfx_at,
+        "Client must receive Host spatial SfxAt batch"
+    );
+    assert!(
+        client_app
+            .world()
+            .resource::<NetSession>()
+            .latest_world
+            .as_ref()
+            .is_some_and(|ws| ws.projectiles.len() == 1),
+        "Client WorldSnapshot must contain Host projectile"
+    );
     assert_eq!(
         client_app.world().resource::<TerrainGrid>().cells[4][5],
         7,
@@ -238,19 +363,42 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
             .any(|e| e.text == "BROFORCE ONLINE"),
         "Client chat log must receive Host chat message"
     );
-    // Client P1 interpolated toward Host's x = 240.
+    // Client P1 interpolated toward Host's x = 240 and replicated exact body & gun frames.
     let mut p1_x = 0.0;
+    let mut p1_rect = None;
+    let mut p1_gun_rect = None;
     {
-        let mut q = client_app.world_mut().query::<(&PlayerSlot, &Transform)>();
-        for (slot, tf) in q.iter(client_app.world()) {
+        let mut q = client_app
+            .world_mut()
+            .query_filtered::<(&PlayerSlot, &Transform, &Sprite), Without<GunVisual>>();
+        for (slot, tf, sp) in q.iter(client_app.world()) {
             if *slot == PlayerSlot::P1 {
                 p1_x = tf.translation.x;
+                p1_rect = sp.rect;
+            }
+        }
+        let mut gq = client_app
+            .world_mut()
+            .query_filtered::<(&PlayerSlot, &Sprite), With<GunVisual>>();
+        for (slot, sp) in gq.iter(client_app.world()) {
+            if *slot == PlayerSlot::P1 {
+                p1_gun_rect = sp.rect;
             }
         }
     }
     assert!(
         p1_x > 200.0,
         "Client P1 transform must track Host snapshot, got x={p1_x}"
+    );
+    assert_eq!(
+        p1_rect,
+        Some(Rect::new(96.0, 32.0, 128.0, 64.0)),
+        "Client must replicate Host exact body frame cell"
+    );
+    assert_eq!(
+        p1_gun_rect,
+        Some(Rect::new(64.0, 0.0, 96.0, 32.0)),
+        "Client must replicate Host exact gun frame cell"
     );
     assert!(
         host_app
