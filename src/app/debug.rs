@@ -54,7 +54,7 @@ pub(super) fn debug_kill_player(
         return;
     }
     *done = true;
-    if let Ok(mut life) = q.single_mut() {
+    for mut life in &mut q {
         life.dead = true;
         life.timer = 1.8;
         life.hit_applied = false;

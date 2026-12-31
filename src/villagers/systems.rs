@@ -341,7 +341,7 @@ pub fn run_villagers(
         grid: &grid,
         platforms: platforms.as_deref().unwrap_or_default(),
     };
-    let leader = hero.feet().zip(leader.single().ok());
+    let leader = hero.feet().zip(leader.iter().next());
     let leader = leader.map(|(feet, player)| Leader {
         feet,
         airborne: player.place(feet).airborne,

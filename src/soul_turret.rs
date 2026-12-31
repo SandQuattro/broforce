@@ -500,12 +500,13 @@ pub fn run_soul_turrets(
         return;
     };
     let sprites = sprites.as_deref();
-    let mut hero = (hero.single_mut().ok()).filter(|(_, _, intro, life)| {
-        !intro.is_some_and(|intro| intro.pending) && !life.is_some_and(|life| life.dead)
-    });
-    let feet = hero
-        .as_ref()
-        .map(|(_, tf, ..)| feet_of(tf, SPRITE_OFFSET_Y));
+    let hero_feet: Vec<Vec2> = hero
+        .iter()
+        .filter(|(_, _, intro, life)| {
+            !intro.is_some_and(|intro| intro.pending) && !life.is_some_and(|life| life.dead)
+        })
+        .map(|(_, tf, ..)| feet_of(tf, SPRITE_OFFSET_Y))
+        .collect();
     let view = cameras.single().ok();
     let is_visible = |at: Vec2, margin: Vec2| {
         view.is_none_or(|camera| {
@@ -530,7 +531,7 @@ pub fn run_soul_turrets(
 
         let last = turret.height + turret.skull;
         let top = turret.root + Vec2::new(0.0, TOP);
-        let sees = feet.is_some_and(|feet| {
+        let sees = hero_feet.iter().any(|&feet| {
             let way = feet - turret.root - LOOK_FROM;
             way.x < 0.0 && way.abs().cmple(LOOK_REACH).all()
         });
@@ -562,7 +563,8 @@ pub fn run_soul_turrets(
                     && (way.y - 10.0).abs() <= SIGHT.y
                     && raycast_solid_terrain(&grid, eye + head, way, way.length() - 6.0).is_none()
             };
-            let sees = is_visible(gun, Vec2::splat(32.0)).then(|| feet.is_some_and(is_seen));
+            let sees =
+                is_visible(gun, Vec2::splat(32.0)).then(|| hero_feet.iter().copied().any(is_seen));
             if turret.gun.run(dt, sees) {
                 emit_sfx(&mut fb.sfx, Sfx::TurretShot);
                 if let Some(sprites) = sprites {
@@ -602,12 +604,15 @@ pub fn run_soul_turrets(
             let below = tops.iter().find(is_under);
             below.map(|shell| shell.center.y + shell.half.y)
         };
-        if let Some((player, tf, ..)) = &mut hero
-            && let Some(top) = carry(feet_of(tf, SPRITE_OFFSET_Y))
-        {
-            tf.translation.y = top + SPRITE_OFFSET_Y;
-            player.vel.y = player.vel.y.max(0.0);
-            player.grounded = true;
+        for (mut player, mut tf, intro, life) in &mut hero {
+            if intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead) {
+                continue;
+            }
+            if let Some(top) = carry(feet_of(&tf, SPRITE_OFFSET_Y)) {
+                tf.translation.y = top + SPRITE_OFFSET_Y;
+                player.vel.y = player.vel.y.max(0.0);
+                player.grounded = true;
+            }
         }
         for (mut mook, ex, mut tf) in &mut mooks {
             let offset = ex.kind.frame_dims().2;

@@ -334,15 +334,17 @@ pub fn run_doors(
         }
     }
 
-    let hero = heroes.single().ok().filter(|(.., intro, life)| {
-        !intro.is_some_and(|intro| intro.pending) && !life.is_some_and(|life| life.dead)
-    });
-    let hero = hero.map(|(unit, player, tf, ..)| Walker {
-        unit,
-        feet: feet_of(tf, SPRITE_OFFSET_Y),
-        vel: player.vel,
-        is_hero: true,
-    });
+    let hero_walkers = heroes
+        .iter()
+        .filter(|(.., intro, life)| {
+            !intro.is_some_and(|intro| intro.pending) && !life.is_some_and(|life| life.dead)
+        })
+        .map(|(unit, player, tf, ..)| Walker {
+            unit,
+            feet: feet_of(tf, SPRITE_OFFSET_Y),
+            vel: player.vel,
+            is_hero: true,
+        });
     let crowd = mooks.iter().filter(|(_, mook, ..)| mook.alive);
     let crowd = crowd.map(|(unit, mook, ex, tf)| Walker {
         unit,
@@ -363,7 +365,7 @@ pub fn run_doors(
         vel: body.vel,
         is_hero: false,
     });
-    for walker in hero.into_iter().chain(people).chain(crowd).chain(dead) {
+    for walker in hero_walkers.chain(people).chain(crowd).chain(dead) {
         let waist = walker.feet + Vec2::new(0.0, WAIST);
         // The floors of the others are laid after they have moved.
         let ahead = if walker.is_hero { dt } else { dt * 2.0 };

@@ -52,14 +52,17 @@ pub fn slide_impaled(
     platforms.0.retain(|platform| !laid.contains(platform));
     laid.clear();
     let dt = clock.step(&time);
-    let hero = hero.single().ok().filter(|(player, _)| player.grounded);
-    let hero = hero.map(|(_, tf)| tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y);
+    let heroes: Vec<Vec2> = hero
+        .iter()
+        .filter(|(player, _)| player.grounded)
+        .map(|(_, tf)| tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y)
+        .collect();
     for (mut mook, mut sprite, mut tf) in &mut mooks {
         let body = mook.body;
         let stand = mook.at + Vec2::new(0.0, body.top - mook.slid);
         let is_on_it =
             |feet: Vec2| (feet.x - stand.x).abs() < body.half && (feet.y - stand.y).abs() < 0.5;
-        if !mook.is_stepped && hero.is_some_and(is_on_it) {
+        if !mook.is_stepped && heroes.iter().copied().any(is_on_it) {
             mook.is_stepped = true;
             mook.speed = body.slide;
         }

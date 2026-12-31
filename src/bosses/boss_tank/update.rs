@@ -88,7 +88,7 @@ pub fn update_boss_tank(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let hero_feet = hero_lives.single().ok().and_then(|(tf, intro, life)| {
+    let hero_feet = hero_lives.iter().find_map(|(tf, intro, life)| {
         let waiting = intro.is_some_and(|i| i.pending);
         (!waiting && !life.dead)
             .then(|| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))

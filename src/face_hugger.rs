@@ -248,7 +248,7 @@ pub fn leap_face_huggers(
     let fires = input.is_some_and(|input| input.fire_held);
     let boarded = fb.extraction.as_deref().is_some_and(|e| e.is_boarded());
     let hides = fb.buffs.as_deref().is_some_and(|b| b.hides_player());
-    let hero = heroes.single().ok().filter(|(_, _, intro, life)| {
+    let hero = heroes.iter().find(|(_, _, intro, life)| {
         let away = intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead);
         !(away || boarded || hides)
     });
@@ -391,8 +391,8 @@ pub fn hug_heroes(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let (Some(buffs), Ok((player, hero_tf, mut body, mut shown, mut life))) =
-        (fb.buffs.as_deref_mut(), heroes.single_mut())
+    let (Some(buffs), Some((player, hero_tf, mut body, mut shown, mut life))) =
+        (fb.buffs.as_deref_mut(), heroes.iter_mut().next())
     else {
         return;
     };

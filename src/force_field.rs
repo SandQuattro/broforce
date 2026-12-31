@@ -299,35 +299,36 @@ pub fn grow_fields(
         field.blow -= DAMAGE_RATE;
         let digs = (59.0 * field.scale + 6.0) * 0.5;
         damage_ground(&mut grid, &mut fb, at, digs, DIG_DAMAGE);
-        let hero = heroes.single_mut().ok();
-        let hero = hero.filter(|(.., life)| !life.as_deref().is_some_and(|life| life.dead));
-        let hero = hero.map(|(tf, player, chute, life)| {
-            let feet = feet_of(tf, SPRITE_OFFSET_Y);
-            (feet, player, chute, life)
-        });
-        // `Map.ExplodeUnits`.
         let middle = |kind: MookKind, feet: Vec2| feet + Vec2::new(0.0, kind.unit_size().y * 0.5);
         if field.age <= PUSH_TIME && !field.is_broken() {
-            let Some((feet, mut player, mut chute, life)) = hero else {
-                continue;
-            };
-            let way = middle(MookKind::Regular, feet) - at;
-            if way.length() < 30.0 * field.scale + 7.0 {
-                let force = way / way.length().max(65.0) * 150.0;
-                let force = force + Vec2::Y * 80.0;
-                let (buffs, life) = (fb.buffs.as_deref_mut(), life.map(Mut::into_inner));
-                let bro = bro.as_deref();
-                knock_hero(&mut player, &mut chute, bro, buffs, life, force);
+            let bro_ref = bro.as_deref();
+            for (tf, mut player, mut chute, life) in &mut heroes {
+                if life.as_deref().is_some_and(|life| life.dead) {
+                    continue;
+                }
+                let feet = feet_of(tf, SPRITE_OFFSET_Y);
+                let way = middle(MookKind::Regular, feet) - at;
+                if way.length() < 30.0 * field.scale + 7.0 {
+                    let force = way / way.length().max(65.0) * 150.0;
+                    let force = force + Vec2::Y * 80.0;
+                    let (buffs, life) = (fb.buffs.as_deref_mut(), life.map(Mut::into_inner));
+                    knock_hero(&mut player, &mut chute, bro_ref, buffs, life, force);
+                }
             }
         } else if field.life > FADE_TIME {
             let reach = 30.0 * field.scale + 5.0;
+            let nearest_hero = heroes
+                .iter()
+                .filter(|(.., life)| !life.as_deref().is_some_and(|life| life.dead))
+                .map(|(tf, ..)| feet_of(tf, SPRITE_OFFSET_Y))
+                .min_by(|a, b| a.distance_squared(at).total_cmp(&b.distance_squared(at)));
             strike_all(
                 &mut commands,
                 &mut fb,
                 &mut enemy_booms,
                 sprites.as_deref(),
                 &mut mooks,
-                hero.map(|(feet, ..)| feet),
+                nearest_hero,
                 (DAMAGE, Vec2::new(0.0, 50.0)),
                 |kind, feet| middle(kind, feet).distance(at) < reach,
             );

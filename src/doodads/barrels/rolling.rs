@@ -178,11 +178,13 @@ pub fn update_rolling_barrels(
     let mut rolls = std::mem::take(&mut env.grid.shoved);
     if let Some(inp) = input.as_deref()
         && inp.move_x.abs() > 0.1
-        && let Ok((player, ptf, intro, life)) = player_q.single()
-        && !intro.is_some_and(|i| i.pending)
-        && !life.is_some_and(|l| l.dead)
-        && (player.grounded || player.on_ladder)
+        && let Some((player, ptf, ..)) = player_q.iter().find(|(player, _, intro, life)| {
+            !intro.is_some_and(|i| i.pending)
+                && !life.is_some_and(|l| l.dead)
+                && (player.grounded || player.on_ladder)
+        })
     {
+        let _ = player;
         let push_dir: i32 = if inp.move_x > 0.0 { 1 } else { -1 };
         let feet = feet_of(ptf, SPRITE_OFFSET_Y);
         let probe_x = feet.x + push_dir as f32 * (crate::player::TERRAIN_HALF.x + 3.0);

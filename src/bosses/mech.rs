@@ -203,7 +203,7 @@ pub fn update_pilotable_mechs(
     }
 
     let inp = input.as_deref().cloned().unwrap_or_default();
-    let Ok((mut player, mut ptf, mut pvis, pintro, plife)) = player_q.single_mut() else {
+    let Some((mut player, mut ptf, mut pvis, pintro, plife)) = player_q.iter_mut().next() else {
         return;
     };
     let hero_alive =

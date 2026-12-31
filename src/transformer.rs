@@ -156,7 +156,7 @@ pub fn run_transformers(
         return;
     };
     let hero = hero.feet();
-    let speed = heroes.single().map_or(0.0, |hero| hero.vel.y);
+    let speed = heroes.iter().map(|hero| hero.vel.y).fold(0.0f32, f32::min);
     let is_hard_step = std::mem::replace(&mut *fell, speed) < -HARD_STEP;
     let sprites = sprites.as_deref();
     let (commands, fb) = (&mut blows.commands, &mut blows.fb);

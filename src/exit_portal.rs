@@ -329,21 +329,28 @@ pub fn run_exit_portal(
         }
         (portal.is_struck, portal.stains) = (false, 0);
 
-        let hero = heroes.single_mut().ok().filter(|(.., intro, life)| {
-            !intro.is_some_and(|i| i.pending) && !life.is_some_and(|life| life.dead)
-        });
-        let Some((mut hero, hero_tf, ..)) = hero else {
+        let mut nearest_feet: Option<Vec2> = None;
+        for (mut hero, hero_tf, intro, life) in &mut heroes {
+            if intro.is_some_and(|i| i.pending) || life.is_some_and(|life| life.dead) {
+                continue;
+            }
+            let feet = feet_of(hero_tf, SPRITE_OFFSET_Y);
+            if nearest_feet.is_none_or(|best| feet.distance_squared(at) < best.distance_squared(at))
+            {
+                nearest_feet = Some(feet);
+            }
+            let way = feet + Vec2::new(0.0, 8.0) - at;
+            if way.length() < PUSH_REACH {
+                let force = way / way.length().max(PUSH_REACH) * PUSH;
+                if let Some(buffs) = fb.buffs.as_deref_mut() {
+                    buffs.blast_x = (buffs.blast_x + force.x * 0.5).clamp(-200.0, 200.0);
+                }
+                hero.vel.y = (hero.vel.y + force.y).min(300.0);
+            }
+        }
+        let Some(feet) = nearest_feet else {
             continue;
         };
-        let feet = feet_of(hero_tf, SPRITE_OFFSET_Y);
-        let way = feet + Vec2::new(0.0, 8.0) - at;
-        if way.length() < PUSH_REACH {
-            let force = way / way.length().max(PUSH_REACH) * PUSH;
-            if let Some(buffs) = fb.buffs.as_deref_mut() {
-                buffs.blast_x = (buffs.blast_x + force.x * 0.5).clamp(-200.0, 200.0);
-            }
-            hero.vel.y = (hero.vel.y + force.y).min(300.0);
-        }
         portal.summons += dt;
         if portal.summons >= SUMMON_TIME {
             let away = (feet - at - Vec2::new(0.0, SUMMON_ROW as f32 * 8.0)).abs();

@@ -134,10 +134,17 @@ pub fn update_braziers(
     let present = |intro: Option<&PlayerIntro>, life: Option<&PlayerLife>| {
         !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
     };
-    if let Ok((player, tf, intro, life)) = hero.single() {
-        let (stood, speed) = std::mem::replace(&mut *last_hero, (player.grounded, player.vel.y));
-        let landed = player.grounded && !stood && speed < -50.0;
-        let holds_up = input.is_some_and(|i| i.jump_held || i.move_y > 0.0);
+    for (idx, (player, tf, intro, life)) in hero.iter().enumerate() {
+        let landed = if idx == 0 {
+            let (stood, speed) =
+                std::mem::replace(&mut *last_hero, (player.grounded, player.vel.y));
+            player.grounded && !stood && speed < -50.0
+        } else {
+            player.grounded && player.vel.y < -50.0
+        };
+        let holds_up = input
+            .as_deref()
+            .is_some_and(|i| i.jump_held || i.move_y > 0.0);
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         if present(intro, life) {
             let mut link_sprites = links.p0();
@@ -222,7 +229,7 @@ pub fn update_braziers(
         .as_ref()
         .map(|s| s.chain.clone())
         .unwrap_or_default();
-    let hero_feet = hero.single().ok().and_then(|(_, tf, intro, life)| {
+    let hero_feet = hero.iter().find_map(|(_, tf, intro, life)| {
         present(intro, life).then(|| feet_of(tf, SPRITE_OFFSET_Y))
     });
 
@@ -385,10 +392,17 @@ pub fn update_chandelier_chains(
     let present = |intro: Option<&PlayerIntro>, life: Option<&PlayerLife>| {
         !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
     };
-    if let Ok((player, tf, intro, life)) = hero.single() {
-        let (stood, speed) = std::mem::replace(&mut *last_hero, (player.grounded, player.vel.y));
-        let landed = player.grounded && !stood && speed < -50.0;
-        let holds_up = input.is_some_and(|i| i.jump_held || i.move_y > 0.0);
+    for (idx, (player, tf, intro, life)) in hero.iter().enumerate() {
+        let landed = if idx == 0 {
+            let (stood, speed) =
+                std::mem::replace(&mut *last_hero, (player.grounded, player.vel.y));
+            player.grounded && !stood && speed < -50.0
+        } else {
+            player.grounded && player.vel.y < -50.0
+        };
+        let holds_up = input
+            .as_deref()
+            .is_some_and(|i| i.jump_held || i.move_y > 0.0);
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         if present(intro, life) {
             let mut link_sprites = links.p0();

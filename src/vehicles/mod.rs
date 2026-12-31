@@ -429,20 +429,21 @@ pub fn ride_roofs(
             (tf.translation.x, tf.translation.y) = (moved + Vec2::Y * up).into();
         }
     }
-    let Ok((mut hero, mut tf)) = heroes.single_mut() else {
-        return;
-    };
-    let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
-    if let Some(shift) = shift_below(feet, !hero.grounded) {
-        let (moved, ..) = move_and_collide(&grid, feet, TERRAIN_HALF, shift);
-        (tf.translation.x, tf.translation.y) = (moved + Vec2::Y * SPRITE_OFFSET_Y).into();
-        *ride = shift / time.delta_secs().max(f32::EPSILON);
-    } else {
-        let left = std::mem::take(&mut *ride);
-        if left.x != 0.0 {
-            hero.vel.y += left.y;
-            if let Some(buffs) = buffs.as_deref_mut() {
-                buffs.blast_x += left.x * 0.5;
+    for (idx, (mut hero, mut tf)) in heroes.iter_mut().enumerate() {
+        let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
+        if let Some(shift) = shift_below(feet, !hero.grounded) {
+            let (moved, ..) = move_and_collide(&grid, feet, TERRAIN_HALF, shift);
+            (tf.translation.x, tf.translation.y) = (moved + Vec2::Y * SPRITE_OFFSET_Y).into();
+            if idx == 0 {
+                *ride = shift / time.delta_secs().max(f32::EPSILON);
+            }
+        } else if idx == 0 {
+            let left = std::mem::take(&mut *ride);
+            if left.x != 0.0 {
+                hero.vel.y += left.y;
+                if let Some(buffs) = buffs.as_deref_mut() {
+                    buffs.blast_x += left.x * 0.5;
+                }
             }
         }
     }

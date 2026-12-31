@@ -90,7 +90,7 @@ pub fn update_broveheart_sword(
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
 
-    let player_feet = player_q.single().ok().and_then(|(tf, life)| {
+    let player_feet = player_q.iter().next().and_then(|(tf, life)| {
         if life.is_some_and(|l| l.dead) {
             None
         } else {

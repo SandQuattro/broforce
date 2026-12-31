@@ -146,20 +146,23 @@ pub fn update_checkpoints(
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
-    let Ok((mut player, player_tf, intro, life, mut chute)) = player_q.single_mut() else {
-        return;
-    };
-    // `CheckForCheckPoints`: a body reaches a checkpoint as well. It has paid with its
-    // life before.
-    let is_there =
-        !intro.is_some_and(|i| i.pending) && life.is_none_or(|life| !life.dead || life.hit_applied);
-    let feet = feet_of(player_tf, SPRITE_OFFSET_Y);
-    let ground = grid
-        .as_deref()
-        .and_then(|grid| ground_below(grid, feet, 196.0))
-        .filter(|ground| feet.y > ground + 48.0);
-    let shadow = ground.map(|ground| Vec2::new(feet.x, ground + 32.0));
     let dt = time.delta_secs().clamp(0.0, 0.05);
+    let players: Vec<(Vec2, Option<Vec2>, f32)> = player_q
+        .iter()
+        .filter(|(_, _, intro, life, _)| {
+            !intro.is_some_and(|i| i.pending)
+                && life.is_none_or(|life| !life.dead || life.hit_applied)
+        })
+        .map(|(player, player_tf, ..)| {
+            let feet = feet_of(player_tf, SPRITE_OFFSET_Y);
+            let ground = grid
+                .as_deref()
+                .and_then(|grid| ground_below(grid, feet, 196.0))
+                .filter(|ground| feet.y > ground + 48.0);
+            let shadow = ground.map(|ground| Vec2::new(feet.x, ground + 32.0));
+            (feet, shadow, player.vel.x)
+        })
+        .collect();
     for mut cp in &mut checkpoint_q {
         if cp.activated {
             cp.rise = (cp.rise + FLAG_RAISE_SPEED * dt).min(FLAG_RAISE);
@@ -170,14 +173,20 @@ pub fn update_checkpoints(
             && evils
                 .iter()
                 .any(|(e, tf)| e.alive && tf.translation.truncate().distance(cp.cell) < 96.0);
-        let is_near = |at: Vec2| is_at_checkpoint(cp.cell, at, player.vel.x);
-        if !is_there || is_held || !(is_near(feet) || shadow.is_some_and(is_near)) {
+        let reached = !is_held
+            && players.iter().any(|&(feet, shadow, vx)| {
+                let is_near = |at: Vec2| is_at_checkpoint(cp.cell, at, vx);
+                is_near(feet) || shadow.is_some_and(is_near)
+            });
+        if !reached {
             continue;
         }
-        // `SetCheckPoint` and `GetCheckPointOffset`, for one that he has reached before
-        // as well.
-        player.spawn = cp.cell + Vec2::new(8.0, 16.0);
-        chute.drop = cp.drop;
+        // `SetCheckPoint` and `GetCheckPointOffset`, for one that any hero has reached
+        // before as well (updates spawn point for the whole squad).
+        for (mut player, _, _, _, mut chute) in &mut player_q {
+            player.spawn = cp.cell + Vec2::new(8.0, 16.0);
+            chute.drop = cp.drop;
+        }
         if std::mem::replace(&mut cp.activated, true) {
             continue;
         }

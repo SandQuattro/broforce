@@ -179,6 +179,7 @@ pub fn run_parachute(
     mut heroes: Query<
         (
             Entity,
+            Option<&crate::coop::PlayerSlot>,
             &mut Player,
             &mut PlayerLife,
             &mut Parachute,
@@ -186,66 +187,71 @@ pub fn run_parachute(
         ),
         Without<GunVisual>,
     >,
-    mut guns: Query<&mut Transform, With<GunVisual>>,
-    canopies: Query<Entity, With<HeroCanopy>>,
+    mut guns: Query<(Option<&crate::coop::PlayerSlot>, &mut Transform), With<GunVisual>>,
+    canopies: Query<(Entity, Option<&ChildOf>), With<HeroCanopy>>,
 ) {
-    let (Ok((hero, mut player, mut life, mut chute, mut tf)), Ok(view)) =
-        (heroes.single_mut(), view.single())
-    else {
+    let Ok(view) = view.single() else {
         return;
     };
-    if chute.stage == Stage::Called {
-        let extra = chute.drop.unwrap_or_default();
-        let top = view.translation.y + view_half(view).y;
-        let at = player.spawn + DROP;
-        let at = Vec2::new(at.x, at.y.max(top) + extra + SPRITE_OFFSET_Y);
-        (tf.translation.x, tf.translation.y) = (at.x, at.y);
-        for mut gun in &mut guns {
-            (gun.translation.x, gun.translation.y) = (at.x, at.y);
-        }
-        chute.eye = view.translation.y;
-        chute.stage = Stage::Late(OPENS_AFTER);
-        return;
-    }
-    if life.dead {
-        chute.stage = Stage::Packed;
-    }
-    if !chute.is_open() {
-        for canopy in &canopies {
-            commands.entity(canopy).try_despawn();
-        }
-    }
-    if fb.cutscene.is_some_and(|c| c.active) {
-        return;
-    }
     let t = time.delta_secs().min(MAX_DT);
-    let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-    match chute.stage {
-        Stage::Packed | Stage::Called => {}
-        Stage::Late(left) if left > t => chute.stage = Stage::Late(left - t),
-        Stage::Late(_) => {
-            let ground = raycast_solid_terrain(&grid, feet, Vec2::NEG_Y, LEAST_HEIGHT);
-            if ground.is_some() {
-                chute.stage = Stage::Packed;
-                return;
+    for (hero, slot, mut player, mut life, mut chute, mut tf) in &mut heroes {
+        let slot = slot.copied().unwrap_or(crate::coop::PlayerSlot::P1);
+        if chute.stage == Stage::Called {
+            let extra = chute.drop.unwrap_or_default();
+            let top = view.translation.y + view_half(view).y;
+            let at = player.spawn + DROP;
+            let at = Vec2::new(at.x, at.y.max(top) + extra + SPRITE_OFFSET_Y);
+            (tf.translation.x, tf.translation.y) = (at.x, at.y);
+            for (gs, mut gun) in &mut guns {
+                if gs.copied().unwrap_or(crate::coop::PlayerSlot::P1) == slot {
+                    (gun.translation.x, gun.translation.y) = (at.x, at.y);
+                }
             }
-            player.vel.x *= 0.5;
-            chute.stage = Stage::Open;
-            if let Some(sprites) = sprites {
-                let at = Transform::from_xyz(0.0, CANOPY - SPRITE_OFFSET_Y, -0.002);
-                let canopy = (canopy_sprite(&sprites), at, HeroCanopy);
-                let canopy = commands.spawn(canopy).id();
-                commands.entity(hero).add_child(canopy);
+            chute.eye = view.translation.y;
+            chute.stage = Stage::Late(OPENS_AFTER);
+            continue;
+        }
+        if life.dead {
+            chute.stage = Stage::Packed;
+        }
+        if !chute.is_open() {
+            for (canopy, parent) in &canopies {
+                if parent.is_none_or(|p| p.parent() == hero) {
+                    commands.entity(canopy).try_despawn();
+                }
             }
         }
-        Stage::Open => {
-            chute.eye = if chute.eye < feet.y {
-                chute.eye + EYE_SPEED * t
-            } else {
-                feet.y
-            };
-            if !is_near(view, feet, Vec2::ZERO) {
-                life.invuln = UNSEEN_SAFE;
+        if fb.cutscene.as_deref().is_some_and(|c| c.active) {
+            continue;
+        }
+        let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+        match chute.stage {
+            Stage::Packed | Stage::Called => {}
+            Stage::Late(left) if left > t => chute.stage = Stage::Late(left - t),
+            Stage::Late(_) => {
+                let ground = raycast_solid_terrain(&grid, feet, Vec2::NEG_Y, LEAST_HEIGHT);
+                if ground.is_some() {
+                    chute.stage = Stage::Packed;
+                    continue;
+                }
+                player.vel.x *= 0.5;
+                chute.stage = Stage::Open;
+                if let Some(sprites) = sprites.as_deref() {
+                    let at = Transform::from_xyz(0.0, CANOPY - SPRITE_OFFSET_Y, -0.002);
+                    let canopy = (canopy_sprite(sprites), at, HeroCanopy);
+                    let canopy = commands.spawn(canopy).id();
+                    commands.entity(hero).add_child(canopy);
+                }
+            }
+            Stage::Open => {
+                chute.eye = if chute.eye < feet.y {
+                    chute.eye + EYE_SPEED * t
+                } else {
+                    feet.y
+                };
+                if !is_near(view, feet, Vec2::ZERO) {
+                    life.invuln = UNSEEN_SAFE;
+                }
             }
         }
     }

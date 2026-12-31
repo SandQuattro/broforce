@@ -109,25 +109,24 @@ pub fn update_enemy_bullets(
                     );
                 }
             }
-            if !boarded
-                && piloted_tank.is_none()
-                && !buff_invuln
-                && let Ok((mut player, mut player_tf, intro, life, _)) = player_q.single_mut()
-                && !intro.is_some_and(|i| i.pending)
-                && !life.as_deref().is_some_and(|l| l.dead)
-            {
-                let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
-                if (feet + HERO_MIDDLE).distance(eb.pos) < eb.radius {
-                    if let Some(mut life) = life {
-                        if !life.dead && life.invuln <= 0.0 {
-                            life.dead = true;
-                            life.timer = 1.8;
-                            life.hit_applied = false;
-                            let away_x = if feet.x >= eb.pos.x { 1.0 } else { -1.0 };
-                            player.vel = Vec2::new(away_x * 200.0, 220.0);
+            if !boarded && piloted_tank.is_none() && !buff_invuln {
+                for (mut player, mut player_tf, intro, life, _) in &mut player_q {
+                    if intro.is_some_and(|i| i.pending) || life.as_deref().is_some_and(|l| l.dead) {
+                        continue;
+                    }
+                    let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
+                    if (feet + HERO_MIDDLE).distance(eb.pos) < eb.radius {
+                        if let Some(mut life) = life {
+                            if !life.dead && life.invuln <= 0.0 {
+                                life.dead = true;
+                                life.timer = 1.8;
+                                life.hit_applied = false;
+                                let away_x = if feet.x >= eb.pos.x { 1.0 } else { -1.0 };
+                                player.vel = Vec2::new(away_x * 200.0, 220.0);
+                            }
+                        } else {
+                            reset_to_spawn(&mut player, &mut player_tf);
                         }
-                    } else {
-                        reset_to_spawn(&mut player, &mut player_tf);
                     }
                 }
             }
@@ -166,42 +165,44 @@ pub fn update_enemy_bullets(
                 hit = true;
             }
         }
-        if !hit
-            && stray.is_none()
-            && !boarded
-            && piloted_tank.is_none()
-            && let Ok((mut player, mut player_tf, intro, life, mut chute)) = player_q.single_mut()
-            && !intro.is_some_and(|i| i.pending)
-            && !life.as_deref().is_some_and(|l| l.dead)
-        {
-            let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
+        if !hit && stray.is_none() && !boarded && piloted_tank.is_none() {
             let chest = Vec2::new(0.0, 9.5);
             let half = Vec2::new(7.5, 11.5);
-            // `Map.HitUnits` leaves out the invulnerable: shots fly through them.
-            let is_safe = life.as_deref().is_some_and(|l| l.invuln > 0.0);
-            // The mook on his back takes the bullets from behind.
-            let first = samples.iter().find_map(|&sp| {
-                let shields = rider
-                    .as_ref()
-                    .is_some_and(|(_, feet)| rect_contains(*feet + chest, half, sp));
-                (shields || !is_safe && rect_contains(feet + chest, half, sp)).then_some(shields)
-            });
-            if first == Some(true)
-                && let Some((back, _)) = &mut rider
-            {
-                back.kill(Vec2::new(bullet.vel.x * 0.3, 90.0));
-                hit = true;
-            } else if first.is_some() {
-                if let Some(mut life) = life {
-                    life.dead = true;
-                    life.timer = 1.8; // HeroController.broRespawnDelay
-                    life.hit_applied = false;
-                } else {
-                    reset_to_spawn(&mut player, &mut player_tf);
+            for (mut player, mut player_tf, intro, life, mut chute) in &mut player_q {
+                if intro.is_some_and(|i| i.pending) || life.as_deref().is_some_and(|l| l.dead) {
+                    continue;
                 }
-                hit = true;
-            } else {
-                hit = chute.takes_shot(feet, &samples, life.map(Mut::into_inner));
+                let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
+                // `Map.HitUnits` leaves out the invulnerable: shots fly through them.
+                let is_safe = life.as_deref().is_some_and(|l| l.invuln > 0.0);
+                // The mook on his back takes the bullets from behind.
+                let first = samples.iter().find_map(|&sp| {
+                    let shields = rider
+                        .as_ref()
+                        .is_some_and(|(_, feet)| rect_contains(*feet + chest, half, sp));
+                    (shields || !is_safe && rect_contains(feet + chest, half, sp))
+                        .then_some(shields)
+                });
+                if first == Some(true)
+                    && let Some((back, _)) = &mut rider
+                {
+                    back.kill(Vec2::new(bullet.vel.x * 0.3, 90.0));
+                    hit = true;
+                    break;
+                } else if first.is_some() {
+                    if let Some(mut life) = life {
+                        life.dead = true;
+                        life.timer = 1.8; // HeroController.broRespawnDelay
+                        life.hit_applied = false;
+                    } else {
+                        reset_to_spawn(&mut player, &mut player_tf);
+                    }
+                    hit = true;
+                    break;
+                } else if chute.takes_shot(feet, &samples, life.map(Mut::into_inner)) {
+                    hit = true;
+                    break;
+                }
             }
         }
         let struck = samples.iter().filter(|_| !hit).find_map(|&at| {

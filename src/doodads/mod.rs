@@ -511,11 +511,26 @@ pub struct HeroPlace<'w, 's> {
 }
 
 impl HeroPlace<'_, '_> {
-    /// `None` while he is dead or not in the level yet.
+    /// Positions of all living, non-pending heroes in the level.
+    pub fn all_feet(&self) -> impl Iterator<Item = Vec2> + '_ {
+        self.hero.iter().filter_map(|(tf, intro, life)| {
+            let away = intro.is_some_and(|i| i.pending) || life.is_some_and(|life| life.dead);
+            (!away).then(|| feet_of(tf, SPRITE_OFFSET_Y))
+        })
+    }
+
+    /// Nearest living hero to `origin`, or `None` when none are alive.
+    #[allow(dead_code)]
+    pub fn nearest_feet(&self, origin: Vec2) -> Option<Vec2> {
+        self.all_feet().min_by(|a, b| {
+            a.distance_squared(origin)
+                .total_cmp(&b.distance_squared(origin))
+        })
+    }
+
+    /// `None` while all heroes are dead or not in the level yet.
     pub fn feet(&self) -> Option<Vec2> {
-        let (tf, intro, life) = self.hero.single().ok()?;
-        let away = intro.is_some_and(|i| i.pending) || life.is_some_and(|life| life.dead);
-        (!away).then(|| feet_of(tf, SPRITE_OFFSET_Y))
+        self.all_feet().next()
     }
 }
 

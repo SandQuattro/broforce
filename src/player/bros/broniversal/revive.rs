@@ -209,7 +209,7 @@ pub fn update_revived_allies(
 
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world_w = grid.world_size().x;
-    let Ok((hero, hero_tf, hero_life)) = player_q.single() else {
+    let Some((hero, hero_tf, hero_life)) = player_q.iter().next() else {
         return;
     };
     let hero_feet = hero_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);

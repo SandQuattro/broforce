@@ -557,8 +557,10 @@ pub fn fly_vomit(
     }
     let dt = clock.step(&time);
     let buffs = clock.buffs.as_deref();
-    let heroes = heroes.single().ok();
-    let hero = heroes.filter(|(_, _, intro, life, _)| is_in_play(&clock, *intro, *life));
+    let active_heroes: Vec<_> = heroes
+        .iter()
+        .filter(|(_, _, intro, life, _)| is_in_play(&clock, *intro, *life))
+        .collect();
     for (entity, mut vomit, mut tf, mut sprite) in &mut drops {
         vomit.age += dt;
         vomit.vel *= 1.0 - dt;
@@ -567,9 +569,10 @@ pub fn fly_vomit(
         let from = tf.translation.truncate();
         let to = from + vomit.vel * dt;
         let size = MookKind::Regular.unit_size();
-        let struck = hero.filter(|(_, tf, ..)| {
-            unit_in_reach(to, VOMIT_REACH, feet_of(tf, SPRITE_OFFSET_Y), size)
-        });
+        let struck = active_heroes
+            .iter()
+            .copied()
+            .find(|(_, tf, ..)| unit_in_reach(to, VOMIT_REACH, feet_of(tf, SPRITE_OFFSET_Y), size));
         let ground = sweep_hit_solid_cell(&grid, from, to, Vec2::splat(1.5));
         if let Some((hero, _, _, life, covered)) = struck {
             let safe = life.is_some_and(|life| life.invuln > 0.0)

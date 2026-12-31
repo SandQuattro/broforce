@@ -112,7 +112,7 @@ pub fn update_special_retriggers(
                 );
                 commands.entity(e).try_despawn();
             }
-            if let Ok((mut player, _, _)) = set.p0().single_mut() {
+            if let Some((mut player, _, _)) = set.p0().iter_mut().next() {
                 player.gun_frame = 3;
                 player.gun_counter = 0.0;
             }
@@ -131,7 +131,7 @@ pub fn update_special_retriggers(
             b.snake_holo_pos = Vec2::new(dpos.x, (dpos.y - SPRITE_OFFSET_Y + 4.0).max(8.0));
             b.snake_glider_active = false;
             if !b.snake_fade_to_holo
-                && let Ok((mut player, _, life)) = set.p0().single_mut()
+                && let Some((mut player, _, life)) = set.p0().iter_mut().next()
                 && !life.is_some_and(|l| l.dead)
                 && !player.using_special
             {
@@ -256,7 +256,7 @@ pub fn update_special_buffs(
 
     let (player_pos, facing, hero_alive) = {
         let mut pq = set.p0();
-        let Ok((player, tf, mut body, mut life)) = pq.single_mut() else {
+        let Some((player, tf, mut body, mut life)) = pq.iter_mut().next() else {
             return;
         };
         let alive = life.as_deref().is_none_or(|l| !l.dead);

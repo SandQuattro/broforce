@@ -448,13 +448,21 @@ pub fn update_eggs(
         return;
     };
     let sprites = sprites.as_deref();
-    let hero = heroes.single().ok().filter(|(_, _, intro, life)| {
-        !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
-    });
-    let hero = hero.map(|(player, tf, ..)| (player.grounded, feet_of(tf, SPRITE_OFFSET_Y)));
-    let hero_feet = hero.map(|(_, feet)| feet);
+    let alive_heroes: Vec<(bool, Vec2)> = heroes
+        .iter()
+        .filter(|(_, _, intro, life)| {
+            !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
+        })
+        .map(|(player, tf, ..)| (player.grounded, feet_of(tf, SPRITE_OFFSET_Y)))
+        .collect();
     let walks = input.as_deref().map_or(0.0, |i| i.move_x);
     for (entity, mut egg, mut tf, mut sprite) in &mut eggs {
+        let egg_pos = tf.translation.truncate();
+        let hero = alive_heroes.iter().copied().min_by(|a, b| {
+            a.1.distance_squared(egg_pos)
+                .total_cmp(&b.1.distance_squared(egg_pos))
+        });
+        let hero_feet = hero.map(|(_, feet)| feet);
         let egg = &mut *egg;
         let (x, y) = egg.cell;
         let is_block = !egg.hatched && !matches!(egg.motion, Motion::Fall(_));
