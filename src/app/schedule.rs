@@ -153,7 +153,6 @@ use crate::weather::update_weather;
 use crate::ziplines::draw_ziplines;
 
 use super::debug::{auto_screenshot, debug_demo_blast, debug_kill_player};
-use super::window::toggle_fullscreen;
 
 pub(super) fn register_update_systems(app: &mut App) {
     app.add_systems(
@@ -558,6 +557,5 @@ pub(super) fn register_update_systems(app: &mut App) {
         )
             .chain()
             .run_if(assets_ready),
-    )
-    .add_systems(Update, toggle_fullscreen);
+    );
 }
