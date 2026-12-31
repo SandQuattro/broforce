@@ -36,15 +36,21 @@ fn net_protocol_messages_round_trip_cleanly() {
         dash_held: true,
         ..default()
     };
-    let m1 = NetMsg::ClientInput { slot: 2, input };
+    let m1 = NetMsg::ClientInput {
+        slot: 2,
+        seq: 42,
+        input,
+    };
     let NetMsg::ClientInput {
         slot,
+        seq,
         input: decoded,
     } = NetMsg::decode(&m1.encode()).unwrap()
     else {
         panic!("expected ClientInput");
     };
     assert_eq!(slot, 2);
+    assert_eq!(seq, 42);
     assert!((decoded.move_x - (-0.75)).abs() < 0.02);
     assert!((decoded.move_y - 1.0).abs() < 0.02);
     assert!(decoded.jump_just_pressed && decoded.fire_held && decoded.special_just_pressed);
@@ -70,6 +76,7 @@ fn net_protocol_messages_round_trip_cleanly() {
             gun_hidden: false,
             gun_offset_x: -3,
             gun_offset_y: 2,
+            last_input_seq: 42,
         }],
         enemies: vec![EnemySnapshot {
             index: 4,
@@ -542,4 +549,104 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
         GameScreen::Map,
         "Client must follow Host transition to World Map"
     );
+}
+
+#[test]
+fn client_side_prediction_moves_immediately_and_reconciles_under_latency() {
+    use super::predict::{
+        PredictedState, reconcile_local_bro, step_predicted_bro, tick_visual_offset,
+    };
+    use platformer_core::net::InputHistory;
+
+    // Flat solid floor on row 2 (y_top = 2*16 + 8 = 40.0), empty air above.
+    let mut raw_terrain = vec![vec![0u8; 24]; 12];
+    raw_terrain[2] = vec![1u8; 24];
+    let lvl = LevelData {
+        width: 24,
+        height: 12,
+        raw_terrain,
+        raw_back: vec![vec![0; 24]; 12],
+        ..default()
+    };
+    let grid = TerrainGrid::from_level(&lvl);
+
+    let start = Vec2::new(64.0, 40.0);
+    let mut pred = Some(PredictedState {
+        pos: start,
+        vel: Vec2::ZERO,
+        facing: 1.0,
+        grounded: true,
+    });
+    let mut visual_offset = Vec2::ZERO;
+    let mut history: InputHistory<PlayerInput> = InputHistory::default();
+
+    let run_right = PlayerInput {
+        move_x: 1.0,
+        ..default()
+    };
+    // Simulate 10 frames (~166 ms) of local running BEFORE Host responds!
+    for _ in 0..10 {
+        history.push(0.0166, run_right);
+        step_predicted_bro(
+            pred.as_mut().unwrap(),
+            &grid,
+            &run_right,
+            110.0,
+            290.0,
+            0.0166,
+        );
+    }
+    let predicted_after_10 = pred.unwrap().pos;
+    assert!(
+        predicted_after_10.x > start.x + 8.0,
+        "Local bro must move immediately with 0ms latency, got x={}",
+        predicted_after_10.x
+    );
+    assert!(
+        pred.unwrap().grounded,
+        "Predicted bro must stay grounded on floor"
+    );
+
+    // Host finally confirms up to seq 5 with a small 6 px bump (e.g. knockback/jitter).
+    let mut auth = PredictedState {
+        pos: start,
+        vel: Vec2::ZERO,
+        facing: 1.0,
+        grounded: true,
+    };
+    for _ in 0..5 {
+        step_predicted_bro(&mut auth, &grid, &run_right, 110.0, 290.0, 0.0166);
+    }
+    let auth_shifted = auth.pos - Vec2::new(6.0, 0.0);
+
+    reconcile_local_bro(
+        &mut pred,
+        &mut visual_offset,
+        &mut history,
+        &grid,
+        auth_shifted,
+        auth.vel,
+        auth.facing,
+        auth.grounded,
+        5,
+        110.0,
+        290.0,
+    );
+    assert_eq!(
+        history.len(),
+        5,
+        "Inputs 1..=5 must be acknowledged and pruned"
+    );
+    assert!(
+        visual_offset.length() > 3.0 && visual_offset.length() < 10.0,
+        "Medium mismatch should be smoothly absorbed into visual_offset, got {visual_offset:?}"
+    );
+    // Visual position stays continuous at the moment of reconciliation!
+    assert!(
+        ((pred.unwrap().pos + visual_offset) - predicted_after_10).length() < 0.05,
+        "Visual position must remain continuous across reconciliation"
+    );
+    // Visual offset decays smoothly toward zero over subsequent frames.
+    let decayed = tick_visual_offset(visual_offset, 0.08);
+    assert!(decayed.length() < visual_offset.length());
 }

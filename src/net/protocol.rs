@@ -32,6 +32,8 @@ pub struct PlayerSnapshot {
     pub gun_hidden: bool,
     pub gun_offset_x: i8,
     pub gun_offset_y: i8,
+    /// Last `ClientInput.seq` applied by Host for this player (Server Reconciliation).
+    pub last_input_seq: u32,
 }
 
 impl NetLerp for PlayerSnapshot {
@@ -82,6 +84,7 @@ impl NetLerp for PlayerSnapshot {
             } else {
                 self.gun_offset_y
             },
+            last_input_seq: other.last_input_seq,
         }
     }
 }
@@ -168,6 +171,7 @@ pub struct SceneStartMsg {
 pub enum NetMsg {
     ClientInput {
         slot: u8,
+        seq: u32,
         input: PlayerInput,
     },
     LobbySync(NetLobbyState),
@@ -276,9 +280,10 @@ impl NetMsg {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::with_capacity(64);
         match self {
-            Self::ClientInput { slot, input } => {
+            Self::ClientInput { slot, seq, input } => {
                 w.write_u8(TAG_CLIENT_INPUT);
                 w.write_u8(*slot);
+                w.write_u32(*seq);
                 w.write_i8((input.move_x.clamp(-1.0, 1.0) * 100.0).round() as i8);
                 w.write_i8((input.move_y.clamp(-1.0, 1.0) * 100.0).round() as i8);
                 w.write_u16(pack_input_bits(input));
@@ -323,6 +328,7 @@ impl NetMsg {
                     w.write_u8(p.gun_row);
                     w.write_i8(p.gun_offset_x);
                     w.write_i8(p.gun_offset_y);
+                    w.write_u32(p.last_input_seq);
                 }
                 let enemy_cap = ws.enemies.len().min(32);
                 w.write_u8(enemy_cap as u8);
@@ -431,11 +437,13 @@ impl NetMsg {
         match tag {
             TAG_CLIENT_INPUT => {
                 let slot = r.read_u8()?;
+                let seq = r.read_u32()?;
                 let mx = r.read_i8()? as f32 / 100.0;
                 let my = r.read_i8()? as f32 / 100.0;
                 let bits = r.read_u16()?;
                 Some(Self::ClientInput {
                     slot,
+                    seq,
                     input: unpack_input_bits(mx, my, bits),
                 })
             }
@@ -486,6 +494,7 @@ impl NetMsg {
                     let gun_row = r.read_u8()?;
                     let gun_offset_x = r.read_i8()?;
                     let gun_offset_y = r.read_i8()?;
+                    let last_input_seq = r.read_u32()?;
                     players.push(PlayerSnapshot {
                         slot,
                         pos,
@@ -503,6 +512,7 @@ impl NetMsg {
                         gun_hidden: (flags & 4) != 0,
                         gun_offset_x,
                         gun_offset_y,
+                        last_input_seq,
                     });
                 }
                 let n_enemies = r.read_u8()? as usize;
