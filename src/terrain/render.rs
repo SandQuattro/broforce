@@ -1235,12 +1235,19 @@ pub fn spawn_terrain(
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         let ent = spawn_piece(commands, piece, pos, z, &mut seq);
         let sprite_pos = Vec2::new(pos.x + piece.center.x, pos.y + piece.center.y);
+        let canopy = Vec2::new(sprite_pos.x, sprite_pos.y + piece.size.y * 0.18);
+        let max_leaves = if theme == BiomeTheme::Hell { 0 } else { 30 };
         let final_z = z + ((seq - 1) as f32) * Z_UNIQUE_STEP;
-        commands.entity(ent).insert(crate::vfx::SwayingFoliage::new(
-            sprite_pos,
-            Vec2::new(pos.x, pos.y - TILE * 0.5),
-            final_z,
-        ));
+        commands
+            .entity(ent)
+            .insert(crate::vfx::SwayingFoliage::with_canopy(
+                sprite_pos,
+                Vec2::new(pos.x, pos.y - TILE * 0.5),
+                final_z,
+                canopy,
+                max_leaves,
+                theme,
+            ));
         commands.entity(ent).insert(Looks::of(piece));
     }
 }
