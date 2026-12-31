@@ -3,10 +3,7 @@ mod schedule;
 mod setup;
 mod window;
 
-use bevy::{
-    asset::io::AssetSourceBuilder, core_pipeline::fullscreen_material::FullscreenMaterialPlugin,
-    prelude::*, sprite_render::Material2dPlugin,
-};
+use bevy::{asset::io::AssetSourceBuilder, prelude::*, sprite_render::Material2dPlugin};
 use platformer_core::remote_assets::{AssetBootstrapPlugin, AssetState};
 
 use crate::alarm_wave::AlarmWavePlugin;
@@ -43,7 +40,7 @@ use crate::player::{
 use crate::sky_portal::SkyPortalPlugin;
 use crate::terrain::{BarrelPushState, OneWayPlatforms};
 use crate::triggers::{LevelCue, TriggerRuntime};
-use crate::vfx::{DistortionUniform, DistortionWaves, VfxEvent};
+use crate::vfx::{DistortionRenderPlugin, DistortionWaves, VfxEvent};
 use crate::world_map::WorldMapPlugin;
 
 pub fn run() {
@@ -80,7 +77,7 @@ pub fn run() {
             .set(ImagePlugin::default_nearest()),
     )
     .add_plugins(AssetBootstrapPlugin::new(spec).on_ready(set_asset_root))
-    .add_plugins(FullscreenMaterialPlugin::<DistortionUniform>::default())
+    .add_plugins(DistortionRenderPlugin)
     .add_plugins(Material2dPlugin::<EvilFlagMaterial>::default())
     .add_plugins((
         LayersPlugin,

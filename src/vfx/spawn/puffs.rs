@@ -19,7 +19,7 @@ pub(super) fn handle(ctx: &mut SpawnCtx, ev: VfxEvent) -> bool {
     match ev {
         VfxEvent::DistortionRing { pos } => {
             if let Some(dist) = distortion.as_deref_mut() {
-                dist.spawn_blast_wobble(pos);
+                dist.spawn_blast(pos);
             }
         }
         VfxEvent::GroundWavePoof {
@@ -493,7 +493,7 @@ pub(super) fn handle(ctx: &mut SpawnCtx, ev: VfxEvent) -> bool {
             if radius >= 44.0
                 && let Some(dist) = distortion.as_deref_mut()
             {
-                dist.spawn_blast_wobble(pos);
+                dist.spawn_blast(pos);
             }
             // Central large fireball (`ExplosionBallLarge`: frames 1..32, starting
             // on the bright white flash rather than the black silhouette f0).

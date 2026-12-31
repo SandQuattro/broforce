@@ -13,7 +13,9 @@ use crate::enemies::{EnemyRocket, MISSILE_SIZE, Seeking};
 use crate::fireballs::{Fireball, sink};
 use crate::flame_worm::enemy_step;
 use crate::save::GameSettings;
-use crate::vfx::{AnimatedVfx, DistortionWaves, VfxEvent, Z_VFX, emit_vfx, next_unit};
+use crate::vfx::{
+    AnimatedVfx, DistortionWaves, VfxEvent, Z_VFX, emit_vfx, next_unit, spawn_zone_end,
+};
 
 use super::super::*;
 
@@ -160,7 +162,7 @@ pub fn run_return_zones(
         }
         let goes_on = zone.grace > 0.0;
         if !goes_on && let Some(waves) = distortion.as_deref_mut() {
-            waves.spawn_zone_end(zone.at);
+            spawn_zone_end(waves, zone.at);
         }
         goes_on
     });
