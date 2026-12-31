@@ -1,12 +1,10 @@
 //! `RainHolder`: the rain of the weather, one veil of drops in front of the
-//! world and one behind it.
+//! world and one behind it. Built on [`platformer_core::rain`].
 
-use bevy::asset::RenderAssetUsages;
-use bevy::camera::visibility::NoFrustumCulling;
-use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use platformer_core::rain::{RainShower as Shower, RainVeil, sync_rain_showers};
 
-use crate::hanging::{cell_of, chance};
+use crate::hanging::cell_of;
 use crate::level::BiomeTheme;
 use crate::parallax::{ParallaxCamera, Z_FOLIAGE_BG};
 use crate::terrain::TerrainGrid;
@@ -25,54 +23,36 @@ const UNEVEN: f32 = 90.0;
 /// `maxEnergy`: seconds that a drop falls.
 const LIFE: f32 = 2.0;
 
-/// A `ParticleEmitter` with its animator, renderer, and collider.
-struct Veil {
-    z: f32,
-    x: f32,
-    velocity: Vec2,
-    force: Vec2,
-    /// `rainEmission`: drops in a second of heavy rain.
-    rate: f32,
-    /// `m_VelocityScale`: length of a drop for its speed.
-    stretch: f32,
-    /// Share of the speed that is left after a second.
-    damping: f32,
-    bounce: f32,
-    /// Seconds of its life that a drop loses at the ground.
-    loss: f32,
-    color: [u8; 3],
-    /// `colorAnimation` over the life of a drop.
-    alphas: [f32; 5],
-    /// Alpha of the material.
-    cover: f32,
-}
-
 const NEAR_ALPHAS: [f32; 5] = [162.0, 124.0, 86.0, 54.0, 22.0];
 const FAR_ALPHAS: [f32; 5] = [214.0, 160.0, 114.0, 64.0, 30.0];
 
-static FRONT: Veil = Veil {
+static FRONT: RainVeil = RainVeil {
     z: Z_FRONT,
-    x: 0.0,
+    x_offset: 0.0,
+    emitter_offset: HOLDER,
+    half_width: HALF_WIDTH,
     velocity: Vec2::new(50.0, -250.0),
+    random_vy: UNEVEN,
     force: Vec2::new(120.0, -600.0),
+    life: LIFE,
     rate: 650.0,
     stretch: 0.015,
     damping: 1.0,
     bounce: 0.1,
-    loss: 0.5,
+    hit_life_loss: 0.5,
     color: [123, 155, 178],
     alphas: NEAR_ALPHAS,
     cover: 0.47,
 };
-static BLUE: Veil = Veil {
+static BLUE: RainVeil = RainVeil {
     z: Z_BEHIND,
     damping: 0.1,
     color: [65, 88, 114],
     alphas: FAR_ALPHAS,
     ..FRONT
 };
-static STORM_FRONT: Veil = Veil {
-    x: 120.0,
+static STORM_FRONT: RainVeil = RainVeil {
+    x_offset: 120.0,
     velocity: Vec2::new(-80.0, -200.0),
     force: Vec2::new(-200.0, -500.0),
     rate: 400.0,
@@ -80,7 +60,7 @@ static STORM_FRONT: Veil = Veil {
     color: [65, 114, 108],
     ..FRONT
 };
-static STORM_DARK: Veil = Veil {
+static STORM_DARK: RainVeil = RainVeil {
     z: Z_BEHIND,
     damping: 0.1,
     color: [10, 13, 12],
@@ -88,44 +68,34 @@ static STORM_DARK: Veil = Veil {
     cover: 1.0,
     ..STORM_FRONT
 };
-static RED: Veil = Veil {
+static RED: RainVeil = RainVeil {
     force: Vec2::new(160.0, -600.0),
     rate: 200.0,
     damping: 0.1,
     bounce: 0.2,
-    loss: 0.4,
+    hit_life_loss: 0.4,
     color: [182, 0, 0],
     alphas: [239.0, 202.0, 160.0, 128.0, 30.0],
     cover: 1.0,
     ..FRONT
 };
-static RED_DARK: Veil = Veil {
+static RED_DARK: RainVeil = RainVeil {
     z: Z_BEHIND,
-    x: 120.0,
+    x_offset: 120.0,
     velocity: Vec2::new(40.0, -200.0),
     force: Vec2::new(140.0, -500.0),
     rate: 200.0,
     stretch: 0.02,
     damping: 0.1,
-    loss: 1.0,
+    hit_life_loss: 1.0,
     color: [214, 57, 40],
     alphas: FAR_ALPHAS,
     cover: 1.0,
     ..FRONT
 };
 
-impl Veil {
-    /// Alpha of a drop after a part of its life.
-    fn alpha(&self, done: f32) -> f32 {
-        let at = done.clamp(0.0, 1.0) * 4.0;
-        let key = (at as usize).min(3);
-        let alpha = self.alphas[key].lerp(self.alphas[key + 1], at - key as f32);
-        alpha / 255.0 * self.cover
-    }
-}
-
 /// `WeatherController.SwitchWeather`: the veils of a sky.
-fn veils(theme: BiomeTheme, sky: Option<Sky>) -> Vec<&'static Veil> {
+fn veils(theme: BiomeTheme, sky: Option<Sky>) -> Vec<&'static RainVeil> {
     match (theme, sky) {
         (BiomeTheme::Hell, _) => vec![&RED, &RED_DARK],
         (BiomeTheme::Forest, Some(Sky::Night)) => vec![&STORM_FRONT, &STORM_DARK],
@@ -133,111 +103,6 @@ fn veils(theme: BiomeTheme, sky: Option<Sky>) -> Vec<&'static Veil> {
         // No other level has a night.
         _ => vec![&FRONT, &BLUE],
     }
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Drop {
-    pos: Vec2,
-    velocity: Vec2,
-    /// Seconds to the end.
-    life: f32,
-}
-
-/// The drops of one veil.
-#[derive(Component)]
-pub struct Shower {
-    veil: &'static Veil,
-    drops: Vec<Drop>,
-    /// Drops to come, a part of one is carried over.
-    due: f32,
-    fallen: u32,
-}
-
-impl Shower {
-    /// The first drop comes at once: a mesh may not be empty.
-    fn new(veil: &'static Veil) -> Self {
-        Self {
-            veil,
-            drops: vec![],
-            due: 1.0,
-            fallen: 0,
-        }
-    }
-
-    /// Lets `amount` of the full rain fall from above `camera`.
-    fn step(&mut self, dt: f32, amount: f32, camera: Vec2, grid: &TerrainGrid) {
-        let veil = self.veil;
-        self.due += veil.rate * amount * dt;
-        while self.due >= 1.0 {
-            self.due -= 1.0;
-            self.fallen = (self.fallen + 1) % 10_000;
-            let seed = self.fallen as f32;
-            let across = (chance(seed) * 2.0 - 1.0) * HALF_WIDTH;
-            let uneven = (chance(seed + 0.5) * 2.0 - 1.0) * UNEVEN;
-            self.drops.push(Drop {
-                pos: camera + HOLDER + Vec2::new(veil.x + across, 0.0),
-                velocity: veil.velocity + Vec2::new(0.0, uneven),
-                life: LIFE,
-            });
-        }
-        for drop in &mut self.drops {
-            drop.life -= dt;
-            drop.velocity = drop.velocity * veil.damping.powf(dt) + veil.force * dt;
-            let next = drop.pos + drop.velocity * dt;
-            let (from, to) = (drop.pos.map(cell), next.map(cell));
-            if from == to || !grid.is_solid(to.x as i32, to.y as i32) {
-                drop.pos = next;
-                continue;
-            }
-            // `WorldParticleCollider`.
-            drop.life -= veil.loss;
-            let away = match from.y == to.y {
-                true => Vec2::new(-1.0, 1.0),
-                false => Vec2::new(1.0, -1.0),
-            };
-            drop.velocity *= away * veil.bounce;
-        }
-        self.drops.retain(|drop| drop.life > 0.0);
-    }
-
-    /// A streak for every drop, bright at its head.
-    fn mesh(&self) -> Mesh {
-        let veil = self.veil;
-        let [red, green, blue] = veil.color;
-        let color = Color::srgb_u8(red, green, blue).to_linear();
-        let count = self.drops.len();
-        let mut points = Vec::with_capacity(count * 4);
-        let mut colors = Vec::with_capacity(count * 4);
-        let mut indices = Vec::with_capacity(count * 6);
-        for drop in &self.drops {
-            let along = drop.velocity.normalize_or(Vec2::NEG_Y);
-            let tail = along * (1.0 + drop.velocity.length() * veil.stretch);
-            let side = along.perp() * 0.5;
-            let head = drop.pos;
-            let start = points.len() as u32;
-            for corner in [
-                head - side,
-                head + side,
-                head - tail + side,
-                head - tail - side,
-            ] {
-                points.push([corner.x, corner.y, 0.0]);
-            }
-            let alpha = veil.alpha(1.0 - drop.life / LIFE);
-            let [head, tail] = [alpha, 0.0].map(|a| color.with_alpha(a).to_f32_array());
-            colors.extend([head, head, tail, tail]);
-            indices.extend([0, 1, 2, 2, 3, 0].map(|corner| start + corner));
-        }
-        let usage = RenderAssetUsages::default();
-        Mesh::new(PrimitiveTopology::TriangleList, usage)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-            .with_inserted_indices(Indices::U32(indices))
-    }
-}
-
-fn cell(v: f32) -> f32 {
-    cell_of(v) as f32
 }
 
 /// Moves the drops of every veil and starts those that the weather asks for.
@@ -257,40 +122,23 @@ pub fn fall_rain(
     };
     let camera = camera.translation.truncate();
     let amount = weather.rain_amount();
-    let raining = match amount > 0.0 {
-        true => veils(weather.theme, weather.sky),
-        false => vec![],
+    let active = if amount > 0.0 {
+        veils(weather.theme, weather.sky)
+    } else {
+        Vec::new()
     };
-    for (entity, mut shower, mesh, mut visibility) in &mut showers {
-        let falls = raining.iter().any(|veil| std::ptr::eq(*veil, shower.veil));
-        let amount = if falls { amount } else { 0.0 };
-        shower.step(time.delta_secs(), amount, camera, &grid);
-        if shower.drops.is_empty() {
-            *visibility = Visibility::Hidden;
-            if !falls {
-                commands.entity(entity).despawn();
-            }
-        } else if let Some(mut mesh) = meshes.get_mut(&mesh.0) {
-            *visibility = Visibility::Inherited;
-            *mesh = shower.mesh();
-        }
-    }
-    for veil in raining {
-        if (showers.iter()).any(|(_, shower, ..)| std::ptr::eq(shower.veil, veil)) {
-            continue;
-        }
-        let mut shower = Shower::new(veil);
-        shower.step(0.0, amount, camera, &grid);
-        commands.spawn((
-            Mesh2d(meshes.add(shower.mesh())),
-            MeshMaterial2d(materials.add(ColorMaterial::default())),
-            Transform::from_xyz(0.0, 0.0, veil.z),
-            Visibility::default(),
-            // The drops leave the box of the first mesh.
-            NoFrustumCulling,
-            shower,
-        ));
-    }
+    sync_rain_showers(
+        &mut commands,
+        time.delta_secs(),
+        amount,
+        camera,
+        &active,
+        |p| (cell_of(p.x), cell_of(p.y)),
+        |col, row| grid.is_solid(col, row),
+        &mut meshes,
+        &mut materials,
+        &mut showers,
+    );
 }
 
 #[cfg(test)]
@@ -298,6 +146,7 @@ mod tests {
     use super::*;
     use crate::level::{LevelData, LevelMeta};
     use crate::parallax::TILE;
+    use platformer_core::rain::RainDrop;
     use std::time::Duration;
 
     const STEP: f32 = 1.0 / 60.0;
@@ -342,18 +191,22 @@ mod tests {
     #[test]
     fn a_drop_bounces_off_the_ground_and_ends() {
         let grid = field();
-        let mut shower = Shower {
-            due: 0.0,
-            ..Shower::new(&FRONT)
-        };
-        shower.drops.push(Drop {
+        let mut shower = Shower::new(&FRONT);
+        shower.due = 0.0;
+        shower.drops.push(RainDrop {
             pos: Vec2::new(800.0, 60.0),
             velocity: Vec2::new(50.0, -250.0),
             life: 1.0,
         });
         let mut rose = false;
         for _ in 0..60 {
-            shower.step(STEP, 0.0, Vec2::ZERO, &grid);
+            shower.step_with(
+                STEP,
+                0.0,
+                Vec2::ZERO,
+                |p| (cell_of(p.x), cell_of(p.y)),
+                |col, row| grid.is_solid(col, row),
+            );
             for drop in &shower.drops {
                 assert!(drop.pos.y >= TILE * 0.5, "{drop:?} is in the ground");
                 rose |= drop.velocity.y > 0.0;
@@ -361,28 +214,6 @@ mod tests {
         }
         assert!(rose);
         assert!(shower.drops.is_empty(), "the ground takes half a second");
-    }
-
-    #[test]
-    fn a_drop_is_a_streak_that_fades_towards_its_tail() {
-        let mut shower = Shower {
-            due: 0.0,
-            ..Shower::new(&FRONT)
-        };
-        shower.drops.push(Drop {
-            pos: Vec2::new(100.0, 50.0),
-            velocity: Vec2::new(0.0, -400.0),
-            life: LIFE,
-        });
-        let mesh = shower.mesh();
-        let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
-        let points = points.as_float3().unwrap();
-        assert_eq!(points.len(), 4);
-        let (low, high) = points
-            .iter()
-            .fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p[1]), b.max(p[1])));
-        // `m_LengthScale` and `m_VelocityScale`.
-        assert_eq!((low, high), (50.0, 57.0));
     }
 
     fn app(weather: Weather) -> App {
