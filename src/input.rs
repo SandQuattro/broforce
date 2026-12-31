@@ -5,6 +5,7 @@
 //! standard gamepad sticks/D-pad/face buttons and `R` respawn.
 
 use bevy::prelude::*;
+use platformer_core::input::{GamepadSample, STICK_DEADZONE, axis_pair, sample_gamepad};
 
 use crate::save::{ControlAction, GameSettings, KeyBindings};
 
@@ -44,8 +45,6 @@ pub struct PlayerInput {
     pub flex_held: bool,
     pub flex_just_pressed: bool,
 }
-
-const STICK_DEADZONE: f32 = 0.28;
 
 #[derive(Default)]
 pub struct AutoInputState {
@@ -186,67 +185,30 @@ pub fn sample_input_with_bindings<'a>(
     let mut flex_held = flex_free && keys.pressed(KeyCode::KeyG);
     let mut flex_just_pressed = flex_free && keys.just_pressed(KeyCode::KeyG);
 
+    let mut pads = GamepadSample::default();
     for pad in gamepads {
-        let sx = pad.get(GamepadAxis::LeftStickX).unwrap_or(0.0);
-        let sy = pad.get(GamepadAxis::LeftStickY).unwrap_or(0.0);
-        if sx < -STICK_DEADZONE || pad.pressed(GamepadButton::DPadLeft) {
-            left = true;
-        }
-        if sx > STICK_DEADZONE || pad.pressed(GamepadButton::DPadRight) {
-            right = true;
-        }
-        if sy > STICK_DEADZONE || pad.pressed(GamepadButton::DPadUp) {
-            up = true;
-        }
-        if sy < -STICK_DEADZONE || pad.pressed(GamepadButton::DPadDown) {
-            down = true;
-        }
-
-        if pad.just_pressed(GamepadButton::South) {
-            jump_just_pressed = true;
-            jump_button_just_pressed = true;
-        }
-        if pad.pressed(GamepadButton::South) {
-            jump_held = true;
-        }
-        if pad.pressed(GamepadButton::West) || pad.pressed(GamepadButton::RightTrigger2) {
-            fire_held = true;
-        }
-        if pad.just_pressed(GamepadButton::West) || pad.just_pressed(GamepadButton::RightTrigger2) {
-            fire_just_pressed = true;
-        }
-        if pad.just_pressed(GamepadButton::Select) {
-            respawn_just_pressed = true;
-        }
-        if pad.just_pressed(GamepadButton::East) {
-            special_just_pressed = true;
-        }
-        if pad.pressed(GamepadButton::East) {
-            special_held = true;
-        }
-        if pad.just_pressed(GamepadButton::North) || pad.just_pressed(GamepadButton::RightTrigger) {
-            melee_just_pressed = true;
-        }
-        if pad.pressed(GamepadButton::North) || pad.pressed(GamepadButton::RightTrigger) {
-            melee_held = true;
-        }
-        if pad.pressed(GamepadButton::LeftTrigger) {
-            dash_held = true;
-        }
-        flex_held |= pad.pressed(GamepadButton::LeftTrigger2);
-        flex_just_pressed |= pad.just_pressed(GamepadButton::LeftTrigger2);
+        pads.merge(sample_gamepad(pad, STICK_DEADZONE));
     }
+    left |= pads.left;
+    right |= pads.right;
+    up |= pads.up;
+    down |= pads.down;
+    jump_just_pressed |= pads.south.just_pressed;
+    jump_button_just_pressed |= pads.south.just_pressed;
+    jump_held |= pads.south.held;
+    fire_held |= pads.west.held || pads.r2.held;
+    fire_just_pressed |= pads.west.just_pressed || pads.r2.just_pressed;
+    respawn_just_pressed |= pads.select.just_pressed;
+    special_just_pressed |= pads.east.just_pressed;
+    special_held |= pads.east.held;
+    melee_just_pressed |= pads.north.just_pressed || pads.r1.just_pressed;
+    melee_held |= pads.north.held || pads.r1.held;
+    dash_held |= pads.l1.held;
+    flex_held |= pads.l2.held;
+    flex_just_pressed |= pads.l2.just_pressed;
 
-    let move_x = match (left, right) {
-        (true, false) => -1.0,
-        (false, true) => 1.0,
-        _ => 0.0,
-    };
-    let move_y = match (down, up) {
-        (true, false) => -1.0,
-        (false, true) => 1.0,
-        _ => 0.0,
-    };
+    let move_x = axis_pair(left, right);
+    let move_y = axis_pair(down, up);
 
     PlayerInput {
         move_x,

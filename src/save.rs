@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
+pub use platformer_core::input::{key_display_label, key_from_storage, key_to_storage};
 #[cfg(test)]
 use platformer_core::json::parse_json;
 use platformer_core::json::{JsonNumber, JsonValue};
@@ -215,105 +216,10 @@ impl KeyBindings {
     }
 }
 
-/// Supported bindable keyboard keys: `(KeyCode, storage_name, display_label)`.
-const BINDABLE_KEYS: &[(KeyCode, &str, &str)] = &[
-    (KeyCode::ArrowLeft, "ArrowLeft", "LEFT"),
-    (KeyCode::ArrowRight, "ArrowRight", "RIGHT"),
-    (KeyCode::ArrowUp, "ArrowUp", "UP"),
-    (KeyCode::ArrowDown, "ArrowDown", "DOWN"),
-    (KeyCode::Space, "Space", "SPACE"),
-    (KeyCode::KeyA, "KeyA", "A"),
-    (KeyCode::KeyB, "KeyB", "B"),
-    (KeyCode::KeyC, "KeyC", "C"),
-    (KeyCode::KeyD, "KeyD", "D"),
-    (KeyCode::KeyE, "KeyE", "E"),
-    (KeyCode::KeyF, "KeyF", "F"),
-    (KeyCode::KeyG, "KeyG", "G"),
-    (KeyCode::KeyH, "KeyH", "H"),
-    (KeyCode::KeyI, "KeyI", "I"),
-    (KeyCode::KeyJ, "KeyJ", "J"),
-    (KeyCode::KeyK, "KeyK", "K"),
-    (KeyCode::KeyL, "KeyL", "L"),
-    (KeyCode::KeyM, "KeyM", "M"),
-    (KeyCode::KeyN, "KeyN", "N"),
-    (KeyCode::KeyO, "KeyO", "O"),
-    (KeyCode::KeyP, "KeyP", "P"),
-    (KeyCode::KeyQ, "KeyQ", "Q"),
-    (KeyCode::KeyR, "KeyR", "R"),
-    (KeyCode::KeyS, "KeyS", "S"),
-    (KeyCode::KeyT, "KeyT", "T"),
-    (KeyCode::KeyU, "KeyU", "U"),
-    (KeyCode::KeyV, "KeyV", "V"),
-    (KeyCode::KeyW, "KeyW", "W"),
-    (KeyCode::KeyX, "KeyX", "X"),
-    (KeyCode::KeyY, "KeyY", "Y"),
-    (KeyCode::KeyZ, "KeyZ", "Z"),
-    (KeyCode::Digit0, "Digit0", "0"),
-    (KeyCode::Digit1, "Digit1", "1"),
-    (KeyCode::Digit2, "Digit2", "2"),
-    (KeyCode::Digit3, "Digit3", "3"),
-    (KeyCode::Digit4, "Digit4", "4"),
-    (KeyCode::Digit5, "Digit5", "5"),
-    (KeyCode::Digit6, "Digit6", "6"),
-    (KeyCode::Digit7, "Digit7", "7"),
-    (KeyCode::Digit8, "Digit8", "8"),
-    (KeyCode::Digit9, "Digit9", "9"),
-    (KeyCode::ShiftLeft, "ShiftLeft", "L-SHIFT"),
-    (KeyCode::ShiftRight, "ShiftRight", "R-SHIFT"),
-    (KeyCode::ControlLeft, "ControlLeft", "L-CTRL"),
-    (KeyCode::ControlRight, "ControlRight", "R-CTRL"),
-    (KeyCode::AltLeft, "AltLeft", "L-ALT"),
-    (KeyCode::AltRight, "AltRight", "R-ALT"),
-    (KeyCode::Enter, "Enter", "ENTER"),
-    (KeyCode::Backspace, "Backspace", "BKSP"),
-    (KeyCode::Comma, "Comma", ","),
-    (KeyCode::Period, "Period", "."),
-    (KeyCode::Slash, "Slash", "/"),
-    (KeyCode::Semicolon, "Semicolon", ";"),
-    (KeyCode::Quote, "Quote", "'"),
-    (KeyCode::BracketLeft, "BracketLeft", "["),
-    (KeyCode::BracketRight, "BracketRight", "]"),
-    (KeyCode::Minus, "Minus", "-"),
-    (KeyCode::Equal, "Equal", "="),
-    (KeyCode::Backslash, "Backslash", "\\"),
-    (KeyCode::Backquote, "Backquote", "`"),
-    (KeyCode::Numpad0, "Numpad0", "NUM0"),
-    (KeyCode::Numpad1, "Numpad1", "NUM1"),
-    (KeyCode::Numpad2, "Numpad2", "NUM2"),
-    (KeyCode::Numpad3, "Numpad3", "NUM3"),
-    (KeyCode::Numpad4, "Numpad4", "NUM4"),
-    (KeyCode::Numpad5, "Numpad5", "NUM5"),
-    (KeyCode::Numpad6, "Numpad6", "NUM6"),
-    (KeyCode::Numpad7, "Numpad7", "NUM7"),
-    (KeyCode::Numpad8, "Numpad8", "NUM8"),
-    (KeyCode::Numpad9, "Numpad9", "NUM9"),
-];
-
-pub fn key_to_storage(key: KeyCode) -> Option<&'static str> {
-    BINDABLE_KEYS
-        .iter()
-        .find_map(|&(k, storage, _)| (k == key).then_some(storage))
-}
-
-pub fn key_from_storage(name: &str) -> Option<KeyCode> {
-    BINDABLE_KEYS
-        .iter()
-        .find_map(|&(k, storage, _)| (storage == name).then_some(k))
-}
-
-pub fn key_display_label(key: KeyCode) -> &'static str {
-    BINDABLE_KEYS
-        .iter()
-        .find_map(|&(k, _, label)| (k == key).then_some(label))
-        .unwrap_or("?")
-}
-
 /// Returns the first bindable key just pressed this frame (excluding `Escape`
 /// and `Tab`, which remain reserved for menu navigation and bro debug cycling).
 pub fn first_bindable_just_pressed(keys: &ButtonInput<KeyCode>) -> Option<KeyCode> {
-    keys.get_just_pressed()
-        .copied()
-        .find(|&k| k != KeyCode::Escape && k != KeyCode::Tab && key_to_storage(k).is_some())
+    platformer_core::input::first_bindable_just_pressed(keys, &[KeyCode::Escape, KeyCode::Tab])
 }
 
 /// User-configurable audio, gameplay mode, and keybinding settings persisted to disk.
