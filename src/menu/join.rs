@@ -237,6 +237,7 @@ fn spawn_join_ui(
     assets: &MenuAssets,
     ironbro: bool,
     versus_kind: crate::versus::VersusKind,
+    campaign_kind: crate::level::CampaignKind,
 ) {
     let is_versus = !matches!(versus_kind, crate::versus::VersusKind::Off);
     commands.entity(cam).with_children(|p| {
@@ -280,6 +281,16 @@ fn spawn_join_ui(
                 crate::versus::VersusKind::Race => "VERSUS RACE",
                 crate::versus::VersusKind::Deathmatch | crate::versus::VersusKind::BroDown => {
                     "VERSUS DEATHMATCH"
+                }
+                crate::versus::VersusKind::Off
+                    if campaign_kind == crate::level::CampaignKind::BossRush && ironbro =>
+                {
+                    "BOSS RUSH (IRONBRO)"
+                }
+                crate::versus::VersusKind::Off
+                    if campaign_kind == crate::level::CampaignKind::BossRush =>
+                {
+                    "BOSS RUSH"
                 }
                 crate::versus::VersusKind::Off if ironbro => "IRONBRO CAMPAIGN",
                 crate::versus::VersusKind::Off => "JOIN GAME",
@@ -416,7 +427,12 @@ pub fn update_join_screen(
     mut screen: ResMut<GameScreen>,
     mut lobby: ResMut<JoinLobbyState>,
     assets: Option<Res<MenuAssets>>,
-    (settings, mut versus): (Option<Res<GameSettings>>, Option<ResMut<VersusState>>),
+    (settings, mut versus, mut campaign_kind, mut fail): (
+        Option<Res<GameSettings>>,
+        Option<ResMut<VersusState>>,
+        Option<ResMut<crate::level::CampaignKind>>,
+        Option<ResMut<crate::flow::MissionFail>>,
+    ),
     (mut input_slots, mut roster, mut coop_art, mut coop_buffs): (
         Option<ResMut<LocalInputSlots>>,
         Option<ResMut<CoopRoster>>,
@@ -449,11 +465,15 @@ pub fn update_join_screen(
     let versus_kind = versus
         .as_deref()
         .map_or(crate::versus::VersusKind::Off, |v| v.kind);
+    let camp_kind = campaign_kind
+        .as_deref()
+        .copied()
+        .unwrap_or(crate::level::CampaignKind::WorldMap);
     let is_versus = !matches!(versus_kind, crate::versus::VersusKind::Off);
     let ironbro = !is_versus && settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
     if !lobby.spawned {
         if let (Some(assets), Ok(cam)) = (assets.as_deref(), cam_q.single()) {
-            spawn_join_ui(&mut commands, cam, assets, ironbro, versus_kind);
+            spawn_join_ui(&mut commands, cam, assets, ironbro, versus_kind, camp_kind);
         }
         lobby.spawned = true;
     }
@@ -544,6 +564,9 @@ pub fn update_join_screen(
         if let Some(v) = versus.as_deref_mut() {
             v.stop();
         }
+        if let Some(ck) = campaign_kind.as_deref_mut() {
+            *ck = crate::level::CampaignKind::WorldMap;
+        }
         lobby.reset();
         *screen = GameScreen::MainMenu;
         return;
@@ -578,11 +601,16 @@ pub fn update_join_screen(
             if let (Some(slots), Some(r)) = (input_slots.as_deref_mut(), roster.as_deref_mut()) {
                 lobby.commit_to_coop(slots, r, coop_art.as_deref_mut(), coop_buffs.as_deref_mut());
             }
-            *screen = if is_versus {
-                GameScreen::HeroSelect
+            if is_versus {
+                *screen = GameScreen::HeroSelect;
+            } else if camp_kind == crate::level::CampaignKind::BossRush {
+                if let Some(f) = fail.as_deref_mut() {
+                    f.restart = true;
+                }
+                *screen = GameScreen::Playing;
             } else {
-                GameScreen::Map
-            };
+                *screen = GameScreen::Map;
+            }
             return;
         }
     }

@@ -321,3 +321,129 @@ fn coop_victory_screen_waits_for_all_joined_players_to_ready_up() {
     assert!(app.world().resource::<ExtractionState>().ready_players[1]);
     assert!(app.world().resource::<MissionFail>().restart);
 }
+
+#[test]
+fn all_eleven_boss_rush_stages_load_cleanly() {
+    let root = crate::assets::local_assets_dir();
+    assert_eq!(crate::level::BOSS_RUSH_MISSIONS.len(), 11);
+    for (idx, stage) in crate::level::BOSS_RUSH_MISSIONS.iter().enumerate() {
+        let lvl = crate::level::load_boss_rush_level(&root, idx);
+        assert!(
+            lvl.width >= 100 && lvl.height >= 24,
+            "Boss Rush stage {} ({}) invalid size: {}x{}",
+            stage.id,
+            stage.display_name,
+            lvl.width,
+            lvl.height
+        );
+    }
+}
+
+#[test]
+fn boss_rush_advances_linearly_without_world_map_and_rolls_credits_after_stage_11() {
+    use crate::credits::Credits;
+    use crate::level::{BOSS_RUSH_MISSIONS, CampaignKind, CampaignState};
+
+    let make_app = |start_idx: usize| {
+        let mut app = App::new();
+        let mut time = Time::<()>::default();
+        time.advance_by(Duration::from_secs_f32(0.016));
+        app.insert_resource(time);
+        app.insert_resource(MissionFail::default());
+        app.insert_resource(PlayerInput {
+            fire_just_pressed: true,
+            ..default()
+        });
+        app.insert_resource(ExtractionState {
+            phase: ExtractionPhase::Won,
+            timer: VICTORY_SKIP_DELAY + 0.5,
+            overlay_spawned: false,
+            ..default()
+        });
+        app.insert_resource(CampaignProgress::default());
+        app.insert_resource(CampaignState { index: start_idx });
+        app.insert_resource(CampaignKind::BossRush);
+        app.insert_resource(crate::menu::MenuState::default());
+        app.insert_resource(crate::menu::GameScreen::Playing);
+        app.insert_resource(Flight::default());
+        app.insert_resource(Credits::default());
+        app.insert_resource(Journey::default());
+        app.add_message::<crate::audio::Sfx>();
+        app.add_systems(Update, update_extraction);
+        app.update();
+        app
+    };
+
+    // Stage 0 -> advances linearly to stage 1, no flight, no World Map progress mutation.
+    let app0 = make_app(0);
+    assert_eq!(app0.world().resource::<CampaignState>().index, 1);
+    assert_eq!(
+        *app0.world().resource::<CampaignKind>(),
+        CampaignKind::BossRush
+    );
+    assert!(app0.world().resource::<MissionFail>().restart);
+    assert!(!app0.world().resource::<Flight>().is_due);
+    assert!(
+        app0.world()
+            .resource::<CampaignProgress>()
+            .completed_missions
+            .is_empty(),
+        "Boss Rush must not mutate World Map campaign progress"
+    );
+
+    // Final stage (10) -> triggers Credits and resets playlist to WorldMap!
+    let last = BOSS_RUSH_MISSIONS.len() - 1;
+    let app_last = make_app(last);
+    assert!(app_last.world().resource::<Credits>().is_due);
+    assert_eq!(
+        *app_last.world().resource::<CampaignKind>(),
+        CampaignKind::WorldMap
+    );
+    assert_eq!(app_last.world().resource::<CampaignState>().index, 0);
+}
+
+#[test]
+fn join_screen_routes_boss_rush_straight_to_playing_without_world_map() {
+    use crate::level::CampaignKind;
+    use crate::menu::{GameScreen, JoinLobbyState, update_join_screen};
+
+    let mut app = App::new();
+    app.insert_resource(Time::<()>::default());
+    app.insert_resource(ButtonInput::<KeyCode>::default());
+    app.insert_resource(GameScreen::Join);
+    app.insert_resource(JoinLobbyState::default());
+    app.insert_resource(CampaignKind::BossRush);
+    app.insert_resource(MissionFail::default());
+    app.insert_resource(crate::coop::LocalInputSlots::default());
+    app.insert_resource(crate::coop::CoopRoster::default());
+    app.add_message::<crate::audio::Sfx>();
+    app.add_systems(Update, update_join_screen);
+
+    let tick = |app: &mut App, press: Option<KeyCode>, ms: u64| {
+        if let Some(k) = press {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(k);
+        }
+        app.world_mut()
+            .resource_mut::<Time<()>>()
+            .advance_by(Duration::from_millis(ms));
+        app.update();
+        if press.is_some() {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .reset_all();
+        }
+    };
+
+    // P1 joins and speeds up countdown -> launches straight into Playing with restart=true!
+    tick(&mut app, Some(KeyCode::KeyZ), 16);
+    for _ in 0..14 {
+        if *app.world().resource::<GameScreen>() == GameScreen::Playing {
+            break;
+        }
+        tick(&mut app, Some(KeyCode::KeyZ), 50);
+    }
+    assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Playing);
+    assert!(app.world().resource::<MissionFail>().restart);
+}

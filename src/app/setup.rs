@@ -25,7 +25,9 @@ use crate::force_field::{FieldArt, spawn_level_force_fields};
 use crate::hud::{spawn_hud, spawn_player_hud};
 use crate::intro::spawn_intro_for_level;
 use crate::layers::{Layer, spawn_other_cameras};
-use crate::level::{CampaignState, load_mission_level, load_race_course, load_versus_arena};
+use crate::level::{
+    CampaignKind, CampaignState, load_campaign_level, load_race_course, load_versus_arena,
+};
 use crate::menu::{MenuAssets, MenuState};
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, spawn_background};
 use crate::player::{
@@ -47,6 +49,7 @@ pub(super) fn setup(
     mut images: ResMut<Assets<Image>>,
     asset_server: Res<AssetServer>,
     campaign: Res<CampaignState>,
+    campaign_kind: Res<CampaignKind>,
     mut versus: ResMut<VersusState>,
     mut menu_state: ResMut<MenuState>,
     mut trigger_rt: ResMut<TriggerRuntime>,
@@ -60,7 +63,9 @@ pub(super) fn setup(
             load_versus_arena(&root, versus.arena_index)
         }
         crate::versus::VersusKind::Race => load_race_course(&root, versus.arena_index),
-        crate::versus::VersusKind::Off => load_mission_level(&root, campaign.index),
+        crate::versus::VersusKind::Off => {
+            load_campaign_level(&root, *campaign_kind, campaign.index)
+        }
     };
     menu_state.selected_mission = campaign.index;
     trigger_rt.reset(&level.triggers, false);

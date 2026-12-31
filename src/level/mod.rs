@@ -12,7 +12,8 @@ mod parse;
 mod tests;
 
 pub use catalog::{
-    BRODOWN_ARENA, BiomeTheme, CAMPAIGN_MISSIONS, RACE_COURSES, Territory, VERSUS_ARENAS,
+    BOSS_RUSH_MISSIONS, BRODOWN_ARENA, BiomeTheme, CAMPAIGN_MISSIONS, RACE_COURSES, Territory,
+    VERSUS_ARENAS,
 };
 pub use parse::parse_level;
 
@@ -25,7 +26,24 @@ use crate::bombardment::Bomb;
 use crate::parallax::{TILE, VIEW_HALF_WIDTH};
 use crate::scenes::{Call, Order};
 
-/// Active campaign mission index (`0..CAMPAIGN_MISSIONS.len()`).
+/// Active single-player / co-op campaign playlist (`WorldMap` vs `BossRush`).
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CampaignKind {
+    #[default]
+    WorldMap,
+    BossRush,
+}
+
+impl CampaignKind {
+    pub fn mission_count(self) -> usize {
+        match self {
+            Self::WorldMap => CAMPAIGN_MISSIONS.len(),
+            Self::BossRush => BOSS_RUSH_MISSIONS.len(),
+        }
+    }
+}
+
+/// Active campaign mission index (`0..campaign_kind.mission_count()`).
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct CampaignState {
     pub index: usize,
@@ -41,8 +59,31 @@ impl CampaignState {
     }
 }
 
-/// Startup mission index from `BF_LEVEL` (`0..3` or slug like `level1`, `level2b`, `level2`).
+/// Startup [`CampaignKind`] from `BF_BOSS_RUSH` (defaults to `WorldMap`).
+pub fn initial_campaign_kind() -> CampaignKind {
+    if std::env::var_os("BF_BOSS_RUSH").is_some() {
+        CampaignKind::BossRush
+    } else {
+        CampaignKind::WorldMap
+    }
+}
+
+/// Startup mission index from `BF_BOSS_RUSH` or `BF_LEVEL`.
 pub fn initial_campaign_state() -> CampaignState {
+    if let Ok(v) = std::env::var("BF_BOSS_RUSH") {
+        let low = v.trim().to_ascii_lowercase();
+        let idx = low
+            .parse::<usize>()
+            .map(|n| n % BOSS_RUSH_MISSIONS.len())
+            .ok()
+            .or_else(|| {
+                BOSS_RUSH_MISSIONS
+                    .iter()
+                    .position(|m| m.id == low || m.display_name.to_ascii_lowercase().contains(&low))
+            })
+            .unwrap_or(0);
+        return CampaignState { index: idx };
+    }
     let idx = std::env::var("BF_LEVEL")
         .ok()
         .and_then(|v| {
@@ -92,6 +133,21 @@ pub fn load_race_course(root: &Path, index: usize) -> LevelData {
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
     parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
+}
+
+pub fn load_boss_rush_level(root: &Path, index: usize) -> LevelData {
+    let stage = BOSS_RUSH_MISSIONS[index % BOSS_RUSH_MISSIONS.len()];
+    let path = root.join(stage.file);
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
+}
+
+pub fn load_campaign_level(root: &Path, kind: CampaignKind, index: usize) -> LevelData {
+    match kind {
+        CampaignKind::WorldMap => load_mission_level(root, index),
+        CampaignKind::BossRush => load_boss_rush_level(root, index),
+    }
 }
 
 /// `HeroSpawnMode.Portal`.

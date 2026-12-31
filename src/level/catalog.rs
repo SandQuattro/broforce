@@ -829,6 +829,65 @@ pub const RACE_COURSES: &[VersusArena] = &[
     },
 ];
 
+/// All 11 boss stages from `BossRushCampaign` (`LevelSelectionController.BossRushCampaign`).
+pub const BOSS_RUSH_MISSIONS: &[VersusArena] = &[
+    VersusArena {
+        id: "boss_00",
+        display_name: "1. TERRORCOPTER",
+        file: "levels/boss_00.full",
+    },
+    VersusArena {
+        id: "boss_01",
+        display_name: "2. GR666",
+        file: "levels/boss_01.full",
+    },
+    VersusArena {
+        id: "boss_02",
+        display_name: "3. MAMMOTH KOPTER",
+        file: "levels/boss_02.full",
+    },
+    VersusArena {
+        id: "boss_03",
+        display_name: "4. TERROR TANK",
+        file: "levels/boss_03.full",
+    },
+    VersusArena {
+        id: "boss_04",
+        display_name: "5. MAMMOTH TANK",
+        file: "levels/boss_04.full",
+    },
+    VersusArena {
+        id: "boss_05",
+        display_name: "6. WALL OF GUNS",
+        file: "levels/boss_05.full",
+    },
+    VersusArena {
+        id: "boss_06",
+        display_name: "7. GOLIATH MECH",
+        file: "levels/boss_06.full",
+    },
+    VersusArena {
+        id: "boss_07",
+        display_name: "8. ALIEN SANDWORM",
+        file: "levels/boss_07.full",
+    },
+    VersusArena {
+        id: "boss_08",
+        display_name: "9. ALIEN QUEEN",
+        file: "levels/boss_08.full",
+    },
+    VersusArena {
+        id: "boss_09",
+        display_name: "10. WORM DIVING",
+        file: "levels/boss_09.full",
+    },
+    VersusArena {
+        id: "boss_10",
+        display_name: "11. GIANT SANDWORM",
+        file: "levels/boss_10.full",
+    },
+];
+
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BiomeTheme {
