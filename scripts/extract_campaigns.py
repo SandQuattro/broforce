@@ -1251,6 +1251,32 @@ def main() -> None:
                 1: "level_temple4_caves",
             },
         ),
+        (
+            "DefaultDeathmatch",
+            {
+                0: "dm_00",
+                1: "dm_01",
+                2: "dm_02",
+                3: "dm_03",
+                4: "dm_04",
+                5: "dm_05",
+                6: "dm_06",
+                7: "dm_07",
+                8: "dm_08",
+                9: "dm_09",
+                10: "dm_10",
+                11: "dm_11",
+                12: "dm_12",
+                13: "dm_13",
+                14: "dm_14",
+            },
+        ),
+        (
+            "DefaultBrodown",
+            {
+                0: "brodown_0",
+            },
+        ),
     ]
     for camp_name, slug_map in campaigns:
         raw = load_text_asset_bytes(camp_name)

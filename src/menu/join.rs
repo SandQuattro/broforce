@@ -28,6 +28,7 @@ use crate::coop::{CoopArt, CoopRoster, LocalInputSlots, MAX_LOCAL_PLAYERS};
 use crate::parallax::ParallaxCamera;
 use crate::player::CoopBuffs;
 use crate::save::GameSettings;
+use crate::versus::VersusState;
 
 use super::{GameScreen, MenuAssets, SHADOW_TILE_W, WORLD_H, WORLD_W};
 
@@ -230,7 +231,13 @@ fn idle_hint(slot: usize) -> &'static str {
     }
 }
 
-fn spawn_join_ui(commands: &mut Commands, cam: Entity, assets: &MenuAssets, ironbro: bool) {
+fn spawn_join_ui(
+    commands: &mut Commands,
+    cam: Entity,
+    assets: &MenuAssets,
+    ironbro: bool,
+    is_versus: bool,
+) {
     commands.entity(cam).with_children(|p| {
         // Waving US flag backdrop + dark cinema scrim.
         p.spawn((
@@ -268,7 +275,9 @@ fn spawn_join_ui(commands: &mut Commands, cam: Entity, assets: &MenuAssets, iron
 
         // Title & "PRESS FIRE TO JOIN" banner.
         p.spawn((
-            Text2d::new(if ironbro {
+            Text2d::new(if is_versus {
+                "VERSUS DEATHMATCH"
+            } else if ironbro {
                 "IRONBRO CAMPAIGN"
             } else {
                 "JOIN GAME"
@@ -282,7 +291,11 @@ fn spawn_join_ui(commands: &mut Commands, cam: Entity, assets: &MenuAssets, iron
             JoinOverlay,
         ));
         p.spawn((
-            Text2d::new("PRESS FIRE TO JOIN"),
+            Text2d::new(if is_versus {
+                "PRESS FIRE TO JOIN (2-4 PLAYERS)"
+            } else {
+                "PRESS FIRE TO JOIN"
+            }),
             TextFont {
                 font_size: FontSize::Px(20.0),
                 ..default()
@@ -401,7 +414,7 @@ pub fn update_join_screen(
     mut screen: ResMut<GameScreen>,
     mut lobby: ResMut<JoinLobbyState>,
     assets: Option<Res<MenuAssets>>,
-    settings: Option<Res<GameSettings>>,
+    (settings, mut versus): (Option<Res<GameSettings>>, Option<ResMut<VersusState>>),
     (mut input_slots, mut roster, mut coop_art, mut coop_buffs): (
         Option<ResMut<LocalInputSlots>>,
         Option<ResMut<CoopRoster>>,
@@ -431,10 +444,11 @@ pub fn update_join_screen(
         return;
     }
 
-    let ironbro = settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
+    let is_versus = versus.as_deref().is_some_and(VersusState::is_active);
+    let ironbro = !is_versus && settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
     if !lobby.spawned {
         if let (Some(assets), Ok(cam)) = (assets.as_deref(), cam_q.single()) {
-            spawn_join_ui(&mut commands, cam, assets, ironbro);
+            spawn_join_ui(&mut commands, cam, assets, ironbro, is_versus);
         }
         lobby.spawned = true;
     }
@@ -522,13 +536,18 @@ pub fn update_join_screen(
     // 3. Back to Main Menu (`Esc` or Cancel with 0 joined players).
     if esc || any_cancel_when_empty {
         emit_sfx(&mut sfx, Sfx::TargetBeep);
+        if let Some(v) = versus.as_deref_mut() {
+            v.stop();
+        }
         lobby.reset();
         *screen = GameScreen::MainMenu;
         return;
     }
 
-    // 4. Countdown routine (`JoinScreen.StartGameRoutine`, `JoinScreen.cs:335-408`).
-    if lobby.joined_count() == 0 {
+    // 4. Countdown routine (`JoinScreen.StartGameRoutine`, `JoinScreen.cs:284-408`).
+    // Deathmatch/Versus requires >= 2 players before countdown begins (`JoinScreen.cs:284`).
+    let min_players = if is_versus { 2 } else { 1 };
+    if lobby.joined_count() < min_players {
         lobby.delay = JOIN_RESET_DELAY;
         lobby.last_step = 0;
     } else {
@@ -554,7 +573,11 @@ pub fn update_join_screen(
             if let (Some(slots), Some(r)) = (input_slots.as_deref_mut(), roster.as_deref_mut()) {
                 lobby.commit_to_coop(slots, r, coop_art.as_deref_mut(), coop_buffs.as_deref_mut());
             }
-            *screen = GameScreen::Map;
+            *screen = if is_versus {
+                GameScreen::HeroSelect
+            } else {
+                GameScreen::Map
+            };
             return;
         }
     }

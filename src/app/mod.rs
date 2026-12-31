@@ -43,6 +43,7 @@ use crate::player::{
 use crate::sky_portal::SkyPortalPlugin;
 use crate::terrain::{BarrelPushState, OneWayPlatforms};
 use crate::triggers::{LevelCue, TriggerRuntime};
+use crate::versus::{HeroSelectState, initial_versus_state};
 use crate::vfx::{DistortionRenderPlugin, DistortionWaves, VfxEvent};
 use crate::world_map::WorldMapPlugin;
 
@@ -118,6 +119,8 @@ pub fn run() {
     .init_resource::<DistortionWaves>()
     .init_resource::<MenuState>()
     .init_resource::<JoinLobbyState>()
+    .init_resource::<HeroSelectState>()
+    .insert_resource(initial_versus_state())
     .init_resource::<MissionStats>()
     .init_resource::<TriggerRuntime>()
     .init_resource::<Brotality>()

@@ -25,7 +25,7 @@ use crate::force_field::{FieldArt, spawn_level_force_fields};
 use crate::hud::{spawn_hud, spawn_player_hud};
 use crate::intro::spawn_intro_for_level;
 use crate::layers::{Layer, spawn_other_cameras};
-use crate::level::{CampaignState, load_mission_level};
+use crate::level::{CampaignState, load_mission_level, load_versus_arena};
 use crate::menu::{MenuAssets, MenuState};
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, spawn_background};
 use crate::player::{
@@ -35,22 +35,30 @@ use crate::player::{
 use crate::save::{CampaignProgress, GameSettings, load_initial_save};
 use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, spawn_terrain};
 use crate::triggers::TriggerRuntime;
+use crate::versus::VersusState;
 use crate::vfx::{CameraShake, DistortionUniform, VfxSprites};
 use crate::weather::Weather;
 
 use super::debug::OffscreenShot;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn setup(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
     asset_server: Res<AssetServer>,
     campaign: Res<CampaignState>,
+    mut versus: ResMut<VersusState>,
     mut menu_state: ResMut<MenuState>,
     mut trigger_rt: ResMut<TriggerRuntime>,
     field_art: Option<Res<FieldArt>>,
 ) {
     let root = local_assets_dir();
-    let level = load_mission_level(&root, campaign.index);
+    let is_versus = versus.is_active();
+    let level = if is_versus {
+        load_versus_arena(&root, versus.arena_index)
+    } else {
+        load_mission_level(&root, campaign.index)
+    };
     menu_state.selected_mission = campaign.index;
     trigger_rt.reset(&level.triggers, false);
     let bg = L1Background::load_for_level(&root, &level, &mut images);
@@ -145,41 +153,73 @@ pub(super) fn setup(
     let cam_entity = cam_cmd.id();
     spawn_other_cameras(&mut commands, cam_entity, &projection, offscreen.as_ref());
 
-    let player_count = initial_player_count();
-    let roster = CoopRoster::with_players(player_count, 1);
+    let player_count = if is_versus {
+        initial_player_count().max(2)
+    } else {
+        initial_player_count()
+    };
+    let start_lives = if is_versus {
+        versus.starting_lives()
+    } else {
+        1
+    };
+    if is_versus {
+        let mut mask = [false; crate::coop::MAX_LOCAL_PLAYERS];
+        for entry in mask.iter_mut().take(player_count) {
+            *entry = true;
+        }
+        let kind = versus.kind;
+        versus.reset_round(kind, mask);
+    }
+    let roster = CoopRoster::with_players(player_count, start_lives);
     let input_slots = initial_input_slots(player_count);
     let mut coop_art = CoopArt::default();
+    let arena_spawns = level.spawn_points();
 
     spawn_hud(
         &mut commands,
         cam_entity,
         &hud_sprites,
         player::starting_ammo(&bro_def) as usize,
+        roster.lives(0) as usize,
     );
     spawn_background(&mut commands, &bg, &level, initial_cam);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);
-    spawn_intro_for_level(
-        &mut commands,
-        &terrain_art,
-        Some(&extraction_sprites),
-        &grid,
-        &level,
-    );
-    spawn_player(&mut commands, &rambro, &level, &bro_def);
+    if !is_versus {
+        spawn_intro_for_level(
+            &mut commands,
+            &terrain_art,
+            Some(&extraction_sprites),
+            &grid,
+            &level,
+        );
+        spawn_player(&mut commands, &rambro, &level, &bro_def);
+    } else {
+        player::spawn_player_for_slot(
+            &mut commands,
+            &rambro,
+            &level,
+            &bro_def,
+            PlayerSlot::P1,
+            Some(arena_spawns[0]),
+            false,
+        );
+    }
     for slot in 1..player_count {
         let slot_u8 = slot as u8;
         let def = initial_bro_for_slot(slot_u8, bro_def.id);
         let slot_sprites = PlayerSprites::load_for_slot(&root, &mut images, &def, slot_u8);
         let slot_hud = HudSprites::load(&root, &mut images, &def);
         let color = roster.color(slot_u8);
+        let spawn_override = is_versus.then(|| arena_spawns[slot % arena_spawns.len()]);
         spawn_player_for_slot(
             &mut commands,
             &slot_sprites,
             &level,
             &def,
             PlayerSlot(slot_u8),
-            None,
-            true,
+            spawn_override,
+            !is_versus,
         );
         spawn_player_hud(
             &mut commands,
@@ -239,7 +279,7 @@ pub(super) fn setup(
     commands.insert_resource(unlocks);
     commands.insert_resource(settings);
     commands.insert_resource(progress);
-    commands.insert_resource(PlayerLives(1));
+    commands.insert_resource(PlayerLives(start_lives as u32));
     commands.insert_resource(PendingBroSwitch::default());
     commands.insert_resource(CutsceneQueue(
         std::env::var("BF_CUTSCENE")

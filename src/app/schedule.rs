@@ -143,6 +143,10 @@ use crate::vehicles::motorbike::{ride_motorbikes, strike_motorbikes};
 use crate::vehicles::tanks::{dress_tanks, drive_tanks, strike_tanks};
 use crate::vehicles::trucks::drive_trucks;
 use crate::vehicles::{ride_roofs, sound_engines};
+use crate::versus::{
+    resolve_versus_pvp_hits, tag_attack_owners, update_hero_select, update_versus_collapse,
+    update_versus_round, update_versus_score_screen,
+};
 use crate::vfx::{
     spawn_vfx, update_biome_ambience, update_distortion_waves, update_swaying_foliage, update_vfx,
 };
@@ -161,6 +165,8 @@ pub(super) fn register_update_systems(app: &mut App) {
         (
             update_menu_and_pause,
             update_join_screen,
+            update_hero_select,
+            update_versus_score_screen,
             take_off,
             enter_credits,
             restart_level,
@@ -193,6 +199,13 @@ pub(super) fn register_update_systems(app: &mut App) {
                 (
                     update_special_retriggers,
                     (update_player, check_coop_high_five, update_flex_teleport).chain(),
+                    (
+                        tag_attack_owners,
+                        resolve_versus_pvp_hits,
+                        update_versus_collapse,
+                        update_versus_round,
+                    )
+                        .chain(),
                     melt_heroes,
                     lower_hanging_body,
                     update_special_buffs,
