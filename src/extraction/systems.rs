@@ -166,7 +166,16 @@ pub fn update_extraction(
     if !extraction.overlay_spawned && extraction.timer >= BANNER_DELAY {
         extraction.overlay_spawned = true;
         emit_sfx(&mut sfx, Sfx::AnnouncerCelebration);
-        if let (Some(prog), Some(camp)) = (menu.progress.as_deref_mut(), menu.campaign.as_deref()) {
+        let is_world_map = menu
+            .campaign_kind
+            .as_deref()
+            .copied()
+            .unwrap_or(crate::level::CampaignKind::WorldMap)
+            == crate::level::CampaignKind::WorldMap;
+        if is_world_map
+            && let (Some(prog), Some(camp)) =
+                (menu.progress.as_deref_mut(), menu.campaign.as_deref())
+        {
             prog.mark_completed(camp.index);
         }
         if let (Some(sprites), Ok(cam)) = (sprites.as_deref(), cam_q.single()) {
@@ -279,12 +288,20 @@ enum FadeMode {
 }
 
 fn finish_level_silently(menu: &mut ExtractionMenu, fail: &mut MissionFail) {
-    let is_white_house = menu
-        .campaign
+    let is_world_map = menu
+        .campaign_kind
         .as_deref()
-        .is_some_and(|c| c.territory() == crate::level::Territory::WhiteHouse);
-    if let (Some(progress), Some(campaign)) =
-        (menu.progress.as_deref_mut(), menu.campaign.as_deref())
+        .copied()
+        .unwrap_or(crate::level::CampaignKind::WorldMap)
+        == crate::level::CampaignKind::WorldMap;
+    let is_white_house = is_world_map
+        && menu
+            .campaign
+            .as_deref()
+            .is_some_and(|c| c.territory() == crate::level::Territory::WhiteHouse);
+    if is_world_map
+        && let (Some(progress), Some(campaign)) =
+            (menu.progress.as_deref_mut(), menu.campaign.as_deref())
     {
         progress.mark_completed(campaign.index);
         if is_white_house

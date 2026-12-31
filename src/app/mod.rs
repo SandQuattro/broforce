@@ -34,7 +34,7 @@ use crate::hearing::Whisper;
 use crate::heat_haze::HeatHazePlugin;
 use crate::input::PlayerInput;
 use crate::layers::LayersPlugin;
-use crate::level::{RestartPoint, initial_campaign_state};
+use crate::level::{RestartPoint, initial_campaign_kind, initial_campaign_state};
 use crate::menu::{JoinLobbyState, MenuState, MissionStats, initial_game_screen};
 use crate::player::{
     AcidExplosion, EnemyExplosion, Explosion, FreezePulse, GrenadeBlast, MissileHit,
@@ -125,6 +125,7 @@ pub fn run() {
     .init_resource::<TriggerRuntime>()
     .init_resource::<Brotality>()
     .init_resource::<BossCard>()
+    .insert_resource(initial_campaign_kind())
     .insert_resource(initial_campaign_state())
     .insert_resource(Flight::at_start())
     .insert_resource(Credits::at_start())

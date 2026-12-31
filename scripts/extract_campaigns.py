@@ -990,6 +990,9 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 lines.append(f"ACTION CameraShake {delay} {a['value1']} {a['value2']}")
             elif t == "LevelEvent":
                 arg = a.get("cutscene", 0)
+                if a.get("level_action_type") == 2 and arg == 0:
+                    # Legacy unmigrated Cutscene trigger (`cutscene == 0` / default enum).
+                    continue
                 # SwitchToBossMusic, SwitchToOminousMusic, DamageUnit
                 if a.get("level_action_type") in (3, 17, 23):
                     arg = a["int1"]
@@ -1285,6 +1288,22 @@ def main() -> None:
                 2: "race_02",
                 3: "race_03",
                 4: "race_04",
+            },
+        ),
+        (
+            "BossRushCampaign",
+            {
+                0: "boss_00",
+                1: "boss_01",
+                2: "boss_02",
+                3: "boss_03",
+                4: "boss_04",
+                5: "boss_05",
+                6: "boss_06",
+                7: "boss_07",
+                8: "boss_08",
+                9: "boss_09",
+                10: "boss_10",
             },
         ),
     ]

@@ -292,6 +292,7 @@ pub struct ExtractionMenu<'w> {
     pub stats: Option<Res<'w, crate::menu::MissionStats>>,
     pub screen: Option<ResMut<'w, crate::menu::GameScreen>>,
     pub campaign: Option<ResMut<'w, crate::level::CampaignState>>,
+    pub campaign_kind: Option<ResMut<'w, crate::level::CampaignKind>>,
     pub menu_state: Option<ResMut<'w, crate::menu::MenuState>>,
     pub unlocks: Option<Res<'w, BroUnlocks>>,
     pub progress: Option<ResMut<'w, CampaignProgress>>,
@@ -310,6 +311,28 @@ impl ExtractionMenu<'_> {
         };
         if let Some(ms) = self.menu_state.as_deref_mut() {
             ms.keep_bro_on_restart = true;
+        }
+        if let Some(kind) = self
+            .campaign_kind
+            .as_deref()
+            .copied()
+            .filter(|&k| k != crate::level::CampaignKind::WorldMap)
+        {
+            if camp.index + 1 >= kind.mission_count() {
+                if let Some(ck) = self.campaign_kind.as_deref_mut() {
+                    *ck = crate::level::CampaignKind::WorldMap;
+                }
+                camp.index = 0;
+                if let Some(credits) = self.credits.as_deref_mut() {
+                    credits.is_due = true;
+                } else if let Some(screen) = self.screen.as_deref_mut() {
+                    *screen = GameScreen::MainMenu;
+                }
+                return;
+            }
+            camp.index += 1;
+            fail.restart = true;
+            return;
         }
         let old = camp.territory();
         if let (Some(journey), Some(progress)) =

@@ -27,8 +27,8 @@ use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::hud::{spawn_hud, spawn_player_hud};
 use crate::intro::spawn_intro_for_level;
 use crate::level::{
-    BiomeTheme, CampaignState, LevelData, LevelMeta, RestartPoint, load_brodown_arena,
-    load_mission_level, load_race_course, load_versus_arena,
+    BiomeTheme, CampaignKind, CampaignState, LevelData, LevelMeta, RestartPoint,
+    load_brodown_arena, load_campaign_level, load_race_course, load_versus_arena,
 };
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, spawn_background};
 use crate::player::{
@@ -237,6 +237,7 @@ pub fn reveal(
 #[derive(SystemParam)]
 pub struct RestartAssets<'w> {
     pub campaign: Res<'w, CampaignState>,
+    pub campaign_kind: Option<Res<'w, CampaignKind>>,
     pub level: ResMut<'w, LevelData>,
     pub triggers: ResMut<'w, crate::triggers::TriggerRuntime>,
     pub grid: ResMut<'w, TerrainGrid>,
@@ -359,7 +360,14 @@ pub fn restart_level(
             let idx = state.versus.as_deref().map_or(0, |v| v.arena_index);
             load_race_course(&root, idx)
         }
-        crate::versus::VersusKind::Off => load_mission_level(&root, assets.campaign.index),
+        crate::versus::VersusKind::Off => {
+            let kind = assets
+                .campaign_kind
+                .as_deref()
+                .copied()
+                .unwrap_or(CampaignKind::WorldMap);
+            load_campaign_level(&root, kind, assets.campaign.index)
+        }
     };
     let again = died && level.triggers == assets.level.triggers;
     // `Map.ClearSuperCheckpointStatus`, and a new count of failures.

@@ -33,7 +33,7 @@ use crate::flow::MissionFail;
 const WORLD_W: f32 = 454.0;
 const WORLD_H: f32 = 260.0;
 const SHADOW_TILE_W: f32 = 512.0;
-const MAIN_MENU_ITEMS: usize = 8;
+const MAIN_MENU_ITEMS: usize = 9;
 
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GameScreen {
@@ -75,6 +75,7 @@ pub fn initial_game_screen() -> GameScreen {
         "BF_SCREENSHOT",
         "BF_BRO",
         "BF_LEVEL",
+        "BF_BOSS_RUSH",
         "BF_VERSUS",
         "BF_RACE",
         "BF_CAM",
