@@ -9,11 +9,11 @@ use bevy::prelude::*;
 use crate::assets::decor_prefabs::{FLOTSAM, SEWAGE};
 use crate::blood_falls::Stream;
 use crate::decor::picture;
-use crate::doodads::{DoodadSprites, Mook, MookKind, feet_of};
+use crate::doodads::{DoodadSprites, EnemyBullet, Mook, MookKind, feet_of};
 use crate::flame_worm::enemy_step;
 use crate::hanging::{cell_of, chance};
 use crate::parallax::TILE;
-use crate::player::{Explosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, Z_PLAYER};
+use crate::player::{Bullet, Explosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, Z_PLAYER};
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -50,6 +50,8 @@ pub struct Blood {
     push: f32,
     swing: f32,
     phase: f32,
+    /// `DoodadBloodPool.createBloodBitTimer` (`0.5 s` splash cooldown on shot).
+    splash_cd: f32,
 }
 
 /// `floatingObjects`: a piece of trash, and its height over the middle of its cell
@@ -77,6 +79,7 @@ pub fn fill_pit(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, flu
             push: 0.0,
             swing: 0.0,
             phase: 0.0,
+            splash_cd: 0.0,
         };
         let mut sprite = Sprite::from_image(sheet.clone());
         let mut tf = Transform::from_translation(blood.at.extend(Z_BLOOD + 0.01 * i as f32));
@@ -190,10 +193,14 @@ pub fn ripple_blood(
     heroes: Query<(&Player, &Transform), Without<Blood>>,
     mooks: Query<(&Mook, &Transform), Without<Blood>>,
     falls: Query<(&Stream, &Transform), Without<Blood>>,
+    bullets: Query<(&Bullet, &Transform), Without<Blood>>,
+    enemy_bullets: Query<(&EnemyBullet, &Transform), Without<Blood>>,
     mut pools: Query<(Entity, &mut Blood, &mut Transform, &mut Sprite)>,
 ) {
     /// `amplitudeM`.
     const PUSH: f32 = 0.5;
+    /// `DoodadBloodPool.createBloodBitTimer`.
+    const SPLASH_COOLDOWN: f32 = 0.5;
 
     let Some(dt) = enemy_step(&fb, &time).filter(|_| !pools.is_empty()) else {
         return;
@@ -207,6 +214,15 @@ pub fn ripple_blood(
         .flatten()
         .map(|blast| (blast.pos, shake_reach(blast.radius)))
         .chain(feet.map(|foot| (foot, Vec2::new(10.0, 16.0))))
+        .collect();
+    let shots: Vec<(Vec2, Vec2)> = bullets
+        .iter()
+        .map(|(b, tf)| (tf.translation.truncate(), b.vel))
+        .chain(
+            enemy_bullets
+                .iter()
+                .map(|(b, tf)| (tf.translation.truncate(), b.vel)),
+        )
         .collect();
     let heroes = heroes.iter().map(|(hero, tf)| (hero.vel, tf));
     let mooks = mooks.iter().map(|(mook, tf)| (mook.vel, tf));
@@ -223,18 +239,59 @@ pub fn ripple_blood(
         let (col, row) = blood.cell();
         if !grid.is_solid(col, row - 1) {
             commands.entity(entity).try_despawn();
-            if blood.fluid != Fluid::Blood {
-                continue;
-            }
-            let splash = VfxEvent::Blood {
-                kind: MookKind::Regular,
-                pos: blood.at,
-                count: 16,
-                force: 100.0,
-                vel: Vec2::ZERO,
+            let splash = match blood.fluid {
+                Fluid::Blood => Some(VfxEvent::Blood {
+                    kind: MookKind::Regular,
+                    pos: blood.at,
+                    count: 16,
+                    force: 100.0,
+                    vel: Vec2::ZERO,
+                }),
+                Fluid::Sewage { .. } => Some(VfxEvent::Sewage {
+                    pos: blood.at,
+                    count: 8,
+                    force: 100.0,
+                    vel: Vec2::ZERO,
+                }),
+                Fluid::Water => None,
             };
-            emit_vfx(&mut fb.vfx, splash);
+            if let Some(splash) = splash {
+                emit_vfx(&mut fb.vfx, splash);
+            }
             continue;
+        }
+        if blood.splash_cd > 0.0 {
+            blood.splash_cd = (blood.splash_cd - dt).max(0.0);
+        }
+        let shot_vel = shots.iter().find_map(|&(pos, vel)| {
+            ((pos.x - blood.at.x).abs() <= WIDTH && (pos.y - blood.at.y).abs() <= TILE * 0.5)
+                .then_some(vel)
+        });
+        if let Some(vel) = shot_vel {
+            blood.push = PUSH;
+            if blood.splash_cd <= 0.0 {
+                blood.splash_cd = SPLASH_COOLDOWN;
+                let splash_vel = Vec2::new(vel.x * 0.25, vel.y.max(40.0));
+                let splash = match blood.fluid {
+                    Fluid::Blood => Some(VfxEvent::Blood {
+                        kind: MookKind::Regular,
+                        pos: blood.at,
+                        count: 8,
+                        force: 100.0,
+                        vel: splash_vel,
+                    }),
+                    Fluid::Sewage { .. } => Some(VfxEvent::Sewage {
+                        pos: blood.at,
+                        count: 8,
+                        force: 100.0,
+                        vel: splash_vel,
+                    }),
+                    Fluid::Water => None,
+                };
+                if let Some(splash) = splash {
+                    emit_vfx(&mut fb.vfx, splash);
+                }
+            }
         }
         let is_shaken = blasts
             .iter()

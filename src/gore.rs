@@ -24,9 +24,11 @@ use crate::vfx::{AnimatedVfx, Breakable, SLIME, VfxEvent, VfxSprites, emit_vfx, 
 pub const BURSTS_BELOW: i32 = -10;
 /// `BloodColor.Red`.
 pub const RED: Color = Color::srgb(1.0, 0.0, 0.0);
-/// `BloodBitRed` and `BloodBitGreen`.
+/// `BloodBitRed`, `BloodBitGreen`, and `PoopBit` (`(117, 76, 36)`).
 const RED_BIT: [f32; 3] = [0.718, 0.0, 0.0];
 const GREEN_BIT: [f32; 3] = [0.486, 0.796, 0.169];
+pub const SEWAGE_BIT: [f32; 3] = [117.0 / 255.0, 76.0 / 255.0, 36.0 / 255.0];
+const SEWAGE: Color = Color::srgb(117.0 / 255.0, 76.0 / 255.0, 36.0 / 255.0);
 
 /// Between the enemies and the hero.
 const Z_PART: f32 = -92.0;
@@ -112,11 +114,13 @@ enum Size {
     Water,
 }
 
-/// A particle of the emitters `RedBloodParticlesBig`, `Small`, `Dots` and `Drips`.
+/// A particle of the emitters `RedBloodParticlesBig`, `Small`, `Dots`, `Drips`,
+/// and `PoopParticlesBig`/`Small`/`Dots` (`BloodColor.Sewerage`).
 #[derive(Component)]
 pub struct BloodDrop {
     size: Size,
     kind: MookKind,
+    pub is_sewage: bool,
     vel: Vec2,
     /// `Particle.energy`.
     life: f32,
@@ -267,6 +271,20 @@ impl Butcher<'_, '_, '_> {
     /// `CreateBloodParticlesBig`, `Small` and `Dots`: the way from the middle is
     /// the way of the force.
     fn drop(&mut self, size: Size, kind: MookKind, at: Vec2, spread: f32, force: f32, vel: Vec2) {
+        self.drop_fluid(size, kind, false, at, spread, force, vel);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn drop_fluid(
+        &mut self,
+        size: Size,
+        kind: MookKind,
+        is_sewage: bool,
+        at: Vec2,
+        spread: f32,
+        force: f32,
+        vel: Vec2,
+    ) {
         if self.drops >= MAX_DROPS {
             return;
         }
@@ -275,7 +293,7 @@ impl Butcher<'_, '_, '_> {
         let (width, life) = match size {
             Size::Big => ((3.5, 4.2), (3.0, 4.0)),
             Size::Small => ((2.0, 2.5), (2.0, 4.0)),
-            Size::Dot if kind.has_green_blood() => ((1.0, 2.0), (1.0, 2.0)),
+            Size::Dot if is_sewage || kind.has_green_blood() => ((1.0, 2.0), (1.0, 2.0)),
             Size::Dot => ((1.0, 2.0), (0.7, 2.0)),
             Size::Drip | Size::Water => ((1.0, 1.2), (1.0, 2.0)),
         };
@@ -283,7 +301,10 @@ impl Butcher<'_, '_, '_> {
         let life = life.0 + (life.1 - life.0) * self.unit();
         let light = 0.8 + 0.2 * self.unit();
         let green = kind.has_green_blood();
-        let sprite = if size == Size::Big {
+        let sprite = if is_sewage {
+            let [r, g, b] = SEWAGE_BIT.map(|c| c * light);
+            Sprite::from_color(Color::srgb(r, g, b), Vec2::splat(width))
+        } else if size == Size::Big {
             Sprite {
                 image: if green {
                     self.sprites.blood_drop_green.clone()
@@ -305,12 +326,26 @@ impl Butcher<'_, '_, '_> {
             BloodDrop {
                 size,
                 kind,
+                is_sewage,
                 vel: vel + way * force,
                 life,
             },
             sprite,
             Transform::from_translation((at + way * spread).extend(z)),
         ));
+    }
+
+    /// `CreateBloodParticles(BloodColor.Sewerage, ...)`.
+    fn splash_sewage(&mut self, at: Vec2, count: u8, force: f32, vel: Vec2) {
+        for (size, count) in [
+            (Size::Big, count / 3),
+            (Size::Small, count / 2 + 1),
+            (Size::Dot, count / 2 + 1),
+        ] {
+            for _ in 0..count {
+                self.drop_fluid(size, MookKind::Regular, true, at, 0.8, force, vel);
+            }
+        }
     }
 
     /// `CreateBloodParticles`.
@@ -339,12 +374,24 @@ impl Butcher<'_, '_, '_> {
         flip_x: bool,
         (side, frames, frame_time): (f32, usize, f32),
     ) {
+        let color = if kind.has_green_blood() { SLIME } else { RED };
+        self.spray_tinted(image, color, at, flip_x, (side, frames, frame_time));
+    }
+
+    fn spray_tinted(
+        &mut self,
+        image: &Handle<Image>,
+        color: Color,
+        at: Vec2,
+        flip_x: bool,
+        (side, frames, frame_time): (f32, usize, f32),
+    ) {
         let z = self.depth(Z_SPRAY);
         self.commands.spawn((
             Sprite {
                 image: image.clone(),
                 rect: Some(Rect::new(0.0, 0.0, side, side)),
-                color: if kind.has_green_blood() { SLIME } else { RED },
+                color,
                 flip_x,
                 ..default()
             },
@@ -533,6 +580,12 @@ pub fn spawn_gore(
                 force,
                 vel,
             } => butcher.splash(kind, pos, count, force, vel),
+            VfxEvent::Sewage {
+                pos,
+                count,
+                force,
+                vel,
+            } => butcher.splash_sewage(pos, count, force, vel),
             VfxEvent::BloodGush {
                 kind,
                 pos,
@@ -699,7 +752,7 @@ pub fn fly_drops(
         let low = Vec2::new(0.0, half.y);
         let from = tf.translation.truncate() - low;
         let (at, wall, floor) = move_and_collide(&grid, from, half, drop.vel * dt);
-        if drop.life > stains_above {
+        if drop.life > stains_above && !drop.is_sewage {
             let mut stain = |way: Vec2, side| {
                 let hit = at + low + way * (half.x + 1.0);
                 let stain = VfxEvent::StainBlock {
@@ -730,7 +783,7 @@ pub fn fly_drops(
             }
         }
         if floor && drop.vel.y < 0.0 && drop.size == Size::Big {
-            splashes.push((drop.kind, at));
+            splashes.push((drop.kind, drop.is_sewage, at));
             drop.life = 0.0;
         }
         if wall || floor {
@@ -751,7 +804,7 @@ pub fn fly_drops(
             let out = (at - middle).normalize_or(Vec2::Y);
             let reach = ROUND + half.x;
             if at.distance(middle) < reach && drop.vel.dot(out) < 0.0 {
-                if drop.life > stains_above {
+                if drop.life > stains_above && !drop.is_sewage {
                     portal.stain();
                 }
                 at = middle + out * reach;
@@ -763,7 +816,7 @@ pub fn fly_drops(
         if drop.size == Size::Big {
             let count = (*since_trail / TRAIL_TIME * (drop.life * 0.4 - 1.0)) as i32;
             if count > 0 {
-                trails.push((drop.kind, at, drop.vel * 0.6, count.min(3)));
+                trails.push((drop.kind, drop.is_sewage, at, drop.vel * 0.6, count.min(3)));
             }
         }
     }
@@ -776,17 +829,24 @@ pub fn fly_drops(
         rng: &mut rng,
         drops: count,
     };
-    for (kind, at, vel, count) in trails {
+    for (kind, is_sewage, at, vel, count) in trails {
         for _ in 0..count {
-            butcher.drop(Size::Dot, kind, at, 0.0, 3.0, vel);
+            butcher.drop_fluid(Size::Dot, kind, is_sewage, at, 0.0, 3.0, vel);
         }
     }
-    for (kind, at) in splashes {
+    for (kind, is_sewage, at) in splashes {
         // `CreateBloodSplashEffect` takes one of four, and has only two.
         if butcher.unit() < 0.5 {
             let at = at + Vec2::new(0.0, 2.0);
             let image = &sprites.blood_splash[butcher.pick(2)];
-            butcher.spray(image, kind, at, false, (8.0, 8, 0.0334));
+            let color = if is_sewage {
+                SEWAGE
+            } else if kind.has_green_blood() {
+                SLIME
+            } else {
+                RED
+            };
+            butcher.spray_tinted(image, color, at, false, (8.0, 8, 0.0334));
         }
     }
 }
