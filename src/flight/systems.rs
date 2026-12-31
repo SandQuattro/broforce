@@ -8,7 +8,7 @@ use crate::audio::{HeliLoopAudio, MusicPlayer, SoundBank};
 use crate::extraction::ExtractionSprites;
 use crate::flow::{LONGEST_STEP, MissionFail, Remains, Reveal};
 use crate::input::sample_input_with_bindings;
-use crate::level::CampaignState;
+use crate::level::{CampaignKind, CampaignState};
 use crate::menu::GameScreen;
 use crate::parallax::{Lcg, ParallaxCamera, ParallaxXOffset};
 use crate::save::GameSettings;
@@ -28,6 +28,7 @@ pub fn take_off(
     mut commands: Commands,
     mut flight: ResMut<Flight>,
     campaign: Res<CampaignState>,
+    campaign_kind: Option<Res<CampaignKind>>,
     mut screen: ResMut<GameScreen>,
     mut images: ResMut<Assets<Image>>,
     sprites: Res<ExtractionSprites>,
@@ -44,7 +45,11 @@ pub fn take_off(
     remains.clear(&mut commands);
     *view = Transform::from_translation(Vec2::ZERO.extend(view.translation.z));
 
-    let to = campaign.territory();
+    let kind = campaign_kind
+        .as_deref()
+        .copied()
+        .unwrap_or(CampaignKind::WorldMap);
+    let to = campaign.territory_for(kind);
     let land = L1Background::load_for_flight(&local_assets_dir(), to, &mut images);
     spawn_land(&mut commands, to.theme(), &land, &mut Lcg::from_clock());
     let helicopter = Helicopter::new(to);

@@ -256,6 +256,8 @@ impl GameSettings {
 #[derive(Resource, Debug, Clone, Default)]
 pub struct CampaignProgress {
     pub completed_missions: Vec<usize>,
+    /// Next stage to resume in classic Arcade (`VIETNAM`, `0..64`).
+    pub arcade_level: usize,
     pub truck: TruckBlood,
     pub dirty: bool,
 }
@@ -283,6 +285,12 @@ impl CampaignProgress {
         self.completed_missions.contains(&mission_idx)
     }
 
+    /// Persists the next uncompleted Arcade (`VIETNAM`) stage (`PlayerProgress.SetLastArcadeFinishedLevel`).
+    pub fn set_arcade_level(&mut self, next_level: usize) {
+        self.arcade_level = next_level;
+        self.dirty = true;
+    }
+
     /// The truck ran somebody over.
     pub fn bloody_truck(&mut self, mission_idx: usize) {
         if self.truck.last_mission != Some(mission_idx) {
@@ -300,6 +308,7 @@ pub struct SaveData {
     pub unlocked: Vec<usize>,
     pub yet_to_be_played: Vec<usize>,
     pub completed_missions: Vec<usize>,
+    pub arcade_level: usize,
     pub truck: TruckBlood,
     pub volume_pct: u8,
     pub mode: GameMode,
@@ -313,6 +322,7 @@ impl Default for SaveData {
             unlocked: vec![0],
             yet_to_be_played: Vec::new(),
             completed_missions: Vec::new(),
+            arcade_level: 0,
             truck: TruckBlood::default(),
             volume_pct: 100,
             mode: GameMode::Normal,
@@ -332,6 +342,7 @@ impl SaveData {
             unlocked: unlocks.unlocked.clone(),
             yet_to_be_played: unlocks.yet_to_be_played.clone(),
             completed_missions: progress.completed_missions.clone(),
+            arcade_level: progress.arcade_level,
             truck: progress.truck,
             volume_pct: settings.volume_pct.min(100),
             mode: settings.mode,
@@ -347,6 +358,9 @@ impl SaveData {
         map.insert("unlocked".into(), list(&self.unlocked));
         map.insert("yet_to_be_played".into(), list(&self.yet_to_be_played));
         map.insert("completed_missions".into(), list(&self.completed_missions));
+        if self.arcade_level > 0 {
+            map.insert("arcade_level".into(), int(self.arcade_level as i64));
+        }
         map.insert("truck_blood".into(), int(i64::from(self.truck.amount)));
         if let Some(mission) = self.truck.last_mission {
             map.insert("truck_blood_mission".into(), int(mission as i64));
@@ -396,6 +410,10 @@ impl SaveData {
         }
         if let Some(v) = index_list(json, "completed_missions") {
             data.completed_missions = v;
+            saw_any = true;
+        }
+        if let Some(v) = number("arcade_level") {
+            data.arcade_level = v as usize;
             saw_any = true;
         }
         if let Some(v) = number("truck_blood") {
@@ -516,6 +534,7 @@ mod tests {
             unlocked: vec![0, 1, 2, 3, 4],
             yet_to_be_played: vec![5],
             completed_missions: vec![0, 2],
+            arcade_level: 11,
             truck: TruckBlood {
                 amount: 3,
                 last_mission: Some(2),
@@ -584,6 +603,7 @@ mod tests {
             unlocked: vec![0, 1, 32, 10],
             yet_to_be_played: Vec::new(),
             completed_missions: vec![0, 1, 2, 3],
+            arcade_level: 0,
             truck: TruckBlood {
                 amount: 2,
                 last_mission: Some(3),

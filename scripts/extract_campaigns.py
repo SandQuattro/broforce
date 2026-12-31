@@ -1306,6 +1306,10 @@ def main() -> None:
                 10: "boss_10",
             },
         ),
+        (
+            "VIETNAM",
+            {i: f"arcade/arcade_{i:02d}" for i in range(64)},
+        ),
     ]
     for camp_name, slug_map in campaigns:
         raw = load_text_asset_bytes(camp_name)
@@ -1320,6 +1324,7 @@ def main() -> None:
             # all other missions to `assets/local/levels/<slug>.full`!
             out_path = OUT / "levels" / f"{slug}.full"
             if slug != "level1a":
+                out_path.parent.mkdir(parents=True, exist_ok=True)
                 write_level_full(lvl, out_path)
             d_counts: dict[str, int] = {}
             for d in lvl["doodads"]:

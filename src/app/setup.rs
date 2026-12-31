@@ -107,6 +107,7 @@ pub(super) fn setup(
         .as_ref()
         .map(|s| CampaignProgress {
             completed_missions: s.completed_missions.clone(),
+            arcade_level: s.arcade_level,
             truck: s.truck,
             dirty: false,
         })
