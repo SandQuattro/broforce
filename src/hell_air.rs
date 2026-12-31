@@ -18,7 +18,7 @@ use crate::doodads::{
 };
 use crate::flame_worm::strike_hero;
 use crate::hanging::{cell_of, chance};
-use crate::heat_haze::Haze;
+use crate::heat_haze::HAZE_PREFABS;
 use crate::level::BiomeTheme;
 use crate::maggots::place_maggot;
 use crate::parallax::{ParallaxCamera, TILE};
@@ -271,7 +271,7 @@ pub fn place_decoration(
     let emitter = match common {
         0..=3 => {
             commands.spawn((
-                Haze::ALL[common as usize],
+                HAZE_PREFABS[common as usize],
                 Transform::from_translation(pos.extend(0.0)),
             ));
             return;
