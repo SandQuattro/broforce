@@ -2,23 +2,24 @@
 
 **Broforce rebuilt from scratch in Rust + Bevy `0.20.1` for Apple Silicon.**
 
-Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, purple Alien hives, the White House lawn, and ancient Desert Muscle Temples. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the complete campaign boss roster — **Terrorcopter**, **Dolf Laserhawk (GR666)**, **Alien Sandworm**, **Terrorkrawler**, **Mammoth Tank**, **Mammoth Kopter**, **GR666 Swiss Army Tank**, **Rail Fortress**, **Alien Queen**, **Alien Heart**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **all 89 World Map campaign missions (76/76 main story + 13/13 Broforce Forever Covert Missions & Muscle Temples)**, **26 3D World Map territories**, and **7 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros**, **34 original cutscenes**, and all **48 playable bros**, running natively on Metal.
+Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, purple Alien hives, the White House lawn, and ancient Desert Muscle Temples — solo or in **local 2–4 player co-op**. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the complete campaign boss roster — **Terrorcopter**, **Dolf Laserhawk (GR666)**, **Alien Sandworm**, **Terrorkrawler**, **Mammoth Tank**, **Mammoth Kopter**, **GR666 Swiss Army Tank**, **Rail Fortress**, **Alien Queen**, **Alien Heart**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **all 89 World Map campaign missions (76/76 main story + 13/13 Broforce Forever Covert Missions & Muscle Temples)**, **26 3D World Map territories**, and **7 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros**, **34 original cutscenes**, and all **48 playable bros**, running natively on Metal.
 
-Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model). No original game files live in this repository.
+Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model) or downloads on demand from a private pack server (`BROFORCE_ASSETS_URL`). No original game files live in this repository.
 
 ## Quick Start
 
 Requires macOS (Apple Silicon), Rust (`1.100.0` via `rust-toolchain.toml`), `uv`, and a local install of `/Applications/Broforce.app`.
 
 ```bash
-make extract-assets  # pull sprites, 561 WAV clips, and WM_Intro missions into assets/local/
+make extract-assets  # pull sprites, 561 WAV clips, and campaign missions into assets/local/
 make run             # build release and launch ./target/release/broforce-rs
 ```
 
-Jump straight to any mission or bro from the terminal:
+Jump straight to any mission, bro, or co-op squad from the terminal:
 
 ```bash
-BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs   # Bridge Ambush as Bro in Black
+BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs                    # Bridge Ambush as Bro in Black
+BF_LEVEL=0 BF_PLAYERS=4 BF_BROS=0,1,2,3 ./target/release/broforce-rs # 4-player co-op on Level 1a
 ```
 
 ## What's Playable Today
@@ -142,58 +143,66 @@ Every bro (`0..47`) ships with a dedicated module in `src/player/bros/`, origina
 - **Authentic Satan (`PureEvil`):** This unarmed comic villain blocks the final checkpoint and laughs maniacally on sight. When hit, he flees in panic and dies in his 22-frame demonic disintegration animation.
 - **Presentation, saves & audio:** Includes a waving-flag Main Menu (`PLAY CAMPAIGN` into the 3D World Map, `MODE: NORMAL / HARD / IRONBRO`, live `VOLUME`, `CONTROLS` key rebinding, `RESET PROGRESS`, and `QUIT`), Pause Menu (`Esc`), persistent disk saves (`progress.json`), the globe of the original, which shows what the enemies have taken and on which a helicopter flies to the next territory (`src/world_map/`), the flight to its first level, horizontal intro wipe, the "3 2 1 GO!" bar of the original with its announcer, 3.55 s bro rescue cutscenes, all 34 boss, story, and unlock cutscenes of the original, and the post-campaign Polaroid scrolling credits sequence (`BuildPlayer-Polaroid` with `1 - Strident - Broforce Theme Song`, Up/Down `±4x` scrubbing, camera flash Polaroid reveal, and `FreezeTime = 63.0 s` hold). A reactive HUD portrait, `+1` offscreen cage indicator, authentic `LevelOverScreen` `AREA LIBERATED` finale (flag-masked 3D title, torn comic edges, Mook/Satan kill icons, crimson clock, `UnlockDisplay` progress bar, and `P1` pixel flag), 48/48 announcer voiceovers, per-bro `SoundHolder` + `SoundHolderVoice` banks, and 560+ original WAV clips complete the loop.
 
+### Local 2–4 Player Co-op (`src/coop.rs` + `platformer-core::coop`)
+
+- **Drop-in / drop-out (`1..4` players):** Play solo, split-keyboard (`P1` + `P2` on one keyboard via `F2` or `T`), or with up to 4 gamepads (`Start` / `A` / `X` to join mid-mission, `Backspace` / `Select` to drop out). Launch pre-populated squads with `BF_PLAYERS=2..4` and `BF_BROS=id1,id2,...`.
+- **4-corner Broforce HUD & authentic `P1`–`P4` bubbles:** Each joined player gets a dedicated corner panel (`P1` bottom-left, `P2` bottom-right, `P3` top-left, `P4` top-right) with reactive portrait, bro name, grenade pips, and extracted original `p1..p4_bubble_strip.rgba` spawn markers.
+- **Shared camera, leash & cage FIFO revival:** Dynamic shared framing tracks all alive bros (`coop_camera_focus`), a configurable offscreen leash warps stragglers back to the group, breaking a rescue cage revives the longest-dead teammate first (`death_order` FIFO) before granting `+1` extra life, and all world systems (checkpoints, triggers, AI, vehicles, hazards, bosses, and extraction helicopter rungs) handle every active player.
+
 ## Controls
 
-All keyboard bindings are rebindable in-game via **Main Menu / Pause → `CONTROLS`** (persisted automatically to `progress.json` with conflict swapping and `RESET DEFAULTS`). Default bindings:
+All P1 keyboard bindings are rebindable in-game via **Main Menu / Pause → `CONTROLS`** (persisted automatically to `progress.json` with conflict swapping and `RESET DEFAULTS`). Default bindings:
 
-| Action | Keyboard | Gamepad |
-|---|---|---|
-| Move / duck / ladder | `←/→/↑/↓` or `WASD` | Left Stick / D-Pad |
-| Jump / wall-jump / wall-climb / jetpack | `Space` / `↑` / `W` / `C` / `K` | South (`A` / `×`) |
-| Sprint | double-tap `←`/`→`, or hold `Left Shift` (not rebindable) | double-tap, or hold L1 |
-| Fire (lands the helicopter on the world map, as Jump does) | `Z` / `J` / LMB | West (`X` / `□`) / R2 |
-| Special | `X` / `L` | East (`B` / `○`) |
-| Knife melee | `V` / `F` / `U` / RMB | North (`Y` / `△`) / R1 |
-| Flex (throws a facehugger off / triggers active Muscle Temple Flex Power) | `G` (not rebindable) | L2 |
-| Cycle bro (debug) | `Tab` | — |
-| Pause / Menu | `Esc` | Start |
-| Respawn at checkpoint | `R` | Select |
+| Action | P1 Keyboard | P2 Split Keyboard | Gamepad |
+|---|---|---|---|
+| Move / duck / ladder | `←/→/↑/↓` or `WASD` | `I/J/K/L` (`WASD` moves to P1 when P2 joins) | Left Stick / D-Pad |
+| Jump / wall-jump / wall-climb / jetpack | `Space` / `↑` / `W` / `C` / `K` | `Y` / `I` | South (`A` / `×`) |
+| Sprint | double-tap `←`/`→`, or hold `Left Shift` | double-tap, or hold `Right Shift` | double-tap, or hold L1 |
+| Fire (lands the helicopter on the world map) | `Z` / `J` / LMB | `T` | West (`X` / `□`) / R2 |
+| Special | `X` / `L` | `U` | East (`B` / `○`) |
+| Knife melee | `V` / `F` / `U` / RMB | `E` | North (`Y` / `△`) / R1 |
+| Flex (facehugger shake-off / Muscle Temple Flex Power) | `G` | `O` | L2 |
+| Join / Drop out (Co-op P2–P4) | — | `F2` or `T` to join, `Backspace` to leave | `Start` / `A` / `X` to join, `Select` to leave |
+| Cycle bro (debug) | `Tab` | — | — |
+| Pause / Menu | `Esc` | — | Start |
+| Respawn at checkpoint | `R` | — | Select |
 
 ## Commands
 
 ```bash
-make extract-assets  # extract sprites, audio WAVs, and WM_Intro missions from Broforce.app
+make extract-assets  # extract sprites, audio WAVs, and campaign missions from Broforce.app
+make pack-assets     # package assets/local/ into 5 tar.gz packs + manifest.json for remote bootstrap
 make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into assets/local/all/
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 2761 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 2,496 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
 
-## Workspace & `platformer-core`
+## Shared `platformer-core` Library
 
-The repository is a Cargo workspace: the game at the root and `crates/platformer-core`, a Bevy 2D platformer library with no Broforce dependencies. It provides:
+`broforce-rs` builds on the external shared `platformer-core` crate (`v0.24.0`, pinned by git tag in `Cargo.toml`), a reusable Bevy 2D platformer engine library with no Broforce dependencies (351 tests of its own). It provides:
 
-- LDtk and Tiled map loaders, PNG tilesets and sprite sheets;
-- deterministic 60 Hz tile physics: ledge grab and climb-up, ladders, one-way and moving decks, crouch and roll;
-- smooth-follow and room-snap cameras;
-- pickups, switches, locked doors, elevators, teleporters and triggers;
-- data-driven cutscenes and hot reload of maps, cutscenes and images.
+- deterministic 60 Hz tile collision, movement helpers, ladders, one-way decks, and jump/coyote mechanics;
+- shared `CoopRoster` (`PlayerSlot`, FIFO revival queue, corner anchors, colors), `CoopInputs`, multi-target `coop_camera_focus`, and `CoopLeashConfig`;
+- smooth-follow / trauma-shake camera, distance-attenuated audio mixing, persistent JSON saves, and input action buffering;
+- embedded fullscreen WGSL post-FX pipelines (shockwave distortion, heat haze, LUT color grading, bloom/glow);
+- optional `remote_assets` `AssetBootstrapPlugin` for downloading & SHA-256-verifying gzipped asset packs (`make pack-assets` + `BROFORCE_ASSETS_URL`).
 
 ## Why This 2D Platformer Core Shines
 
 Beyond Broforce parity, the repository doubles as a battle-tested 2D action-platformer core in Rust + Bevy:
 
-- **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
-- **Full environmental destructibility & juice (`src/doodads/`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling crates and slabs, wood and fuel that burn and pass the fire on, blast-swaying foliage, gore ballistics, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
-- **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 2,761 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Deterministic tile physics (`src/terrain/`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
+- **Full environmental destructibility & juice (`src/doodads/`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling crates and slabs, wood and fuel that burn and pass the fire on, blast-swaying foliage, gore ballistics, trauma screen shake, and fullscreen WGSL shockwave distortion / heat haze / color grading / glow shaders from `platformer-core`.
+- **Modular hero & mission architecture (`src/player/bros/`, `src/level/`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
+- **Fast automated verification:** 2,496 headless unit and e2e tests in `broforce-rs` (plus 351 in `platformer-core`) run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM` / `BF_PLAYERS`) for instant physics and visual regression checks.
 
 ## Architecture
 
-- **Core loop & world:** `src/main.rs` (Bevy app, system chains, offscreen capture hooks), `src/input.rs`, `src/save.rs` (persistent campaign progress, volume, modes, and key bindings), `src/level/` (`mod.rs`, `catalog.rs`, `parse.rs`, `tests.rs` — campaign registry and binary-extracted `.full` parser), `src/triggers.rs` (`TriggerManager`), `src/scenes.rs` (orders that events give to units), `src/parallax.rs`, `src/terrain/` (`mod.rs`, `grid.rs`, `collision.rs`, `crates.rs`, `collapse.rs`, `health.rs`, `render.rs`, `tests.rs`).
-- **Combat & AI:** `src/player/` (`mod.rs`, `movement.rs`, `weapons.rs`, `specials.rs`, `parachute.rs`, `update.rs`, dedicated `bros/*.rs` modules, and `tests/*.rs`), `src/doodads/` (one file each: `cages.rs`, `checkpoints.rs`, `barrels.rs`, `falling_blocks.rs`, `fire.rs`, the enemies in `mooks.rs`, `mook_kinds.rs`, `mook_spawn.rs`, `mook_mind.rs` (what the soldiers think) with `mook_mind/runners.rs` (the bombers, the skinless, and the dogs), `reflexes.rs` (how they shoot and flinch), `brutes.rs`, `thrown_mooks.rs`, and `corpses.rs`, their bullets in `enemy_bullets.rs`, their grenades in `evil_grenades.rs`, Satan in `pure_evil.rs`, and what hits them in `hits.rs`, `explosions.rs`, and `pulses.rs`), `src/undead.rs` (dead soldiers of Hell who rise again), `src/dogs.rs` (dogs who eat corpses and grow or give birth), `src/undead_bomber.rs` (the fuses of the bombers), `src/warlock.rs` (portals that throw bombers), `src/boomer.rs` + `src/acid.rs` + `src/maggots.rs` (vomit, the hero and the enemies who melt in acid, and what bursts out of a boomer or a soul catcher), `src/eggs.rs` + `src/face_hugger.rs` + `src/melter.rs` (alien eggs and what hatches out of them), `src/lost_soul.rs` (burning skulls that dive at the hero), `src/hell_brute.rs` (walls of flame), `src/flame_worm.rs` (the worms that Satan calls), `src/bone_worm.rs` (the mini-boss of Hell), `src/enter_portal.rs` + `src/exit_portal.rs` (the ways into Hell and out of it), `src/beefy_satan.rs` + `src/force_field.rs` + `src/fireballs.rs` (the fight with Satan), `src/hanging.rs` (bodies on ropes), `src/gore.rs` (blood and body parts), `src/beheading.rs` (head shots), `src/roofs.rs` (roofs, huts, and boards that fall), `src/skulls.rs` (hills of skulls that crumble, and a pile that loses them), `src/big_blocks.rs` (statues and big blocks that break together), `src/stains.rs` (blood on blocks and on the back wall), `src/slime.rs` (slime that eats the blocks), `src/alien_earth.rs` (the bones and the green blood of alien earth), `src/alien_flesh.rs` (flesh that grows again and throws the hero up), `src/mouth_pipes.rs` (pipes that swallow the hero and the shots), `src/chains.rs` + `src/corpse_cages.rs` (cages on chains), `src/hell_air.rs` (embers, smoke, torches, lanterns), `src/blood_pool.rs` (pools that ripple and run out), `src/cross.rs` (crosses and their seagulls), `src/pigs.rs` (pigs that carry the hero and crush whom they fall on), `src/spikes.rs` (spikes and barbed wire), `src/saw_blade.rs`, `src/beehive.rs`, `src/doors.rs`, `src/decor.rs` (bushes, pots, skulls, and scaffolds that break), `src/cars.rs` (cars that break, fall, and blow up), `src/soul_turret.rs` (the skull turrets of Hell), `src/blows.rs` (what strikes these solid things), `src/villagers.rs` + `src/pathing.rs` + `src/player/walker.rs` (villagers who take a gun, find their way, and fight beside the hero), `src/boss_strikes.rs` (melee strikes at vehicles and bosses), `src/ammo_box.rs` (special ammo out of crates), `src/vehicles/` (`mod.rs`, `hero_truck.rs`, `tanks.rs`, `trucks.rs`, `dump_truck.rs`, `gun_placement.rs`, `motorbike.rs`, `drill_carrier.rs`, `blimp.rs` — vehicles and emplacements that bring troopers or man turrets), `src/scout.rs` + `src/mook_doors.rs` + `src/alarms.rs` + `src/alarm_wave.rs` (who raises the alarm and who comes), `src/hearing.rs` (what the enemies hear and how the aliens look for it), `src/alien_war.rs` (how the aliens and the soldiers fight each other), `src/lurker.rs` (the soldier who waits in the grass), `src/ziplines.rs` (cables between two posts), `src/transformer.rs` (the box on a telephone pole), `src/enemies.rs` (Tanks, Terrorcopter boss), `src/land_mine.rs` (mines around their signs), `src/block_fires.rs` (blocks that burn and pass the fire on), `src/bosses/` (one file each: `elevators.rs`, `wall_of_guns.rs`, the pilotable `mech.rs`, and the bosses `sandworm.rs` and `mammoth.rs`), `src/final_bosses.rs` (Mammoth Kopter, Alien Queen, Mega Satan & Goliath Mech bosses).
-- **VFX, audio & UI:** `src/vfx.rs` + `assets/shaders/distortion.wgsl`, `src/heat_haze.rs` + `assets/shaders/heat_haze.wgsl`, `src/audio.rs`, `src/footsteps.rs` (steps, jumps, and landings on every kind of floor), `src/menu.rs`, `src/hud.rs`, `src/health_bar.rs`, `src/intro.rs`, `src/cutscene.rs`, `src/boss_cutscene.rs` + `assets/shaders/evil_flag.wgsl`, `src/credits.rs` (post-campaign Polaroid scrolling credits), `src/layers.rs` (the four cameras of the picture), `src/weather.rs` (sky, rain, colours, and flashes of a level), `src/grade.rs` + `assets/shaders/grade.wgsl` (colour tables), `src/glow.rs` + `assets/shaders/glow.wgsl`, `assets/shaders/force_field.wgsl`, `src/rain.rs`, `src/ambience.rs`, `src/extraction.rs`, `src/world_map/` + `assets/shaders/world_map.wesl` and `portal_swirl.wgsl` (the globe with its territories, the helicopter, the general, and the gate to Hell), `src/flight.rs` (the helicopter on its way to another territory), `src/flow.rs`.
-- **Assets & scripts:** `src/assets/` (`BRGA` loader + generated prefab tables) and `scripts/` (UnityPy extractors and byte-for-byte level verifier).
+- **Core loop & world:** `src/main.rs` + `src/app/` (Bevy app, system chains, asset bootstrap, offscreen capture hooks), `src/input.rs`, `src/coop.rs` (2–4P drop-in/drop-out, roster, leash, HUD binding), `src/save.rs` (persistent campaign progress, volume, modes, and key bindings), `src/level/` (`mod.rs`, `catalog.rs`, `parse.rs`, `tests.rs` — campaign registry and binary-extracted `.full` parser), `src/triggers/` (`TriggerManager`), `src/scenes.rs` (orders that events give to units), `src/parallax.rs`, `src/terrain/` (`mod.rs`, `grid.rs`, `collision.rs`, `crates.rs`, `collapse.rs`, `health.rs`, `render.rs`, `tests.rs`).
+- **Combat & AI:** `src/player/` (`mod.rs`, `movement.rs`, `weapons.rs`, `specials.rs`, `parachute.rs`, `update.rs`, dedicated `bros/*.rs` modules, and `tests/*.rs`), `src/doodads/` (`cages.rs`, `checkpoints.rs`, `barrels.rs`, `falling_blocks.rs`, `fire.rs`, `mooks/`, `mook_mind/`, `reflexes.rs`, `brutes.rs`, `thrown_mooks.rs`, `corpses.rs`, `enemy_bullets.rs`, `evil_grenades.rs`, `pure_evil.rs`, `hits.rs`, `explosions.rs`, `pulses.rs`), `src/undead.rs`, `src/dogs.rs`, `src/undead_bomber.rs`, `src/warlock.rs`, `src/boomer.rs` + `src/acid.rs` + `src/maggots.rs`, `src/eggs.rs` + `src/face_hugger.rs` + `src/melter.rs`, `src/lost_soul.rs`, `src/hell_brute.rs`, `src/flame_worm.rs`, `src/bone_worm/`, `src/enter_portal.rs` + `src/exit_portal.rs`, `src/beefy_satan/`, `src/force_field.rs` + `src/fireballs.rs`, `src/hanging.rs`, `src/gore.rs`, `src/beheading.rs`, `src/roofs.rs`, `src/skulls.rs`, `src/big_blocks.rs`, `src/stains.rs`, `src/slime.rs`, `src/alien_earth.rs`, `src/alien_flesh.rs`, `src/mouth_pipes.rs`, `src/chains.rs` + `src/corpse_cages.rs`, `src/hell_air.rs`, `src/blood_pool.rs`, `src/cross.rs`, `src/pigs.rs`, `src/spikes.rs`, `src/saw_blade.rs`, `src/beehive.rs`, `src/doors.rs`, `src/decor/`, `src/cars.rs`, `src/soul_turret.rs`, `src/blows.rs`, `src/villagers.rs` + `src/pathing.rs` + `src/player/walker.rs`, `src/boss_strikes.rs`, `src/ammo_box.rs`, `src/vehicles/` (`hero_truck.rs`, `tanks.rs`, `trucks.rs`, `dump_truck.rs`, `gun_placement.rs`, `motorbike.rs`, `drill_carrier.rs`, `blimp.rs`), `src/scout.rs` + `src/mook_doors.rs` + `src/alarms.rs` + `src/alarm_wave.rs`, `src/hearing.rs`, `src/alien_war.rs`, `src/lurker.rs`, `src/ziplines.rs`, `src/transformer.rs`, `src/enemies.rs`, `src/land_mine.rs`, `src/block_fires.rs`, `src/bosses/`, `src/final_bosses/`.
+- **VFX, audio & UI:** `src/vfx.rs`, `src/heat_haze.rs`, `src/grade.rs`, `src/glow.rs` (backed by `platformer-core` fullscreen WGSL pipelines), `src/audio.rs`, `src/footsteps.rs`, `src/menu/`, `src/hud.rs`, `src/health_bar.rs`, `src/intro.rs`, `src/cutscene.rs`, `src/boss_cutscene.rs` + `assets/shaders/evil_flag.wgsl`, `src/credits.rs` (post-campaign Polaroid scrolling credits), `src/layers.rs`, `src/weather.rs`, `assets/shaders/force_field.wgsl`, `src/rain.rs`, `src/ambience.rs`, `src/extraction.rs`, `src/world_map/` + `assets/shaders/{world_map.wesl,portal_swirl.wgsl,world_map_ssao.wgsl}`, `src/flight.rs`, `src/flow.rs`.
+- **Assets & scripts:** `src/assets/` (`BRGA` loader + generated prefab tables) and `scripts/` (UnityPy extractors, `pack_assets.py` packager, and byte-for-byte level verifier).
