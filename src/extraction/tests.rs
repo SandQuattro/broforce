@@ -1,0 +1,274 @@
+use bevy::prelude::*;
+
+use crate::flow::MissionFail;
+use crate::input::PlayerInput;
+use crate::menu::GameScreen;
+use crate::parallax::ParallaxCamera;
+use crate::player::BroUnlocks;
+use crate::save::CampaignProgress;
+use crate::triggers::LevelCue;
+use crate::world_map::progress::Journey;
+
+use super::overlay::{VictoryBoard, VictoryKillIcon, patriotic_cycle_color};
+use super::*;
+
+use std::time::Duration;
+
+#[test]
+fn a_flight_ends_with_the_victory_screen_and_the_next_mission() {
+    let mut app = App::new();
+    app.insert_resource(Time::<()>::default());
+    app.insert_resource(ExtractionState::default());
+    app.insert_resource(MissionFail::default());
+    app.insert_resource(PlayerInput::default());
+    app.insert_resource(crate::menu::MissionStats {
+        elapsed: 42.5,
+        kills: 6,
+        satan_killed: true,
+        rescues: 1,
+    });
+    app.insert_resource(BroUnlocks::default());
+    app.insert_resource(CampaignProgress::default());
+    app.insert_resource(crate::level::CampaignState::default());
+    app.init_resource::<ExtractionSprites>();
+    app.world_mut()
+        .resource_mut::<ExtractionState>()
+        .fly_away(Vec2::ZERO);
+    app.world_mut()
+        .spawn((ParallaxCamera, Transform::default()));
+    app.add_systems(
+        Update,
+        (
+            |mut time: ResMut<Time>| {
+                time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            },
+            update_extraction,
+            animate_victory_overlay,
+        )
+            .chain(),
+    );
+
+    for _ in 0..180 {
+        app.update();
+    }
+    assert!(
+        app.world().resource::<ExtractionState>().overlay_spawned,
+        "AREA LIBERATED overlay spawned"
+    );
+    assert!(
+        app.world().resource::<CampaignProgress>().is_completed(0),
+        "mission marked liberated in CampaignProgress"
+    );
+    // Verify victory screen animated the sliding board & kill icons & timer.
+    let board_x = app
+        .world_mut()
+        .query_filtered::<&Transform, With<VictoryBoard>>()
+        .single(app.world())
+        .unwrap()
+        .translation
+        .x;
+    assert!(
+        board_x.abs() < 5.0,
+        "victory board slid into place: {board_x}"
+    );
+    let kill_count = app
+        .world_mut()
+        .query::<&VictoryKillIcon>()
+        .iter(app.world())
+        .count();
+    assert_eq!(kill_count, 6, "spawned 6 Mook/Satan kill icons");
+
+    // Pressing Fire after skip delay advances to next mission.
+    app.world_mut()
+        .resource_mut::<PlayerInput>()
+        .fire_just_pressed = true;
+    app.update();
+    assert!(
+        app.world().resource::<MissionFail>().restart,
+        "pressing Fire advances to next mission"
+    );
+    assert_eq!(
+        app.world().resource::<crate::level::CampaignState>().index,
+        1,
+        "campaign advanced to Mission 2"
+    );
+}
+
+/// `GoToLevelSilent`: `Fader.FadeSolid(2f)` takes half a second.
+#[test]
+fn the_level_event_goes_to_the_next_level_without_a_victory() {
+    let mut app = App::new();
+    let mut time = Time::<()>::default();
+    time.advance_by(std::time::Duration::from_secs_f32(0.1));
+    app.insert_resource(time);
+    app.insert_resource(MissionFail::default());
+    app.insert_resource(CampaignProgress::default());
+    app.insert_resource(crate::level::CampaignState { index: 3 });
+    app.insert_resource(crate::menu::MenuState::default());
+    app.insert_resource(Flight::default());
+    app.insert_resource(Journey::default());
+    app.add_message::<LevelCue>();
+    app.add_systems(Update, leave_level);
+    app.world_mut().spawn(ParallaxCamera);
+    let dark = |app: &mut App, frames: usize| {
+        for _ in 0..frames {
+            app.update();
+        }
+        let world = app.world_mut();
+        let mut fades = world.query_filtered::<&Sprite, With<LevelFade>>();
+        fades.iter(world).next().map(|fade| fade.color.alpha())
+    };
+    assert_eq!(dark(&mut app, 2), None);
+    let cue = LevelCue { kind: 6, arg: 0 };
+    app.world_mut().write_message(cue);
+    let half = dark(&mut app, 4).unwrap();
+    assert!((half - 0.6).abs() < 0.01, "{half}");
+    assert!(!app.world().resource::<MissionFail>().restart);
+
+    dark(&mut app, 2);
+    let world = app.world();
+    assert!(world.resource::<MissionFail>().restart);
+    assert!(world.resource::<CampaignProgress>().is_completed(3));
+    assert_eq!(world.resource::<crate::level::CampaignState>().index, 4);
+    let menu = world.resource::<crate::menu::MenuState>();
+    assert!(menu.keep_bro_on_restart && menu.selected_mission == 4);
+    assert!(
+        world.resource::<Flight>().is_due,
+        "from Vietnam to Cambodia"
+    );
+
+    // The next level is in Cambodia too.
+    let world = app.world_mut();
+    let mut fades = world.query_filtered::<Entity, With<LevelFade>>();
+    let fade = fades.single(world).unwrap();
+    world.despawn(fade);
+    world.write_message(cue);
+    dark(&mut app, 6);
+    let world = app.world();
+    assert_eq!(world.resource::<crate::level::CampaignState>().index, 5);
+    assert!(!world.resource::<Flight>().is_due);
+}
+
+/// The end of a mission that began on the map, after the missions `done`.
+fn end_of_a_journey_mission(index: usize, done: &[usize]) -> App {
+    let mut app = App::new();
+    let mut time = Time::<()>::default();
+    time.advance_by(Duration::from_secs_f32(0.1));
+    app.insert_resource(time);
+    app.insert_resource(MissionFail {
+        active: true,
+        ..default()
+    });
+    app.insert_resource(CampaignProgress {
+        completed_missions: done.to_vec(),
+        ..default()
+    });
+    app.insert_resource(crate::level::CampaignState { index });
+    app.insert_resource(crate::menu::MenuState::default());
+    app.insert_resource(Flight::default());
+    app.insert_resource(GameScreen::Playing);
+    app.insert_resource(Journey {
+        is_on: true,
+        ..default()
+    });
+    app.add_message::<LevelCue>();
+    app.add_systems(Update, leave_level);
+    app.world_mut().spawn(ParallaxCamera);
+    app.world_mut().write_message(LevelCue { kind: 6, arg: 0 });
+    // The fader appears, and it is black after half a second.
+    for _ in 0..6 {
+        app.update();
+    }
+    app
+}
+
+#[test]
+fn a_territory_leads_from_mission_to_mission() {
+    // The second mission was won before.
+    let app = end_of_a_journey_mission(0, &[1]);
+    let world = app.world();
+    assert_eq!(world.resource::<crate::level::CampaignState>().index, 2);
+    assert!(world.resource::<MissionFail>().restart);
+    assert!(!world.resource::<Flight>().is_due);
+    assert_eq!(*world.resource::<GameScreen>(), GameScreen::Playing);
+    assert_eq!(world.resource::<Journey>().freed, None);
+    let menu = world.resource::<crate::menu::MenuState>();
+    assert!(menu.keep_bro_on_restart && menu.selected_mission == 2);
+}
+
+#[test]
+fn a_liberated_territory_leads_back_to_the_map() {
+    let app = end_of_a_journey_mission(1, &[0, 2, 3]);
+    let world = app.world();
+    assert_eq!(*world.resource::<GameScreen>(), GameScreen::Map);
+    let freed = Some(crate::level::Territory::Vietnam);
+    assert_eq!(world.resource::<Journey>().freed, freed);
+    assert!(!world.resource::<MissionFail>().restart);
+    assert!(
+        world
+            .resource::<crate::menu::MenuState>()
+            .keep_bro_on_restart
+    );
+}
+
+#[test]
+fn fade_to_black_from_black_and_silent_success_match_original_fader() {
+    let mut app = App::new();
+    let mut time = Time::<()>::default();
+    time.advance_by(Duration::from_secs_f32(0.1));
+    app.insert_resource(time);
+    app.insert_resource(MissionFail::default());
+    app.insert_resource(CampaignProgress::default());
+    app.insert_resource(crate::level::CampaignState { index: 0 });
+    app.insert_resource(crate::menu::MenuState::default());
+    app.insert_resource(Flight::default());
+    app.insert_resource(Journey::default());
+    app.add_message::<LevelCue>();
+    app.add_systems(Update, leave_level);
+    app.world_mut().spawn(ParallaxCamera);
+
+    let alpha = |app: &mut App| {
+        let world = app.world_mut();
+        let mut q = world.query_filtered::<&Sprite, With<LevelFade>>();
+        q.iter(world).next().map(|s| s.color.alpha())
+    };
+
+    // FadeToBlack(500ms): fades 0 -> 1 over 0.5s and holds black without leaving.
+    app.world_mut()
+        .write_message(LevelCue { kind: 27, arg: 500 });
+    app.update();
+    assert_eq!(alpha(&mut app), Some(0.0));
+    for _ in 0..3 {
+        app.update();
+    }
+    assert!((alpha(&mut app).unwrap() - 0.6).abs() < 0.01);
+    for _ in 0..4 {
+        app.update();
+    }
+    assert_eq!(alpha(&mut app), Some(1.0));
+    assert!(!app.world().resource::<MissionFail>().restart);
+
+    // FadeFromBlack(200ms): fades 1 -> 0 over 0.2s and despawns overlay.
+    app.world_mut()
+        .write_message(LevelCue { kind: 26, arg: 200 });
+    app.update();
+    assert!((alpha(&mut app).unwrap() - 0.5).abs() < 0.01);
+    app.update();
+    assert_eq!(alpha(&mut app), None);
+
+    // LevelEndSuccessSilent(instant=1): completes & advances immediately.
+    app.world_mut().write_message(LevelCue { kind: 7, arg: 1 });
+    app.update();
+    assert!(app.world().resource::<MissionFail>().restart);
+    assert!(app.world().resource::<CampaignProgress>().is_completed(0));
+}
+
+#[test]
+fn patriotic_color_cycle_hits_red_white_and_blue() {
+    let r = patriotic_cycle_color(0.0).to_srgba();
+    let w = patriotic_cycle_color(0.5).to_srgba();
+    let b = patriotic_cycle_color(1.0).to_srgba();
+    assert!(r.red > 0.9 && r.blue < 0.2);
+    assert!(w.red > 0.95 && w.green > 0.95 && w.blue > 0.95);
+    assert!(b.blue > 0.9 && b.red < 0.25);
+}
