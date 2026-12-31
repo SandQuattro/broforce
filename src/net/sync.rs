@@ -4,28 +4,38 @@
 use bevy::prelude::*;
 use platformer_core::net::{NetEvent, PeerId};
 
-use crate::assets::bro_defs;
+use crate::assets::{PlayerSprites, bro_defs};
+use crate::audio::{Sfx, SfxAt};
 use crate::coop::{
     CoopArt, CoopInputs, CoopPendingSwitches, CoopRoster, MAX_LOCAL_PLAYERS, PlayerSlot,
 };
-
-use crate::doodads::Mook;
+use crate::doodads::{DoodadSprites, EnemyBullet, Mook};
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
 use crate::level::{CampaignKind, CampaignState};
 use crate::menu::GameScreen;
 use crate::parallax::ParallaxCamera;
 use crate::player::{
-    ActiveBroDef, GunVisual, PendingBroSwitch, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
+    ActiveBroDef, Bullet, Grenade, GunVisual, PendingBroSwitch, Player, PlayerIntro, PlayerLife,
+    SPRITE_OFFSET_Y,
 };
 use crate::terrain::{TerrainDirty, TerrainGrid};
 use crate::versus::{VersusKind, VersusState};
+use crate::vfx::VfxEvent;
 
 use super::NetSession;
 use super::protocol::{
-    EnemySnapshot, NetMsg, PlayerSnapshot, SceneStartMsg, WorldSnapshot, decode_terrain_grid_rle,
-    encode_terrain_grid_rle,
+    EnemySnapshot, NetMsg, NetSfxEvent, NetVfxEvent, PROJ_KIND_BULLET, PROJ_KIND_ENEMY_BULLET,
+    PROJ_KIND_GRENADE, PROJ_KIND_ROCKET, PlayerSnapshot, ProjectileSnapshot, SceneStartMsg,
+    WorldSnapshot, decode_terrain_grid_rle, encode_terrain_grid_rle,
 };
+
+/// Pooled visual sprite spawned on remote Clients to render Host projectiles
+/// (`Bullet`, `Grenade`, `EnemyBullet`) without running local ballistic simulation.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct NetProjectileVisual(pub usize);
+
+const Z_NET_PROJECTILE: f32 = 15.0;
 
 const SNAPSHOT_INTERVAL: f32 = 1.0 / 60.0;
 const INPUT_INTERVAL: f32 = 1.0 / 60.0;
@@ -93,7 +103,7 @@ fn decode_versus_kind(v: u8) -> VersusKind {
 
 /// Polls UDP sockets, maintains lobby roster / ping / chat, handles late-join
 /// full terrain sync, and applies Host `SceneStart` transitions on Clients.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn net_poll_and_dispatch(
     time: Res<Time>,
     mut net: ResMut<NetSession>,
@@ -105,6 +115,11 @@ pub fn net_poll_and_dispatch(
     mut roster: Option<ResMut<CoopRoster>>,
     mut grid: Option<ResMut<TerrainGrid>>,
     mut dirty: Option<ResMut<TerrainDirty>>,
+    (mut vfx_out, mut sfx_out, mut sfx_at_out): (
+        Option<ResMut<Messages<VfxEvent>>>,
+        Option<ResMut<Messages<Sfx>>>,
+        Option<ResMut<Messages<SfxAt>>>,
+    ),
 ) {
     let dt = time.delta_secs().clamp(0.0, 0.05);
     net.clock += dt as f64;
@@ -330,6 +345,31 @@ pub fn net_poll_and_dispatch(
                             }
                         }
                     }
+                    NetMsg::VfxBatch(vfx_events) if net.is_client() => {
+                        if let Some(out) = vfx_out.as_deref_mut() {
+                            for ev in vfx_events {
+                                out.write(ev.into_vfx());
+                            }
+                        }
+                    }
+                    NetMsg::SfxBatch(sfx_events) if net.is_client() => {
+                        for ev in sfx_events {
+                            if let Some((sfx, pos)) = ev.to_sfx() {
+                                match pos {
+                                    Some(at) => {
+                                        if let Some(out) = sfx_at_out.as_deref_mut() {
+                                            out.write(SfxAt { sfx, at });
+                                        }
+                                    }
+                                    None => {
+                                        if let Some(out) = sfx_out.as_deref_mut() {
+                                            out.write(sfx);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -496,29 +536,163 @@ pub fn net_apply_inputs(
     }
 }
 
+/// Runs on Host after gameplay systems and before `play_sfx`:
+/// captures combat [`VfxEvent`]s, [`Sfx`], and spatial [`SfxAt`] emitted during
+/// this tick and streams compact unreliable batches to all connected Clients.
+pub fn net_capture_combat_events(
+    mut net: ResMut<NetSession>,
+    mut vfx_reader: Option<MessageReader<VfxEvent>>,
+    mut sfx_reader: Option<MessageReader<Sfx>>,
+    mut sfx_at_reader: Option<MessageReader<SfxAt>>,
+) {
+    let active = net.is_host()
+        && net
+            .peer
+            .as_ref()
+            .is_some_and(|p| !p.connected_peers().is_empty());
+    if !active {
+        if let Some(r) = vfx_reader.as_mut() {
+            r.clear();
+        }
+        if let Some(r) = sfx_reader.as_mut() {
+            r.clear();
+        }
+        if let Some(r) = sfx_at_reader.as_mut() {
+            r.clear();
+        }
+        return;
+    }
+
+    if let Some(r) = vfx_reader.as_mut() {
+        let mut batch: Vec<NetVfxEvent> = Vec::new();
+        for ev in r.read() {
+            if let Some(net_ev) = NetVfxEvent::from_vfx(ev) {
+                batch.push(net_ev);
+                if batch.len() >= 24 {
+                    let bytes = NetMsg::VfxBatch(std::mem::take(&mut batch)).encode();
+                    if let Some(ref mut peer) = net.peer {
+                        peer.broadcast_unreliable(&bytes, false);
+                    }
+                }
+            }
+        }
+        if !batch.is_empty() {
+            let bytes = NetMsg::VfxBatch(batch).encode();
+            if let Some(ref mut peer) = net.peer {
+                peer.broadcast_unreliable(&bytes, false);
+            }
+        }
+    }
+
+    let mut sfx_batch: Vec<NetSfxEvent> = Vec::new();
+    let mut seen_ids: Vec<u16> = Vec::new();
+    if let Some(r) = sfx_reader.as_mut() {
+        for &sfx in r.read() {
+            let id = sfx as u16;
+            if !seen_ids.contains(&id) {
+                seen_ids.push(id);
+                sfx_batch.push(NetSfxEvent::from_sfx(sfx, None));
+            }
+        }
+    }
+    if let Some(r) = sfx_at_reader.as_mut() {
+        for &ev in r.read() {
+            let id = ev.sfx as u16;
+            if !seen_ids.contains(&id) {
+                seen_ids.push(id);
+                sfx_batch.push(NetSfxEvent::from_sfx(ev.sfx, Some(ev.at)));
+            }
+        }
+    }
+    if !sfx_batch.is_empty() {
+        sfx_batch.truncate(24);
+        let bytes = NetMsg::SfxBatch(sfx_batch).encode();
+        if let Some(ref mut peer) = net.peer {
+            peer.broadcast_unreliable(&bytes, false);
+        }
+    }
+}
+
+fn sprite_cell_coords(sprite: &Sprite) -> (u8, u8) {
+    if let Some(rect) = sprite.rect {
+        let col = (rect.min.x / 32.0).round().clamp(0.0, 255.0) as u8;
+        let row = (rect.min.y / 32.0).round().clamp(0.0, 255.0) as u8;
+        (col, row)
+    } else {
+        (0, 0)
+    }
+}
+
+fn color_to_rgb_u8(color: Color) -> [u8; 3] {
+    let s = color.to_srgba();
+    [
+        (s.red.clamp(0.0, 1.0) * 255.0).round() as u8,
+        (s.green.clamp(0.0, 1.0) * 255.0).round() as u8,
+        (s.blue.clamp(0.0, 1.0) * 255.0).round() as u8,
+    ]
+}
+
+fn sprite_size_u8(sprite: &Sprite, fallback: Vec2) -> (u8, u8) {
+    let sz = sprite.custom_size.unwrap_or(fallback);
+    (
+        sz.x.round().clamp(2.0, 64.0) as u8,
+        sz.y.round().clamp(2.0, 64.0) as u8,
+    )
+}
+
+fn quat_to_mrad(q: Quat) -> i16 {
+    let angle = q.to_euler(EulerRot::XYZ).2;
+    (angle * 1000.0).round().clamp(-3142.0, 3142.0) as i16
+}
+
 /// Runs on Host after gameplay update:
 /// - Broadcasts `SceneStart` whenever the level/mode changes (`SessionId` bump).
 /// - Diffs `TerrainGrid::cells` against `terrain_shadow` and broadcasts `TerrainDelta` reliably.
-/// - Broadcasts 30 Hz `WorldSnapshot` (players, enemies, camera, Versus scores) unreliably.
-#[allow(clippy::too_many_arguments)]
+/// - Broadcasts 60 Hz `WorldSnapshot` (players with exact body/gun frames,
+///   enemies, projectiles, camera, Versus scores) unreliably.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn net_host_broadcast(
-    time: Res<Time>,
-    screen: Res<GameScreen>,
-    campaign: Res<CampaignState>,
-    campaign_kind: Res<CampaignKind>,
-    versus: Res<VersusState>,
-    roster: Option<Res<CoopRoster>>,
-    active_bro: Option<Res<ActiveBroDef>>,
-    coop_art: Option<Res<crate::coop::CoopArt>>,
-    grid: Option<Res<TerrainGrid>>,
-    cam_q: Query<&Transform, With<ParallaxCamera>>,
-    players: Query<(
-        Option<&PlayerSlot>,
-        &Player,
-        &Transform,
-        Option<&PlayerLife>,
-    )>,
-    mooks: Query<(&Mook, &Transform)>,
+    (time, screen, campaign, campaign_kind, versus): (
+        Res<Time>,
+        Res<GameScreen>,
+        Res<CampaignState>,
+        Res<CampaignKind>,
+        Res<VersusState>,
+    ),
+    (roster, active_bro, coop_art, grid): (
+        Option<Res<CoopRoster>>,
+        Option<Res<ActiveBroDef>>,
+        Option<Res<crate::coop::CoopArt>>,
+        Option<Res<TerrainGrid>>,
+    ),
+    (cam_q, players, guns, mooks): (
+        Query<&Transform, With<ParallaxCamera>>,
+        Query<
+            (
+                Option<&PlayerSlot>,
+                &Player,
+                &Transform,
+                &Sprite,
+                Option<&PlayerLife>,
+            ),
+            Without<GunVisual>,
+        >,
+        Query<
+            (
+                Option<&PlayerSlot>,
+                &Transform,
+                &Sprite,
+                Option<&Visibility>,
+            ),
+            With<GunVisual>,
+        >,
+        Query<(&Mook, &Transform)>,
+    ),
+    (bullets, grenades, enemy_bullets): (
+        Query<(&Bullet, &Transform, &Sprite)>,
+        Query<(&Grenade, &Transform, &Sprite)>,
+        Query<(&EnemyBullet, &Transform, &Sprite)>,
+    ),
     mut net: ResMut<NetSession>,
 ) {
     if !net.is_host() {
@@ -601,7 +775,7 @@ pub fn net_host_broadcast(
         }
     }
 
-    // 3. Unreliable 30 Hz `WorldSnapshot` (`SyncController`).
+    // 3. Unreliable 60 Hz `WorldSnapshot` (`SyncController`).
     net.snapshot_accum += time.delta_secs().clamp(0.0, 0.05);
     if net.snapshot_accum < SNAPSHOT_INTERVAL {
         return;
@@ -613,8 +787,22 @@ pub fn net_host_broadcast(
         .map(|tf| tf.translation.truncate())
         .unwrap_or(Vec2::ZERO);
 
+    // Collect each slot's exact gun sprite cell, visibility, and local offset.
+    let mut gun_info: [(u8, u8, bool, Vec2); MAX_LOCAL_PLAYERS] =
+        [(0, 0, false, Vec2::ZERO); MAX_LOCAL_PLAYERS];
+    let mut has_gun: [bool; MAX_LOCAL_PLAYERS] = [false; MAX_LOCAL_PLAYERS];
+    for (slot_opt, gtf, gsp, gvis) in &guns {
+        let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0 as usize;
+        if slot < MAX_LOCAL_PLAYERS {
+            let (gc, gr) = sprite_cell_coords(gsp);
+            let hidden = matches!(gvis, Some(Visibility::Hidden));
+            gun_info[slot] = (gc, gr, hidden, gtf.translation.truncate());
+            has_gun[slot] = true;
+        }
+    }
+
     let mut snap_players = Vec::with_capacity(MAX_LOCAL_PLAYERS);
-    for (slot_opt, player, tf, life) in &players {
+    for (slot_opt, player, tf, sp, life) in &players {
         let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0;
         let bro_id = if slot == 0 {
             active_bro.as_deref().map_or(0, |a| a.0.id as u8)
@@ -627,9 +815,25 @@ pub fn net_host_broadcast(
         let lives = roster
             .as_deref()
             .map_or(1, |r| r.lives(slot).clamp(0, 99) as u8);
+        let (body_col, body_row) = sprite_cell_coords(sp);
+        let body_pos = tf.translation.truncate();
+        let (gun_col, gun_row, gun_hidden, gun_offset_x, gun_offset_y) =
+            if (slot as usize) < MAX_LOCAL_PLAYERS && has_gun[slot as usize] {
+                let (gc, gr, hidden, gpos) = gun_info[slot as usize];
+                let off = gpos - body_pos;
+                (
+                    gc,
+                    gr,
+                    hidden,
+                    off.x.round().clamp(-120.0, 120.0) as i8,
+                    off.y.round().clamp(-120.0, 120.0) as i8,
+                )
+            } else {
+                (0, 0, false, 0, 0)
+            };
         snap_players.push(PlayerSnapshot {
             slot,
-            pos: tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y,
+            pos: body_pos - Vec2::Y * SPRITE_OFFSET_Y,
             vel: player.vel,
             facing: if player.facing < 0.0 { -1 } else { 1 },
             dead: life.is_some_and(|l| l.dead),
@@ -637,18 +841,107 @@ pub fn net_host_broadcast(
             special_ammo: player.special_ammo,
             lives,
             bro_id,
+            body_col,
+            body_row,
+            gun_col,
+            gun_row,
+            gun_hidden,
+            gun_offset_x,
+            gun_offset_y,
         });
     }
 
-    let mut snap_enemies = Vec::new();
-    for (idx, (mook, tf)) in mooks.iter().enumerate().take(48) {
-        snap_enemies.push(EnemySnapshot {
-            index: idx as u16,
-            pos: tf.translation.truncate(),
-            facing: if mook.facing < 0.0 { -1 } else { 1 },
-            alive: mook.alive,
-        });
+    // Prioritize up to 32 nearest-to-camera mooks so the snapshot fits in a single UDP packet.
+    let mut enemy_candidates: Vec<(f32, EnemySnapshot)> = mooks
+        .iter()
+        .enumerate()
+        .map(|(idx, (mook, tf))| {
+            let pos = tf.translation.truncate();
+            let dist_sq = pos.distance_squared(cam_pos);
+            (
+                dist_sq,
+                EnemySnapshot {
+                    index: idx as u16,
+                    pos,
+                    facing: if mook.facing < 0.0 { -1 } else { 1 },
+                    alive: mook.alive,
+                },
+            )
+        })
+        .collect();
+    if enemy_candidates.len() > 32 {
+        enemy_candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+        enemy_candidates.truncate(32);
     }
+    let snap_enemies: Vec<EnemySnapshot> = enemy_candidates.into_iter().map(|(_, e)| e).collect();
+
+    // Prioritize up to 32 nearest active projectiles (`Bullet`, `Grenade`, `EnemyBullet`).
+    let mut proj_candidates: Vec<(f32, ProjectileSnapshot)> = Vec::new();
+    for (b, tf, sp) in &bullets {
+        let pos = tf.translation.truncate();
+        let kind = if b.def.explode_range > 0.0 {
+            PROJ_KIND_ROCKET
+        } else {
+            PROJ_KIND_BULLET
+        };
+        let (sx, sy) = sprite_size_u8(sp, Vec2::new(16.0, 16.0));
+        let rgb = color_to_rgb_u8(sp.color);
+        proj_candidates.push((
+            pos.distance_squared(cam_pos),
+            ProjectileSnapshot {
+                kind,
+                pos,
+                rot_mrad: quat_to_mrad(tf.rotation),
+                flip_x: sp.flip_x,
+                size_x: sx,
+                size_y: sy,
+                color_rgb: rgb,
+            },
+        ));
+    }
+    for (_, tf, sp) in &grenades {
+        let pos = tf.translation.truncate();
+        let (sx, sy) = sprite_size_u8(sp, Vec2::new(10.0, 10.0));
+        let rgb = color_to_rgb_u8(sp.color);
+        proj_candidates.push((
+            pos.distance_squared(cam_pos),
+            ProjectileSnapshot {
+                kind: PROJ_KIND_GRENADE,
+                pos,
+                rot_mrad: quat_to_mrad(tf.rotation),
+                flip_x: sp.flip_x,
+                size_x: sx,
+                size_y: sy,
+                color_rgb: rgb,
+            },
+        ));
+    }
+    for (_, tf, sp) in &enemy_bullets {
+        let pos = tf.translation.truncate();
+        let (sx, sy) = sprite_size_u8(sp, Vec2::new(10.0, 10.0));
+        let mut rgb = color_to_rgb_u8(sp.color);
+        if rgb == [255, 255, 255] {
+            rgb = [255, 160, 130];
+        }
+        proj_candidates.push((
+            pos.distance_squared(cam_pos),
+            ProjectileSnapshot {
+                kind: PROJ_KIND_ENEMY_BULLET,
+                pos,
+                rot_mrad: quat_to_mrad(tf.rotation),
+                flip_x: sp.flip_x,
+                size_x: sx,
+                size_y: sy,
+                color_rgb: rgb,
+            },
+        ));
+    }
+    if proj_candidates.len() > 32 {
+        proj_candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+        proj_candidates.truncate(32);
+    }
+    let snap_projectiles: Vec<ProjectileSnapshot> =
+        proj_candidates.into_iter().map(|(_, p)| p).collect();
 
     let mut kills = [0u16; MAX_LOCAL_PLAYERS];
     let mut wins = [0u16; MAX_LOCAL_PLAYERS];
@@ -662,6 +955,7 @@ pub fn net_host_broadcast(
         cam_pos,
         players: snap_players,
         enemies: snap_enemies,
+        projectiles: snap_projectiles,
         versus_round_over: versus.round_over,
         versus_winner: versus.winner.map_or(-1, |w| w as i8),
         versus_is_draw: versus.is_draw,
@@ -675,21 +969,22 @@ pub fn net_host_broadcast(
 }
 
 /// Runs on remote Clients during `GameScreen::Playing`:
-/// samples [`InterpBuffer`] per player slot and applies smooth replicated
-/// transforms, visibility, bro swaps, lives, ammo, camera position, enemies,
-/// and Versus scores.
+/// samples [`InterpBuffer`] per player slot and applies exact Host sprite
+/// frames, transforms, visibility, bro swaps, lives, ammo, camera position,
+/// enemies, pooled projectiles, and Versus scores.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn net_client_apply(
+    mut commands: Commands,
     time: Res<Time>,
     mut net: ResMut<NetSession>,
-    mut roster: Option<ResMut<CoopRoster>>,
-    mut versus: Option<ResMut<VersusState>>,
+    (mut roster, mut versus): (Option<ResMut<CoopRoster>>, Option<ResMut<VersusState>>),
     (active_bro, coop_art, mut pending_bro, mut coop_pending): (
         Option<Res<ActiveBroDef>>,
         Option<Res<CoopArt>>,
         Option<ResMut<PendingBroSwitch>>,
         Option<ResMut<CoopPendingSwitches>>,
     ),
+    (doodad_sprites, player_sprites): (Option<Res<DoodadSprites>>, Option<Res<PlayerSprites>>),
     mut set: ParamSet<(
         Query<&mut Transform, With<ParallaxCamera>>,
         Query<
@@ -702,7 +997,7 @@ pub fn net_client_apply(
                 Option<&mut PlayerIntro>,
                 Option<&mut PlayerLife>,
             ),
-            Without<GunVisual>,
+            (Without<GunVisual>, Without<NetProjectileVisual>),
         >,
         Query<
             (
@@ -711,9 +1006,18 @@ pub fn net_client_apply(
                 &mut Sprite,
                 Option<&mut Visibility>,
             ),
-            With<GunVisual>,
+            (With<GunVisual>, Without<NetProjectileVisual>),
         >,
-        Query<(&mut Mook, &mut Transform, &mut Sprite, &mut Visibility)>,
+        Query<
+            (&mut Mook, &mut Transform, &mut Sprite, &mut Visibility),
+            Without<NetProjectileVisual>,
+        >,
+        Query<(
+            &NetProjectileVisual,
+            &mut Transform,
+            &mut Sprite,
+            &mut Visibility,
+        )>,
     )>,
 ) {
     if !net.is_client() {
@@ -738,29 +1042,8 @@ pub fn net_client_apply(
         player.grounded = snap.grounded;
         player.special_ammo = snap.special_ammo;
         sprite.flip_x = snap.facing < 0;
-        // Drive native 60 FPS run/air/idle animation on replicated bros.
-        let at = &mut net.client_anim_time[slot];
-        *at += dt;
-        let (col, row) = if !snap.grounded {
-            let f = (*at * 12.0) as usize % 3;
-            if snap.vel.y > 20.0 {
-                (if snap.vel.x.abs() > 50.0 { f } else { 6 + f }, 2)
-            } else {
-                (
-                    if snap.vel.x.abs() > 50.0 {
-                        3 + f
-                    } else {
-                        9 + f
-                    },
-                    2,
-                )
-            }
-        } else if snap.vel.x.abs() > 12.0 {
-            (((*at * 14.0) as usize) % 8, 1)
-        } else {
-            *at = 0.0;
-            (0, 0)
-        };
+        // Apply exact Host body animation cell (idle/run/sprint/duck/ladder/wall/melee/special).
+        let (col, row) = (snap.body_col as usize, snap.body_row as usize);
         sprite.rect = Some(Rect::new(
             col as f32 * 32.0,
             row as f32 * 32.0,
@@ -813,11 +1096,18 @@ pub fn net_client_apply(
         let Some(ref snap) = sampled[slot] else {
             continue;
         };
-        tf.translation.x = snap.pos.x;
-        tf.translation.y = snap.pos.y + SPRITE_OFFSET_Y;
+        tf.translation.x = snap.pos.x + snap.gun_offset_x as f32;
+        tf.translation.y = snap.pos.y + SPRITE_OFFSET_Y + snap.gun_offset_y as f32;
         sprite.flip_x = snap.facing < 0;
+        let (gc, gr) = (snap.gun_col as usize, snap.gun_row as usize);
+        sprite.rect = Some(Rect::new(
+            gc as f32 * 32.0,
+            gr as f32 * 32.0,
+            (gc + 1) as f32 * 32.0,
+            (gr + 1) as f32 * 32.0,
+        ));
         if let Some(v) = vis.as_deref_mut() {
-            *v = if snap.dead {
+            *v = if snap.dead || snap.gun_hidden {
                 Visibility::Hidden
             } else {
                 Visibility::Inherited
@@ -850,6 +1140,68 @@ pub fn net_client_apply(
                 } else {
                     Visibility::Hidden
                 };
+            }
+        }
+        // Update pooled projectile visuals (`Bullet`, `Grenade`, `EnemyBullet`)
+        // using authentic transparent projectile / grenade sprites.
+        let bullet_img = doodad_sprites.as_deref().map(|d| d.bullet.clone());
+        let grenade_img = player_sprites
+            .as_deref()
+            .map(|p| p.grenade.clone())
+            .or_else(|| bullet_img.clone());
+        let pick_tex = |kind: u8| -> Option<Handle<Image>> {
+            if kind == PROJ_KIND_GRENADE {
+                grenade_img.clone()
+            } else {
+                bullet_img.clone()
+            }
+        };
+        let mut max_existing = 0usize;
+        for (tag, mut tf, mut sp, mut vis) in &mut set.p4() {
+            max_existing = max_existing.max(tag.0 + 1);
+            if let Some(pr) = ws.projectiles.get(tag.0) {
+                if let Some(tex) = pick_tex(pr.kind) {
+                    sp.image = tex;
+                }
+                sp.rect = (pr.kind != PROJ_KIND_GRENADE).then_some(Rect::new(0.0, 0.0, 16.0, 16.0));
+                tf.translation.x = pr.pos.x;
+                tf.translation.y = pr.pos.y;
+                tf.translation.z = Z_NET_PROJECTILE;
+                tf.rotation = Quat::from_rotation_z(pr.rot_mrad as f32 / 1000.0);
+                sp.flip_x = pr.flip_x;
+                sp.custom_size = Some(Vec2::new(pr.size_x as f32, pr.size_y as f32));
+                sp.color = Color::srgb(
+                    pr.color_rgb[0] as f32 / 255.0,
+                    pr.color_rgb[1] as f32 / 255.0,
+                    pr.color_rgb[2] as f32 / 255.0,
+                );
+                *vis = Visibility::Inherited;
+            } else {
+                *vis = Visibility::Hidden;
+            }
+        }
+        if ws.projectiles.len() > max_existing {
+            for (idx, pr) in ws.projectiles.iter().enumerate().skip(max_existing) {
+                if let Some(tex) = pick_tex(pr.kind) {
+                    commands.spawn((
+                        NetProjectileVisual(idx),
+                        Sprite {
+                            image: tex,
+                            rect: (pr.kind != PROJ_KIND_GRENADE)
+                                .then_some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                            color: Color::srgb(
+                                pr.color_rgb[0] as f32 / 255.0,
+                                pr.color_rgb[1] as f32 / 255.0,
+                                pr.color_rgb[2] as f32 / 255.0,
+                            ),
+                            flip_x: pr.flip_x,
+                            custom_size: Some(Vec2::new(pr.size_x as f32, pr.size_y as f32)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pr.pos.x, pr.pos.y, Z_NET_PROJECTILE)
+                            .with_rotation(Quat::from_rotation_z(pr.rot_mrad as f32 / 1000.0)),
+                    ));
+                }
             }
         }
         if let Some(vs) = versus.as_deref_mut()

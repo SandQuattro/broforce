@@ -10,6 +10,7 @@
 //!   applies Host terrain diffs & interpolated entity snapshots, and renders
 //!   the live HUD + fading `ChatSystem` overlay.
 
+pub mod events;
 pub mod protocol;
 pub mod sync;
 pub mod ui;
@@ -29,9 +30,12 @@ use platformer_core::net::{
 use crate::input::PlayerInput;
 
 #[cfg(test)]
-pub use protocol::EnemySnapshot;
+pub use protocol::{EnemySnapshot, NetSfxEvent, NetVfxEvent, ProjectileSnapshot};
 pub use protocol::{NetMsg, PlayerSnapshot, SceneStartMsg, WorldSnapshot};
-pub use sync::{net_apply_inputs, net_client_apply, net_host_broadcast, net_poll_and_dispatch};
+pub use sync::{
+    net_apply_inputs, net_capture_combat_events, net_client_apply, net_host_broadcast,
+    net_poll_and_dispatch,
+};
 pub use ui::{update_net_chat_hud, update_online_menu};
 
 /// Selectable gameplay mode when hosting an Online LAN/IP room.
@@ -124,7 +128,6 @@ pub struct NetSession {
     pub overlay_spawned: bool,
     pub chat_hud_spawned: bool,
     pub anim_time: f32,
-    pub client_anim_time: [f32; MAX_LOCAL_PLAYERS],
 }
 
 impl Default for NetSession {
@@ -156,7 +159,6 @@ impl Default for NetSession {
             overlay_spawned: false,
             chat_hud_spawned: false,
             anim_time: 0.0,
-            client_anim_time: [0.0; MAX_LOCAL_PLAYERS],
         }
     }
 }
