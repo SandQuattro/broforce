@@ -1,8 +1,9 @@
 //! Dynamic background music state machine ([`MusicState`], [`MusicTrack`]) and
 //! per-frame track switching / fade system ([`update_music`]).
 
-use bevy::audio::{AudioPlayer, AudioSink, AudioSinkPlayback, PlaybackSettings, Volume};
+use bevy::audio::AudioSink;
 use bevy::prelude::*;
+use platformer_core::sound::{MusicFade, replace_music_track, set_music_volume};
 
 use crate::beefy_satan::Satan;
 use crate::doodads::PureEvil;
@@ -64,12 +65,11 @@ pub struct MusicState {
     pub current: MusicTrack,
     /// The track of the last event of the level.
     ordered: Option<MusicTrack>,
-    /// How much of the volume is gone, and how fast it goes.
-    pub(super) hush: f32,
-    fade: f32,
+    /// Volume fade envelope (`hush` + `rate`).
+    pub(super) fade: MusicFade,
 }
 
-#[derive(Component)]
+#[derive(Component, Default)]
 pub struct MusicPlayer;
 
 /// Of the helicopter on the mission screen.
@@ -109,7 +109,7 @@ impl MusicState {
             (17, 14) => (Some(MusicTrack::Victory), 0.0, 0.0),
             (17, 16) => (Some(MusicTrack::MuscleTemplePulse), 1.0, -0.1),
             // `Sound.FadeInMusic`: `fadeSpeed = musicVolume`.
-            (11, _) => (self.ordered, self.hush, -1.0),
+            (11, _) => (self.ordered, self.fade.hush, -1.0),
             (12, _)
                 if has_satan
                     || has_fade_in
@@ -118,26 +118,27 @@ impl MusicState {
                     || is_desert
                     || self.ordered.is_some() =>
             {
-                (self.ordered, self.hush, 0.5)
+                (self.ordered, self.fade.hush, 0.5)
             }
             _ => return,
         };
-        (self.ordered, self.hush, self.fade) = (track, hush, fade);
+        self.ordered = track;
+        self.fade = MusicFade::new(hush, fade);
     }
 
     /// `Sound.FadeOutMusic`.
     pub fn fade_out(&mut self) {
-        self.fade = 0.5;
+        self.fade.fade_out(0.5);
     }
 
     #[cfg(test)]
     pub fn is_fading(&self) -> bool {
-        self.fade > 0.0
+        self.fade.is_fading_out()
     }
 
     #[cfg(test)]
     pub fn hush(&self) -> f32 {
-        self.hush
+        self.fade.hush
     }
 }
 
@@ -211,7 +212,7 @@ pub fn update_music(
     for cue in cues.read() {
         state.order(cue, has_satan, has_fade_in, is_alien, is_hell, is_desert);
     }
-    state.hush = (state.hush + state.fade * time.delta_secs()).clamp(0.0, 1.0);
+    state.fade.step(time.delta_secs());
     let shows = |wanted| screen.as_deref() == Some(&wanted);
     let on_menu = shows(GameScreen::MainMenu);
     // They bring their own music.
@@ -251,13 +252,10 @@ pub fn update_music(
     };
 
     if desired == MusicTrack::Victory && desired != state.current {
-        (state.hush, state.fade) = (0.0, 0.0);
+        state.fade.reset();
     }
-    let volume = Volume::Linear(track_base_vol(desired) * vol_scale * (1.0 - state.hush));
+    let volume = track_base_vol(desired) * vol_scale * state.fade.gain();
     if desired != state.current {
-        for (e, _) in &music_q {
-            commands.entity(e).try_despawn();
-        }
         state.current = desired;
         let clip = match desired {
             MusicTrack::Menu => Some(&bank.music_menu),
@@ -283,22 +281,9 @@ pub fn update_music(
             MusicTrack::DesertBoss => Some(&bank.music_desert_boss),
             MusicTrack::Silent | MusicTrack::None => None,
         };
-        let playback = match desired {
-            MusicTrack::Victory => PlaybackSettings::ONCE,
-            _ => PlaybackSettings::LOOP,
-        };
-        if let Some(clip) = clip {
-            commands.spawn((
-                AudioPlayer::new(clip.clone()),
-                playback.with_volume(volume),
-                MusicPlayer,
-            ));
-        }
-    } else if state.fade != 0.0 || settings.as_ref().is_some_and(|s| s.is_changed()) {
-        for (_, sink) in &mut music_q {
-            if let Some(mut s) = sink {
-                s.set_volume(volume);
-            }
-        }
+        let looped = desired != MusicTrack::Victory;
+        replace_music_track::<MusicPlayer>(&mut commands, &music_q, clip.cloned(), looped, volume);
+    } else if state.fade.is_active() || settings.as_ref().is_some_and(|s| s.is_changed()) {
+        set_music_volume(&mut music_q, volume);
     }
 }

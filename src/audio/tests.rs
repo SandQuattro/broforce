@@ -251,7 +251,7 @@ fn events_lead_the_music_of_satans_level() {
             app.update();
         }
         let music = app.world().resource::<MusicState>();
-        (music.current, (music.hush * 10.0).round() as i32)
+        (music.current, (music.fade.hush * 10.0).round() as i32)
     };
     use MusicTrack::*;
     // Other bosses have no tracks yet.
