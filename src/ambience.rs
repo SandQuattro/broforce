@@ -101,8 +101,12 @@ pub fn play_ambience(
     mut pause: Local<f32>,
 ) {
     let scale = settings.map_or(1.0, |settings| settings.volume_scale());
-    let on_menu =
-        screen.is_some_and(|screen| matches!(*screen, GameScreen::MainMenu | GameScreen::Join));
+    let on_menu = screen.is_some_and(|screen| {
+        matches!(
+            *screen,
+            GameScreen::MainMenu | GameScreen::Join | GameScreen::HeroSelect
+        )
+    });
     let wanted = weather.ambience.filter(|_| !on_menu);
     let dt = time.delta_secs();
     let mut first_volume = 0.0;

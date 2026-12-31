@@ -705,6 +705,101 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
     },
 ];
 
+/// Entry for a Versus Deathmatch / BroDown arena extracted from
+/// `DefaultDeathmatch` or `DefaultBrodown` in `levels.assetbundle`.
+#[derive(Debug, Clone, Copy)]
+pub struct VersusArena {
+    pub id: &'static str,
+    pub display_name: &'static str,
+    pub file: &'static str,
+}
+
+/// All 15 official `DefaultDeathmatch` PvP arenas from `/Applications/Broforce.app`.
+pub const VERSUS_ARENAS: &[VersusArena] = &[
+    VersusArena {
+        id: "dm_00",
+        display_name: "MELEE JUNGLE",
+        file: "levels/dm_00.full",
+    },
+    VersusArena {
+        id: "dm_01",
+        display_name: "BURNING JUNGLE",
+        file: "levels/dm_01.full",
+    },
+    VersusArena {
+        id: "dm_02",
+        display_name: "CRATES FOREST",
+        file: "levels/dm_02.full",
+    },
+    VersusArena {
+        id: "dm_03",
+        display_name: "MELEE AMERICA",
+        file: "levels/dm_03.full",
+    },
+    VersusArena {
+        id: "dm_04",
+        display_name: "FLAT JUNGLE",
+        file: "levels/dm_04.full",
+    },
+    VersusArena {
+        id: "dm_05",
+        display_name: "FLAT FOREST NIGHT",
+        file: "levels/dm_05.full",
+    },
+    VersusArena {
+        id: "dm_06",
+        display_name: "MELEE CITY 4",
+        file: "levels/dm_06.full",
+    },
+    VersusArena {
+        id: "dm_07",
+        display_name: "CRATES CAVE",
+        file: "levels/dm_07.full",
+    },
+    VersusArena {
+        id: "dm_08",
+        display_name: "MELEE FOREST",
+        file: "levels/dm_08.full",
+    },
+    VersusArena {
+        id: "dm_09",
+        display_name: "MELEE JUNGLE 2",
+        file: "levels/dm_09.full",
+    },
+    VersusArena {
+        id: "dm_10",
+        display_name: "MELEE CITY 8",
+        file: "levels/dm_10.full",
+    },
+    VersusArena {
+        id: "dm_11",
+        display_name: "ALIEN CAVE",
+        file: "levels/dm_11.full",
+    },
+    VersusArena {
+        id: "dm_12",
+        display_name: "MELEE FOREST NIGHT",
+        file: "levels/dm_12.full",
+    },
+    VersusArena {
+        id: "dm_13",
+        display_name: "BURNING BOMBARDMENT",
+        file: "levels/dm_13.full",
+    },
+    VersusArena {
+        id: "dm_14",
+        display_name: "ALIEN CAVE CHIMNEY",
+        file: "levels/dm_14.full",
+    },
+];
+
+/// Sudden-death tie-breaker arena from `DefaultBrodown` (`GameMode.BroDown`).
+pub const BRODOWN_ARENA: VersusArena = VersusArena {
+    id: "brodown_0",
+    display_name: "BRODOWN: BURNING ARENA",
+    file: "levels/brodown_0.full",
+};
+
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BiomeTheme {

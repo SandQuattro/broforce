@@ -27,7 +27,8 @@ use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::hud::{spawn_hud, spawn_player_hud};
 use crate::intro::spawn_intro_for_level;
 use crate::level::{
-    BiomeTheme, CampaignState, LevelData, LevelMeta, RestartPoint, load_mission_level,
+    BiomeTheme, CampaignState, LevelData, LevelMeta, RestartPoint, load_brodown_arena,
+    load_mission_level, load_versus_arena,
 };
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, spawn_background};
 use crate::player::{
@@ -284,6 +285,7 @@ pub struct RestartState<'w> {
     pub time_slow: ResMut<'w, crate::player::TimeSlow>,
     pub stats: ResMut<'w, crate::menu::MissionStats>,
     pub menu: ResMut<'w, crate::menu::MenuState>,
+    pub versus: Option<ResMut<'w, crate::versus::VersusState>>,
     pub distortion: ResMut<'w, crate::vfx::DistortionWaves>,
     pub explosions: ResMut<'w, Messages<crate::player::Explosion>>,
     pub enemy_explosions: Option<ResMut<'w, Messages<crate::player::EnemyExplosion>>>,
@@ -338,7 +340,19 @@ pub fn restart_level(
     };
     Reveal::spawn(&mut commands, cam_e);
     let root = local_assets_dir();
-    let mut level = load_mission_level(&root, assets.campaign.index);
+    let versus_kind = state
+        .versus
+        .as_deref()
+        .map_or(crate::versus::VersusKind::Off, |v| v.kind);
+    let is_versus = !matches!(versus_kind, crate::versus::VersusKind::Off);
+    let mut level = match versus_kind {
+        crate::versus::VersusKind::Deathmatch => {
+            let idx = state.versus.as_deref().map_or(0, |v| v.arena_index);
+            load_versus_arena(&root, idx)
+        }
+        crate::versus::VersusKind::BroDown => load_brodown_arena(&root),
+        crate::versus::VersusKind::Off => load_mission_level(&root, assets.campaign.index),
+    };
     let again = died && level.triggers == assets.level.triggers;
     // `Map.ClearSuperCheckpointStatus`, and a new count of failures.
     if !died {
@@ -390,7 +404,10 @@ pub fn restart_level(
         .iter()
         .filter_map(|&ht| crate::assets::hero_type_to_bro_id(ht as i32))
         .collect();
-    let next = if !forced.is_empty() {
+    let next = if is_versus {
+        let pick_id = state.versus.as_deref().map_or(0, |v| v.selected_bros[0]);
+        *crate::assets::bro_defs::by_id(pick_id).unwrap_or(&crate::assets::bro_defs::BROS[0])
+    } else if !forced.is_empty() {
         let cur = state.active.0.id;
         let pick_id =
             if std::mem::take(&mut state.menu.keep_bro_on_restart) && forced.contains(&cur) {
@@ -421,7 +438,17 @@ pub fn restart_level(
     state.active.0 = next;
     *assets.sprites = PlayerSprites::load(&root, &mut assets.images, &next);
     assets.hud_sprites.refresh(&root, &mut assets.images, &next);
-    state.lives.0 = 1;
+    let start_lives = state
+        .versus
+        .as_deref()
+        .filter(|v| v.is_active())
+        .map_or(1, crate::versus::VersusState::starting_lives);
+    let versus_participants = state
+        .versus
+        .as_deref()
+        .filter(|v| v.is_active())
+        .map(|v| v.participants);
+    state.lives.0 = start_lives as u32;
     state.pending.0 = None;
     state.pending.1 = false;
     if let Some(cp) = state.coop_pending.as_deref_mut() {
@@ -435,9 +462,10 @@ pub fn restart_level(
         let mut extras = Vec::new();
         for slot in 0..MAX_LOCAL_PLAYERS {
             let slot_u8 = slot as u8;
-            if r_mut.is_joined(slot_u8) {
+            let allowed = versus_participants.is_none_or(|p| p[slot]);
+            if r_mut.is_joined(slot_u8) && allowed {
                 r_mut.mark_alive(slot_u8);
-                r_mut.set_lives(slot_u8, 1);
+                r_mut.set_lives(slot_u8, start_lives);
                 if slot > 0 {
                     extras.push((slot_u8, r_mut.color(slot_u8)));
                 }
@@ -450,11 +478,13 @@ pub fn restart_level(
     state.cutscene_queue.0 = None;
     state.cutscene_state.active = false;
     state.cutscene_state.timer = 0.0;
+    let arena_spawns = assets.level.spawn_points();
     spawn_hud(
         &mut commands,
         cam_e,
         &assets.hud_sprites,
         starting_ammo(&next) as usize,
+        start_lives as usize,
     );
     spawn_background(&mut commands, &assets.bg, &assets.level, init_cam);
     spawn_terrain(
@@ -463,16 +493,34 @@ pub fn restart_level(
         &assets.grid,
         &assets.level,
     );
-    spawn_intro_for_level(
-        &mut commands,
-        &assets.terrain_art,
-        assets.extraction_sprites.as_deref(),
-        &assets.grid,
-        &assets.level,
-    );
-    spawn_player(&mut commands, &assets.sprites, &assets.level, &next);
+    if !is_versus {
+        spawn_intro_for_level(
+            &mut commands,
+            &assets.terrain_art,
+            assets.extraction_sprites.as_deref(),
+            &assets.grid,
+            &assets.level,
+        );
+        spawn_player(&mut commands, &assets.sprites, &assets.level, &next);
+    } else if versus_participants.is_none_or(|p| p[0]) {
+        spawn_player_for_slot(
+            &mut commands,
+            &assets.sprites,
+            &assets.level,
+            &next,
+            PlayerSlot::P1,
+            Some(arena_spawns[0]),
+            false,
+        );
+    }
     for (slot_u8, color) in joined_extra {
-        let def = if let Some(u) = state.unlocks.as_deref_mut() {
+        let def = if is_versus {
+            let pick_id = state
+                .versus
+                .as_deref()
+                .map_or(slot_u8 as usize, |v| v.selected_bros[slot_u8 as usize]);
+            *crate::assets::bro_defs::by_id(pick_id).unwrap_or(&crate::assets::bro_defs::BROS[0])
+        } else if let Some(u) = state.unlocks.as_deref_mut() {
             let avoid = state
                 .coop_art
                 .as_deref()
@@ -484,14 +532,15 @@ pub fn restart_level(
         };
         let slot_sprites = PlayerSprites::load_for_slot(&root, &mut assets.images, &def, slot_u8);
         let slot_hud = HudSprites::load(&root, &mut assets.images, &def);
+        let spawn_override = is_versus.then(|| arena_spawns[slot_u8 as usize % arena_spawns.len()]);
         spawn_player_for_slot(
             &mut commands,
             &slot_sprites,
             &assets.level,
             &def,
             PlayerSlot(slot_u8),
-            None,
-            true,
+            spawn_override,
+            !is_versus,
         );
         spawn_player_hud(
             &mut commands,
@@ -500,7 +549,7 @@ pub fn restart_level(
             PlayerSlot(slot_u8),
             color,
             starting_ammo(&def) as usize,
-            1,
+            start_lives as usize,
         );
         if let Some(art) = state.coop_art.as_deref_mut() {
             art.set_slot(slot_u8, def, slot_sprites, slot_hud);

@@ -136,30 +136,37 @@ pub(super) fn spawn_main_menu_ui(
             Sprite {
                 image: assets.white.clone(),
                 color: Color::srgba(0.0, 0.02, 0.08, 0.82),
-                custom_size: Some(Vec2::new(290.0, 108.0)),
+                custom_size: Some(Vec2::new(290.0, 114.0)),
                 ..default()
             },
-            Transform::from_xyz(0.0, -46.0, 706.0),
+            Transform::from_xyz(0.0, -45.0, 706.0),
             MenuOverlay,
         ));
-        spawn_menu_item(p, 0, "PLAY CAMPAIGN".into(), -6.0, state.selected == 0);
+        spawn_menu_item(p, 0, "PLAY CAMPAIGN".into(), -2.0, state.selected == 0);
         spawn_menu_item(
             p,
             1,
-            format!("MODE: < {} >", settings.mode.label()),
-            -22.0,
+            "VERSUS (DEATHMATCH)".into(),
+            -16.5,
             state.selected == 1,
         );
         spawn_menu_item(
             p,
             2,
-            format!("VOLUME: < {}% >", settings.volume_pct),
-            -38.0,
+            format!("MODE: < {} >", settings.mode.label()),
+            -31.0,
             state.selected == 2,
         );
-        spawn_menu_item(p, 3, "CONTROLS".into(), -54.0, state.selected == 3);
-        spawn_menu_item(p, 4, reset_label(state), -70.0, state.selected == 4);
-        spawn_menu_item(p, 5, "QUIT".into(), -86.0, state.selected == 5);
+        spawn_menu_item(
+            p,
+            3,
+            format!("VOLUME: < {}% >", settings.volume_pct),
+            -45.5,
+            state.selected == 3,
+        );
+        spawn_menu_item(p, 4, "CONTROLS".into(), -60.0, state.selected == 4);
+        spawn_menu_item(p, 5, reset_label(state), -74.5, state.selected == 5);
+        spawn_menu_item(p, 6, "QUIT".into(), -89.0, state.selected == 6);
 
         p.spawn((
             Text2d::new("ARROWS / WASD: SELECT   |   ENTER / Z / SPACE: CONFIRM"),

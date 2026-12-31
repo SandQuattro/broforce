@@ -11,7 +11,7 @@ mod parse;
 #[cfg(test)]
 mod tests;
 
-pub use catalog::{BiomeTheme, CAMPAIGN_MISSIONS, Territory};
+pub use catalog::{BRODOWN_ARENA, BiomeTheme, CAMPAIGN_MISSIONS, Territory, VERSUS_ARENAS};
 pub use parse::parse_level;
 
 use std::path::Path;
@@ -64,6 +64,21 @@ pub struct RestartPoint(pub Option<(i32, i32)>);
 pub fn load_mission_level(root: &Path, index: usize) -> LevelData {
     let mission = CAMPAIGN_MISSIONS[index % CAMPAIGN_MISSIONS.len()];
     let path = root.join(mission.file);
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
+}
+
+pub fn load_versus_arena(root: &Path, index: usize) -> LevelData {
+    let arena = VERSUS_ARENAS[index % VERSUS_ARENAS.len()];
+    let path = root.join(arena.file);
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
+}
+
+pub fn load_brodown_arena(root: &Path) -> LevelData {
+    let path = root.join(BRODOWN_ARENA.file);
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
     parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
@@ -552,6 +567,22 @@ impl LevelData {
         const SPAWN_POINT: u16 = 35;
         let point = self.doodads.iter().find(|d| d.dtype == SPAWN_POINT)?;
         Some(Vec2::new(point.x as f32, point.y as f32) * TILE)
+    }
+
+    /// All `Map.spawnPoints` (`DoodadType.SpawnPoint = 35`) in world feet coordinates.
+    pub fn spawn_points(&self) -> Vec<Vec2> {
+        const SPAWN_POINT: u16 = 35;
+        let pts: Vec<Vec2> = self
+            .doodads
+            .iter()
+            .filter(|d| d.dtype == SPAWN_POINT)
+            .map(|d| Vec2::new(d.x as f32, d.y as f32) * TILE)
+            .collect();
+        if pts.is_empty() {
+            vec![Vec2::new(self.spawn_tile.0 as f32, self.spawn_tile.1 as f32) * TILE]
+        } else {
+            pts
+        }
     }
 
     /// `Map.FindStartLocation`, or the spawn point if nobody brings the hero

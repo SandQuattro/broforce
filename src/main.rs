@@ -108,6 +108,7 @@ mod triggers;
 mod undead;
 mod undead_bomber;
 mod vehicles;
+mod versus;
 mod vfx;
 mod villagers;
 mod warlock;

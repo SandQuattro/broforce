@@ -12,7 +12,7 @@
 //! - Headless tests and offscreen capture runs (`BF_SCREENSHOT`, `BF_BRO`, etc.)
 //!   default straight to [`GameScreen::Playing`] unless `BF_MENU=1` or `BF_PAUSE=1`.
 
-mod join;
+pub(crate) mod join;
 mod systems;
 #[cfg(test)]
 mod tests;
@@ -33,13 +33,15 @@ use crate::flow::MissionFail;
 const WORLD_W: f32 = 454.0;
 const WORLD_H: f32 = 260.0;
 const SHADOW_TILE_W: f32 = 512.0;
-const MAIN_MENU_ITEMS: usize = 6;
+const MAIN_MENU_ITEMS: usize = 7;
 
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GameScreen {
     MainMenu,
-    /// Local 1–4 player co-op join lobby (`JoinScreen.cs`).
+    /// Local 1–4 player co-op / versus join lobby (`JoinScreen.cs`).
     Join,
+    /// Local 2–4 player Versus bro selection (`HeroSelectController.cs`).
+    HeroSelect,
     #[default]
     Playing,
     Paused,
@@ -60,6 +62,9 @@ pub fn initial_game_screen() -> GameScreen {
     if std::env::var_os("BF_JOIN").is_some() {
         return GameScreen::Join;
     }
+    if std::env::var_os("BF_HERO_SELECT").is_some() {
+        return GameScreen::HeroSelect;
+    }
     if std::env::var_os("BF_MENU").is_some() || std::env::var_os("BF_CONTROLS").is_some() {
         return GameScreen::MainMenu;
     }
@@ -70,6 +75,7 @@ pub fn initial_game_screen() -> GameScreen {
         "BF_SCREENSHOT",
         "BF_BRO",
         "BF_LEVEL",
+        "BF_VERSUS",
         "BF_CAM",
         "BF_BLAST",
         "BF_KILL_AT",

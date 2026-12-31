@@ -37,6 +37,7 @@ pub struct MenuGameRefs<'w> {
     seen_intros: Option<ResMut<'w, SeenIntros>>,
     journey: Option<ResMut<'w, Journey>>,
     lobby: Option<ResMut<'w, JoinLobbyState>>,
+    versus: Option<ResMut<'w, crate::versus::VersusState>>,
     sfx: Option<ResMut<'w, Messages<Sfx>>>,
 }
 
@@ -185,7 +186,11 @@ pub fn update_menu_and_pause(
         }
     } else {
         match *screen {
-            GameScreen::Join | GameScreen::Flight | GameScreen::Map | GameScreen::Credits => {}
+            GameScreen::Join
+            | GameScreen::HeroSelect
+            | GameScreen::Flight
+            | GameScreen::Map
+            | GameScreen::Credits => {}
             GameScreen::Playing => {
                 let blocked = refs.cutscene.as_deref().is_some_and(|c| c.active)
                     || refs.fail.as_deref().is_some_and(|f| f.active)
@@ -206,8 +211,8 @@ pub fn update_menu_and_pause(
                     state.selected = (state.selected + 1) % MAIN_MENU_ITEMS;
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 }
-                state.asks_to_reset &= state.selected == 4;
-                if state.selected == 1 && (left || right) {
+                state.asks_to_reset &= state.selected == 5;
+                if state.selected == 2 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.mode = if right {
                             gs.mode.next()
@@ -216,7 +221,7 @@ pub fn update_menu_and_pause(
                         };
                     }
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
-                } else if state.selected == 2 && (left || right) {
+                } else if state.selected == 3 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.adjust_volume(if right { 10 } else { -10 });
                     }
@@ -226,6 +231,9 @@ pub fn update_menu_and_pause(
                     match state.selected {
                         0 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
+                            if let Some(v) = refs.versus.as_deref_mut() {
+                                v.stop();
+                            }
                             if let Some(u) = refs.unlocks.as_deref_mut() {
                                 u.reset_ironbro();
                             }
@@ -235,20 +243,30 @@ pub fn update_menu_and_pause(
                             *screen = GameScreen::Join;
                         }
                         1 => {
+                            emit_sfx(&mut refs.sfx, Sfx::TargetLock);
+                            if let Some(v) = refs.versus.as_deref_mut() {
+                                v.start_session(0);
+                            }
+                            if let Some(lobby) = refs.lobby.as_deref_mut() {
+                                lobby.reset();
+                            }
+                            *screen = GameScreen::Join;
+                        }
+                        2 => {
                             if let Some(gs) = refs.settings.as_deref_mut() {
                                 gs.mode = gs.mode.next();
                             }
                             emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                         }
-                        2 => {}
-                        3 => {
+                        3 => {}
+                        4 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             state.prev_selected = state.selected;
                             state.controls_open = true;
                             state.rebinding = None;
                             state.selected = 0;
                         }
-                        4 => {
+                        5 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             if state.asks_to_reset {
                                 refs.reset_progress(&mut state);
@@ -306,6 +324,9 @@ pub fn update_menu_and_pause(
                             _ => {
                                 state.selected = 0;
                                 state.keep_bro_on_restart = true;
+                                if let Some(v) = refs.versus.as_deref_mut() {
+                                    v.stop();
+                                }
                                 if let Some(f) = refs.fail.as_deref_mut() {
                                     f.restart = true;
                                 }
@@ -324,6 +345,7 @@ pub fn update_menu_and_pause(
     let want = match (*screen, state.controls_open) {
         (
             GameScreen::Join
+            | GameScreen::HeroSelect
             | GameScreen::Playing
             | GameScreen::Flight
             | GameScreen::Map
@@ -389,12 +411,13 @@ pub fn update_menu_and_pause(
                         control_row_label(i, cur_settings, state.rebinding)
                     }
                     (SpawnedMenu::Main, 0) => "PLAY CAMPAIGN".to_string(),
-                    (SpawnedMenu::Main, 1) => format!("MODE: < {} >", cur_settings.mode.label()),
-                    (SpawnedMenu::Main, 2) => {
+                    (SpawnedMenu::Main, 1) => "VERSUS (DEATHMATCH)".to_string(),
+                    (SpawnedMenu::Main, 2) => format!("MODE: < {} >", cur_settings.mode.label()),
+                    (SpawnedMenu::Main, 3) => {
                         format!("VOLUME: < {}% >", cur_settings.volume_pct)
                     }
-                    (SpawnedMenu::Main, 3) => "CONTROLS".to_string(),
-                    (SpawnedMenu::Main, 4) => reset_label(&state),
+                    (SpawnedMenu::Main, 4) => "CONTROLS".to_string(),
+                    (SpawnedMenu::Main, 5) => reset_label(&state),
                     (SpawnedMenu::Main, _) => "QUIT".to_string(),
                     (SpawnedMenu::Paused, 0) => "RESUME".to_string(),
                     (SpawnedMenu::Paused, 1) => {

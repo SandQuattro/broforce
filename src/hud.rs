@@ -201,6 +201,7 @@ pub fn spawn_hud(
     camera: Entity,
     sprites: &HudSprites,
     special_ammo: usize,
+    lives: usize,
 ) {
     let root = spawn_player_hud(
         commands,
@@ -209,7 +210,7 @@ pub fn spawn_hud(
         PlayerSlot::P1,
         Color::srgba(0.0, 0.5, 1.0, 1.0),
         special_ammo,
-        1,
+        lives,
     );
     commands.entity(root).with_children(|parent| {
         let picture = |image: &Handle<Image>| Sprite {
