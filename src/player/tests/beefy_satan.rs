@@ -591,8 +591,8 @@ fn gauge(app: &mut App) -> Option<(f32, f32)> {
     for (gauge, sprite) in world.query::<(&HealthGauge, &Sprite)>().iter(world) {
         let width = sprite.custom_size.unwrap().x;
         match gauge {
-            HealthGauge::Red => widths.0 = width,
-            HealthGauge::White => widths.1 = width,
+            HealthGauge::Fill => widths.0 = width,
+            HealthGauge::Trail => widths.1 = width,
         }
     }
     shown.then_some(widths)
