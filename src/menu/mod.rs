@@ -61,7 +61,7 @@ pub fn initial_game_screen() -> GameScreen {
     if std::env::var_os("BF_MAP").is_some() {
         return GameScreen::Map;
     }
-    if std::env::var_os("BF_ONLINE").is_some() {
+    if std::env::var_os("BF_ONLINE").is_some() || std::env::var_os("BF_NET_JOIN").is_some() {
         return GameScreen::Online;
     }
     if std::env::var_os("BF_JOIN").is_some() {
@@ -85,7 +85,6 @@ pub fn initial_game_screen() -> GameScreen {
         "BF_VERSUS",
         "BF_RACE",
         "BF_NET_HOST",
-        "BF_NET_JOIN",
         "BF_CAM",
         "BF_BLAST",
         "BF_KILL_AT",

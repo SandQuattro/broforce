@@ -27,7 +27,7 @@ use super::protocol::{
     encode_terrain_grid_rle,
 };
 
-const SNAPSHOT_INTERVAL: f32 = 1.0 / 30.0;
+const SNAPSHOT_INTERVAL: f32 = 1.0 / 60.0;
 const INPUT_INTERVAL: f32 = 1.0 / 60.0;
 
 fn encode_screen(s: GameScreen) -> u8 {
@@ -231,6 +231,7 @@ pub fn net_poll_and_dispatch(
                         for buf in &mut net.player_interps {
                             buf.clear();
                         }
+                        net.host_clock_offset = None;
                         net.latest_world = None;
                         *campaign_kind = decode_campaign_kind(scene.campaign_kind);
                         let v_kind = decode_versus_kind(scene.versus_kind);
@@ -268,6 +269,18 @@ pub fn net_poll_and_dispatch(
                     }
                     NetMsg::WorldSnapshot(ws) if net.is_client() => {
                         let ts = ws.timestamp;
+                        let measured = ts - now;
+                        match net.host_clock_offset {
+                            Some(off) if (measured - off).abs() <= 0.35 => {
+                                net.host_clock_offset = Some(off + (measured - off) * 0.05);
+                            }
+                            _ => {
+                                net.host_clock_offset = Some(measured);
+                                for buf in &mut net.player_interps {
+                                    buf.clear();
+                                }
+                            }
+                        }
                         for p in &ws.players {
                             if (p.slot as usize) < MAX_LOCAL_PLAYERS {
                                 net.player_interps[p.slot as usize].push(ts, p.clone());
@@ -430,12 +443,50 @@ pub fn net_apply_inputs(
             }
         }
     } else if net.is_client() {
+        // Latch edge-triggered presses across frames so high-refresh displays
+        // (e.g. 120 Hz ProMotion) never drop a jump/fire/special/melee press.
+        let p = &mut net.pending_client_input;
+        p.move_x = local_input.move_x;
+        p.move_y = local_input.move_y;
+        p.jump_held = local_input.jump_held;
+        p.fire_held = local_input.fire_held;
+        p.special_held = local_input.special_held;
+        p.melee_held = local_input.melee_held;
+        p.dash_held = local_input.dash_held;
+        p.flex_held = local_input.flex_held;
+        p.jump_just_pressed |= local_input.jump_just_pressed;
+        p.jump_button_just_pressed |= local_input.jump_button_just_pressed;
+        p.fire_just_pressed |= local_input.fire_just_pressed;
+        p.respawn_just_pressed |= local_input.respawn_just_pressed;
+        p.cycle_bro_just_pressed |= local_input.cycle_bro_just_pressed;
+        p.special_just_pressed |= local_input.special_just_pressed;
+        p.melee_just_pressed |= local_input.melee_just_pressed;
+        p.flex_just_pressed |= local_input.flex_just_pressed;
+
+        let has_edge = p.jump_just_pressed
+            || p.jump_button_just_pressed
+            || p.fire_just_pressed
+            || p.respawn_just_pressed
+            || p.cycle_bro_just_pressed
+            || p.special_just_pressed
+            || p.melee_just_pressed
+            || p.flex_just_pressed;
         net.input_accum += time.delta_secs().clamp(0.0, 0.05);
-        if net.input_accum >= INPUT_INTERVAL {
+        if has_edge || net.input_accum >= INPUT_INTERVAL {
             net.input_accum = 0.0;
+            let to_send = net.pending_client_input;
+            let p = &mut net.pending_client_input;
+            p.jump_just_pressed = false;
+            p.jump_button_just_pressed = false;
+            p.fire_just_pressed = false;
+            p.respawn_just_pressed = false;
+            p.cycle_bro_just_pressed = false;
+            p.special_just_pressed = false;
+            p.melee_just_pressed = false;
+            p.flex_just_pressed = false;
             let bytes = NetMsg::ClientInput {
                 slot: net.local_slot,
-                input: *local_input,
+                input: to_send,
             }
             .encode();
             if let Some(ref mut peer) = net.peer {
@@ -629,6 +680,7 @@ pub fn net_host_broadcast(
 /// and Versus scores.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn net_client_apply(
+    time: Res<Time>,
     mut net: ResMut<NetSession>,
     mut roster: Option<ResMut<CoopRoster>>,
     mut versus: Option<ResMut<VersusState>>,
@@ -667,10 +719,11 @@ pub fn net_client_apply(
     if !net.is_client() {
         return;
     }
-    let now = net.clock;
+    let dt = time.delta_secs().clamp(0.0, 0.05);
+    let sample_now = net.clock + net.host_clock_offset.unwrap_or(0.0);
     let mut sampled: [Option<PlayerSnapshot>; MAX_LOCAL_PLAYERS] = Default::default();
     for (slot, s) in sampled.iter_mut().enumerate() {
-        *s = net.player_interps[slot].sample(now);
+        *s = net.player_interps[slot].sample(sample_now);
     }
 
     for (slot_opt, mut player, mut tf, mut sprite, mut vis, mut intro, mut life) in &mut set.p1() {
@@ -685,6 +738,35 @@ pub fn net_client_apply(
         player.grounded = snap.grounded;
         player.special_ammo = snap.special_ammo;
         sprite.flip_x = snap.facing < 0;
+        // Drive native 60 FPS run/air/idle animation on replicated bros.
+        let at = &mut net.client_anim_time[slot];
+        *at += dt;
+        let (col, row) = if !snap.grounded {
+            let f = (*at * 12.0) as usize % 3;
+            if snap.vel.y > 20.0 {
+                (if snap.vel.x.abs() > 50.0 { f } else { 6 + f }, 2)
+            } else {
+                (
+                    if snap.vel.x.abs() > 50.0 {
+                        3 + f
+                    } else {
+                        9 + f
+                    },
+                    2,
+                )
+            }
+        } else if snap.vel.x.abs() > 12.0 {
+            (((*at * 14.0) as usize) % 8, 1)
+        } else {
+            *at = 0.0;
+            (0, 0)
+        };
+        sprite.rect = Some(Rect::new(
+            col as f32 * 32.0,
+            row as f32 * 32.0,
+            (col + 1) as f32 * 32.0,
+            (row + 1) as f32 * 32.0,
+        ));
         if let Some(i) = intro.as_deref_mut() {
             i.pending = false;
         }
@@ -744,14 +826,22 @@ pub fn net_client_apply(
     }
 
     if let Some(ref ws) = net.latest_world {
+        let cam_alpha = 1.0 - (-18.0 * dt).exp();
+        let enemy_alpha = 1.0 - (-22.0 * dt).exp();
         if let Ok(mut cam) = set.p0().single_mut() {
-            cam.translation.x = cam.translation.x.lerp(ws.cam_pos.x, 0.35);
-            cam.translation.y = cam.translation.y.lerp(ws.cam_pos.y, 0.35);
+            let dist = cam.translation.truncate().distance(ws.cam_pos);
+            if dist > 200.0 {
+                cam.translation.x = ws.cam_pos.x;
+                cam.translation.y = ws.cam_pos.y;
+            } else {
+                cam.translation.x = cam.translation.x.lerp(ws.cam_pos.x, cam_alpha);
+                cam.translation.y = cam.translation.y.lerp(ws.cam_pos.y, cam_alpha);
+            }
         }
         for (idx, (mut mook, mut tf, mut sprite, mut vis)) in set.p3().iter_mut().enumerate() {
             if let Some(es) = ws.enemies.iter().find(|e| e.index as usize == idx) {
-                tf.translation.x = tf.translation.x.lerp(es.pos.x, 0.45);
-                tf.translation.y = tf.translation.y.lerp(es.pos.y, 0.45);
+                tf.translation.x = tf.translation.x.lerp(es.pos.x, enemy_alpha);
+                tf.translation.y = tf.translation.y.lerp(es.pos.y, enemy_alpha);
                 mook.facing = if es.facing < 0 { -1.0 } else { 1.0 };
                 mook.alive = es.alive;
                 sprite.flip_x = es.facing < 0;

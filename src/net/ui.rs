@@ -727,14 +727,22 @@ pub fn update_net_chat_hud(
     for (vis, mut text, mut color) in &mut visuals {
         match *vis {
             ChatHudVisual::Badge => {
-                text.0 = badge.clone();
-                color.0 = badge_col;
+                if text.0 != badge {
+                    text.0 = badge.clone();
+                }
+                if color.0 != badge_col {
+                    color.0 = badge_col;
+                }
             }
             ChatHudVisual::Lines => {
-                text.0 = lines.clone();
+                if text.0 != lines {
+                    text.0 = lines.clone();
+                }
             }
             ChatHudVisual::Input => {
-                text.0 = input_line.clone();
+                if text.0 != input_line {
+                    text.0 = input_line.clone();
+                }
             }
         }
     }
