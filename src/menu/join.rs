@@ -283,6 +283,16 @@ fn spawn_join_ui(
                     "VERSUS DEATHMATCH"
                 }
                 crate::versus::VersusKind::Off
+                    if campaign_kind == crate::level::CampaignKind::Arcade && ironbro =>
+                {
+                    "ARCADE MODE (IRONBRO)"
+                }
+                crate::versus::VersusKind::Off
+                    if campaign_kind == crate::level::CampaignKind::Arcade =>
+                {
+                    "ARCADE MODE"
+                }
+                crate::versus::VersusKind::Off
                     if campaign_kind == crate::level::CampaignKind::BossRush && ironbro =>
                 {
                     "BOSS RUSH (IRONBRO)"
@@ -603,7 +613,7 @@ pub fn update_join_screen(
             }
             if is_versus {
                 *screen = GameScreen::HeroSelect;
-            } else if camp_kind == crate::level::CampaignKind::BossRush {
+            } else if camp_kind != crate::level::CampaignKind::WorldMap {
                 if let Some(f) = fail.as_deref_mut() {
                     f.restart = true;
                 }

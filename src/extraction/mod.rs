@@ -319,6 +319,11 @@ impl ExtractionMenu<'_> {
             .filter(|&k| k != crate::level::CampaignKind::WorldMap)
         {
             if camp.index + 1 >= kind.mission_count() {
+                if kind == crate::level::CampaignKind::Arcade
+                    && let Some(prog) = self.progress.as_deref_mut()
+                {
+                    prog.set_arcade_level(0);
+                }
                 if let Some(ck) = self.campaign_kind.as_deref_mut() {
                     *ck = crate::level::CampaignKind::WorldMap;
                 }
@@ -331,6 +336,17 @@ impl ExtractionMenu<'_> {
                 return;
             }
             camp.index += 1;
+            if kind == crate::level::CampaignKind::Arcade {
+                if let Some(prog) = self.progress.as_deref_mut() {
+                    prog.set_arcade_level(camp.index);
+                }
+                if crate::level::arcade_has_flight_before(camp.index)
+                    && let Some(flight) = self.flight.as_deref_mut()
+                {
+                    flight.is_due = true;
+                    return;
+                }
+            }
             fail.restart = true;
             return;
         }

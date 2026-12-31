@@ -888,6 +888,38 @@ pub const BOSS_RUSH_MISSIONS: &[VersusArena] = &[
     },
 ];
 
+/// Total stages in the classic linear Arcade campaign (`VIETNAM`, `0..=63`).
+pub const ARCADE_LEVEL_COUNT: usize = 64;
+
+/// Relative path under `assets/local/` for an Arcade (`VIETNAM`) stage.
+pub fn arcade_level_file(index: usize) -> String {
+    format!(
+        "levels/arcade/arcade_{:02}.full",
+        index % ARCADE_LEVEL_COUNT
+    )
+}
+
+/// Authentic helicopter biome-transition flights in Arcade mode
+/// (`GameModeController.cs:903-938`: `11 -> City`, `16 -> BurningJungle`,
+/// `19 -> Vietnam`, `23 -> Forest`, `30 -> Vietnam`, `50 -> Hell`).
+pub fn arcade_has_flight_before(next_index: usize) -> bool {
+    matches!(next_index, 11 | 16 | 19 | 23 | 30 | 50)
+}
+
+/// Maps an Arcade (`VIETNAM`) stage index to the matching biome/sky [`Territory`]
+/// for helicopter flights (`GameModeController.cs:903-938`).
+pub fn arcade_territory(index: usize) -> Territory {
+    match index % ARCADE_LEVEL_COUNT {
+        0..=10 => Territory::Vietnam,
+        11..=15 => Territory::HongKong,
+        16..=18 => Territory::India,
+        19..=22 => Territory::Vietnam,
+        23..=29 => Territory::Kazakhstan,
+        30..=49 => Territory::Vietnam,
+        _ => Territory::America,
+    }
+}
+
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BiomeTheme {

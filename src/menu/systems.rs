@@ -213,8 +213,8 @@ pub fn update_menu_and_pause(
                     state.selected = (state.selected + 1) % MAIN_MENU_ITEMS;
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 }
-                state.asks_to_reset &= state.selected == 7;
-                if state.selected == 4 && (left || right) {
+                state.asks_to_reset &= state.selected == 8;
+                if state.selected == 5 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.mode = if right {
                             gs.mode.next()
@@ -223,7 +223,7 @@ pub fn update_menu_and_pause(
                         };
                     }
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
-                } else if state.selected == 5 && (left || right) {
+                } else if state.selected == 6 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.adjust_volume(if right { 10 } else { -10 });
                     }
@@ -253,6 +253,32 @@ pub fn update_menu_and_pause(
                                 v.stop();
                             }
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
+                                *ck = crate::level::CampaignKind::Arcade;
+                            }
+                            let resume = refs.progress.as_deref().map_or(0, |p| {
+                                p.arcade_level
+                                    .min(crate::level::ARCADE_LEVEL_COUNT.saturating_sub(1))
+                            });
+                            if let Some(c) = refs.campaign.as_deref_mut() {
+                                c.index = resume;
+                            }
+                            if let Some(j) = refs.journey.as_deref_mut() {
+                                *j = Journey::default();
+                            }
+                            if let Some(u) = refs.unlocks.as_deref_mut() {
+                                u.reset_ironbro();
+                            }
+                            if let Some(lobby) = refs.lobby.as_deref_mut() {
+                                lobby.reset();
+                            }
+                            *screen = GameScreen::Join;
+                        }
+                        2 => {
+                            emit_sfx(&mut refs.sfx, Sfx::TargetLock);
+                            if let Some(v) = refs.versus.as_deref_mut() {
+                                v.stop();
+                            }
+                            if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::BossRush;
                             }
                             if let Some(c) = refs.campaign.as_deref_mut() {
@@ -269,7 +295,7 @@ pub fn update_menu_and_pause(
                             }
                             *screen = GameScreen::Join;
                         }
-                        2 => {
+                        3 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::WorldMap;
@@ -282,7 +308,7 @@ pub fn update_menu_and_pause(
                             }
                             *screen = GameScreen::Join;
                         }
-                        3 => {
+                        4 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::WorldMap;
@@ -295,21 +321,21 @@ pub fn update_menu_and_pause(
                             }
                             *screen = GameScreen::Join;
                         }
-                        4 => {
+                        5 => {
                             if let Some(gs) = refs.settings.as_deref_mut() {
                                 gs.mode = gs.mode.next();
                             }
                             emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                         }
-                        5 => {}
-                        6 => {
+                        6 => {}
+                        7 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             state.prev_selected = state.selected;
                             state.controls_open = true;
                             state.rebinding = None;
                             state.selected = 0;
                         }
-                        7 => {
+                        8 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             if state.asks_to_reset {
                                 refs.reset_progress(&mut state);
@@ -457,15 +483,27 @@ pub fn update_menu_and_pause(
                         control_row_label(i, cur_settings, state.rebinding)
                     }
                     (SpawnedMenu::Main, 0) => "PLAY CAMPAIGN".to_string(),
-                    (SpawnedMenu::Main, 1) => "BOSS RUSH".to_string(),
-                    (SpawnedMenu::Main, 2) => "VERSUS (DEATHMATCH)".to_string(),
-                    (SpawnedMenu::Main, 3) => "VERSUS (RACE)".to_string(),
-                    (SpawnedMenu::Main, 4) => format!("MODE: < {} >", cur_settings.mode.label()),
-                    (SpawnedMenu::Main, 5) => {
+                    (SpawnedMenu::Main, 1) => {
+                        let lvl = refs.progress.as_deref().map_or(0, |p| p.arcade_level);
+                        if lvl > 0 && lvl < crate::level::ARCADE_LEVEL_COUNT {
+                            format!(
+                                "ARCADE MODE ({}/{})",
+                                lvl + 1,
+                                crate::level::ARCADE_LEVEL_COUNT
+                            )
+                        } else {
+                            "ARCADE MODE".to_string()
+                        }
+                    }
+                    (SpawnedMenu::Main, 2) => "BOSS RUSH".to_string(),
+                    (SpawnedMenu::Main, 3) => "VERSUS (DEATHMATCH)".to_string(),
+                    (SpawnedMenu::Main, 4) => "VERSUS (RACE)".to_string(),
+                    (SpawnedMenu::Main, 5) => format!("MODE: < {} >", cur_settings.mode.label()),
+                    (SpawnedMenu::Main, 6) => {
                         format!("VOLUME: < {}% >", cur_settings.volume_pct)
                     }
-                    (SpawnedMenu::Main, 6) => "CONTROLS".to_string(),
-                    (SpawnedMenu::Main, 7) => reset_label(&state),
+                    (SpawnedMenu::Main, 7) => "CONTROLS".to_string(),
+                    (SpawnedMenu::Main, 8) => reset_label(&state),
                     (SpawnedMenu::Main, _) => "QUIT".to_string(),
                     (SpawnedMenu::Paused, 0) => "RESUME".to_string(),
                     (SpawnedMenu::Paused, 1) => {

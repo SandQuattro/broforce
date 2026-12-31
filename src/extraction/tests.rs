@@ -447,3 +447,100 @@ fn join_screen_routes_boss_rush_straight_to_playing_without_world_map() {
     assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Playing);
     assert!(app.world().resource::<MissionFail>().restart);
 }
+
+#[test]
+fn all_sixty_four_arcade_levels_load_cleanly() {
+    let root = crate::assets::local_assets_dir();
+    assert_eq!(crate::level::ARCADE_LEVEL_COUNT, 64);
+    for idx in 0..crate::level::ARCADE_LEVEL_COUNT {
+        let lvl = crate::level::load_arcade_level(&root, idx);
+        assert!(
+            lvl.width >= 40 && lvl.height >= 24,
+            "Arcade stage {idx} invalid size: {}x{}",
+            lvl.width,
+            lvl.height
+        );
+    }
+}
+
+#[test]
+fn arcade_persists_progress_triggers_biome_flights_and_rolls_credits_after_mega_satan() {
+    use crate::credits::Credits;
+    use crate::level::{ARCADE_LEVEL_COUNT, CampaignKind, CampaignState, Territory};
+
+    let step = |start_idx: usize| {
+        let mut app = App::new();
+        let mut time = Time::<()>::default();
+        time.advance_by(Duration::from_secs_f32(0.016));
+        app.insert_resource(time);
+        app.insert_resource(MissionFail::default());
+        app.insert_resource(PlayerInput {
+            fire_just_pressed: true,
+            ..default()
+        });
+        app.insert_resource(ExtractionState {
+            phase: ExtractionPhase::Won,
+            timer: VICTORY_SKIP_DELAY + 0.5,
+            overlay_spawned: false,
+            ..default()
+        });
+        app.insert_resource(CampaignProgress::default());
+        app.insert_resource(CampaignState { index: start_idx });
+        app.insert_resource(CampaignKind::Arcade);
+        app.insert_resource(crate::menu::MenuState::default());
+        app.insert_resource(crate::menu::GameScreen::Playing);
+        app.insert_resource(Flight::default());
+        app.insert_resource(Credits::default());
+        app.insert_resource(Journey::default());
+        app.add_message::<crate::audio::Sfx>();
+        app.add_systems(Update, update_extraction);
+        app.update();
+        app
+    };
+
+    // Normal intra-chapter advance (0 -> 1): restarts directly, saves arcade_level = 1, no flight.
+    let app0 = step(0);
+    assert_eq!(app0.world().resource::<CampaignState>().index, 1);
+    assert_eq!(app0.world().resource::<CampaignProgress>().arcade_level, 1);
+    assert!(app0.world().resource::<MissionFail>().restart);
+    assert!(!app0.world().resource::<Flight>().is_due);
+    assert!(
+        app0.world()
+            .resource::<CampaignProgress>()
+            .completed_missions
+            .is_empty()
+    );
+
+    // Biome transition (10 -> 11, Jungle -> City): triggers authentic MissionScreenCity flight!
+    let app10 = step(10);
+    assert_eq!(app10.world().resource::<CampaignState>().index, 11);
+    assert_eq!(
+        app10.world().resource::<CampaignProgress>().arcade_level,
+        11
+    );
+    assert!(app10.world().resource::<Flight>().is_due);
+    assert_eq!(
+        app10
+            .world()
+            .resource::<CampaignState>()
+            .territory_for(CampaignKind::Arcade),
+        Territory::HongKong
+    );
+
+    // Final stage (63, Mega Satan): rolls Credits and resets arcade_level to 0!
+    let app63 = step(ARCADE_LEVEL_COUNT - 1);
+    assert!(app63.world().resource::<Credits>().is_due);
+    assert_eq!(app63.world().resource::<CampaignProgress>().arcade_level, 0);
+    assert_eq!(
+        *app63.world().resource::<CampaignKind>(),
+        CampaignKind::WorldMap
+    );
+
+    // Verify SaveData JSON round-trips `arcade_level`.
+    let save = crate::save::SaveData {
+        arcade_level: 17,
+        ..Default::default()
+    };
+    let parsed = crate::save::SaveData::from_json_value(&save.to_json_value()).unwrap();
+    assert_eq!(parsed.arcade_level, 17);
+}

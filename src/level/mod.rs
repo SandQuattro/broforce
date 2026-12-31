@@ -12,8 +12,9 @@ mod parse;
 mod tests;
 
 pub use catalog::{
-    BOSS_RUSH_MISSIONS, BRODOWN_ARENA, BiomeTheme, CAMPAIGN_MISSIONS, RACE_COURSES, Territory,
-    VERSUS_ARENAS,
+    ARCADE_LEVEL_COUNT, BOSS_RUSH_MISSIONS, BRODOWN_ARENA, BiomeTheme, CAMPAIGN_MISSIONS,
+    RACE_COURSES, Territory, VERSUS_ARENAS, arcade_has_flight_before, arcade_level_file,
+    arcade_territory,
 };
 pub use parse::parse_level;
 
@@ -26,11 +27,12 @@ use crate::bombardment::Bomb;
 use crate::parallax::{TILE, VIEW_HALF_WIDTH};
 use crate::scenes::{Call, Order};
 
-/// Active single-player / co-op campaign playlist (`WorldMap` vs `BossRush`).
+/// Active single-player / co-op campaign playlist (`WorldMap`, `Arcade`, `BossRush`).
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CampaignKind {
     #[default]
     WorldMap,
+    Arcade,
     BossRush,
 }
 
@@ -38,6 +40,7 @@ impl CampaignKind {
     pub fn mission_count(self) -> usize {
         match self {
             Self::WorldMap => CAMPAIGN_MISSIONS.len(),
+            Self::Arcade => ARCADE_LEVEL_COUNT,
             Self::BossRush => BOSS_RUSH_MISSIONS.len(),
         }
     }
@@ -54,22 +57,39 @@ impl CampaignState {
         CAMPAIGN_MISSIONS[self.index % CAMPAIGN_MISSIONS.len()].territory
     }
 
+    pub fn territory_for(self, kind: CampaignKind) -> Territory {
+        match kind {
+            CampaignKind::Arcade => arcade_territory(self.index),
+            CampaignKind::WorldMap | CampaignKind::BossRush => self.territory(),
+        }
+    }
+
     pub fn advance(&mut self) {
         self.index = (self.index + 1) % CAMPAIGN_MISSIONS.len();
     }
 }
 
-/// Startup [`CampaignKind`] from `BF_BOSS_RUSH` (defaults to `WorldMap`).
+/// Startup [`CampaignKind`] from `BF_ARCADE` / `BF_BOSS_RUSH` (defaults to `WorldMap`).
 pub fn initial_campaign_kind() -> CampaignKind {
-    if std::env::var_os("BF_BOSS_RUSH").is_some() {
+    if std::env::var_os("BF_ARCADE").is_some() {
+        CampaignKind::Arcade
+    } else if std::env::var_os("BF_BOSS_RUSH").is_some() {
         CampaignKind::BossRush
     } else {
         CampaignKind::WorldMap
     }
 }
 
-/// Startup mission index from `BF_BOSS_RUSH` or `BF_LEVEL`.
+/// Startup mission index from `BF_ARCADE`, `BF_BOSS_RUSH`, or `BF_LEVEL`.
 pub fn initial_campaign_state() -> CampaignState {
+    if let Ok(v) = std::env::var("BF_ARCADE") {
+        let idx = v
+            .trim()
+            .parse::<usize>()
+            .map(|n| n % ARCADE_LEVEL_COUNT)
+            .unwrap_or(0);
+        return CampaignState { index: idx };
+    }
     if let Ok(v) = std::env::var("BF_BOSS_RUSH") {
         let low = v.trim().to_ascii_lowercase();
         let idx = low
@@ -143,9 +163,17 @@ pub fn load_boss_rush_level(root: &Path, index: usize) -> LevelData {
     parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
 }
 
+pub fn load_arcade_level(root: &Path, index: usize) -> LevelData {
+    let path = root.join(arcade_level_file(index));
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
+}
+
 pub fn load_campaign_level(root: &Path, kind: CampaignKind, index: usize) -> LevelData {
     match kind {
         CampaignKind::WorldMap => load_mission_level(root, index),
+        CampaignKind::Arcade => load_arcade_level(root, index),
         CampaignKind::BossRush => load_boss_rush_level(root, index),
     }
 }
