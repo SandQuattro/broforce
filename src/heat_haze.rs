@@ -1,74 +1,25 @@
-//! Shimmering air over a fire: the prefabs `hazeMesh1` to `hazeMesh4` with the
-//! shader `Custom/HeatHaze`. Its camera draws after the whole world, so the haze
-//! bends everything behind it.
+//! Shimmering air over a fire: the prefabs `hazeMesh1` to `hazeMesh4` built on
+//! [`platformer_core::heat_haze`].
 
 use bevy::asset::RenderAssetUsages;
-use bevy::core_pipeline::FullscreenShader;
-use bevy::core_pipeline::fullscreen_material::fullscreen_material_system;
-use bevy::core_pipeline::schedule::{Core2d, Core2dSystems};
-use bevy::core_pipeline::tonemapping::tonemapping;
 use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::prelude::*;
-use bevy::render::extract_component::{
-    ComponentUniforms, DynamicUniformIndex, ExtractComponent, ExtractComponentPlugin,
-    UniformComponentPlugin,
-};
-use bevy::render::extract_resource::{ExtractResource, ExtractResourcePlugin};
-use bevy::render::render_asset::RenderAssets;
-use bevy::render::render_resource::binding_types::{sampler, texture_2d, uniform_buffer};
-use bevy::render::render_resource::*;
-use bevy::render::renderer::{RenderContext, RenderDevice, ViewQuery};
-use bevy::render::texture::GpuImage;
-use bevy::render::view::ViewTarget;
-use bevy::render::{RenderApp, RenderStartup};
-
+use bevy::render::render_resource::TextureFormat;
+pub use platformer_core::heat_haze::{Haze, HeatHaze};
+use platformer_core::heat_haze::{HeatHazeNoise, HeatHazeRenderPlugin, build_heat_haze};
 use platformer_core::remote_assets::AssetState;
 
 use crate::assets::{LoadGameArt, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::parallax::ParallaxCamera;
-use crate::vfx::{DistortionUniform, picture_half};
+use crate::vfx::picture_half;
 
-/// As many are on the screen at once.
-const SLOTS: usize = 8;
-
-#[derive(Component, Clone, Copy)]
-pub struct Haze {
-    half: Vec2,
-    /// `_BumpAmt`: the farthest shift, as a part of the picture.
-    strength: f32,
-    /// The upper edge of the even part of the mesh; its middle is at 0 and its
-    /// top at 1.
-    even_to: f32,
-}
-
-impl Haze {
-    pub const ALL: [Self; 4] = [
-        Self::new(72.0, 78.0, 0.0033, 0.6667),
-        Self::new(135.0, 42.0, 0.0033, -0.073),
-        Self::new(135.0, 102.0, 0.001, 0.6667),
-        Self::new(135.0, 84.0, 0.0033, -0.073),
-    ];
-
-    pub const fn new(x: f32, y: f32, strength: f32, even_to: f32) -> Self {
-        Self {
-            half: Vec2::new(x, y),
-            strength,
-            even_to,
-        }
-    }
-}
-
-/// On the camera while a haze is on the screen.
-#[derive(Component, ExtractComponent, ShaderType, Clone, Copy, Default)]
-#[extract_app(bevy::render::RenderApp)]
-pub struct HeatHaze {
-    /// The middle and the half size of every haze in the picture.
-    areas: [Vec4; SLOTS],
-    /// `strength` and `even_to`.
-    looks: [Vec4; SLOTS],
-    /// How far `_BumpMap` has moved down.
-    scroll: Vec4,
-}
+/// Prefab presets `hazeMesh1`..`hazeMesh4` from the original game.
+pub const HAZE_PREFABS: [Haze; 4] = [
+    Haze::new(72.0, 78.0, 0.0033, 0.6667),
+    Haze::new(135.0, 42.0, 0.0033, -0.073),
+    Haze::new(135.0, 102.0, 0.001, 0.6667),
+    Haze::new(135.0, 84.0, 0.0033, -0.073),
+];
 
 pub fn update_heat_haze(
     mut commands: Commands,
@@ -81,38 +32,23 @@ pub fn update_heat_haze(
     };
     let mut camera = commands.entity(camera);
     let half = picture_half(view, place);
-    // A box in the picture, whose v goes down.
-    let area = |at: Vec3, size: Vec2| {
-        let away = (at - place.translation).truncate();
-        let middle = 0.5 + away * Vec2::new(0.5, -0.5) / half;
-        Rect::from_center_half_size(middle, size * 0.5 / half)
-    };
-    let picture = Rect::new(0.0, 0.0, 1.0, 1.0);
-    let seen = hazes.iter().filter_map(|(haze, tf)| {
-        let area = area(tf.translation, haze.half);
-        (!area.intersect(picture).is_empty()).then_some((haze, area))
-    });
-    let seen: Vec<(&Haze, Rect)> = seen.take(SLOTS).collect();
-    if seen.is_empty() {
-        camera.remove::<HeatHaze>();
-        return;
+    let visible = hazes
+        .iter()
+        .map(|(haze, tf)| (haze, tf.translation.truncate()));
+    match build_heat_haze(
+        place.translation.truncate(),
+        half,
+        time.elapsed_secs_wrapped(),
+        visible,
+    ) {
+        Some(haze) => {
+            camera.insert(haze);
+        }
+        None => {
+            camera.remove::<HeatHaze>();
+        }
     }
-
-    let mut haze = HeatHaze {
-        scroll: Vec4::new(0.0, (0.7 * time.elapsed_secs_wrapped()).fract(), 0.0, 0.0),
-        ..default()
-    };
-    for (i, (kind, area)) in seen.into_iter().enumerate() {
-        haze.areas[i] = (area.center(), area.half_size()).into();
-        haze.looks[i] = Vec4::new(kind.strength, kind.even_to, 0.0, 0.0);
-    }
-    camera.insert(haze);
 }
-
-/// The texture `forceFieldDistort`.
-#[derive(Resource, ExtractResource, Clone)]
-#[extract_app(bevy::render::RenderApp)]
-struct Noise(Handle<Image>);
 
 fn load_noise(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     let path = local_assets_dir().join("biomes/interactive/heat_noise.rgba");
@@ -124,7 +60,6 @@ fn load_noise(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         }
     };
     let mut image = rgba_to_image(w, h, pixels, true);
-    // The numbers of the file as they are.
     image.texture_descriptor.format = TextureFormat::Rgba8Unorm;
     image.asset_usage = RenderAssetUsages::RENDER_WORLD;
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
@@ -132,139 +67,16 @@ fn load_noise(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         address_mode_v: ImageAddressMode::Repeat,
         ..ImageSamplerDescriptor::linear()
     });
-    commands.insert_resource(Noise(images.add(image)));
+    commands.insert_resource(HeatHazeNoise(images.add(image)));
 }
-
-/// The passes swap the textures of the camera, so their order has to be given.
-#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
-pub struct HeatHazePass;
 
 pub struct HeatHazePlugin;
 
 impl Plugin for HeatHazePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((
-            ExtractComponentPlugin::<HeatHaze>::default(),
-            UniformComponentPlugin::<HeatHaze>::default(),
-            ExtractResourcePlugin::<Noise>::default(),
-        ))
-        .add_systems(OnEnter(AssetState::Ready), load_noise.in_set(LoadGameArt));
-        let Some(render_app) = app.get_sub_app_mut(RenderApp) else {
-            return;
-        };
-        render_app
-            .add_systems(RenderStartup, init_pipeline)
-            .add_systems(
-                Core2d,
-                draw_heat_haze
-                    .in_set(Core2dSystems::PostProcess)
-                    .in_set(HeatHazePass)
-                    .after(Core2dSystems::MainPass)
-                    .after(fullscreen_material_system::<DistortionUniform>)
-                    .before(tonemapping),
-            );
+        app.add_plugins(HeatHazeRenderPlugin)
+            .add_systems(OnEnter(AssetState::Ready), load_noise.in_set(LoadGameArt));
     }
-}
-
-#[derive(Resource)]
-struct HazePipeline {
-    layout: BindGroupLayoutDescriptor,
-    sampler: Sampler,
-    id: CachedRenderPipelineId,
-}
-
-fn init_pipeline(
-    mut commands: Commands,
-    device: Res<RenderDevice>,
-    cache: Res<PipelineCache>,
-    assets: Res<AssetServer>,
-    fullscreen: Res<FullscreenShader>,
-) {
-    let texture = || texture_2d(TextureSampleType::Float { filterable: true });
-    let filtering = || sampler(SamplerBindingType::Filtering);
-    let layout = BindGroupLayoutDescriptor::new(
-        "heat_haze_layout",
-        &BindGroupLayoutEntries::sequential(
-            ShaderStages::FRAGMENT,
-            (
-                texture(),
-                filtering(),
-                texture(),
-                filtering(),
-                uniform_buffer::<HeatHaze>(true),
-            ),
-        ),
-    );
-    let id = cache.queue_render_pipeline(RenderPipelineDescriptor {
-        label: Some("heat_haze".into()),
-        layout: vec![layout.clone()],
-        vertex: fullscreen.to_vertex_state(),
-        fragment: Some(FragmentState {
-            shader: assets.load("shaders/heat_haze.wgsl"),
-            targets: vec![Some(TextureFormat::Rgba8UnormSrgb.into())],
-            ..default()
-        }),
-        ..default()
-    });
-    commands.insert_resource(HazePipeline {
-        layout,
-        // The grabbed picture of the original has the same filter.
-        sampler: device.create_sampler(&SamplerDescriptor {
-            min_filter: FilterMode::Linear,
-            mag_filter: FilterMode::Linear,
-            ..default()
-        }),
-        id,
-    });
-}
-
-/// The index outlives a [`HeatHaze`] that is taken away.
-fn draw_heat_haze(
-    view: ViewQuery<(&ViewTarget, &DynamicUniformIndex<HeatHaze>), With<HeatHaze>>,
-    pipeline: Res<HazePipeline>,
-    cache: Res<PipelineCache>,
-    noise: Option<Res<Noise>>,
-    images: Res<RenderAssets<GpuImage>>,
-    uniforms: Res<ComponentUniforms<HeatHaze>>,
-    mut ctx: RenderContext,
-) {
-    let (target, index) = view.into_inner();
-    let ready = cache.get_render_pipeline(pipeline.id);
-    let noise = noise.and_then(|noise| images.get(&noise.0));
-    let (Some(ready), Some(noise), Some(uniforms)) = (ready, noise, uniforms.uniforms().binding())
-    else {
-        return;
-    };
-    let screen = target.post_process_write();
-    let bind_group = ctx.render_device().create_bind_group(
-        "heat_haze_bind_group",
-        &cache.get_bind_group_layout(&pipeline.layout),
-        &BindGroupEntries::sequential((
-            screen.source,
-            &pipeline.sampler,
-            &noise.texture_view,
-            &noise.sampler,
-            uniforms,
-        )),
-    );
-    let mut pass = ctx
-        .command_encoder()
-        .begin_render_pass(&RenderPassDescriptor {
-            label: Some("heat_haze_pass"),
-            color_attachments: &[Some(RenderPassColorAttachment {
-                view: screen.destination,
-                depth_slice: None,
-                resolve_target: None,
-                ops: Operations::default(),
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-    pass.set_pipeline(ready);
-    pass.set_bind_group(0, &bind_group, &[index.index()]);
-    pass.draw(0..3, 0..1);
 }
 
 #[cfg(test)]
@@ -278,7 +90,7 @@ mod tests {
             .add_systems(Update, update_heat_haze);
         for at in hazes {
             let place = Transform::from_translation(at.extend(0.0));
-            app.world_mut().spawn((Haze::ALL[1], place));
+            app.world_mut().spawn((HAZE_PREFABS[1], place));
         }
         let place = Transform::from_xyz(1000.0, 500.0, 0.0);
         let camera = app
