@@ -125,7 +125,8 @@ pub fn update_menu_and_pause(
         keys.just_pressed(KeyCode::ArrowLeft) || keys.just_pressed(KeyCode::KeyA) || pad_left;
     let right =
         keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyD) || pad_right;
-    let confirm = keys.just_pressed(KeyCode::Enter)
+    let alt_held = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
+    let confirm = (!alt_held && keys.just_pressed(KeyCode::Enter))
         || keys.just_pressed(KeyCode::Space)
         || keys.just_pressed(KeyCode::KeyZ)
         || pad_confirm;
