@@ -103,7 +103,8 @@ use crate::mouth_pipes::{
     blow_up_pipes, carry_loads, feed_mouths, show_bulges, show_mouths, strike_mouths,
 };
 use crate::net::{
-    NetSession, net_apply_inputs, net_capture_combat_events, net_client_apply, net_host_broadcast,
+    NetSession, net_apply_inputs, net_capture_combat_events, net_client_apply,
+    net_client_apply_world, net_host_broadcast, net_host_scene_sync, net_host_world_broadcast,
     net_poll_and_dispatch, not_net_client, update_net_chat_hud, update_online_menu,
 };
 use crate::parallax::{change_backdrops, light_clouds, update_parallax_layers};
@@ -177,6 +178,7 @@ pub(super) fn register_update_systems(app: &mut App) {
             take_off,
             enter_credits,
             restart_level,
+            net_host_scene_sync,
             reveal,
             (read_player_input, net_apply_inputs)
                 .chain()
@@ -557,14 +559,24 @@ pub(super) fn register_update_systems(app: &mut App) {
                 .chain()
                 .run_if(is_playing)
                 .run_if(not_net_client),
-            (net_host_broadcast, net_capture_combat_events)
+            (
+                net_host_broadcast,
+                net_host_world_broadcast,
+                net_capture_combat_events,
+            )
                 .chain()
                 .run_if(is_playing),
             (
                 (drive_hero_truck, update_intro).chain(),
                 net_client_apply,
+                net_client_apply_world,
                 apply_bro_switch,
                 update_player_bubble,
+                update_checkpoint_flags,
+                dress_helicopters,
+                update_extraction,
+                animate_victory_overlay,
+                update_mission_fail,
                 rebuild_terrain,
                 update_hud_pips,
                 update_hud_avatar,

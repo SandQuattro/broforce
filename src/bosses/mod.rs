@@ -22,8 +22,8 @@ use bevy::prelude::*;
 use bevy::text::FontSize;
 
 #[cfg(test)]
-pub use alien_heart::{AlienHeartBoss, HEART_MAX_HP};
-pub use alien_heart::{strike_alien_heart, update_alien_heart};
+pub use alien_heart::HEART_MAX_HP;
+pub use alien_heart::{AlienHeartBoss, strike_alien_heart, update_alien_heart};
 #[cfg(test)]
 pub use alien_turrets::{AlienMosquitoHive, AlienMouthDoor};
 pub use alien_turrets::{strike_alien_turrets, update_alien_turrets};

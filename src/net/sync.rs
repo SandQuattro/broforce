@@ -40,7 +40,7 @@ const Z_NET_PROJECTILE: f32 = 15.0;
 const SNAPSHOT_INTERVAL: f32 = 1.0 / 60.0;
 const INPUT_INTERVAL: f32 = 1.0 / 60.0;
 
-fn encode_screen(s: GameScreen) -> u8 {
+pub(super) fn encode_screen(s: GameScreen) -> u8 {
     match s {
         GameScreen::MainMenu => 0,
         GameScreen::Join => 1,
@@ -67,7 +67,7 @@ fn decode_screen(v: u8) -> GameScreen {
     }
 }
 
-fn encode_campaign_kind(k: CampaignKind) -> u8 {
+pub(super) fn encode_campaign_kind(k: CampaignKind) -> u8 {
     match k {
         CampaignKind::WorldMap => 0,
         CampaignKind::Arcade => 1,
@@ -83,7 +83,7 @@ fn decode_campaign_kind(v: u8) -> CampaignKind {
     }
 }
 
-fn encode_versus_kind(k: VersusKind) -> u8 {
+pub(super) fn encode_versus_kind(k: VersusKind) -> u8 {
     match k {
         VersusKind::Off => 0,
         VersusKind::Deathmatch => 1,
@@ -248,6 +248,8 @@ pub fn net_poll_and_dispatch(
                         }
                         net.host_clock_offset = None;
                         net.latest_world = None;
+                        net.latest_actors.clear();
+                        net.pending_level_flow = None;
                         *campaign_kind = decode_campaign_kind(scene.campaign_kind);
                         let v_kind = decode_versus_kind(scene.versus_kind);
                         if v_kind != VersusKind::Off {
@@ -370,6 +372,12 @@ pub fn net_poll_and_dispatch(
                             }
                         }
                     }
+                    NetMsg::WorldActors(actors) if net.is_client() => {
+                        net.latest_actors = actors;
+                    }
+                    NetMsg::LevelFlow(flow) if net.is_client() => {
+                        net.pending_level_flow = Some(flow);
+                    }
                     _ => {}
                 }
             }
@@ -400,9 +408,14 @@ pub fn net_poll_and_dispatch(
                 *campaign_kind,
                 &campaign,
                 &versus,
+                fail.restart_gen,
                 net.lobby.player_count().max(1) as u8,
             );
             let scene_bytes = NetMsg::SceneStart(scene).encode();
+            let flow_bytes = net
+                .last_level_flow
+                .clone()
+                .map(|f| NetMsg::LevelFlow(f).encode());
             let rle_bytes = grid.as_deref().map(|g| {
                 NetMsg::TerrainFullRle {
                     width: g.width as u16,
@@ -417,18 +430,22 @@ pub fn net_poll_and_dispatch(
                     if let Some(ref tb) = rle_bytes {
                         peer.send_reliable(pid, tb, false, now);
                     }
+                    if let Some(ref fb) = flow_bytes {
+                        peer.send_reliable(pid, fb, false, now);
+                    }
                 }
             }
         }
     }
 }
 
-fn build_scene_msg(
+pub(super) fn build_scene_msg(
     session_id: u8,
     screen: GameScreen,
     campaign_kind: CampaignKind,
     campaign: &CampaignState,
     versus: &VersusState,
+    restart_gen: u16,
     player_count: u8,
 ) -> SceneStartMsg {
     let level_index = if versus.is_active() {
@@ -446,6 +463,7 @@ fn build_scene_msg(
         campaign_kind: encode_campaign_kind(campaign_kind),
         versus_kind: encode_versus_kind(versus.kind),
         level_index,
+        restart_gen,
         player_count,
         selected_bros,
     }
@@ -640,7 +658,7 @@ fn sprite_size_u8(sprite: &Sprite, fallback: Vec2) -> (u8, u8) {
     )
 }
 
-fn quat_to_mrad(q: Quat) -> i16 {
+pub(super) fn quat_to_mrad(q: Quat) -> i16 {
     let angle = q.to_euler(EulerRot::XYZ).2;
     (angle * 1000.0).round().clamp(-3142.0, 3142.0) as i16
 }
@@ -652,13 +670,7 @@ fn quat_to_mrad(q: Quat) -> i16 {
 ///   enemies, projectiles, camera, Versus scores) unreliably.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn net_host_broadcast(
-    (time, screen, campaign, campaign_kind, versus): (
-        Res<Time>,
-        Res<GameScreen>,
-        Res<CampaignState>,
-        Res<CampaignKind>,
-        Res<VersusState>,
-    ),
+    (time, screen, versus): (Res<Time>, Res<GameScreen>, Res<VersusState>),
     (roster, active_bro, coop_art, grid): (
         Option<Res<CoopRoster>>,
         Option<Res<ActiveBroDef>>,
@@ -704,43 +716,7 @@ pub fn net_host_broadcast(
         .is_some_and(|p| !p.connected_peers().is_empty());
     let now = net.clock;
 
-    // 1. Detect scene / level transitions and broadcast `SceneStart`.
-    let level_idx = if versus.is_active() {
-        versus.arena_index
-    } else {
-        campaign.index
-    };
-    let sig = (
-        encode_screen(*screen),
-        encode_campaign_kind(*campaign_kind),
-        encode_versus_kind(versus.kind),
-        level_idx,
-    );
-    if net.last_scene_sig != Some(sig) {
-        net.last_scene_sig = Some(sig);
-        // Reset terrain shadow to match newly loaded grid.
-        if let Some(g) = grid.as_deref() {
-            net.terrain_dims = (g.width, g.height);
-            net.terrain_shadow.clear();
-            for row in &g.cells {
-                net.terrain_shadow.extend_from_slice(row);
-            }
-        }
-        let player_count = net.lobby.player_count().max(1) as u8;
-        if has_clients && let Some(ref mut peer) = net.peer {
-            let sid = peer.bump_session_id();
-            let msg = build_scene_msg(
-                sid,
-                *screen,
-                *campaign_kind,
-                &campaign,
-                &versus,
-                player_count,
-            );
-            peer.broadcast_reliable(&NetMsg::SceneStart(msg).encode(), true, now);
-        }
-    }
-
+    // Scene transitions are broadcast across all screens by `net_host_scene_sync`.
     if !has_clients || *screen != GameScreen::Playing {
         return;
     }

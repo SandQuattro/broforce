@@ -51,6 +51,9 @@ pub struct MissionFail {
     pub timer: f32,
     pub overlay_spawned: bool,
     pub restart: bool,
+    /// Monotonic counter incremented on every `restart_level` so online
+    /// Clients detect same-level restarts (`SceneStartMsg.restart_gen`).
+    pub restart_gen: u16,
 }
 
 /// `GameModeController.campaignLevelFailCount`.
@@ -98,6 +101,7 @@ pub fn update_mission_fail(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     campaign: Res<CampaignState>,
     mut fails: ResMut<LevelFails>,
+    net: Option<Res<crate::net::NetSession>>,
     mut rng: Local<u32>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
 ) {
@@ -146,7 +150,7 @@ pub fn update_mission_fail(
         }
         fail.overlay_spawned = true;
     }
-    if fail.timer >= FAIL_SCREEN_TIME {
+    if fail.timer >= FAIL_SCREEN_TIME && !net.is_some_and(|n| n.is_client()) {
         fail.restart = true;
     }
 }
@@ -314,6 +318,7 @@ pub fn restart_level(
     state.fail.timer = 0.0;
     state.fail.overlay_spawned = false;
     state.fail.restart = false;
+    state.fail.restart_gen = state.fail.restart_gen.wrapping_add(1);
     state.extraction.reset();
     if let Some(pm) = state.piloted_mech.as_deref_mut() {
         *pm = crate::bosses::PilotedMech::default();

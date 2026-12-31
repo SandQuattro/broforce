@@ -9,12 +9,16 @@ use crate::coop::{CoopInputs, CoopRoster, PlayerSlot};
 use crate::doodads::EnemyBullet;
 use crate::level::LevelData;
 
-use super::protocol::{PROJ_KIND_BULLET, decode_terrain_grid_rle, encode_terrain_grid_rle};
+use super::protocol::{
+    ACTOR_BOSS, ACTOR_HELI, PROJ_KIND_BULLET, decode_terrain_grid_rle, encode_terrain_grid_rle,
+};
 use super::*;
+use crate::doodads::{Checkpoint, PureEvil};
+use crate::extraction::{ExtractionPhase, ExtractionState};
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
 use crate::level::{CampaignKind, CampaignState};
-use crate::menu::GameScreen;
+use crate::menu::{GameScreen, MissionStats};
 use crate::parallax::ParallaxCamera;
 use crate::player::{GunVisual, Player, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::{TerrainDirty, TerrainGrid};
@@ -108,6 +112,43 @@ fn net_protocol_messages_round_trip_cleanly() {
     ]);
     assert_eq!(NetMsg::decode(&sfx_batch.encode()).unwrap(), sfx_batch);
 
+    let actors_msg = NetMsg::WorldActors(vec![
+        ActorSnapshot {
+            family: ACTOR_BOSS,
+            index: 0,
+            pos: Vec2::new(520.0, 144.0),
+            rot_mrad: -120,
+            flip_x: true,
+            visible: true,
+        },
+        ActorSnapshot {
+            family: ACTOR_HELI,
+            index: 0,
+            pos: Vec2::new(640.0, 210.0),
+            rot_mrad: 45,
+            flip_x: false,
+            visible: true,
+        },
+    ]);
+    assert_eq!(NetMsg::decode(&actors_msg.encode()).unwrap(), actors_msg);
+
+    let flow_msg = NetMsg::LevelFlow(LevelFlowState {
+        extraction_phase: 1,
+        extraction_timer: 2.5,
+        extraction_flights: 1,
+        extraction_order: Some(Vec2::new(610.0, 128.0)),
+        extraction_order_fake: false,
+        mission_fail_active: false,
+        stats_elapsed: 42.25,
+        stats_kills: 19,
+        stats_rescues: 3,
+        stats_satan_killed: true,
+        ready_players: [true, true, false, false],
+        activated_checkpoints: 0b101,
+        broken_cages: 0b11,
+    });
+    assert_eq!(NetMsg::decode(&flow_msg.encode()).unwrap(), flow_msg);
+
     // Every `Sfx` discriminant round-trips cleanly through `Sfx::from_u16`.
     let mut id = 0u16;
     while let Some(s) = Sfx::from_u16(id) {
@@ -147,6 +188,8 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
         app.insert_resource(CampaignKind::WorldMap);
         app.insert_resource(VersusState::default());
         app.insert_resource(MissionFail::default());
+        app.insert_resource(ExtractionState::default());
+        app.insert_resource(MissionStats::default());
         app.insert_resource(CoopRoster::with_players(2, 1));
         app.insert_resource(CoopInputs::<PlayerInput>::default());
         app.insert_resource(PlayerInput::default());
@@ -189,14 +232,39 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
             Sprite::default(),
             Transform::from_xyz(120.0, 64.0 + SPRITE_OFFSET_Y, 0.0),
         ));
+        let dummy_flag = app.world_mut().spawn_empty().id();
+        app.world_mut().spawn(Checkpoint {
+            cell: Vec2::new(300.0, 64.0),
+            is_final: false,
+            is_super: false,
+            drop: None,
+            activated: false,
+            rise: 0.0,
+            anim_time: 0.0,
+            flag: dummy_flag,
+        });
+        app.world_mut().spawn((
+            PureEvil {
+                health: 1,
+                alive: true,
+                vel_y: 0.0,
+                anim_counter: 0.0,
+            },
+            Sprite::default(),
+            Transform::from_xyz(420.0, 64.0, 10.0),
+            Visibility::Inherited,
+        ));
         app.add_systems(
             Update,
             (
                 net_poll_and_dispatch,
                 net_apply_inputs,
+                net_host_scene_sync,
                 net_host_broadcast,
+                net_host_world_broadcast,
                 net_capture_combat_events,
                 net_client_apply,
+                net_client_apply_world,
             )
                 .chain(),
         );
@@ -298,6 +366,32 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
             sfx: Sfx::Explosion,
             at: Vec2::new(260.0, 80.0),
         });
+
+    // Host activates checkpoint, kills PureEvil, triggers extraction, and moves PureEvil.
+    for mut cp in host_app
+        .world_mut()
+        .query::<&mut Checkpoint>()
+        .iter_mut(host_app.world_mut())
+    {
+        cp.activated = true;
+    }
+    for (mut pe, mut tf, mut vis) in host_app
+        .world_mut()
+        .query::<(&mut PureEvil, &mut Transform, &mut Visibility)>()
+        .iter_mut(host_app.world_mut())
+    {
+        pe.alive = false;
+        tf.translation.x = 460.0;
+        *vis = Visibility::Hidden;
+    }
+    {
+        let mut ex = host_app.world_mut().resource_mut::<ExtractionState>();
+        ex.phase = ExtractionPhase::Called;
+        ex.ready_players[0] = true;
+        let mut st = host_app.world_mut().resource_mut::<MissionStats>();
+        st.kills = 12;
+        st.satan_killed = true;
+    }
 
     // Host sends chat message.
     host_app
@@ -409,5 +503,43 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
             .unwrap()
             .connected_peers()
             .contains(&PeerId(1))
+    );
+    // Verify checkpoint activation, extraction state, stats, and PureEvil replication on Client.
+    assert!(
+        client_app
+            .world_mut()
+            .query::<&Checkpoint>()
+            .iter(client_app.world())
+            .next()
+            .is_some_and(|cp| cp.activated),
+        "Client Checkpoint must activate when Host activates it"
+    );
+    assert_eq!(
+        client_app.world().resource::<ExtractionState>().phase,
+        ExtractionPhase::Called
+    );
+    assert_eq!(client_app.world().resource::<MissionStats>().kills, 12);
+    assert!(
+        client_app
+            .world_mut()
+            .query::<&PureEvil>()
+            .iter(client_app.world())
+            .next()
+            .is_some_and(|pe| !pe.alive),
+        "Client PureEvil must mark dead when Host hides it"
+    );
+
+    // 3. Cross-screen transition: Host returns to World Map -> Client switches to GameScreen::Map!
+    *host_app.world_mut().resource_mut::<GameScreen>() = GameScreen::Map;
+    for _ in 0..20 {
+        step_both(&mut host_app, &mut client_app);
+        if *client_app.world().resource::<GameScreen>() == GameScreen::Map {
+            break;
+        }
+    }
+    assert_eq!(
+        *client_app.world().resource::<GameScreen>(),
+        GameScreen::Map,
+        "Client must follow Host transition to World Map"
     );
 }

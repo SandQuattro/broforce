@@ -14,6 +14,7 @@ pub mod events;
 pub mod protocol;
 pub mod sync;
 pub mod ui;
+pub mod world;
 
 #[cfg(test)]
 mod tests;
@@ -29,14 +30,17 @@ use platformer_core::net::{
 
 use crate::input::PlayerInput;
 
+pub use protocol::{
+    ActorSnapshot, LevelFlowState, NetMsg, PlayerSnapshot, SceneStartMsg, WorldSnapshot,
+};
 #[cfg(test)]
 pub use protocol::{EnemySnapshot, NetSfxEvent, NetVfxEvent, ProjectileSnapshot};
-pub use protocol::{NetMsg, PlayerSnapshot, SceneStartMsg, WorldSnapshot};
 pub use sync::{
     net_apply_inputs, net_capture_combat_events, net_client_apply, net_host_broadcast,
     net_poll_and_dispatch,
 };
 pub use ui::{update_net_chat_hud, update_online_menu};
+pub use world::{net_client_apply_world, net_host_scene_sync, net_host_world_broadcast};
 
 /// Selectable gameplay mode when hosting an Online LAN/IP room.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -106,14 +110,17 @@ pub struct NetSession {
     pub status_msg: String,
     pub clock: f64,
     pub snapshot_accum: f32,
+    pub actors_accum: f32,
     pub input_accum: f32,
     /// Latched remote client inputs consumed by Host each simulation tick.
     pub remote_inputs: [PlayerInput; MAX_LOCAL_PLAYERS],
     /// Host shadow copy of `TerrainGrid::cells` for computing exact cell deltas.
     pub terrain_shadow: Vec<u8>,
     pub terrain_dims: (usize, usize),
-    /// Tracks last scene signature broadcast by Host `(screen, camp_kind, vs_kind, idx)`.
-    pub last_scene_sig: Option<(u8, u8, u8, usize)>,
+    /// Tracks last scene signature broadcast by Host `(screen, camp_kind, vs_kind, idx, restart_gen)`.
+    pub last_scene_sig: Option<(u8, u8, u8, usize, u16)>,
+    /// Host shadow copy of [`LevelFlowState`] for reliable on-change streaming.
+    pub last_level_flow: Option<LevelFlowState>,
     /// Client clock alignment `host_clock - client_clock` so `InterpBuffer`
     /// never stalls when Host and Client started at different times.
     pub host_clock_offset: Option<f64>,
@@ -123,6 +130,10 @@ pub struct NetSession {
     /// Client interpolation buffers per player slot (`NetworkObject.RunSync`).
     pub player_interps: [InterpBuffer<PlayerSnapshot>; MAX_LOCAL_PLAYERS],
     pub latest_world: Option<WorldSnapshot>,
+    /// Latest interactive world actor transforms received from Host (`WorldActors`).
+    pub latest_actors: Vec<ActorSnapshot>,
+    /// Pending reliable [`LevelFlowState`] update to apply on Client.
+    pub pending_level_flow: Option<LevelFlowState>,
     /// Pending level load requested by Host `SceneStart`.
     pub pending_scene: Option<SceneStartMsg>,
     pub overlay_spawned: bool,
@@ -146,15 +157,19 @@ impl Default for NetSession {
             status_msg: String::new(),
             clock: 0.0,
             snapshot_accum: 0.0,
+            actors_accum: 0.0,
             input_accum: 0.0,
             remote_inputs: [PlayerInput::default(); MAX_LOCAL_PLAYERS],
             terrain_shadow: Vec::new(),
             terrain_dims: (0, 0),
             last_scene_sig: None,
+            last_level_flow: None,
             host_clock_offset: None,
             pending_client_input: PlayerInput::default(),
             player_interps: std::array::from_fn(|_| InterpBuffer::new(0.035)),
             latest_world: None,
+            latest_actors: Vec::new(),
+            pending_level_flow: None,
             pending_scene: None,
             overlay_spawned: false,
             chat_hud_spawned: false,
@@ -265,12 +280,15 @@ impl NetSession {
         self.terrain_shadow.clear();
         self.terrain_dims = (0, 0);
         self.last_scene_sig = None;
+        self.last_level_flow = None;
         self.host_clock_offset = None;
         self.pending_client_input = PlayerInput::default();
         for buf in &mut self.player_interps {
             buf.clear();
         }
         self.latest_world = None;
+        self.latest_actors.clear();
+        self.pending_level_flow = None;
         self.pending_scene = None;
         self.chat.typing = false;
         self.chat.draft.clear();
