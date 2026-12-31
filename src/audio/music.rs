@@ -217,7 +217,8 @@ pub fn update_music(
     let on_menu = shows(GameScreen::MainMenu)
         || shows(GameScreen::Join)
         || shows(GameScreen::HeroSelect)
-        || shows(GameScreen::Online);
+        || shows(GameScreen::Online)
+        || shows(GameScreen::ExtraModes);
     // They bring their own music.
     let on_the_way =
         shows(GameScreen::Flight) || shows(GameScreen::Map) || shows(GameScreen::Credits);

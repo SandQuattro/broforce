@@ -24,6 +24,7 @@ use crate::countdown::Countdown;
 use crate::credits::Credits;
 use crate::doodads::BlindPulse;
 use crate::exit_portal::PortalPlugin;
+use crate::extra_modes::{initial_extra_mode, initial_film_mode};
 use crate::flight::Flight;
 use crate::flow::LevelFails;
 use crate::footsteps::Tread;
@@ -122,6 +123,8 @@ pub fn run() {
     .init_resource::<JoinLobbyState>()
     .init_resource::<HeroSelectState>()
     .insert_resource(initial_versus_state())
+    .insert_resource(initial_extra_mode())
+    .insert_resource(initial_film_mode())
     .insert_resource(initial_net_session())
     .init_resource::<MissionStats>()
     .init_resource::<TriggerRuntime>()

@@ -18,6 +18,7 @@ use crate::countdown::CountdownArt;
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::doodads::{DoodadSprites, spawn_doodads};
 use crate::enemies::spawn_world_hazards_and_bosses;
+use crate::extra_modes::{ExtraModeKind, ExtraModeState};
 use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::final_bosses::{FinalBossSprites, spawn_final_bosses};
 use crate::flow::MissionFail;
@@ -51,21 +52,24 @@ pub(super) fn setup(
     campaign: Res<CampaignState>,
     campaign_kind: Res<CampaignKind>,
     mut versus: ResMut<VersusState>,
+    extra: Res<ExtraModeState>,
     mut menu_state: ResMut<MenuState>,
     mut trigger_rt: ResMut<TriggerRuntime>,
     field_art: Option<Res<FieldArt>>,
 ) {
     let root = local_assets_dir();
     let is_versus = versus.is_active();
-    let uses_arena_spawns = versus.uses_arena_spawns();
+    let uses_arena_spawns = versus.uses_arena_spawns() || extra.is_suicide_horde();
     let level = match versus.kind {
         crate::versus::VersusKind::Deathmatch | crate::versus::VersusKind::BroDown => {
             load_versus_arena(&root, versus.arena_index)
         }
         crate::versus::VersusKind::Race => load_race_course(&root, versus.arena_index),
-        crate::versus::VersusKind::Off => {
-            load_campaign_level(&root, *campaign_kind, campaign.index)
-        }
+        crate::versus::VersusKind::Off => match extra.kind {
+            ExtraModeKind::ExplosionRun => load_race_course(&root, extra.course_index),
+            ExtraModeKind::SuicideHorde => load_versus_arena(&root, extra.course_index),
+            ExtraModeKind::Off => load_campaign_level(&root, *campaign_kind, campaign.index),
+        },
     };
     menu_state.selected_mission = campaign.index;
     trigger_rt.reset(&level.triggers, false);
