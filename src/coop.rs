@@ -247,6 +247,19 @@ pub fn handle_coop_drop_in(
             despawn_slot_entities(&mut commands, slot, &players, &guns, &whips, &huds);
         }
     }
+    // Also clean up any slot removed externally (e.g. a disconnected online client).
+    for slot in 1..MAX_LOCAL_PLAYERS as u8 {
+        let has_entity = players
+            .iter()
+            .any(|(_, s, ..)| s.copied().unwrap_or(PlayerSlot::P1).0 == slot);
+        if !roster.is_joined(slot) && has_entity {
+            art.clear_slot(slot);
+            if let Some(cb) = coop_buffs.as_deref_mut() {
+                cb.clear_slot(slot);
+            }
+            despawn_slot_entities(&mut commands, slot, &players, &guns, &whips, &huds);
+        }
+    }
 
     // 3. Drop-in triggers.
     let mut newly_joined: Vec<u8> = Vec::new();
@@ -283,6 +296,15 @@ pub fn handle_coop_drop_in(
             && roster.join(slot as u8, 1)
         {
             newly_joined.push(slot as u8);
+        }
+    }
+    // Also spawn any slot joined externally (e.g. a late-joining online client).
+    for slot in 1..MAX_LOCAL_PLAYERS as u8 {
+        let has_entity = players
+            .iter()
+            .any(|(_, s, ..)| s.copied().unwrap_or(PlayerSlot::P1).0 == slot);
+        if roster.is_joined(slot) && !has_entity && !newly_joined.contains(&slot) {
+            newly_joined.push(slot);
         }
     }
 

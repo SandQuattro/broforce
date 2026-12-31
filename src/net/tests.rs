@@ -81,7 +81,11 @@ fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
     let mut host_app = App::new();
     let mut client_app = App::new();
 
-    let mut host_net = NetSession::default();
+    // Simulate a Host that has been running for 5 minutes before Client joins!
+    let mut host_net = NetSession {
+        clock: 300.0,
+        ..Default::default()
+    };
     let host_addr = host_net.start_host(0).expect("bind host");
     let connect_str = format!("127.0.0.1:{}", host_addr.port());
     let mut client_net = NetSession::default();

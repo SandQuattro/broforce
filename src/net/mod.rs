@@ -110,6 +110,12 @@ pub struct NetSession {
     pub terrain_dims: (usize, usize),
     /// Tracks last scene signature broadcast by Host `(screen, camp_kind, vs_kind, idx)`.
     pub last_scene_sig: Option<(u8, u8, u8, usize)>,
+    /// Client clock alignment `host_clock - client_clock` so `InterpBuffer`
+    /// never stalls when Host and Client started at different times.
+    pub host_clock_offset: Option<f64>,
+    /// Latched local input on Client so high-refresh displays (e.g. 120 Hz)
+    /// never drop `just_pressed` edges between network input packets.
+    pub pending_client_input: PlayerInput,
     /// Client interpolation buffers per player slot (`NetworkObject.RunSync`).
     pub player_interps: [InterpBuffer<PlayerSnapshot>; MAX_LOCAL_PLAYERS],
     pub latest_world: Option<WorldSnapshot>,
@@ -118,6 +124,7 @@ pub struct NetSession {
     pub overlay_spawned: bool,
     pub chat_hud_spawned: bool,
     pub anim_time: f32,
+    pub client_anim_time: [f32; MAX_LOCAL_PLAYERS],
 }
 
 impl Default for NetSession {
@@ -141,12 +148,15 @@ impl Default for NetSession {
             terrain_shadow: Vec::new(),
             terrain_dims: (0, 0),
             last_scene_sig: None,
-            player_interps: std::array::from_fn(|_| InterpBuffer::new(0.06)),
+            host_clock_offset: None,
+            pending_client_input: PlayerInput::default(),
+            player_interps: std::array::from_fn(|_| InterpBuffer::new(0.035)),
             latest_world: None,
             pending_scene: None,
             overlay_spawned: false,
             chat_hud_spawned: false,
             anim_time: 0.0,
+            client_anim_time: [0.0; MAX_LOCAL_PLAYERS],
         }
     }
 }
@@ -253,6 +263,8 @@ impl NetSession {
         self.terrain_shadow.clear();
         self.terrain_dims = (0, 0);
         self.last_scene_sig = None;
+        self.host_clock_offset = None;
+        self.pending_client_input = PlayerInput::default();
         for buf in &mut self.player_interps {
             buf.clear();
         }
