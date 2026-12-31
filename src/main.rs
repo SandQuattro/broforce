@@ -134,7 +134,7 @@ use ambush::run_nests;
 use ammo_box::{SupplySprites, run_ammo_boxes, update_supply_beacons};
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
-use audio::{ClipSfx, MusicState, Sfx, SoundBank, play_clips, play_sfx, update_music};
+use audio::{ClipSfx, MusicState, Sfx, SfxAt, SoundBank, play_clips, play_sfx, update_music};
 use beefy_satan::{fight_satan, strike_satan};
 use beehive::{buzz, fly_bees, run_beehives, strike_beehives};
 use beheading::run_headless;
@@ -369,6 +369,7 @@ fn main() {
         .add_message::<MissileHit>()
         .add_message::<DoodadBlow>()
         .add_message::<Sfx>()
+        .add_message::<SfxAt>()
         .add_message::<ClipSfx>()
         .add_message::<Tread>()
         .add_message::<VfxEvent>()

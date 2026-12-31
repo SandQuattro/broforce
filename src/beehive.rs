@@ -5,7 +5,7 @@ use bevy::audio::Volume;
 use bevy::prelude::*;
 
 use crate::assets::bro_audio;
-use crate::audio::{Sfx, SoundBank, emit_sfx};
+use crate::audio::{Sfx, SoundBank, camera_sound_falloff, emit_sfx};
 use crate::blows::{Blows, Shell};
 use crate::doodads::{
     DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, Z_DOODAD, batter_mook, feet_of,
@@ -14,7 +14,7 @@ use crate::doodads::{
 use crate::flame_worm::{enemy_step, strike_hero};
 use crate::hanging::{cell_of, chance};
 use crate::level::{BiomeTheme, Doodad, LevelData};
-use crate::parallax::TILE;
+use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{EnemyExplosion, Flee, PlayerFeedback, emit_panic};
 use crate::save::GameSettings;
 use crate::terrain::TerrainGrid;
@@ -588,17 +588,20 @@ pub fn buzz(
     mut commands: Commands,
     bank: Option<Res<SoundBank>>,
     settings: Option<Res<GameSettings>>,
+    cameras: Query<&Transform, With<ParallaxCamera>>,
     mut hives: Query<(Entity, &Beehive, Has<AudioPlayer>, Option<&mut AudioSink>)>,
 ) {
     let Some(bank) = bank else {
         return;
     };
     let scale = settings.map_or(1.0, |settings| settings.volume_scale());
+    let cam = cameras.iter().next().map(|tf| tf.translation.truncate());
     for (entity, hive, sounds, sink) in &mut hives {
         let State::Swarms(swarm) = &hive.state else {
             continue;
         };
-        let volume = Volume::Linear(0.25 * swarm.life.min(LAST_TIME) * scale);
+        let falloff = cam.map_or(1.0, |cam| camera_sound_falloff(hive.pos, cam));
+        let volume = Volume::Linear(0.25 * swarm.life.min(LAST_TIME) * scale * falloff);
         if let Some(mut sink) = sink {
             sink.set_volume(volume);
         } else if !sounds {
