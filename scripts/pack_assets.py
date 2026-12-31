@@ -9,6 +9,7 @@ Excludes reverse-engineering artifacts (`all/`, `decompiled/`, `packs/`).
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -18,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SRC = ROOT / "assets" / "local"
 DEFAULT_OUT = ROOT / "assets" / "local" / "packs"
+EXCLUDED_TOP_LEVEL = {"all", "decompiled", "packs"}
 
 # (pack_id, required, list of relative paths or globs under assets/local)
 PACK_SPECS: list[tuple[str, bool, list[str]]] = [
@@ -70,18 +72,38 @@ PACK_SPECS: list[tuple[str, bool, list[str]]] = [
 ]
 
 
+def _is_hidden(path: Path, src: Path) -> bool:
+    return any(part.startswith(".") for part in path.relative_to(src).parts)
+
+
 def collect_files(src: Path, patterns: list[str]) -> list[Path]:
     found: set[Path] = set()
     for pattern in patterns:
         matches = sorted(src.glob(pattern))
         for match in matches:
-            if match.is_file():
+            if match.is_file() and not _is_hidden(match, src):
                 found.add(match)
             elif match.is_dir():
                 for path in match.rglob("*"):
-                    if path.is_file():
+                    if path.is_file() and not _is_hidden(path, src):
                         found.add(path)
     return sorted(found)
+
+
+def check_coverage(src: Path) -> None:
+    covered = {pattern.split("/")[0] for _, _, patterns in PACK_SPECS for pattern in patterns}
+    uncovered = sorted(
+        entry.name
+        for entry in src.iterdir()
+        if not entry.name.startswith(".")
+        and entry.name not in EXCLUDED_TOP_LEVEL
+        and entry.name not in covered
+    )
+    if uncovered:
+        raise SystemExit(
+            f"Uncovered runtime entries in {src}: {', '.join(uncovered)}. "
+            "Add them to PACK_SPECS or EXCLUDED_TOP_LEVEL in scripts/pack_assets.py."
+        )
 
 
 def sha256_file(path: Path) -> str:
@@ -108,6 +130,7 @@ def pack_all(src: Path, out: Path) -> None:
         raise SystemExit(
             f"Missing extracted assets in {src}. Run `make extract-assets` first."
         )
+    check_coverage(src)
     out.mkdir(parents=True, exist_ok=True)
     packs_meta: list[dict[str, object]] = []
 
@@ -120,7 +143,11 @@ def pack_all(src: Path, out: Path) -> None:
             continue
         archive_name = f"{pack_id}.tar.gz"
         archive_path = out / archive_name
-        with tarfile.open(archive_path, "w:gz", compresslevel=6) as tf:
+        with (
+            archive_path.open("wb") as raw,
+            gzip.GzipFile(filename="", mode="wb", compresslevel=6, fileobj=raw, mtime=0) as gz,
+            tarfile.open(fileobj=gz, mode="w") as tf,
+        ):
             for file_path in files:
                 arcname = file_path.relative_to(src).as_posix()
                 tf.add(file_path, arcname=arcname, filter=normalize_tarinfo)

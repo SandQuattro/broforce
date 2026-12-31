@@ -46,8 +46,15 @@ use crate::world_map::WorldMapPlugin;
 pub fn run() {
     let spec = asset_spec();
     let (resolved_root, _) = spec.resolve_dir();
-    let local_audio_root = std::fs::canonicalize(&resolved_root)
-        .unwrap_or(resolved_root)
+    let abs_root = if resolved_root.is_absolute() {
+        resolved_root
+    } else if let Ok(cwd) = std::env::current_dir() {
+        cwd.join(resolved_root)
+    } else {
+        resolved_root
+    };
+    let local_audio_root = std::fs::canonicalize(&abs_root)
+        .unwrap_or(abs_root)
         .to_string_lossy()
         .into_owned();
 
