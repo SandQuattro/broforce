@@ -214,7 +214,7 @@ pub fn update_music(
     }
     state.fade.step(time.delta_secs());
     let shows = |wanted| screen.as_deref() == Some(&wanted);
-    let on_menu = shows(GameScreen::MainMenu);
+    let on_menu = shows(GameScreen::MainMenu) || shows(GameScreen::Join);
     // They bring their own music.
     let on_the_way =
         shows(GameScreen::Flight) || shows(GameScreen::Map) || shows(GameScreen::Credits);

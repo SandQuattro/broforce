@@ -8,7 +8,9 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::{CoopRoster, PlayerSlot};
 use crate::doodads::{DoodadSprites, EnemyBullet, MookCorpse, revive_corpse};
+use crate::parallax::TILE;
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
 use crate::vfx::{VfxEvent, Z_VFX, emit_vfx};
 
@@ -67,13 +69,47 @@ struct ReviveCtx<'a, 'w, 's, 'f> {
     doodad_sprites: Option<&'a DoodadSprites>,
     corpses: &'a [(Entity, Vec2)],
     already_revived: &'a mut Vec<Entity>,
+    dead_bros: &'a [(Entity, u8, Vec2)],
+    revived_bros: &'a mut Vec<(Entity, u8)>,
     hero_facing: f32,
     seed: &'a mut u32,
     sfx: &'a mut Option<ResMut<'f, Messages<Sfx>>>,
     vfx: &'a mut Option<ResMut<'f, Messages<VfxEvent>>>,
 }
 
-fn try_revive_one(rctx: &mut ReviveCtx, origin: Vec2, range: f32) -> bool {
+fn try_revive_one(rctx: &mut ReviveCtx, origin: Vec2, range: f32, revive_bros: bool) -> bool {
+    // `ReviveBlast.cs:70` (`reviveBros: true`): revive a fallen co-op teammate
+    // inside the blast ring before Mook corpses (`Map.ReviveDeadUnits`).
+    if revive_bros {
+        let mut best_bro: Option<(f32, Entity, u8, Vec2)> = None;
+        for &(be, slot, b_feet) in rctx.dead_bros {
+            if rctx.revived_bros.iter().any(|&(e, _)| e == be) {
+                continue;
+            }
+            let b_center = b_feet + Vec2::new(0.0, 6.0);
+            let dist = b_center.distance(origin).min(b_feet.distance(origin));
+            if dist <= range && best_bro.is_none_or(|(b, ..)| dist < b) {
+                best_bro = Some((dist, be, slot, b_feet));
+            }
+        }
+        if let Some((_, be, slot, b_feet)) = best_bro {
+            rctx.revived_bros.push((be, slot));
+            emit_sfx(rctx.sfx, Sfx::Rescue);
+            emit_vfx(
+                rctx.vfx,
+                VfxEvent::ElectricSparks {
+                    pos: b_feet + Vec2::new(0.0, 10.0),
+                },
+            );
+            emit_vfx(
+                rctx.vfx,
+                VfxEvent::WhitePop {
+                    pos: b_feet + Vec2::new(0.0, 10.0),
+                },
+            );
+            return true;
+        }
+    }
     let mut best: Option<(f32, Entity, Vec2)> = None;
     for &(ce, c_feet) in rctx.corpses {
         if rctx.already_revived.contains(&ce) {
@@ -126,10 +162,18 @@ pub fn update_revived_allies(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     doodad_sprites: Option<Res<DoodadSprites>>,
+    mut roster: Option<ResMut<CoopRoster>>,
     mut env: BroEntityEnv,
     mut rng: Local<u32>,
-    player_q: Query<
-        (&Player, &Transform, Option<&PlayerLife>),
+    mut player_q: Query<
+        (
+            Entity,
+            Option<&PlayerSlot>,
+            &mut Player,
+            &Transform,
+            Option<&mut PlayerLife>,
+            Option<&mut Visibility>,
+        ),
         (
             Without<ReviveBlast>,
             Without<RevivedAlly>,
@@ -209,14 +253,23 @@ pub fn update_revived_allies(
 
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world_w = grid.world_size().x;
-    let Some((hero, hero_tf, hero_life)) = player_q.iter().next() else {
+    let owner_slot = env.owner_slot(20).unwrap_or(0);
+    let Some((hero_feet, hero_facing, hero_alive)) = player_q
+        .iter()
+        .find(|(_, ps, ..)| ps.copied().unwrap_or(PlayerSlot::P1).0 == owner_slot)
+        .or_else(|| player_q.iter().next())
+        .map(|(_, _, hero, hero_tf, hero_life, _)| {
+            (
+                hero_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+                hero.facing,
+                hero_life.is_none_or(|l| !l.dead),
+            )
+        })
+    else {
         return;
     };
-    let hero_feet = hero_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-    let hero_facing = hero.facing;
-    let hero_alive = hero_life.is_none_or(|l| !l.dead);
 
-    let (pending_serum_revive, firing_inputs) = if let Some(b) = env.fb.buffs.as_deref_mut() {
+    let (pending_serum_revive, firing_inputs) = if let Some(b) = env.fb.buffs_for_mut(owner_slot) {
         (
             b.broniversal.pending_serum_revive.take(),
             b.broniversal.firing_inputs.clone(),
@@ -230,7 +283,17 @@ pub fn update_revived_allies(
         .filter(|(_, c, _)| c.vel.x.abs() < 100.0)
         .map(|(ce, c, ctf)| (ce, c.feet(ctf)))
         .collect();
+    let dead_bros: Vec<(Entity, u8, Vec2)> = player_q
+        .iter()
+        .filter_map(|(pe, ps, _, ptf, life, _)| {
+            let slot = ps.copied().unwrap_or(PlayerSlot::P1).0;
+            let feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            (slot != owner_slot && life.is_some_and(|l| l.dead) && feet.y >= -TILE * 3.0)
+                .then_some((pe, slot, feet))
+        })
+        .collect();
     let mut already_revived: Vec<Entity> = Vec::new();
+    let mut revived_bros: Vec<(Entity, u8)> = Vec::new();
 
     {
         let mut rctx = ReviveCtx {
@@ -238,6 +301,8 @@ pub fn update_revived_allies(
             doodad_sprites: doodad_sprites.as_deref(),
             corpses: &revivable_corpses,
             already_revived: &mut already_revived,
+            dead_bros: &dead_bros,
+            revived_bros: &mut revived_bros,
             hero_facing,
             seed: &mut rng,
             sfx: &mut env.fb.sfx,
@@ -254,7 +319,7 @@ pub fn update_revived_allies(
 
             if !blast.initial_try_done {
                 blast.initial_try_done = true;
-                if try_revive_one(&mut rctx, blast.origin, blast.range + 4.0) {
+                if try_revive_one(&mut rctx, blast.origin, blast.range + 4.0, true) {
                     blast.pause = REVIVE_BLAST_PAUSE;
                     blast.tick = REVIVE_BLAST_TICK;
                     blast.revive_count += 1;
@@ -268,7 +333,7 @@ pub fn update_revived_allies(
 
             blast.life -= dt;
             if blast.life <= 0.0 {
-                try_revive_one(&mut rctx, blast.origin, blast.range + 4.0);
+                try_revive_one(&mut rctx, blast.origin, blast.range + 4.0, true);
                 rctx.commands.entity(entity).try_despawn();
                 continue;
             }
@@ -287,7 +352,7 @@ pub fn update_revived_allies(
             blast.tick += dt;
             if blast.tick >= REVIVE_BLAST_TICK {
                 blast.tick -= REVIVE_BLAST_TICK;
-                if try_revive_one(&mut rctx, blast.origin, blast.range + 4.0) {
+                if try_revive_one(&mut rctx, blast.origin, blast.range + 4.0, true) {
                     blast.pause = REVIVE_BLAST_PAUSE;
                     blast.tick = REVIVE_BLAST_TICK;
                     blast.revive_count += 1;
@@ -295,14 +360,34 @@ pub fn update_revived_allies(
             }
         }
 
-        // --- 2. Serum `0.1 s` proximity corpse revive within `15 px` (`BroniversalSoldier.cs:96-104`) ---
+        // --- 2. Serum `0.1 s` proximity corpse revive within `15 px` (`BroniversalSoldier.cs:96-104`, `reviveBros: false`) ---
         if let Some(serum_pos) = pending_serum_revive {
-            try_revive_one(&mut rctx, serum_pos, SERUM_REVIVE_RANGE);
+            try_revive_one(&mut rctx, serum_pos, SERUM_REVIVE_RANGE, false);
+        }
+    }
+
+    // Apply in-place co-op teammate revivals triggered by `ReviveBlast` (`reviveBros: true`).
+    for (be, slot) in revived_bros {
+        if let Ok((_, _, mut player, _, mut life, mut vis)) = player_q.get_mut(be) {
+            if let Some(l) = life.as_deref_mut() {
+                l.dead = false;
+                l.timer = 0.0;
+                l.hit_applied = false;
+                l.invuln = l.invuln.max(1.0);
+            }
+            player.vel.y = 120.0;
+            player.grounded = false;
+            if let Some(v) = vis.as_deref_mut() {
+                *v = Visibility::Inherited;
+            }
+        }
+        if let Some(r) = roster.as_deref_mut() {
+            r.mark_alive(slot);
         }
     }
 
     // --- 3. Step `RevivedAlly` zombie companions (`BroniversalSoldier.cs:466-532`) ---
-    let input = env.input.as_deref().copied().unwrap_or_default();
+    let input = env.input_for(owner_slot);
     let mut consumed_bullets: Vec<Entity> = Vec::new();
     let bullet_img = doodad_sprites
         .as_deref()

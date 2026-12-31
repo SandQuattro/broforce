@@ -116,8 +116,8 @@ pub fn follow_camera(
     extraction: Option<Res<ExtractionState>>,
     mut shake: Option<ResMut<CameraShake>>,
     mut roster: Option<ResMut<CoopRoster>>,
-    active_bro: Option<Res<ActiveBroDef>>,
-    buffs: Option<Res<ActiveSpecialBuffs>>,
+    (active_bro, coop_art): (Option<Res<ActiveBroDef>>, Option<Res<crate::coop::CoopArt>>),
+    (buffs, coop_buffs): (Option<Res<ActiveSpecialBuffs>>, Option<Res<CoopBuffs>>),
     windows: Query<&Window, With<PrimaryWindow>>,
     mut player_q: Query<
         (
@@ -169,10 +169,18 @@ pub fn follow_camera(
         let slot_idx = slot.copied().unwrap_or(PlayerSlot::P1).0;
         let mut raw = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
         raw.y = chute.view(raw.y);
-        if slot_idx == 0
-            && active_bro.as_deref().is_some_and(|a| a.0.id == 38)
-            && let Some(b) = buffs.as_deref()
+        let slot_bro_id = if slot_idx == 0 {
+            active_bro.as_deref().map(|a| a.0.id)
+        } else {
+            coop_art
+                .as_deref()
+                .and_then(|a| a.def(slot_idx))
+                .map(|d| d.id)
+        };
+        if slot_bro_id == Some(38)
+            && let Some(p1) = buffs.as_deref()
         {
+            let b = CoopBuffs::get(slot_idx, p1, coop_buffs.as_deref());
             raw = bros::seth_brondle::camera_follow_pos(b, raw);
         }
         if fallback_pos.is_none() {

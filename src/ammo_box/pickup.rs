@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs::BroDef;
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::{CoopArt, PlayerSlot};
 use crate::doodads::{DoodadSprites, feet_of, frame_rect};
 use crate::flame_worm::enemy_step;
 use crate::hanging::{cell_of, chance};
@@ -145,10 +146,12 @@ pub fn run_ammo_boxes(
     mut grid: ResMut<TerrainGrid>,
     sprites: Option<Res<DoodadSprites>>,
     bro: Res<ActiveBroDef>,
+    coop_art: Option<Res<CoopArt>>,
     mut fb: PlayerFeedback,
     mut debug_spawned: Local<bool>,
     mut hero: Query<
         (
+            Option<&PlayerSlot>,
             &mut Player,
             &Transform,
             Option<&PlayerIntro>,
@@ -164,7 +167,7 @@ pub fn run_ammo_boxes(
     };
     let sheets = sprites.map(|s| s.ammo.clone()).unwrap_or_default();
     if !*debug_spawned
-        && let Some((_, hero_tf, ..)) = hero.iter().find(|(_, _, intro, life)| {
+        && let Some((_, _, hero_tf, ..)) = hero.iter().find(|(_, _, _, intro, life)| {
             !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
         })
     {
@@ -220,20 +223,32 @@ pub fn run_ammo_boxes(
         if ammo.age <= DELAY {
             continue;
         }
-        let Some((mut player, ..)) = hero.iter_mut().find(|(_, hero_tf, intro, life)| {
-            !intro.is_some_and(|i| i.pending)
-                && !life.is_some_and(|l| l.dead)
-                && (ammo.at - feet_of(hero_tf, SPRITE_OFFSET_Y))
-                    .abs()
-                    .max_element()
-                    < REACH
-        }) else {
+        let Some((slot_opt, mut player, ..)) =
+            hero.iter_mut().find(|(_, _, hero_tf, intro, life)| {
+                !intro.is_some_and(|i| i.pending)
+                    && !life.is_some_and(|l| l.dead)
+                    && (ammo.at - feet_of(hero_tf, SPRITE_OFFSET_Y))
+                        .abs()
+                        .max_element()
+                        < REACH
+            })
+        else {
             continue;
         };
+        let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0;
+        let slot_bro = if slot == 0 {
+            bro.0
+        } else {
+            coop_art
+                .as_deref()
+                .and_then(|a| a.def(slot))
+                .unwrap_or(bro.0)
+        };
+        let slot_buffs = fb.buffs_for_mut(slot);
         let collected = match ammo.drop {
-            SupplyDrop::Standard => refill(&mut player, &bro.0, fb.buffs.as_deref_mut()),
+            SupplyDrop::Standard => refill(&mut player, &slot_bro, slot_buffs),
             SupplyDrop::Flex(power) => {
-                if let Some(b) = fb.buffs.as_deref_mut() {
+                if let Some(b) = slot_buffs {
                     b.flex.power = Some(power);
                     if power == FlexPower::AirJump {
                         b.flex.air_jumps_left = 1;
@@ -242,7 +257,7 @@ pub fn run_ammo_boxes(
                 true
             }
             pocketed => {
-                if let Some(b) = fb.buffs.as_deref_mut() {
+                if let Some(b) = slot_buffs {
                     b.pocketed_specials.push(pocketed);
                 }
                 true

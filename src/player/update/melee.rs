@@ -35,6 +35,7 @@ pub(super) struct MeleeState {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn step_melee_and_flex(
     commands: &mut Commands,
+    slot: u8,
     player: &mut Player,
     def: &BroDef,
     sprites: &PlayerSprites,
@@ -180,7 +181,7 @@ pub(super) fn step_melee_and_flex(
                 && b.flex.power == Some(FlexPower::Teleport)
                 && b.flex.teleport_cooldown <= 0.0
             {
-                let reticle = flex::spawn_teleport_target(commands, teleport_img, *pos);
+                let reticle = flex::spawn_teleport_target(commands, teleport_img, *pos, slot);
                 b.flex.teleport_target = Some(reticle);
                 b.flex.teleport_confirm = false;
                 flex_started_tp = true;

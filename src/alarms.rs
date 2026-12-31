@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use crate::alarm_wave::AlarmWave;
 use crate::alien_ai::{Climber, Prey};
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::PlayerSlot;
 use crate::decor::{Cell, center};
 use crate::doodads::{
     DoodadSprites, Foe, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, Nature, feet_of,
@@ -15,7 +16,9 @@ use crate::hanging::chance;
 use crate::input::PlayerInput;
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::{ActiveSpecialBuffs, PlayerFeedback};
+use crate::player::{
+    ActiveSpecialBuffs, CoopBuffs, Player, PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
+};
 use crate::scenes::Role;
 use crate::scout::Scout;
 use crate::terrain::TerrainGrid;
@@ -52,19 +55,39 @@ pub struct Alert {
     pub hero: Option<Vec2>,
 }
 
-/// `TestVanDammeAnim.AlertNearbyMooks`: they notice a hero who touches them.
+/// `TestVanDammeAnim.AlertNearbyMooks`: they notice any unhidden hero who touches them.
+#[allow(clippy::type_complexity)]
 pub fn touch_enemies(
     mut alerts: MessageWriter<Alert>,
-    hero: HeroPlace,
+    heroes: Query<
+        (
+            Option<&PlayerSlot>,
+            &Transform,
+            Option<&PlayerIntro>,
+            Option<&PlayerLife>,
+        ),
+        With<Player>,
+    >,
     buffs: Option<Res<ActiveSpecialBuffs>>,
+    coop_buffs: Option<Res<CoopBuffs>>,
 ) {
-    let is_hidden = buffs.is_some_and(|buffs| buffs.hides_player() || buffs.xebro.flipping);
-    if let Some(hero) = hero.feet().filter(|_| !is_hidden) {
-        alerts.write(Alert {
-            at: hero,
-            reach: Vec2::splat(8.0),
-            hero: Some(hero),
+    for (slot, tf, intro, life) in &heroes {
+        if intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead) {
+            continue;
+        }
+        let s = slot.copied().unwrap_or(PlayerSlot::P1).0;
+        let is_hidden = buffs.as_deref().is_some_and(|p1| {
+            let b = CoopBuffs::get(s, p1, coop_buffs.as_deref());
+            b.hides_player() || b.xebro.flipping
         });
+        if !is_hidden {
+            let hero = feet_of(tf, SPRITE_OFFSET_Y);
+            alerts.write(Alert {
+                at: hero,
+                reach: Vec2::splat(8.0),
+                hero: Some(hero),
+            });
+        }
     }
 }
 

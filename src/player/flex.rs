@@ -5,6 +5,7 @@ use std::f32::consts::PI;
 
 use crate::assets::bro_defs::ProjectileDef;
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::{CoopInputs, PlayerSlot};
 use crate::doodads::{Mook, MookExtra, feet_of};
 use crate::level::{CAMPAIGN_MISSIONS, Territory};
 use crate::save::CampaignProgress;
@@ -138,6 +139,11 @@ impl Flex {
     /// `IsFlexing`.
     pub fn is_on(&self) -> bool {
         self.frame.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn step_for_test(&mut self, player: &Player, input: &PlayerInput, t: f32) -> bool {
+        self.step(player, input, t)
     }
 
     pub fn tick_timers(&mut self, player: &Player, t: f32) {
@@ -295,6 +301,7 @@ pub(super) fn try_air_flex_jump(flex: &mut Flex, player: &mut Player, jump_force
 /// Steerable `RemoteTeleportTarget` reticle (`RemoteTeleportTarget.cs`).
 #[derive(Component, Debug, Clone)]
 pub struct RemoteTeleportTarget {
+    pub slot: u8,
     pub vel: Vec2,
     pub life: f32,
     pub anim_time: f32,
@@ -306,11 +313,13 @@ pub(super) fn spawn_teleport_target(
     commands: &mut Commands,
     image: Handle<Image>,
     feet: Vec2,
+    slot: u8,
 ) -> Entity {
     let start = Vec2::new(feet.x, feet.y + 12.0);
     commands
         .spawn((
             RemoteTeleportTarget {
+                slot,
                 vel: Vec2::ZERO,
                 life: TELEPORT_LIFE,
                 anim_time: 0.0,
@@ -335,10 +344,16 @@ pub fn update_flex_teleport(
     mut commands: Commands,
     time: Res<Time>,
     input: Res<PlayerInput>,
+    coop_inputs: Option<Res<CoopInputs<PlayerInput>>>,
     mut grid: ResMut<TerrainGrid>,
     mut fb: PlayerFeedback,
     mut player_q: Query<
-        (&mut Player, &mut Transform, Option<&mut PlayerLife>),
+        (
+            Option<&PlayerSlot>,
+            &mut Player,
+            &mut Transform,
+            Option<&mut PlayerLife>,
+        ),
         (Without<RemoteTeleportTarget>, Without<Mook>),
     >,
     mooks: Query<(&Mook, Option<&MookExtra>, &Transform), Without<RemoteTeleportTarget>>,
@@ -355,23 +370,26 @@ pub fn update_flex_teleport(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    let Some((mut player, mut hero_tf, mut life)) = player_q.iter_mut().next() else {
-        return;
-    };
-    let hero_feet = hero_tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
 
     for (entity, mut target, mut tf, mut sprite) in &mut targets {
+        let slot = target.slot;
         if fb
-            .buffs
-            .as_deref()
+            .buffs_for(slot)
             .is_none_or(|b| b.flex.teleport_target != Some(entity))
         {
             commands.entity(entity).try_despawn();
             continue;
         }
+        let Some((_, mut player, mut hero_tf, mut life)) = player_q
+            .iter_mut()
+            .find(|(ps, ..)| ps.copied().unwrap_or(PlayerSlot::P1).0 == slot)
+        else {
+            commands.entity(entity).try_despawn();
+            continue;
+        };
+        let hero_feet = hero_tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
         if fb
-            .buffs
-            .as_deref_mut()
+            .buffs_for_mut(slot)
             .is_some_and(|b| std::mem::take(&mut b.flex.teleport_confirm))
         {
             target.confirm = true;
@@ -386,7 +404,15 @@ pub fn update_flex_teleport(
             16.0,
         ));
 
-        let steer = Vec2::new(input.move_x, input.move_y);
+        let slot_input = if slot == 0 {
+            *input
+        } else {
+            coop_inputs
+                .as_deref()
+                .map(|c| *c.get(slot))
+                .unwrap_or_default()
+        };
+        let steer = Vec2::new(slot_input.move_x, slot_input.move_y);
         if steer.length_squared() > 0.01 {
             target.vel = steer.normalize() * TELEPORT_SPEED;
         } else {
@@ -469,7 +495,7 @@ pub fn update_flex_teleport(
                 });
             }
 
-            if let Some(b) = fb.buffs.as_deref_mut() {
+            if let Some(b) = fb.buffs_for_mut(slot) {
                 b.flex.teleport_target = None;
                 b.flex.teleport_cooldown = 0.2;
             }

@@ -29,8 +29,8 @@ use crate::level::{CampaignState, load_mission_level};
 use crate::menu::{MenuAssets, MenuState};
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, spawn_background};
 use crate::player::{
-    self, ActiveBroDef, ActiveSpecialBuffs, PendingBroSwitch, PlayerLives, StrikeHits, TimeSlow,
-    spawn_player, spawn_player_for_slot,
+    self, ActiveBroDef, ActiveSpecialBuffs, CoopBuffs, PendingBroSwitch, PlayerLives, StrikeHits,
+    TimeSlow, spawn_player, spawn_player_for_slot,
 };
 use crate::save::{CampaignProgress, GameSettings, load_initial_save};
 use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, spawn_terrain};
@@ -261,6 +261,7 @@ pub(super) fn setup(
     commands.insert_resource(CameraShake::default());
     commands.insert_resource(TimeSlow::default());
     commands.insert_resource(ActiveSpecialBuffs::default());
+    commands.insert_resource(CoopBuffs::default());
     commands.insert_resource(StrikeHits::default());
     commands.insert_resource(sound_bank);
     commands.insert_resource(MusicState::default());

@@ -187,7 +187,7 @@ pub use bros::toll_broad::DragonPellet;
 #[cfg(test)]
 pub use bros::xebro::ChakramState;
 pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits, spares_doodads};
-pub use buffs::ActiveSpecialBuffs;
+pub use buffs::{ActiveSpecialBuffs, CoopBuffs};
 pub use camera::{follow_camera, update_player_bubble};
 pub use flex::{FlexPower, update_flex_teleport};
 pub use lifecycle::{
@@ -415,6 +415,7 @@ pub struct PlayerFeedback<'w> {
     pub supply: Option<Res<'w, crate::ammo_box::SupplySprites>>,
     pub time_slow: Option<ResMut<'w, TimeSlow>>,
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
+    pub coop_buffs: Option<ResMut<'w, CoopBuffs>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub treads: Option<ResMut<'w, Messages<Tread>>>,
     pub whispers: Option<ResMut<'w, Messages<Whisper>>>,
@@ -437,10 +438,36 @@ pub struct PlayerFeedback<'w> {
 #[derive(SystemParam)]
 pub struct BroEntityEnv<'w> {
     pub active_bro: Option<Res<'w, ActiveBroDef>>,
+    pub coop_art: Option<Res<'w, crate::coop::CoopArt>>,
     pub sprites: Option<Res<'w, PlayerSprites>>,
     pub vfx_sprites: Option<Res<'w, crate::vfx::VfxSprites>>,
     pub input: Option<Res<'w, PlayerInput>>,
+    pub coop_inputs: Option<Res<'w, crate::coop::CoopInputs<PlayerInput>>>,
     pub fb: PlayerFeedback<'w>,
+}
+
+impl PlayerFeedback<'_> {
+    /// Returns the [`ActiveSpecialBuffs`] belonging to player `slot` (`0..4`).
+    pub fn buffs_for(&self, slot: u8) -> Option<&ActiveSpecialBuffs> {
+        let p1 = self.buffs.as_deref()?;
+        Some(CoopBuffs::get(slot, p1, self.coop_buffs.as_deref()))
+    }
+
+    /// Mutable [`ActiveSpecialBuffs`] belonging to player `slot` (`0..4`).
+    pub fn buffs_for_mut(&mut self, slot: u8) -> Option<&mut ActiveSpecialBuffs> {
+        let p1 = self.buffs.as_deref_mut()?;
+        Some(CoopBuffs::get_mut(slot, p1, self.coop_buffs.as_deref_mut()))
+    }
+
+    /// Swaps `self.buffs` with `self.coop_buffs.slots[slot - 1]` for `slot >= 1`.
+    pub fn swap_slot_buffs(&mut self, slot: u8) {
+        if slot > 0
+            && let (Some(p1), Some(coop)) =
+                (self.buffs.as_deref_mut(), self.coop_buffs.as_deref_mut())
+        {
+            CoopBuffs::swap_with(slot, p1, coop);
+        }
+    }
 }
 
 #[allow(dead_code)]
@@ -450,7 +477,40 @@ impl BroEntityEnv<'_> {
             || self.fb.fail.as_deref().is_some_and(|f| f.active)
     }
 
+    /// True if P1 or any joined co-op slot currently plays bro `id`.
     pub fn owner_is(&self, id: usize) -> bool {
-        self.active_bro.as_deref().is_some_and(|a| a.0.id == id)
+        if self.active_bro.as_deref().is_some_and(|a| a.0.id == id) {
+            return true;
+        }
+        self.coop_art.as_deref().is_some_and(|art| {
+            art.slots
+                .iter()
+                .any(|s| s.as_ref().is_some_and(|a| a.def.id == id))
+        })
+    }
+
+    /// Returns the first slot (`0..4`) currently playing bro `id`, if any.
+    pub fn owner_slot(&self, id: usize) -> Option<u8> {
+        if self.active_bro.as_deref().is_some_and(|a| a.0.id == id) {
+            return Some(0);
+        }
+        self.coop_art.as_deref().and_then(|art| {
+            art.slots
+                .iter()
+                .enumerate()
+                .find_map(|(i, s)| s.as_ref().filter(|a| a.def.id == id).map(|_| i as u8))
+        })
+    }
+
+    /// Input state for player `slot` (`0..4`).
+    pub fn input_for(&self, slot: u8) -> PlayerInput {
+        if slot == 0 {
+            self.input.as_deref().copied().unwrap_or_default()
+        } else {
+            self.coop_inputs
+                .as_deref()
+                .map(|c| *c.get(slot))
+                .unwrap_or_default()
+        }
     }
 }

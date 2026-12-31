@@ -97,34 +97,92 @@ pub fn update_player(
             continue;
         }
         let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1);
+        fb.swap_slot_buffs(slot.0);
+        update_one_player(
+            &mut commands,
+            &time,
+            &input,
+            coop_inputs.as_deref(),
+            &sprites,
+            coop_art.as_deref(),
+            active_bro.as_deref(),
+            &mut fb,
+            &mut grid,
+            &mut rng,
+            &mut last_bro_ids,
+            player_entity,
+            slot,
+            &mut player,
+            &mut transform,
+            &mut body_sprite,
+            body_vis.as_deref_mut(),
+            life.as_deref_mut(),
+            immune_oob,
+            player_stun.map(Mut::into_inner),
+            melee.as_deref_mut(),
+            acid,
+            &mut chute,
+            &mut gun_q,
+        );
+        fb.swap_slot_buffs(slot.0);
+    }
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn update_one_player(
+    commands: &mut Commands,
+    time: &Time,
+    input: &PlayerInput,
+    coop_inputs: Option<&CoopInputs<PlayerInput>>,
+    sprites: &PlayerSprites,
+    coop_art: Option<&CoopArt>,
+    active_bro: Option<&ActiveBroDef>,
+    fb: &mut PlayerFeedback,
+    grid: &mut TerrainGrid,
+    rng: &mut u32,
+    last_bro_ids: &mut [Option<usize>; MAX_LOCAL_PLAYERS],
+    player_entity: Entity,
+    slot: PlayerSlot,
+    player: &mut Player,
+    transform: &mut Transform,
+    body_sprite: &mut Sprite,
+    mut body_vis: Option<&mut Visibility>,
+    mut life: Option<&mut PlayerLife>,
+    immune_oob: Option<&ImmuneToOutOfBounds>,
+    player_stun: Option<&mut PlayerStun>,
+    mut melee: Option<&mut PlayerMelee>,
+    acid: Option<&Acid>,
+    chute: &mut Parachute,
+    gun_q: &mut Query<
+        (
+            Option<&PlayerSlot>,
+            &mut Transform,
+            &mut Sprite,
+            &mut Visibility,
+        ),
+        (With<GunVisual>, Without<Player>),
+    >,
+) {
+    {
         let slot_idx = slot.index();
         let def: BroDef = if slot.0 == 0 {
-            active_bro
-                .as_deref()
-                .map(|a| a.0)
-                .unwrap_or(bro_defs::BROS[0])
+            active_bro.map(|a| a.0).unwrap_or(bro_defs::BROS[0])
         } else {
             coop_art
-                .as_deref()
                 .and_then(|a| a.def(slot.0))
-                .or_else(|| active_bro.as_deref().map(|a| a.0))
+                .or_else(|| active_bro.map(|a| a.0))
                 .unwrap_or(bro_defs::BROS[0])
         };
         let sprites: &PlayerSprites = if slot.0 == 0 {
-            &sprites
+            sprites
         } else {
-            coop_art
-                .as_deref()
-                .and_then(|a| a.sprites(slot.0))
-                .unwrap_or(&sprites)
+            coop_art.and_then(|a| a.sprites(slot.0)).unwrap_or(sprites)
         };
         if let Some(prev_id) = last_bro_ids[slot_idx]
             && prev_id != def.id
         {
-            if slot.0 == 0
-                && let Some(b) = fb.buffs.as_deref_mut()
-            {
-                bros::burt_brommer::despawn_markers(&mut commands, &mut b.burt_brommer);
+            if let Some(b) = fb.buffs.as_deref_mut() {
+                bros::burt_brommer::despawn_markers(commands, &mut b.burt_brommer);
                 if life.as_deref().is_some_and(|l| l.dead) {
                     b.clear_modes();
                 } else {
@@ -146,18 +204,43 @@ pub fn update_player(
             }
         }
         last_bro_ids[slot_idx] = Some(def.id);
-        let max_dt = if def.id == 19
-            || fb
-                .buffs
-                .as_deref()
-                .is_some_and(|b| b.time_bro.boost_time > 0.0)
-        {
-            bros::time_bro::UNSCALED_MAX_DT
+        // `TestVanDammeAnim.SetHighFiveBoostDeltaTime` (`TestVanDammeAnim.cs:1434-1471`):
+        // Time Bro's squad boost runs at full unscaled dt; High-Five / Broheart
+        // boost scales dt by `1.4×` during slow-mo and `1.2×` at normal speed.
+        let raw_dt = time.delta_secs();
+        let time_slow_on = fb.time_slow.as_deref().is_some_and(|ts| ts.timer > 0.0);
+        let t = if let Some(b) = fb.buffs.as_deref_mut() {
+            if b.high_five_cooldown > 0.0 {
+                b.high_five_cooldown = (b.high_five_cooldown - raw_dt.min(MAX_DT)).max(0.0);
+            }
+            if b.time_bro.boost_time > 0.0 {
+                let dt = raw_dt.clamp(0.0, bros::time_bro::UNSCALED_MAX_DT);
+                if def.id != 19 {
+                    b.time_bro.boost_time = (b.time_bro.boost_time - dt).max(0.0);
+                }
+                dt
+            } else if b.high_five_boost_time > 0.0 {
+                let mult = if time_slow_on { 1.4 } else { 1.2 };
+                let dt = (raw_dt * mult).clamp(0.0, bros::time_bro::UNSCALED_MAX_DT);
+                b.high_five_boost_time = (b.high_five_boost_time - dt).max(0.0);
+                dt
+            } else {
+                let cap = if def.id == 19 {
+                    bros::time_bro::UNSCALED_MAX_DT
+                } else {
+                    MAX_DT
+                };
+                raw_dt.clamp(0.0, cap)
+            }
         } else {
-            MAX_DT
+            let cap = if def.id == 19 {
+                bros::time_bro::UNSCALED_MAX_DT
+            } else {
+                MAX_DT
+            };
+            raw_dt.clamp(0.0, cap)
         };
-        let t = time.delta_secs().clamp(0.0, max_dt);
-        let mut real_input = if let Some(coop) = coop_inputs.as_deref() {
+        let mut real_input = if let Some(coop) = coop_inputs {
             if slot.0 == 0 {
                 // Honor tests that mutate `PlayerInput` directly without updating `CoopInputs`.
                 *input
@@ -169,7 +252,7 @@ pub fn update_player(
         } else {
             PlayerInput::default()
         };
-        if let Some(mut stun) = player_stun {
+        if let Some(stun) = player_stun {
             if stun.0 > 0.0 {
                 stun.0 = (stun.0 - t).max(0.0);
                 player.vel.x = 0.0;
@@ -186,31 +269,31 @@ pub fn update_player(
         }
         if life.as_deref().is_some_and(|l| l.dead) {
             if let Some(b) = fb.buffs.as_deref_mut() {
-                ziplines::let_go(b, &mut player, &real_input);
+                ziplines::let_go(b, player, &real_input);
             }
             let mut ctx = BroCtx {
-                commands: &mut commands,
-                player: &mut player,
+                commands,
+                player,
                 def: &def,
                 sprites,
-                grid: &mut grid,
-                fb: &mut fb,
+                grid,
+                fb,
                 input: &real_input,
                 life: life.as_deref_mut(),
-                rng: &mut rng,
+                rng,
                 pos: transform.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
                 t,
             };
             bros::run_dead(&mut ctx);
             transform.translation.x = ctx.pos.x;
             transform.translation.y = ctx.pos.y + SPRITE_OFFSET_Y;
-            continue;
+            return;
         }
         if fb.cutscene.as_deref().is_some_and(|c| c.active)
             || fb.fail.as_deref().is_some_and(|f| f.active)
             || fb.extraction.as_deref().is_some_and(|e| e.is_boarded())
         {
-            continue;
+            return;
         }
         if slot.0 == 0
             && let Some(ts) = fb.time_slow.as_deref_mut()
@@ -222,7 +305,7 @@ pub fn update_player(
         // Quick respawn on `R`; falling into a bottomless chasm kills the hero.
         let mut pos = transform.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
         if real_input.respawn_just_pressed {
-            reset_to_spawn(&mut player, &mut transform);
+            reset_to_spawn(player, transform);
             if let Some(m) = melee.as_deref_mut() {
                 *m = PlayerMelee::default();
             }
@@ -238,28 +321,26 @@ pub fn update_player(
                 if let Some(m) = melee.as_deref_mut() {
                     *m = PlayerMelee::default();
                 }
-                if slot.0 == 0
-                    && let Some(b) = fb.buffs.as_deref_mut()
-                {
+                if let Some(b) = fb.buffs.as_deref_mut() {
                     b.clear_modes();
                 }
-                continue;
+                return;
             }
-            reset_to_spawn(&mut player, &mut transform);
+            reset_to_spawn(player, transform);
             pos = player.spawn;
         }
 
         {
             let mut ctx = BroCtx {
-                commands: &mut commands,
-                player: &mut player,
+                commands,
+                player,
                 def: &def,
                 sprites,
-                grid: &mut grid,
-                fb: &mut fb,
+                grid,
+                fb,
                 input: &real_input,
                 life: life.as_deref_mut(),
-                rng: &mut rng,
+                rng,
                 pos,
                 t,
             };
@@ -317,22 +398,22 @@ pub fn update_player(
                     .is_some_and(|b| b.sprint.button_pressed(&input) && b.ride.is_none())
             {
                 anderbro::start_airdash(&mut BroCtx {
-                    commands: &mut commands,
-                    player: &mut player,
+                    commands,
+                    player,
                     def: &def,
                     sprites,
-                    grid: &mut grid,
-                    fb: &mut fb,
+                    grid,
+                    fb,
                     input: &input,
                     life: life.as_deref_mut(),
-                    rng: &mut rng,
+                    rng,
                     pos,
                     t,
                 });
             }
             if let Some(b) = fb.buffs.as_deref_mut()
                 && b.hug.hugger.is_none()
-                && b.sprint.steer(&player, &input, b.seth_brondle.hanging, t)
+                && b.sprint.steer(player, &input, b.seth_brondle.hanging, t)
             {
                 emit_sfx(&mut fb.sfx, Sfx::BroDash);
                 emit_vfx(&mut fb.vfx, dash_dust(pos, player.vel.x, player.facing));
@@ -431,11 +512,11 @@ pub fn update_player(
             if finished {
                 body_sprite.color = Color::WHITE;
                 let mut dest = pos;
-                snake::finish_teleport_to_hologram(&mut player, &mut fb, &mut dest);
+                snake::finish_teleport_to_hologram(player, fb, &mut dest);
                 transform.translation.x = dest.x;
                 transform.translation.y = dest.y + SPRITE_OFFSET_Y;
             }
-            continue;
+            return;
         } else if def.id == 9 && body_sprite.color == Color::NONE {
             body_sprite.color = Color::WHITE;
         }
@@ -448,8 +529,8 @@ pub fn update_player(
         {
             let tint = boondock::enraged_tint(time.elapsed_secs());
             body_sprite.color = tint;
-            let jx = (spread_next(&mut rng) / 20.0).clamp(-1.0, 1.0);
-            let jy = (spread_next(&mut rng) / 20.0).clamp(-1.0, 1.0);
+            let jx = (spread_next(rng) / 20.0).clamp(-1.0, 1.0);
+            let jy = (spread_next(rng) / 20.0).clamp(-1.0, 1.0);
             transform.translation.x = b.boondock_enrage_pos.x + jx;
             transform.translation.y = b.boondock_enrage_pos.y + SPRITE_OFFSET_Y + jy;
             if let Some((_, mut gun_tf, mut gun_sprite, _)) = gun_q
@@ -460,64 +541,57 @@ pub fn update_player(
                 gun_tf.translation.y = transform.translation.y;
                 gun_sprite.color = tint;
             }
-            continue;
+            return;
         }
 
         let melee_state = melee::step_melee_and_flex(
-            &mut commands,
-            &mut player,
+            commands,
+            slot.0,
+            player,
             &def,
             sprites,
-            &mut grid,
-            &mut fb,
+            grid,
+            fb,
             &real_input,
             &input,
             life.as_deref_mut(),
             melee.as_deref_mut(),
-            &mut rng,
+            rng,
             &mut pos,
             &stats,
             t,
         );
 
-        let mf = motion::resolve_move_and_facing(
-            &mut player,
-            &def,
-            &mut fb,
-            &input,
-            &stats,
-            &melee_state,
-            pos,
-            t,
-        );
+        let mf =
+            motion::resolve_move_and_facing(player, &def, fb, &input, &stats, &melee_state, pos, t);
 
         let skind = combat::dispatch_special_press(
-            &mut commands,
-            &mut player,
+            commands,
+            player,
             &def,
             sprites,
-            &grid,
-            &mut fb,
+            grid,
+            fb,
             &input,
-            &mut rng,
+            rng,
             pos,
             &stats,
             melee_state.melee_active,
         );
 
         let mut moved = motion::step_movement(
-            &mut commands,
-            &mut player,
+            commands,
+            player,
             &def,
             sprites,
-            &mut grid,
-            &mut fb,
+            grid,
+            fb,
             &real_input,
             &input,
             life.as_deref_mut(),
             melee.as_deref_mut(),
-            &mut chute,
-            &mut rng,
+            chute,
+            rng,
             pos,
             &stats,
             &melee_state,
@@ -526,9 +600,9 @@ pub fn update_player(
         );
 
         let action_out = visuals::update_action_and_cadence(
-            &mut player,
+            player,
             &def,
-            &fb,
+            fb,
             &input,
             &stats,
             &melee_state,
@@ -536,16 +610,16 @@ pub fn update_player(
         );
 
         let firing = combat::run_primary_firing(
-            &mut commands,
-            &mut player,
+            commands,
+            player,
             &def,
             sprites,
-            &mut grid,
-            &mut fb,
+            grid,
+            fb,
             &real_input,
             &input,
             life.as_deref_mut(),
-            &mut rng,
+            rng,
             &stats,
             melee_state.melee_active,
             &mut moved,
@@ -554,16 +628,16 @@ pub fn update_player(
         );
 
         combat::run_special_release(
-            &mut commands,
-            &mut player,
+            commands,
+            player,
             &def,
             sprites,
-            &mut grid,
-            &mut fb,
+            grid,
+            fb,
             &real_input,
             &input,
             life.as_deref_mut(),
-            &mut rng,
+            rng,
             skind,
             &mut moved.new_pos,
             moved.world_w,
@@ -571,34 +645,34 @@ pub fn update_player(
         );
 
         melee::tick_bro_melees(
-            &mut commands,
-            &mut player,
+            commands,
+            player,
             &def,
             sprites,
-            &mut grid,
-            &mut fb,
+            grid,
+            fb,
             &real_input,
             &input,
-            life.as_deref_mut(),
+            life,
             melee.as_deref_mut(),
-            &mut rng,
+            rng,
             &mut moved.new_pos,
             t,
         );
 
         visuals::apply_body_and_gun_visuals(
-            &time,
+            time,
             slot,
-            &player,
+            player,
             &def,
             sprites,
-            &mut fb,
+            fb,
             &input,
             melee.as_deref(),
-            &mut transform,
-            &mut body_sprite,
-            body_vis.as_deref_mut(),
-            &mut gun_q,
+            transform,
+            body_sprite,
+            body_vis,
+            gun_q,
             &stats,
             &melee_state,
             &mf,

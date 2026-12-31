@@ -37,7 +37,10 @@ pub struct VictoryPrompt {
 }
 
 #[derive(Component)]
-pub struct VictoryPixelFlag;
+pub struct VictoryPixelFlag {
+    pub slot: u8,
+    pub coop_gated: bool,
+}
 
 pub(super) fn format_clock(secs: f32) -> String {
     let total = secs.max(0.0);
@@ -73,6 +76,7 @@ pub(super) fn spawn_victory_overlay(
     next_avatar: Option<Handle<Image>>,
     stats: crate::menu::MissionStats,
     unlocks: Option<&BroUnlocks>,
+    joined_mask: [bool; crate::coop::MAX_LOCAL_PLAYERS],
 ) {
     const WORLD_W: f32 = 468.0;
     let next_info = unlocks.and_then(BroUnlocks::next_unlock_progress);
@@ -410,43 +414,96 @@ pub(super) fn spawn_victory_overlay(
                 },
             ));
 
-            // 4) Bottom-left `ReadyPlayersPanel`: blue `P1` + waving `pixelFlag`.
-            board.spawn((
-                Sprite {
-                    image: sprites.pixel_flag.clone(),
-                    custom_size: Some(Vec2::new(36.0, 31.5)),
-                    ..default()
-                },
-                Transform::from_xyz(-154.0, -44.0, 612.0),
-                VictoryPixelFlag,
-            ));
-            board.spawn((
-                Text2d::new("P1"),
-                TextFont {
-                    font_size: FontSize::Px(26.0),
-                    ..default()
-                },
-                TextColor(Color::srgb(0.0, 0.42, 1.0)),
-                Transform::from_xyz(-154.0, -68.0, 612.3).with_scale(Vec3::splat(0.62)),
-            ));
-            board.spawn((
-                Text2d::new("RESCUES"),
-                TextFont {
-                    font_size: FontSize::Px(14.0),
-                    ..default()
-                },
-                TextColor(Color::srgb(0.85, 0.90, 0.98)),
-                Transform::from_xyz(-96.0, -48.0, 612.5).with_scale(Vec3::splat(0.42)),
-            ));
-            board.spawn((
-                Text2d::new(format!("{}", stats.rescues)),
-                TextFont {
-                    font_size: FontSize::Px(24.0),
-                    ..default()
-                },
-                TextColor(Color::srgb(1.0, 0.88, 0.22)),
-                Transform::from_xyz(-96.0, -65.0, 612.7).with_scale(Vec3::splat(0.60)),
-            ));
+            // 4) Bottom-left `ReadyPlayersPanel` (`LevelOverScreen.PlayerReadyFlag[0..4]`):
+            // Solo keeps the single blue `P1` + waving `pixelFlag`; co-op (2..4P) shows
+            // all four slots (`P1..P4`) in player colors (dimmed if unjoined), revealing
+            // each player's waving `pixelFlag` as they press Fire to ready up.
+            let joined_count = joined_mask.iter().filter(|&&j| j).count();
+            if joined_count <= 1 {
+                board.spawn((
+                    Sprite {
+                        image: sprites.pixel_flag.clone(),
+                        custom_size: Some(Vec2::new(36.0, 31.5)),
+                        ..default()
+                    },
+                    Transform::from_xyz(-154.0, -44.0, 612.0),
+                    VictoryPixelFlag {
+                        slot: 0,
+                        coop_gated: false,
+                    },
+                ));
+                board.spawn((
+                    Text2d::new("P1"),
+                    TextFont {
+                        font_size: FontSize::Px(26.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.0, 0.42, 1.0)),
+                    Transform::from_xyz(-154.0, -68.0, 612.3).with_scale(Vec3::splat(0.62)),
+                ));
+                board.spawn((
+                    Text2d::new("RESCUES"),
+                    TextFont {
+                        font_size: FontSize::Px(14.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.85, 0.90, 0.98)),
+                    Transform::from_xyz(-96.0, -48.0, 612.5).with_scale(Vec3::splat(0.42)),
+                ));
+                board.spawn((
+                    Text2d::new(format!("{}", stats.rescues)),
+                    TextFont {
+                        font_size: FontSize::Px(24.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(1.0, 0.88, 0.22)),
+                    Transform::from_xyz(-96.0, -65.0, 612.7).with_scale(Vec3::splat(0.60)),
+                ));
+            } else {
+                const READY_XS: [f32; 4] = [-176.0, -142.0, -108.0, -74.0];
+                for (i, &rx) in READY_XS.iter().enumerate() {
+                    let joined = joined_mask[i];
+                    let color = if joined {
+                        platformer_core::coop::DEFAULT_COOP_COLORS[i]
+                    } else {
+                        Color::srgb(0.32, 0.34, 0.40)
+                    };
+                    if joined {
+                        board.spawn((
+                            Sprite {
+                                image: sprites.pixel_flag.clone(),
+                                custom_size: Some(Vec2::new(26.0, 22.8)),
+                                ..default()
+                            },
+                            Transform::from_xyz(rx, -44.0, 612.0 + i as f32 * 0.05),
+                            Visibility::Hidden,
+                            VictoryPixelFlag {
+                                slot: i as u8,
+                                coop_gated: true,
+                            },
+                        ));
+                    }
+                    board.spawn((
+                        Text2d::new(format!("P{}", i + 1)),
+                        TextFont {
+                            font_size: FontSize::Px(24.0),
+                            ..default()
+                        },
+                        TextColor(color),
+                        Transform::from_xyz(rx, -66.0, 612.3 + i as f32 * 0.05)
+                            .with_scale(Vec3::splat(0.56)),
+                    ));
+                }
+                board.spawn((
+                    Text2d::new(format!("RESCUES: {}", stats.rescues)),
+                    TextFont {
+                        font_size: FontSize::Px(15.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(1.0, 0.88, 0.22)),
+                    Transform::from_xyz(-125.0, -84.0, 612.7).with_scale(Vec3::splat(0.45)),
+                ));
+            }
             board.spawn((
                 Text2d::new("[FIRE / ENTER] CONTINUE   |   [ESC] MENU"),
                 TextFont {
@@ -474,7 +531,7 @@ pub fn animate_victory_overlay(
         Query<(&VictoryTimeText, &mut Text2d)>,
         Query<(&VictoryKillIcon, &mut Transform)>,
         Query<(&VictoryPrompt, &mut Text2d, &mut TextColor)>,
-        Query<&mut Transform, With<VictoryPixelFlag>>,
+        Query<(&VictoryPixelFlag, &mut Transform, &mut Visibility)>,
     )>,
 ) {
     if !extraction.is_over() || !extraction.overlay_spawned {
@@ -524,8 +581,20 @@ pub fn animate_victory_overlay(
         };
         col.0 = color;
     }
-    // 7) Subtle patriotic wave on the bottom-left `pixelFlag`.
-    for mut tf in &mut set.p6() {
+    // 7) Subtle patriotic wave & per-player co-op ready flag visibility.
+    for (flag, mut tf, mut vis) in &mut set.p6() {
         tf.rotation = Quat::from_rotation_z((shown * 4.5).sin() * 0.08);
+        if flag.coop_gated {
+            let ready = extraction
+                .ready_players
+                .get(flag.slot as usize)
+                .copied()
+                .unwrap_or(false);
+            vis.set_if_neq(if ready {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            });
+        }
     }
 }

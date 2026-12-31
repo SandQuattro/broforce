@@ -12,11 +12,13 @@
 //! - Headless tests and offscreen capture runs (`BF_SCREENSHOT`, `BF_BRO`, etc.)
 //!   default straight to [`GameScreen::Playing`] unless `BF_MENU=1` or `BF_PAUSE=1`.
 
+mod join;
 mod systems;
 #[cfg(test)]
 mod tests;
 mod ui;
 
+pub use join::{JoinLobbyState, update_join_screen};
 pub use systems::update_menu_and_pause;
 
 use std::path::Path;
@@ -36,6 +38,8 @@ const MAIN_MENU_ITEMS: usize = 6;
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GameScreen {
     MainMenu,
+    /// Local 1–4 player co-op join lobby (`JoinScreen.cs`).
+    Join,
     #[default]
     Playing,
     Paused,
@@ -52,6 +56,9 @@ pub enum GameScreen {
 pub fn initial_game_screen() -> GameScreen {
     if std::env::var_os("BF_MAP").is_some() {
         return GameScreen::Map;
+    }
+    if std::env::var_os("BF_JOIN").is_some() {
+        return GameScreen::Join;
     }
     if std::env::var_os("BF_MENU").is_some() || std::env::var_os("BF_CONTROLS").is_some() {
         return GameScreen::MainMenu;

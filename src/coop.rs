@@ -26,9 +26,10 @@ use crate::hud::{HudPanel, spawn_player_hud};
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
-    ActiveBroDef, BroUnlocks, GunVisual, IndianaWhipVisual, Player, PlayerIntro, PlayerLife,
-    SPRITE_OFFSET_Y, spawn_player_for_slot, starting_ammo,
+    ActiveBroDef, ActiveSpecialBuffs, BroUnlocks, CoopBuffs, GunVisual, IndianaWhipVisual, Player,
+    PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, TimeSlow, spawn_player_for_slot, starting_ammo,
 };
+use crate::vfx::{VfxEvent, emit_vfx};
 
 /// Distinct default bro IDs for P1..P4 when `BF_BROS` is unset:
 /// Rambro (0), Brominator (1), Bro Hard (2), MacBrover (3).
@@ -113,6 +114,7 @@ pub struct CoopState<'w> {
     pub art: Option<Res<'w, CoopArt>>,
     pub pending: Option<ResMut<'w, CoopPendingSwitches>>,
     pub revive_queue: Option<ResMut<'w, CoopReviveQueue>>,
+    pub buffs: Option<ResMut<'w, CoopBuffs>>,
 }
 
 /// Initial local player count from `BF_PLAYERS` (`1..=4`, default `1`).
@@ -185,10 +187,11 @@ pub fn handle_coop_drop_in(
     ),
     mut unlocks: Option<ResMut<BroUnlocks>>,
     mut images: ResMut<Assets<Image>>,
-    (mut input_slots, mut roster, mut art): (
+    (mut input_slots, mut roster, mut art, mut coop_buffs): (
         ResMut<LocalInputSlots>,
         ResMut<CoopRoster>,
         ResMut<CoopArt>,
+        Option<ResMut<CoopBuffs>>,
     ),
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
@@ -238,6 +241,9 @@ pub fn handle_coop_drop_in(
     for slot in dropped_slots {
         if roster.leave(slot) {
             art.clear_slot(slot);
+            if let Some(cb) = coop_buffs.as_deref_mut() {
+                cb.clear_slot(slot);
+            }
             despawn_slot_entities(&mut commands, slot, &players, &guns, &whips, &huds);
         }
     }
@@ -306,6 +312,9 @@ pub fn handle_coop_drop_in(
     let cam_entity = cam_q.single().ok();
 
     for slot in newly_joined {
+        if let Some(cb) = coop_buffs.as_deref_mut() {
+            cb.clear_slot(slot);
+        }
         let def = if let Some(u) = unlocks.as_deref_mut() {
             let avoid = art.def(slot.saturating_sub(1)).map_or(p1_id, |d| d.id);
             u.select_next_bro_for_mode(avoid, false, false).0
@@ -378,6 +387,100 @@ fn despawn_slot_entities(
     for (e, panel) in huds {
         if panel.0 == target {
             commands.entity(e).try_despawn();
+        }
+    }
+}
+
+/// `TestVanDammeAnim.CheckHighFive` + `Map.CheckHighFive` + `HeroController.HighFiveBoost`
+/// (`TestVanDammeAnim.cs:3612-3674`, `Map.cs:3597-3620`, `HeroController.cs:2123-2128`):
+///
+/// When two facing teammates within `16 px` horizontally (measured between their
+/// forward hands `x + facing * 8`) and `8 px` vertically flex together, they
+/// connect a High-Five:
+/// - Both players receive `high_five_boost_time = 3.7 s` (`1.4×` delta speed
+///   while world slow-mo runs).
+/// - Global `TimeSlow` activates for `3.7 s`.
+/// - Emits `Sfx::BassDrop`, `VfxEvent::DistortionRing`, and `VfxEvent::WhitePop`
+///   at the midpoint `(mid_x, feet_y + 17)`.
+pub const HIGH_FIVE_BOOST_DURATION: f32 = 3.7;
+const HIGH_FIVE_COOLDOWN: f32 = 0.5;
+const HIGH_FIVE_X_RANGE: f32 = 16.0;
+const HIGH_FIVE_Y_RANGE: f32 = 8.0;
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn check_coop_high_five(
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<MissionFail>>,
+    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    mut coop_buffs: Option<ResMut<CoopBuffs>>,
+    mut time_slow: Option<ResMut<TimeSlow>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    players: Query<(
+        Option<&PlayerSlot>,
+        &Player,
+        &Transform,
+        Option<&PlayerIntro>,
+        Option<&PlayerLife>,
+    )>,
+) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    let Some(p1_buffs) = buffs.as_deref_mut() else {
+        return;
+    };
+    let flexing: Vec<(u8, Vec2, f32)> = players
+        .iter()
+        .filter_map(|(slot_opt, player, tf, intro, life)| {
+            if intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead) {
+                return None;
+            }
+            let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0;
+            let b = CoopBuffs::get(slot, p1_buffs, coop_buffs.as_deref());
+            if !b.flex.is_on() || b.high_five_boost_time > 0.0 || b.high_five_cooldown > 0.0 {
+                return None;
+            }
+            let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            Some((slot, feet, player.facing.signum()))
+        })
+        .collect();
+
+    if flexing.len() < 2 {
+        return;
+    }
+
+    let mut matched = [false; MAX_LOCAL_PLAYERS];
+    for i in 0..flexing.len() {
+        let (slot_a, feet_a, dir_a) = flexing[i];
+        if matched[slot_a as usize] {
+            continue;
+        }
+        let hand_a = feet_a.x + dir_a * 8.0;
+        for &(slot_b, feet_b, dir_b) in &flexing[(i + 1)..] {
+            if matched[slot_b as usize] || dir_a == dir_b {
+                continue;
+            }
+            let hand_b = feet_b.x + dir_b * 8.0;
+            let dx = hand_b - hand_a;
+            let dy = feet_b.y - feet_a.y;
+            if dx.abs() < HIGH_FIVE_X_RANGE && dy.abs() < HIGH_FIVE_Y_RANGE {
+                matched[slot_a as usize] = true;
+                matched[slot_b as usize] = true;
+                for slot in [slot_a, slot_b] {
+                    let b = CoopBuffs::get_mut(slot, p1_buffs, coop_buffs.as_deref_mut());
+                    b.high_five_boost_time = HIGH_FIVE_BOOST_DURATION;
+                    b.high_five_cooldown = HIGH_FIVE_COOLDOWN;
+                }
+                if let Some(ts) = time_slow.as_deref_mut() {
+                    ts.timer = ts.timer.max(HIGH_FIVE_BOOST_DURATION);
+                }
+                let mid = Vec2::new((hand_a + hand_b) * 0.5, feet_a.y + 17.0);
+                emit_sfx(&mut sfx, Sfx::BassDrop);
+                emit_vfx(&mut vfx, VfxEvent::DistortionRing { pos: mid });
+                emit_vfx(&mut vfx, VfxEvent::WhitePop { pos: mid });
+                break;
+            }
         }
     }
 }
@@ -629,6 +732,230 @@ mod tests {
         assert!(
             app.world().get::<PlayerLife>(p2).unwrap().dead,
             "P2 struck by the enemy bullet dies"
+        );
+    }
+
+    #[test]
+    fn coop_buffs_isolate_per_player_flex_and_special_modes() {
+        use crate::ammo_box::SupplyDrop;
+        use crate::player::flex::FlexPower;
+        use crate::player::{ActiveSpecialBuffs, CoopBuffs};
+
+        let mut p1 = ActiveSpecialBuffs::default();
+        let mut coop = CoopBuffs::default();
+
+        p1.flex.power = Some(FlexPower::GoldenLight);
+        p1.metal_timer = 4.0;
+
+        {
+            let p2 = CoopBuffs::get_mut(1, &mut p1, Some(&mut coop));
+            p2.flex.power = Some(FlexPower::AirJump);
+            p2.flex.air_jumps_left = 1;
+            p2.pocketed_specials.push(SupplyDrop::MechDrop);
+        }
+
+        // Swap slot 1 into primary slot and verify isolation, then swap back.
+        CoopBuffs::swap_with(1, &mut p1, &mut coop);
+        assert_eq!(p1.flex.power, Some(FlexPower::AirJump));
+        assert_eq!(p1.metal_timer, 0.0);
+        assert_eq!(p1.pocketed_specials, vec![SupplyDrop::MechDrop]);
+        CoopBuffs::swap_with(1, &mut p1, &mut coop);
+
+        assert_eq!(p1.flex.power, Some(FlexPower::GoldenLight));
+        assert_eq!(p1.metal_timer, 4.0);
+        assert!(p1.pocketed_specials.is_empty());
+        assert_eq!(
+            CoopBuffs::get(1, &p1, Some(&coop)).flex.power,
+            Some(FlexPower::AirJump)
+        );
+        assert_eq!(
+            CoopBuffs::get(1, &p1, Some(&coop)).pocketed_specials,
+            vec![SupplyDrop::MechDrop]
+        );
+
+        coop.clear_slot(1);
+        assert_eq!(CoopBuffs::get(1, &p1, Some(&coop)).flex.power, None);
+        assert!(
+            CoopBuffs::get(1, &p1, Some(&coop))
+                .pocketed_specials
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn coop_high_five_connects_facing_flexing_teammates_with_slowmo_and_boost() {
+        use crate::input::PlayerInput;
+        use crate::player::{ActiveSpecialBuffs, CoopBuffs, TimeSlow};
+
+        let mut app = App::new();
+        app.insert_resource(ActiveSpecialBuffs::default());
+        app.insert_resource(CoopBuffs::default());
+        app.insert_resource(TimeSlow::default());
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.add_systems(Update, check_coop_high_five);
+
+        // Two teammates facing each other 16 px apart (hands touch at midpoint).
+        let mut p1 = Player::standing(Vec2::new(100.0, 40.0));
+        p1.facing = 1.0;
+        let mut p2 = Player::standing(Vec2::new(116.0, 40.0));
+        p2.facing = -1.0;
+
+        app.world_mut().spawn((
+            PlayerSlot::P1,
+            p1,
+            PlayerLife::default(),
+            Transform::from_xyz(100.0, 40.0 + SPRITE_OFFSET_Y, 0.0),
+        ));
+        app.world_mut().spawn((
+            PlayerSlot::P2,
+            p2,
+            PlayerLife::default(),
+            Transform::from_xyz(116.0, 40.0 + SPRITE_OFFSET_Y, 0.0),
+        ));
+
+        // Start flexing on both players (`flex_just_pressed`).
+        let flex_input = PlayerInput {
+            flex_just_pressed: true,
+            ..default()
+        };
+        let p_dummy = Player::standing(Vec2::ZERO);
+        app.world_mut()
+            .resource_mut::<ActiveSpecialBuffs>()
+            .flex
+            .step_for_test(&p_dummy, &flex_input, 0.016);
+        app.world_mut().resource_mut::<CoopBuffs>().slots[0]
+            .flex
+            .step_for_test(&p_dummy, &flex_input, 0.016);
+
+        app.update();
+
+        assert!(
+            (app.world()
+                .resource::<ActiveSpecialBuffs>()
+                .high_five_boost_time
+                - HIGH_FIVE_BOOST_DURATION)
+                .abs()
+                < 1e-4,
+            "P1 must receive 3.7s High-Five boost"
+        );
+        assert!(
+            (app.world().resource::<CoopBuffs>().slots[0].high_five_boost_time
+                - HIGH_FIVE_BOOST_DURATION)
+                .abs()
+                < 1e-4,
+            "P2 must receive 3.7s High-Five boost"
+        );
+        assert!(
+            (app.world().resource::<TimeSlow>().timer - HIGH_FIVE_BOOST_DURATION).abs() < 1e-4,
+            "High-Five must trigger 3.7s global slow-mo"
+        );
+        let sfx: Vec<Sfx> = app
+            .world_mut()
+            .resource_mut::<Messages<Sfx>>()
+            .drain()
+            .collect();
+        assert!(sfx.contains(&Sfx::BassDrop), "High-Five must play BassDrop");
+    }
+
+    #[test]
+    fn broheart_and_time_bro_boost_all_coop_slots() {
+        use crate::player::{ActiveSpecialBuffs, CoopBuffs};
+
+        let mut p1 = ActiveSpecialBuffs::default();
+        let mut coop = CoopBuffs::default();
+
+        CoopBuffs::boost_all_high_five(&mut p1, Some(&mut coop), 5.0);
+        assert_eq!(p1.high_five_boost_time, 5.0);
+        for s in &coop.slots {
+            assert_eq!(s.high_five_boost_time, 5.0);
+        }
+
+        CoopBuffs::boost_all_time_bro(&mut p1, Some(&mut coop), 2.3);
+        assert_eq!(p1.time_bro.boost_time, 2.3);
+        for s in &coop.slots {
+            assert_eq!(s.time_bro.boost_time, 2.3);
+        }
+    }
+
+    #[test]
+    fn broniversal_revive_blast_revives_dead_coop_teammate() {
+        use std::time::Duration;
+
+        use crate::assets::bro_defs;
+        use crate::player::bros::broniversal::{ReviveBlast, update_revived_allies};
+        use crate::player::{ActiveBroDef, ActiveSpecialBuffs, CoopBuffs};
+        use crate::terrain::TerrainGrid;
+
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(TerrainGrid::from_level(&LevelData::default()));
+        app.insert_resource(ActiveBroDef(*bro_defs::by_id(20).unwrap()));
+        app.insert_resource(ActiveSpecialBuffs::default());
+        app.insert_resource(CoopBuffs::default());
+        app.insert_resource(CoopRoster::with_players(2, 1));
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| time.advance_by(Duration::from_millis(16)),
+                update_revived_allies,
+            )
+                .chain(),
+        );
+
+        let p1_feet = Vec2::new(100.0, 40.0);
+        let p2_feet = Vec2::new(112.0, 40.0);
+        app.world_mut().spawn((
+            PlayerSlot::P1,
+            Player::standing(p1_feet),
+            PlayerLife::default(),
+            Visibility::Inherited,
+            Transform::from_xyz(p1_feet.x, p1_feet.y + SPRITE_OFFSET_Y, 0.0),
+        ));
+        let p2 = app
+            .world_mut()
+            .spawn((
+                PlayerSlot::P2,
+                Player::standing(p2_feet),
+                PlayerLife {
+                    dead: true,
+                    timer: 1.5,
+                    invuln: 0.0,
+                    hit_applied: true,
+                },
+                Visibility::Hidden,
+                Transform::from_xyz(p2_feet.x, p2_feet.y + SPRITE_OFFSET_Y, 0.0),
+            ))
+            .id();
+        app.world_mut().resource_mut::<CoopRoster>().record_death(1);
+        app.world_mut().spawn((
+            ReviveBlast {
+                origin: p1_feet + Vec2::new(0.0, 8.0),
+                range: 20.0,
+                life: 0.36,
+                tick: 0.0,
+                life_start: 0.36,
+                pause: 0.0,
+                revive_count: 0,
+                initial_try_done: false,
+            },
+            Sprite::default(),
+            Transform::from_xyz(p1_feet.x, p1_feet.y + 8.0, 0.0),
+        ));
+
+        app.update();
+
+        let p2_life = app.world().get::<PlayerLife>(p2).unwrap();
+        assert!(!p2_life.dead, "ReviveBlast must revive dead P2 inside ring");
+        assert!(
+            p2_life.invuln >= 1.0,
+            "Revived P2 gets brief invulnerability"
+        );
+        assert!(
+            app.world().resource::<CoopRoster>().is_alive(1),
+            "CoopRoster must mark revived P2 alive again"
         );
     }
 }

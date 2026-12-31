@@ -8,6 +8,7 @@ use crate::assets::bro_audio;
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
 use crate::bosses::MookMech;
+use crate::coop::{MAX_LOCAL_PLAYERS, PlayerSlot};
 use crate::doodads::{DoodadSprites, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, feet_of};
 use crate::extraction::{
     ExtractionPhase, ExtractionSprites, ExtractionState, FlightView, HeliOrder, Z_HELI,
@@ -90,6 +91,9 @@ const LADDER_ZONE: Shell = Shell {
 };
 /// `AttachToHelicopter`: how far from the middle he hangs.
 const SEAT: f32 = 5.0;
+/// Seconds the extraction chopper waits on station in co-op after the first
+/// teammate grabs the ladder so alive teammates can also board before takeoff.
+const COOP_BOARD_WAIT: f32 = 3.0;
 
 const ROTOR_CELL: Vec2 = Vec2::new(96.0, 16.0);
 const ROTOR_AT: Vec3 = Vec3::new(0.0, 41.0, 0.2);
@@ -133,6 +137,10 @@ pub struct Helicopter {
     pub ladder: f32,
     /// Where the hero hangs, seen from the top of the ladder.
     rider: Option<Vec2>,
+    /// Per-slot ladder attachment offsets for co-op boarding before takeoff.
+    boarded: [Option<Vec2>; MAX_LOCAL_PLAYERS],
+    /// Remaining co-op boarding window before takeoff once the first bro grabs on.
+    board_wait: f32,
     is_bloody: bool,
     smoke: f32,
     time: f32,
@@ -351,6 +359,8 @@ fn spawn_helicopter(
         frame_time: 0.0,
         ladder: LADDER_FIRST,
         rider: None,
+        boarded: [None; MAX_LOCAL_PLAYERS],
+        board_wait: 0.0,
         is_bloody: false,
         smoke: 0.0,
         time: 0.0,
@@ -366,15 +376,17 @@ fn spawn_helicopter(
 }
 
 /// `Enter`, `StartCrashAnim`, and `TestVanDammeAnim.IsOverFinish`.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn board_helicopters(
     mut commands: Commands,
+    time: Res<Time>,
     grid: Res<TerrainGrid>,
     level: Option<Res<crate::level::LevelData>>,
     sprites: Option<Res<ExtractionSprites>>,
     mut end: ResMut<ExtractionState>,
     mut helicopters: Query<(&mut Helicopter, &Transform), Without<Player>>,
     mut heroes: Query<(
+        Option<&PlayerSlot>,
         &mut Player,
         &mut Transform,
         Option<&PlayerIntro>,
@@ -385,6 +397,7 @@ pub fn board_helicopters(
         spawn_helicopter(&mut commands, &sprites, &grid, order, end.flights == 0);
         end.flights += 1;
     }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
     let only_triggers_win = level.as_deref().is_some_and(|l| l.meta.only_triggers_win);
     for (mut heli, tf) in &mut helicopters {
         let at = tf.translation.truncate();
@@ -397,8 +410,12 @@ pub fn board_helicopters(
                     fake: false,
                 });
             }
-            if heli.rider.take().is_some() {
-                for (_, mut hero, _, mut life) in &mut heroes {
+            let had_riders =
+                heli.rider.take().is_some() || heli.boarded.iter().any(Option::is_some);
+            heli.boarded = [None; MAX_LOCAL_PLAYERS];
+            heli.board_wait = 0.0;
+            if had_riders {
+                for (_, _, mut hero, _, mut life) in &mut heroes {
                     hero.translation.z = Z_PLAYER;
                     if end.phase == ExtractionPhase::FakeRide
                         && let Some(life) = life.as_deref_mut()
@@ -418,24 +435,56 @@ pub fn board_helicopters(
         }
         let top = heli.ladder_top(at);
         if end.phase == ExtractionPhase::Called && !heli.is_crashing() {
-            for (mut player, hero, intro, life) in &mut heroes {
+            let mut alive_slots: Vec<usize> = Vec::new();
+            let mut first_feet: Option<Vec2> = None;
+            for (slot_opt, mut player, hero, intro, mut life) in &mut heroes {
                 let is_away =
                     intro.is_some_and(|i| i.pending) || life.as_deref().is_some_and(|l| l.dead);
+                if is_away {
+                    continue;
+                }
+                let idx = slot_opt.copied().unwrap_or(PlayerSlot::P1).index();
+                alive_slots.push(idx);
                 let feet = feet_of(&hero, SPRITE_OFFSET_Y);
-                let is_there = LADDER_ZONE.touches(feet - top, Vec2::ZERO);
-                if !is_away && is_there {
+                if heli.boarded[idx].is_none() && LADDER_ZONE.touches(feet - top, Vec2::ZERO) {
                     let side = if feet.x > at.x { 1.0 } else { -1.0 };
                     let seat = Vec2::new((at.x + side * SEAT).round(), feet.y.round());
                     player.facing = -side;
-                    player.vel.y = 0.0;
-                    heli.rider = Some(seat - top);
+                    player.vel = Vec2::ZERO;
+                    heli.boarded[idx] = Some(seat - top);
+                    if let Some(l) = life.as_deref_mut() {
+                        l.invuln = l.invuln.max(COOP_BOARD_WAIT + 1.0);
+                    }
+                    first_feet.get_or_insert(feet);
+                }
+            }
+            let any_boarded = alive_slots.iter().any(|&i| heli.boarded[i].is_some());
+            if any_boarded {
+                let all_boarded = alive_slots.iter().all(|&i| heli.boarded[i].is_some());
+                if !all_boarded && heli.board_wait <= 0.0 {
+                    heli.board_wait = COOP_BOARD_WAIT;
+                }
+                if !all_boarded {
+                    heli.board_wait = (heli.board_wait - dt).max(0.0);
+                }
+                if all_boarded || heli.board_wait <= 0.0 {
+                    let seat_off = heli
+                        .boarded
+                        .iter()
+                        .flatten()
+                        .copied()
+                        .next()
+                        .unwrap_or(Vec2::new(SEAT, -16.0));
+                    let anchor_feet = first_feet.unwrap_or(top + seat_off);
+                    heli.rider = Some(seat_off);
+                    heli.boarded = [None; MAX_LOCAL_PLAYERS];
+                    heli.board_wait = 0.0;
                     heli.leave(&grid, at);
                     if only_triggers_win || heli.fake {
-                        end.fly_away_fake(feet);
+                        end.fly_away_fake(anchor_feet);
                     } else {
-                        end.fly_away(feet);
+                        end.fly_away(anchor_feet);
                     }
-                    break;
                 }
             }
         }
@@ -610,34 +659,64 @@ pub fn carry_hero(
     time: Res<Time>,
     mut end: ResMut<ExtractionState>,
     helicopters: Query<(&Helicopter, &Transform), Without<Player>>,
-    mut heroes: Query<(&Player, &mut Transform, &mut Sprite, Option<&PlayerLife>)>,
-    mut guns: Query<&mut Visibility, With<GunVisual>>,
+    mut heroes: Query<(
+        Option<&PlayerSlot>,
+        &mut Player,
+        &mut Transform,
+        &mut Sprite,
+        Option<&PlayerLife>,
+    )>,
+    mut guns: Query<(Option<&PlayerSlot>, &mut Visibility), With<GunVisual>>,
 ) {
     for (heli, tf) in &helicopters {
-        let Some(seat) = heli.rider else {
-            continue;
-        };
-        let base_feet = heli.ladder_top(tf.translation.truncate()) + seat;
-        let mut carried_any = false;
-        for (idx, (player, mut hero, mut sprite, life)) in heroes.iter_mut().enumerate() {
-            if life.is_some_and(|l| l.dead) {
-                continue;
+        let ladder_top = heli.ladder_top(tf.translation.truncate());
+        if let Some(seat) = heli.rider {
+            let base_feet = ladder_top + seat;
+            let mut carried_any = false;
+            for (idx, (_, player, mut hero, mut sprite, life)) in heroes.iter_mut().enumerate() {
+                if life.is_some_and(|l| l.dead) {
+                    continue;
+                }
+                let rung_offset = Vec2::new(
+                    if idx % 2 == 0 { 0.0 } else { -seat.x * 2.0 },
+                    -(idx as f32) * 10.0,
+                );
+                let feet = base_feet + rung_offset;
+                hero.translation =
+                    (feet + Vec2::Y * SPRITE_OFFSET_Y).extend(Z_RIDER + idx as f32 * 0.05);
+                sprite.flip_x = player.facing < 0.0;
+                sprite.rect = Some(Rect::new(0.0, 5.0 * 32.0, 32.0, 6.0 * 32.0));
+                carried_any = true;
             }
-            let rung_offset = Vec2::new(
-                if idx % 2 == 0 { 0.0 } else { -seat.x * 2.0 },
-                -(idx as f32) * 10.0,
-            );
-            let feet = base_feet + rung_offset;
-            hero.translation =
-                (feet + Vec2::Y * SPRITE_OFFSET_Y).extend(Z_RIDER + idx as f32 * 0.05);
-            sprite.flip_x = player.facing < 0.0;
-            sprite.rect = Some(Rect::new(0.0, 5.0 * 32.0, 32.0, 6.0 * 32.0));
-            carried_any = true;
-        }
-        if carried_any {
-            guns.iter_mut()
-                .for_each(|mut gun| *gun = Visibility::Hidden);
-            end.look_after(base_feet, time.delta_secs().clamp(0.0, 0.0334));
+            if carried_any {
+                for (_, mut gun) in &mut guns {
+                    *gun = Visibility::Hidden;
+                }
+                end.look_after(base_feet, time.delta_secs().clamp(0.0, 0.0334));
+            }
+        } else if heli.boarded.iter().any(Option::is_some) {
+            // Co-op boarding hold: pin already-attached players onto the hovering
+            // ladder while waiting up to `COOP_BOARD_WAIT` s for teammates.
+            for (slot_opt, mut player, mut hero, mut sprite, life) in &mut heroes {
+                if life.is_some_and(|l| l.dead) {
+                    continue;
+                }
+                let idx = slot_opt.copied().unwrap_or(PlayerSlot::P1).index();
+                let Some(seat) = heli.boarded[idx] else {
+                    continue;
+                };
+                let feet = ladder_top + seat;
+                player.vel = Vec2::ZERO;
+                hero.translation =
+                    (feet + Vec2::Y * SPRITE_OFFSET_Y).extend(Z_RIDER + idx as f32 * 0.05);
+                sprite.flip_x = player.facing < 0.0;
+                sprite.rect = Some(Rect::new(0.0, 5.0 * 32.0, 32.0, 6.0 * 32.0));
+                for (gs, mut gun) in &mut guns {
+                    if gs.copied().unwrap_or(PlayerSlot::P1).index() == idx {
+                        *gun = Visibility::Hidden;
+                    }
+                }
+            }
         }
     }
 }

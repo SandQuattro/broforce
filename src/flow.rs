@@ -241,6 +241,7 @@ pub struct RestartAssets<'w> {
     pub grid: ResMut<'w, TerrainGrid>,
     pub terrain_hp: ResMut<'w, TerrainHealth>,
     pub buffs: ResMut<'w, crate::player::ActiveSpecialBuffs>,
+    pub coop_buffs: Option<ResMut<'w, crate::player::CoopBuffs>>,
     pub bg: ResMut<'w, L1Background>,
     pub weather: ResMut<'w, Weather>,
     pub terrain_art: Res<'w, L1TerrainSprites>,
@@ -371,6 +372,12 @@ pub fn restart_level(
     *assets.terrain_hp = TerrainHealth::from_grid(&assets.grid);
     assets.buffs.clear_modes();
     assets.buffs.return_zones.clear();
+    if let Some(cb) = assets.coop_buffs.as_deref_mut() {
+        for slot in &mut cb.slots {
+            slot.clear_modes();
+            slot.return_zones.clear();
+        }
+    }
     state.dirty.0 = false;
     let ironbro = state
         .settings

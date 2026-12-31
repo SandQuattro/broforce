@@ -419,6 +419,7 @@ pub fn update_rescue(
         art: coop_art,
         pending: mut coop_pending,
         mut revive_queue,
+        ..
     } = coop;
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;

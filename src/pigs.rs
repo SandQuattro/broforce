@@ -5,12 +5,15 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::brotality::Counted;
+use crate::coop::PlayerSlot;
 use crate::cross::Noises;
 use crate::doodads::{
     DoodadSprites, Mook, MookCorpse, MookExtra, MookKind, batter_mook, feet_of, spawn_mook_entity,
     unit_in_reach,
 };
-use crate::player::{ActiveSpecialBuffs, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y};
+use crate::player::{
+    ActiveSpecialBuffs, CoopBuffs, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y,
+};
 use crate::vehicles::Roofs;
 
 /// `Platform` over its feet: the left and the right end, and the top.
@@ -118,21 +121,30 @@ pub fn lay_backs(
         (Entity, &Transform, Option<&MookExtra>, Option<&MookCorpse>),
         Or<(With<Mook>, With<MookCorpse>)>,
     >,
-    heroes: Query<&Transform, With<Player>>,
+    heroes: Query<(Option<&PlayerSlot>, &Transform), With<Player>>,
     mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    mut coop_buffs: Option<ResMut<CoopBuffs>>,
 ) {
-    let mut is_over_pig = false;
+    let mut over_slot = [false; crate::coop::MAX_LOCAL_PLAYERS];
     for (pig, tf, ex, body) in &pigs {
         let kind = ex.map(|ex| ex.kind).or(body.map(|body| body.kind));
         if kind == Some(MookKind::Pig) {
             let feet = feet_of(tf, MookKind::Pig.frame_dims().2);
             let back = Roofs::over(feet, &BACK);
-            is_over_pig |= heroes.iter().any(|hero| is_over(hero, &back));
+            for (slot, hero) in &heroes {
+                let idx = slot.copied().unwrap_or(PlayerSlot::P1).index();
+                over_slot[idx] |= is_over(hero, &back);
+            }
             commands.entity(pig).try_insert(back);
         }
     }
-    if let Some(buffs) = buffs.as_deref_mut() {
-        buffs.is_over_pig = is_over_pig;
+    if let Some(p1) = buffs.as_deref_mut() {
+        p1.is_over_pig = over_slot[0];
+        if let Some(cb) = coop_buffs.as_deref_mut() {
+            for (i, slot) in cb.slots.iter_mut().enumerate() {
+                slot.is_over_pig = over_slot[i + 1];
+            }
+        }
     }
 }
 

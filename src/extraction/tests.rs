@@ -272,3 +272,52 @@ fn patriotic_color_cycle_hits_red_white_and_blue() {
     assert!(w.red > 0.95 && w.green > 0.95 && w.blue > 0.95);
     assert!(b.blue > 0.9 && b.red < 0.25);
 }
+
+#[test]
+fn coop_victory_screen_waits_for_all_joined_players_to_ready_up() {
+    use crate::coop::{CoopInputs, CoopRoster};
+    use crate::input::PlayerInput;
+
+    let mut app = App::new();
+    let mut time = Time::<()>::default();
+    time.advance_by(Duration::from_secs_f32(0.016));
+    app.insert_resource(time);
+    app.insert_resource(MissionFail::default());
+    app.insert_resource(PlayerInput::default());
+    app.insert_resource(CoopInputs::<PlayerInput>::default());
+    app.insert_resource(CoopRoster::with_players(2, 1));
+    app.insert_resource(ExtractionState {
+        phase: ExtractionPhase::Won,
+        timer: VICTORY_SKIP_DELAY + 0.5,
+        overlay_spawned: true,
+        ..default()
+    });
+    app.insert_resource(CampaignProgress::default());
+    app.insert_resource(crate::level::CampaignState { index: 0 });
+    app.insert_resource(crate::menu::MenuState::default());
+    app.insert_resource(Flight::default());
+    app.insert_resource(Journey::default());
+    app.add_message::<crate::audio::Sfx>();
+    app.add_systems(Update, update_extraction);
+
+    // P1 presses Fire -> raises P1 flag, does NOT skip while P2 is not ready.
+    app.world_mut()
+        .resource_mut::<PlayerInput>()
+        .fire_just_pressed = true;
+    app.update();
+    assert!(app.world().resource::<ExtractionState>().ready_players[0]);
+    assert!(!app.world().resource::<ExtractionState>().ready_players[1]);
+    assert!(!app.world().resource::<MissionFail>().restart);
+
+    // P2 presses Fire -> raises P2 flag -> all joined players ready -> advances!
+    app.world_mut()
+        .resource_mut::<PlayerInput>()
+        .fire_just_pressed = false;
+    app.world_mut()
+        .resource_mut::<CoopInputs<PlayerInput>>()
+        .get_mut(1)
+        .fire_just_pressed = true;
+    app.update();
+    assert!(app.world().resource::<ExtractionState>().ready_players[1]);
+    assert!(app.world().resource::<MissionFail>().restart);
+}
