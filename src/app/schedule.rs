@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use platformer_core::remote_assets::assets_ready;
 
 use crate::acid::{drop_remains, melt_enemies, melt_heroes, splash_heroes};
 use crate::alarm_wave::run_alarm_waves;
@@ -551,11 +552,12 @@ pub(super) fn register_update_systems(app: &mut App) {
                 play_ambience,
                 flap_flags,
                 persist_progress,
-                toggle_fullscreen,
                 auto_screenshot,
             )
                 .chain(),
         )
-            .chain(),
-    );
+            .chain()
+            .run_if(assets_ready),
+    )
+    .add_systems(Update, toggle_fullscreen);
 }

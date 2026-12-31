@@ -22,7 +22,9 @@ use bevy::render::texture::GpuImage;
 use bevy::render::view::ViewTarget;
 use bevy::render::{RenderApp, RenderStartup};
 
-use crate::assets::{local_assets_dir, read_rgba_file, rgba_to_image};
+use platformer_core::remote_assets::AssetState;
+
+use crate::assets::{LoadGameArt, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::parallax::ParallaxCamera;
 use crate::vfx::{DistortionUniform, picture_half};
 
@@ -146,7 +148,7 @@ impl Plugin for HeatHazePlugin {
             UniformComponentPlugin::<HeatHaze>::default(),
             ExtractResourcePlugin::<Noise>::default(),
         ))
-        .add_systems(Startup, load_noise);
+        .add_systems(OnEnter(AssetState::Ready), load_noise.in_set(LoadGameArt));
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else {
             return;
         };

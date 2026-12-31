@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Pack extracted Broforce runtime assets into `.tar.gz` archives + `manifest.json`
+ready to upload to the player's own private S3 / Cloudflare R2 / HTTPS bucket.
+
+Output directory defaults to `assets/local/packs/` (gitignored).
+Excludes reverse-engineering artifacts (`all/`, `decompiled/`, `packs/`).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import tarfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_SRC = ROOT / "assets" / "local"
+DEFAULT_OUT = ROOT / "assets" / "local" / "packs"
+
+# (pack_id, required, list of relative paths or globs under assets/local)
+PACK_SPECS: list[tuple[str, bool, list[str]]] = [
+    (
+        "base",
+        True,
+        [
+            "levels",
+            "bros",
+            "enemies",
+            "env",
+            "decor",
+            "hanging",
+            "proj",
+            "props",
+            "special",
+            "vfx",
+        ],
+    ),
+    (
+        "biomes_weather",
+        True,
+        [
+            "biomes",
+            "weather",
+        ],
+    ),
+    (
+        "world_map",
+        True,
+        [
+            "map",
+        ],
+    ),
+    (
+        "cutscenes_credits",
+        True,
+        [
+            "cutscenes",
+            "credits",
+        ],
+    ),
+    (
+        "audio",
+        True,
+        [
+            "audio",
+        ],
+    ),
+]
+
+
+def collect_files(src: Path, patterns: list[str]) -> list[Path]:
+    found: set[Path] = set()
+    for pattern in patterns:
+        matches = sorted(src.glob(pattern))
+        for match in matches:
+            if match.is_file():
+                found.add(match)
+            elif match.is_dir():
+                for path in match.rglob("*"):
+                    if path.is_file():
+                        found.add(path)
+    return sorted(found)
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def normalize_tarinfo(info: tarfile.TarInfo) -> tarfile.TarInfo:
+    # Deterministic archives (stable SHA-256 across rebuilds).
+    info.uid = 0
+    info.gid = 0
+    info.uname = ""
+    info.gname = ""
+    info.mtime = 0
+    info.mode = 0o644 if info.isfile() else 0o755
+    return info
+
+
+def pack_all(src: Path, out: Path) -> None:
+    if not (src / "levels" / "level1a.full").exists():
+        raise SystemExit(
+            f"Missing extracted assets in {src}. Run `make extract-assets` first."
+        )
+    out.mkdir(parents=True, exist_ok=True)
+    packs_meta: list[dict[str, object]] = []
+
+    for pack_id, required, patterns in PACK_SPECS:
+        files = collect_files(src, patterns)
+        if not files:
+            if required:
+                raise SystemExit(f"Required pack `{pack_id}` matched 0 files in {src}")
+            print(f"Skipping optional pack `{pack_id}` (no files found)")
+            continue
+        archive_name = f"{pack_id}.tar.gz"
+        archive_path = out / archive_name
+        with tarfile.open(archive_path, "w:gz", compresslevel=6) as tf:
+            for file_path in files:
+                arcname = file_path.relative_to(src).as_posix()
+                tf.add(file_path, arcname=arcname, filter=normalize_tarinfo)
+        size = archive_path.stat().st_size
+        digest = sha256_file(archive_path)
+        packs_meta.append(
+            {
+                "id": pack_id,
+                "file": archive_name,
+                "sha256": digest,
+                "bytes": size,
+                "required": required,
+            }
+        )
+        mb = size / (1024 * 1024)
+        tag = "required" if required else "optional"
+        print(
+            f"  {archive_name:24s} {mb:6.2f} MB  ({len(files):4d} files, {tag})  sha256={digest[:12]}..."
+        )
+
+    manifest = {"version": 1, "packs": packs_meta}
+    manifest_path = out / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    total_req = sum(p["bytes"] for p in packs_meta if p["required"]) / (1024 * 1024)
+    total_all = sum(p["bytes"] for p in packs_meta) / (1024 * 1024)
+    print(f"\nWrote {manifest_path}")
+    print(f"Required packs: {total_req:.2f} MB | All packs: {total_all:.2f} MB")
+    print(
+        "Upload the contents of this directory to your private S3 / Cloudflare R2 / HTTPS bucket."
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--src", type=Path, default=DEFAULT_SRC)
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    args = parser.parse_args()
+    os.chdir(ROOT)
+    pack_all(args.src, args.out)
+
+
+if __name__ == "__main__":
+    main()

@@ -10,7 +10,9 @@ use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dPlugin};
 
-use crate::assets::{local_assets_dir, read_rgba_file, rgba_to_image};
+use platformer_core::remote_assets::AssetState;
+
+use crate::assets::{LoadGameArt, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::force_field::{raw_tiles, read_mesh};
 use crate::parallax::ParallaxCamera;
 use crate::vehicles::is_near;
@@ -285,7 +287,10 @@ pub struct SkyPortalPlugin;
 impl Plugin for SkyPortalPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(Material2dPlugin::<SpiralMaterial>::default())
-            .add_systems(Startup, load_sky_portal);
+            .add_systems(
+                OnEnter(AssetState::Ready),
+                load_sky_portal.in_set(LoadGameArt),
+            );
     }
 }
 

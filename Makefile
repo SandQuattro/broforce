@@ -1,4 +1,4 @@
-.PHONY: run dev build test check fmt clean extract-assets extract-all decompile verify-level compare help
+.PHONY: run dev build test check fmt clean extract-assets extract-all pack-assets decompile verify-level compare help
 
 .DEFAULT_GOAL := run
 
@@ -34,6 +34,9 @@ extract-assets: ## Extract sprites, audio WAVs & WM_Intro levels locally from /A
 	uv run --with 'UnityPy<1.26' --with Pillow --with numpy python3 scripts/extract_boss_cutscenes.py
 	uv run --with 'UnityPy<1.26' --with Pillow --with numpy python3 scripts/extract_credits.py
 	uv run --with 'UnityPy<1.26' --with Pillow --with scipy python3 scripts/extract_world_map.py
+
+pack-assets: ## Pack extracted assets/local into .tar.gz archives + manifest.json for private S3/R2/HTTPS hosting
+	python3 scripts/pack_assets.py
 
 dev: ## Run the game in debug mode
 	cargo run --locked

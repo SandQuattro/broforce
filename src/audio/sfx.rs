@@ -4,6 +4,7 @@ use bevy::audio::AudioSource;
 use bevy::prelude::*;
 
 use crate::assets::bro_audio::{ALL_CLIPS, BRO_AUDIO};
+use crate::assets::load_local_audio;
 
 /// Gameplay sound effect and announcer events dispatched across systems.
 #[allow(dead_code)]
@@ -422,10 +423,10 @@ pub struct SoundBank {
 
 impl SoundBank {
     pub fn load(asset_server: &AssetServer) -> Self {
-        let clip = |name: &str| asset_server.load(format!("local/audio/{name}.wav"));
+        let clip = |name: &str| load_local_audio(asset_server, &format!("audio/{name}.wav"));
         let bank = ALL_CLIPS
             .iter()
-            .map(|&rel| asset_server.load(rel))
+            .map(|&rel| load_local_audio(asset_server, rel))
             .collect();
         Self {
             sfx: [

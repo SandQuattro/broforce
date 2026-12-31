@@ -9,7 +9,9 @@ use bevy::render::render_resource::{AsBindGroup, TextureFormat};
 use bevy::shader::ShaderRef;
 use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dPlugin};
 
-use crate::assets::{bro_audio, local_assets_dir, read_rgba_file, rgba_to_image};
+use platformer_core::remote_assets::AssetState;
+
+use crate::assets::{LoadGameArt, bro_audio, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
 use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, Z_ENEMY, feet_of};
@@ -560,6 +562,6 @@ pub struct ForceFieldPlugin;
 impl Plugin for ForceFieldPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(Material2dPlugin::<FieldMaterial>::default())
-            .add_systems(PreStartup, load_field);
+            .add_systems(OnEnter(AssetState::Ready), load_field.in_set(LoadGameArt));
     }
 }

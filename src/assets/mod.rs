@@ -29,11 +29,14 @@ pub mod world_map;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use platformer_core::remote_assets::AssetSpec;
 
 use level1_prefabs::PieceDef;
 
@@ -101,7 +104,85 @@ pub const fn hero_type_to_bro_id(hero_type: i32) -> Option<usize> {
     }
 }
 
+/// System set on `OnEnter(AssetState::Ready)` for plugins that load sprite/LUT/noise
+/// art from [`local_assets_dir`] before world setup spawns entities.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LoadGameArt;
+
+static ASSET_ROOT: RwLock<Option<PathBuf>> = RwLock::new(None);
+static LOCAL_AUDIO_SOURCE: AtomicBool = AtomicBool::new(false);
+
+/// Sets the resolved asset directory used by [`local_assets_dir`].
+/// Invoked by [`platformer_core::remote_assets::AssetBootstrapPlugin::on_ready`].
+pub fn set_asset_root(root: &Path) {
+    if let Ok(mut guard) = ASSET_ROOT.write() {
+        *guard = Some(root.to_path_buf());
+    }
+}
+
+/// Records that the `"local://"` Bevy asset source has been registered on the app.
+pub(crate) fn mark_local_audio_source_registered() {
+    LOCAL_AUDIO_SOURCE.store(true, Ordering::Relaxed);
+}
+
+/// Asset discovery & remote download specification for Broforce (shared with
+/// `platformer_core::remote_assets::AssetBootstrapPlugin`).
+pub fn asset_spec() -> AssetSpec {
+    AssetSpec {
+        app_name: env!("CARGO_PKG_NAME").into(),
+        display_name: "Broforce".into(),
+        env_prefix: "BROFORCE".into(),
+        local_rel: PathBuf::from("assets/local"),
+        bundle_subdir: "broforce".into(),
+        manifest_dir: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
+        sentinel: PathBuf::from("levels/level1a.full"),
+        optional_packs: Vec::new(),
+    }
+}
+
+/// Resolves the directory containing `shaders/` for Bevy's default `AssetPlugin`.
+pub(crate) fn shaders_assets_dir() -> String {
+    let mut candidates = Vec::new();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(exe_dir) = exe.parent()
+    {
+        candidates.push(exe_dir.join("../Resources/assets"));
+        candidates.push(exe_dir.join("assets"));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("assets"));
+    }
+    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets"));
+
+    for dir in candidates {
+        if dir.join("shaders").is_dir() {
+            return std::fs::canonicalize(&dir)
+                .unwrap_or(dir)
+                .to_string_lossy()
+                .into_owned();
+        }
+    }
+    "assets".into()
+}
+
+/// Loads an audio clip relative to the resolved asset root (`local_assets_dir()`).
+///
+/// Uses the `"local://"` Bevy asset source registered at startup (which points to
+/// either the local extracted assets or the user cache populated by
+/// `AssetBootstrapPlugin`), falling back to `"local/<rel>"` in headless unit tests.
+pub fn load_local_audio(server: &AssetServer, rel: &str) -> Handle<AudioSource> {
+    let trimmed = rel.strip_prefix("local/").unwrap_or(rel);
+    if LOCAL_AUDIO_SOURCE.load(Ordering::Relaxed) {
+        server.load(format!("local://{trimmed}"))
+    } else {
+        server.load(format!("local/{trimmed}"))
+    }
+}
+
 pub fn local_assets_dir() -> PathBuf {
+    if let Some(root) = ASSET_ROOT.read().ok().and_then(|guard| guard.clone()) {
+        return root;
+    }
     let cwd_dir = PathBuf::from("assets/local");
     if cwd_dir.exists() {
         return cwd_dir;
@@ -1116,5 +1197,23 @@ mod tests {
             BROS.iter().all(|b| b.special.class != "None"),
             "every playable bro must have an authentic special ability"
         );
+    }
+
+    #[test]
+    fn asset_spec_points_to_broforce_local_catalog() {
+        let spec = asset_spec();
+        assert_eq!(spec.app_name, "broforce-rs");
+        assert_eq!(spec.display_name, "Broforce");
+        assert_eq!(spec.env_prefix, "BROFORCE");
+        assert_eq!(spec.local_rel, PathBuf::from("assets/local"));
+        assert_eq!(spec.sentinel, PathBuf::from("levels/level1a.full"));
+        let (dir, ready) = spec.resolve_dir();
+        if PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("assets/local/levels/level1a.full")
+            .exists()
+        {
+            assert!(ready, "local extracted assets should be discovered");
+            assert!(dir.join(&spec.sentinel).exists());
+        }
     }
 }

@@ -4,14 +4,17 @@ mod setup;
 mod window;
 
 use bevy::{
-    core_pipeline::fullscreen_material::FullscreenMaterialPlugin, prelude::*,
-    sprite_render::Material2dPlugin,
+    asset::io::AssetSourceBuilder, core_pipeline::fullscreen_material::FullscreenMaterialPlugin,
+    prelude::*, sprite_render::Material2dPlugin,
 };
+use platformer_core::remote_assets::{AssetBootstrapPlugin, AssetState};
 
 use crate::alarm_wave::AlarmWavePlugin;
 use crate::alarms::Alert;
 use crate::alien_war::Sides;
-use crate::assets::local_assets_dir;
+use crate::assets::{
+    LoadGameArt, asset_spec, mark_local_audio_source_registered, set_asset_root, shaders_assets_dir,
+};
 use crate::audio::{ClipSfx, Sfx, SfxAt};
 use crate::blows::DoodadBlow;
 use crate::boss_cutscene::{BossCard, EvilFlagMaterial};
@@ -44,19 +47,25 @@ use crate::vfx::{DistortionUniform, DistortionWaves, VfxEvent};
 use crate::world_map::WorldMapPlugin;
 
 pub fn run() {
+    let spec = asset_spec();
+    let (resolved_root, _) = spec.resolve_dir();
+    let local_audio_root = std::fs::canonicalize(&resolved_root)
+        .unwrap_or(resolved_root)
+        .to_string_lossy()
+        .into_owned();
+
     let mut app = App::new();
+    app.register_asset_source(
+        "local",
+        AssetSourceBuilder::platform_default(&local_audio_root, None),
+    );
+    mark_local_audio_source_registered();
     app.add_plugins(
         DefaultPlugins
             .set(bevy::asset::AssetPlugin {
-                // Resolve `local/audio/...` against the repository `assets/`
-                // directory even when launching the binary from `target/`.
-                file_path: std::fs::canonicalize(
-                    local_assets_dir()
-                        .parent()
-                        .unwrap_or_else(|| std::path::Path::new("assets")),
-                )
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|_| "assets".into()),
+                // Keep `shaders/*.wgsl` resolvable even when launching from `target/`
+                // or a portable bundle, while game audio uses the `"local://"` source.
+                file_path: shaders_assets_dir(),
                 ..default()
             })
             .set(WindowPlugin {
@@ -70,6 +79,7 @@ pub fn run() {
             })
             .set(ImagePlugin::default_nearest()),
     )
+    .add_plugins(AssetBootstrapPlugin::new(spec).on_ready(set_asset_root))
     .add_plugins(FullscreenMaterialPlugin::<DistortionUniform>::default())
     .add_plugins(Material2dPlugin::<EvilFlagMaterial>::default())
     .add_plugins((
@@ -121,7 +131,8 @@ pub fn run() {
     .add_message::<LevelCue>()
     .add_message::<Alert>()
     .add_message::<Whisper>()
-    .add_systems(Startup, (window::maximize_window, setup::setup));
+    .add_systems(Startup, window::maximize_window)
+    .add_systems(OnEnter(AssetState::Ready), setup::setup.after(LoadGameArt));
 
     schedule::register_update_systems(&mut app);
     app.run();

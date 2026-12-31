@@ -17,7 +17,9 @@ use bevy::sprite_render::{
     Material2dPlugin, MaterialExtension2d,
 };
 
-use crate::assets::{bro_audio, local_assets_dir, read_rgba_file, rgba_to_image};
+use platformer_core::remote_assets::AssetState;
+
+use crate::assets::{LoadGameArt, bro_audio, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::audio::{MusicState, Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
 use crate::decor::layer;
@@ -910,7 +912,7 @@ impl Plugin for PortalPlugin {
             Material2dPlugin::<TendrilsMaterial>::default(),
             Material2dPlugin::<SelfLitMaterial>::default(),
         ))
-        .add_systems(Startup, load_portal);
+        .add_systems(OnEnter(AssetState::Ready), load_portal.in_set(LoadGameArt));
     }
 }
 
