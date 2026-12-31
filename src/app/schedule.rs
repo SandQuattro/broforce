@@ -32,7 +32,7 @@ use crate::bosses::{
 };
 use crate::brotality::run_brotality;
 use crate::cars::run_cars;
-use crate::coop::handle_coop_drop_in;
+use crate::coop::{check_coop_high_five, handle_coop_drop_in};
 use crate::corpse_cages::{strike_cages, update_cages};
 use crate::countdown::{run_countdown, run_info_bar};
 use crate::credits::{enter_credits, is_credits, run_credits};
@@ -97,7 +97,7 @@ use crate::laser_beam::update_laser_beams;
 use crate::lost_soul::{burst_souls, fly_souls};
 use crate::lurker::{hide_soldiers, leap_out, lurk};
 use crate::maggots::crawl_maggots;
-use crate::menu::{is_playing, tick_mission_stats, update_menu_and_pause};
+use crate::menu::{is_playing, tick_mission_stats, update_join_screen, update_menu_and_pause};
 use crate::mook_doors::{run_alien_doors, send_mooks_out, walk_out};
 use crate::mouth_pipes::{
     blow_up_pipes, carry_loads, feed_mouths, show_bulges, show_mouths, strike_mouths,
@@ -160,6 +160,7 @@ pub(super) fn register_update_systems(app: &mut App) {
         Update,
         (
             update_menu_and_pause,
+            update_join_screen,
             take_off,
             enter_credits,
             restart_level,
@@ -191,8 +192,7 @@ pub(super) fn register_update_systems(app: &mut App) {
                     .chain(),
                 (
                     update_special_retriggers,
-                    update_player,
-                    update_flex_teleport,
+                    (update_player, check_coop_high_five, update_flex_teleport).chain(),
                     melt_heroes,
                     lower_hanging_body,
                     update_special_buffs,

@@ -339,6 +339,10 @@ pub enum Sfx {
     // SoundHolderAnnouncer voiceovers
     AnnouncerBroforce,
     AnnouncerChooseBro,
+    AnnouncerThree,
+    AnnouncerTwo,
+    AnnouncerOne,
+    AnnouncerGo,
     AnnouncerMissionFailed,
     AnnouncerMissionFailedDesperate,
     AnnouncerCelebration,

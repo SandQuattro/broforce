@@ -16,13 +16,15 @@ use crate::acid;
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::boomer::Bursting;
+use crate::coop::{CoopArt, PlayerSlot};
 use crate::extraction::ExtractionState;
 use crate::gore;
 use crate::parallax::TILE;
 use crate::player::parachute::{Parachute, knock_hero};
 use crate::player::{
-    AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, Explosion, GrenadeBlast, NoisyExplosion,
-    PipeBlast, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, UnitBlast, WreckBlast,
+    AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, CoopBuffs, Explosion, GrenadeBlast,
+    NoisyExplosion, PipeBlast, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, UnitBlast,
+    WreckBlast,
 };
 use crate::terrain::TerrainGrid;
 use crate::vfx::{BlockDebrisKind, VfxEvent, emit_vfx};
@@ -150,9 +152,13 @@ pub fn throw_heroes_up(
     mut pipes: Option<MessageReader<PipeBlast>>,
     mut wrecks: Option<MessageReader<WreckBlast>>,
     extraction: Option<Res<ExtractionState>>,
-    bro: Option<Res<ActiveBroDef>>,
-    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    (bro, coop_art): (Option<Res<ActiveBroDef>>, Option<Res<CoopArt>>),
+    (mut buffs, mut coop_buffs): (
+        Option<ResMut<ActiveSpecialBuffs>>,
+        Option<ResMut<CoopBuffs>>,
+    ),
     mut heroes: Query<(
+        Option<&PlayerSlot>,
         &Transform,
         &mut Player,
         &mut Parachute,
@@ -173,19 +179,43 @@ pub fn throw_heroes_up(
     if let Some(wrecks) = &mut wrecks {
         blasts.extend(wrecks.read().map(|b| (b.pos, b.units, b.gives_grace)));
     }
-    let is_away = extraction.is_some_and(|e| e.is_boarded())
-        || (buffs.as_deref()).is_some_and(|b| b.tank_bro.piloting.is_some());
+    let boarded = extraction.is_some_and(|e| e.is_boarded());
     for (pos, units, gives_grace) in blasts {
-        for (tf, mut hero, mut chute, intro, mut life) in &mut heroes {
+        for (slot_opt, tf, mut hero, mut chute, intro, mut life) in &mut heroes {
+            let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0;
+            let slot_def = if slot == 0 {
+                bro.as_deref().map(|a| a.0)
+            } else {
+                coop_art
+                    .as_deref()
+                    .and_then(|a| a.def(slot))
+                    .or_else(|| bro.as_deref().map(|a| a.0))
+            };
+            let piloting = buffs.as_deref().is_some_and(|p1| {
+                CoopBuffs::get(slot, p1, coop_buffs.as_deref())
+                    .tank_bro
+                    .piloting
+                    .is_some()
+            });
             let is_dead = life.as_deref().is_some_and(|l| l.dead);
-            if is_away || is_dead || intro.is_some_and(|intro| intro.pending) {
+            if boarded || piloting || is_dead || intro.is_some_and(|intro| intro.pending) {
                 continue;
             }
             let is_safe = life.as_deref().is_some_and(|l| l.invuln > 0.0);
             let feet = feet_of(tf, SPRITE_OFFSET_Y);
             if let Some(force) = units.force_on_hero(pos, feet).filter(|_| !is_safe) {
-                let (buffs, life) = (buffs.as_deref_mut(), life.as_deref_mut());
-                knock_hero(&mut hero, &mut chute, bro.as_deref(), buffs, life, force);
+                let slot_buffs = buffs
+                    .as_deref_mut()
+                    .map(|p1| CoopBuffs::get_mut(slot, p1, coop_buffs.as_deref_mut()));
+                let active_wrap = slot_def.map(ActiveBroDef);
+                knock_hero(
+                    &mut hero,
+                    &mut chute,
+                    active_wrap.as_ref(),
+                    slot_buffs,
+                    life.as_deref_mut(),
+                    force,
+                );
             }
             if let Some(life) = life.as_deref_mut()
                 && gives_grace

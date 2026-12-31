@@ -7,6 +7,7 @@ use crate::assets::bro_audio::WORLD_ZIPLINE;
 use crate::assets::decor_prefabs::{
     DecorDef, HELL_ZIPLINE_POSTS, HELL_ZIPLINES, ZIPLINE_POSTS, ZIPLINES, ZiplineDef,
 };
+use crate::coop::PlayerSlot;
 use crate::cross::perch_gull;
 use crate::decor::{center, layer, picture};
 use crate::doodads::{DoodadSprites, MookKind};
@@ -14,7 +15,7 @@ use crate::hanging::chance;
 use crate::input::PlayerInput;
 use crate::level::Doodad;
 use crate::parallax::TILE;
-use crate::player::{ActiveSpecialBuffs, Player, SPRITE_OFFSET_Y};
+use crate::player::{ActiveSpecialBuffs, CoopBuffs, Player, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
 use crate::transformer::Transformer;
 use crate::vehicles::{Engine, Roofs};
@@ -505,12 +506,13 @@ pub fn spray(ride: &Ride, feet: Vec2, facing: f32) -> VfxEvent {
 
 /// `ZipLine.DrawLine`, the sound of `ZipLine.Update`, and
 /// `WashingLineHangingItem.Update`.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn draw_ziplines(
     time: Res<Time>,
     lines: Option<Res<Ziplines>>,
     buffs: Option<Res<ActiveSpecialBuffs>>,
-    heroes: Query<(&Player, &Transform)>,
+    coop_buffs: Option<Res<CoopBuffs>>,
+    heroes: Query<(Option<&PlayerSlot>, &Player, &Transform)>,
     mut halves: Query<(&CableHalf, &mut Sprite, &mut Transform), Without<Player>>,
     mut clothes: Query<
         (&Cloth, &mut Sprite, &mut Transform),
@@ -521,14 +523,23 @@ pub fn draw_ziplines(
     let Some(lines) = lines else {
         return;
     };
-    let ride = buffs.as_deref().and_then(|buffs| buffs.ride);
-    let hand = ride.zip(heroes.iter().next()).map(|(ride, (player, tf))| {
-        let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
-        let hand = feet + Vec2::new(4.0 * player.facing, 19.0);
-        let is_bent = hand.y < ride.height();
-        let straight = Vec2::new(feet.x, ride.height());
-        (ride.index, if is_bent { hand } else { straight })
-    });
+    let mut hands: Vec<(usize, Vec2, bool)> = Vec::new();
+    if let Some(p1) = buffs.as_deref() {
+        for (slot, player, tf) in &heroes {
+            let s = slot.copied().unwrap_or(PlayerSlot::P1).0;
+            if let Some(ride) = CoopBuffs::get(s, p1, coop_buffs.as_deref()).ride {
+                let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
+                let hand = feet + Vec2::new(4.0 * player.facing, 19.0);
+                let is_bent = hand.y < ride.height();
+                let straight = Vec2::new(feet.x, ride.height());
+                hands.push((
+                    ride.index,
+                    if is_bent { hand } else { straight },
+                    ride.is_sliding,
+                ));
+            }
+        }
+    }
     let bends: Vec<[Vec2; 3]> = lines
         .0
         .iter()
@@ -539,8 +550,8 @@ pub fn draw_ziplines(
             } else {
                 (line.to, line.from)
             };
-            let held = hand.filter(|(index, _)| *index == n);
-            [left, held.map_or(right, |(_, hand)| hand), right]
+            let held = hands.iter().copied().find(|(index, _, _)| *index == n);
+            [left, held.map_or(right, |(_, hand, _)| hand), right]
         })
         .collect();
 
@@ -569,7 +580,10 @@ pub fn draw_ziplines(
     }
     let dt = time.delta_secs().clamp(0.0, 1.0 / 30.0);
     for (voice, mut engine) in &mut voices {
-        if ride.is_some_and(|ride| ride.index == voice.0 && ride.is_sliding) {
+        if hands
+            .iter()
+            .any(|&(index, _, is_sliding)| index == voice.0 && is_sliding)
+        {
             if engine.runs {
                 engine.volume = engine.volume.lerp(0.35, 3.0 * dt);
                 engine.pitch = engine.pitch.lerp(0.8, 3.0 * dt);

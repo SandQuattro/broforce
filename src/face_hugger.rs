@@ -8,6 +8,7 @@ use crate::alien_war::Sides;
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::climbers::Dangling;
+use crate::coop::{CoopArt, CoopInputs, PlayerSlot};
 use crate::dogs::Growing;
 use crate::doodads::{
     DoodadSprites, MOOK_GRAVITY, MOOK_MAX_FALL, Mook, MookCorpse, MookExtra, MookKind, ThrownMook,
@@ -98,10 +99,11 @@ impl Leap {
     }
 }
 
-/// A facehugger on the face of the hero. It has no [`Mook`] meanwhile.
+/// A facehugger on the face of a hero. It has no [`Mook`] meanwhile.
 #[derive(Component)]
 pub struct OnFace {
     gun: Entity,
+    slot: u8,
 }
 
 /// A facehugger on the face of a soldier, and then on that of his body. It has no
@@ -157,10 +159,10 @@ fn flight_col(vel: Vec2) -> i32 {
 }
 
 /// `CanInseminate` of the bros who cut it down first.
-fn fends_off(id: usize, b: &ActiveSpecialBuffs, hero: &Player, fires: bool, way: f32) -> bool {
+fn fends_off(id: usize, b: &ActiveSpecialBuffs, facing: f32, fires: bool, way: f32) -> bool {
     match id {
         // `Blade`, `BroveHeart`, `Xebro` and `BrocSnipes`.
-        6 | 28 | 35 | 45 => fires && hero.facing * way < 0.0,
+        6 | 28 | 35 | 45 => fires && facing * way < 0.0,
         29 => bros::melee_running(id, b),
         _ => false,
     }
@@ -211,12 +213,16 @@ pub fn leap_face_huggers(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<TerrainGrid>,
-    active: Option<Res<ActiveBroDef>>,
-    input: Option<Res<PlayerInput>>,
+    (active, coop_art): (Option<Res<ActiveBroDef>>, Option<Res<CoopArt>>),
+    (input, coop_inputs): (
+        Option<Res<PlayerInput>>,
+        Option<Res<CoopInputs<PlayerInput>>>,
+    ),
     sides: Option<Res<Sides>>,
     hosts: Query<&OnSoldier>,
     mut fb: PlayerFeedback,
     heroes: Query<(
+        Option<&PlayerSlot>,
         &Player,
         &Transform,
         Option<&PlayerIntro>,
@@ -244,14 +250,43 @@ pub fn leap_face_huggers(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let id = active.map_or(0, |active| active.0.id);
-    let fires = input.is_some_and(|input| input.fire_held);
     let boarded = fb.extraction.as_deref().is_some_and(|e| e.is_boarded());
-    let hides = fb.buffs.as_deref().is_some_and(|b| b.hides_player());
-    let hero = heroes.iter().find(|(_, _, intro, life)| {
-        let away = intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead);
-        !(away || boarded || hides)
-    });
+    let live_heroes: Vec<(u8, usize, bool, Vec2, f32, bool)> = heroes
+        .iter()
+        .filter_map(|(slot_opt, player, tf, intro, life)| {
+            let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0;
+            let away = intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead);
+            let hides = fb.buffs_for(slot).is_some_and(|b| b.hides_player());
+            if away || boarded || hides {
+                return None;
+            }
+            let id = if slot == 0 {
+                active.as_deref().map_or(0, |a| a.0.id)
+            } else {
+                coop_art
+                    .as_deref()
+                    .and_then(|a| a.def(slot))
+                    .map(|d| d.id)
+                    .unwrap_or(0)
+            };
+            let fires = if slot == 0 {
+                input.as_deref().is_some_and(|i| i.fire_held)
+            } else {
+                coop_inputs
+                    .as_deref()
+                    .is_some_and(|c| c.get(slot).fire_held)
+            };
+            let invuln = life.is_some_and(|l| l.invuln > 0.0);
+            Some((
+                slot,
+                id,
+                fires,
+                feet_of(tf, SPRITE_OFFSET_Y),
+                player.facing,
+                invuln,
+            ))
+        })
+        .collect();
     let safe = |b: &ActiveSpecialBuffs| {
         b.is_invulnerable() || b.tank_bro.piloting.is_some() || b.hug.hugger.is_some()
     };
@@ -263,7 +298,13 @@ pub fn leap_face_huggers(
         }
         let mut feet = feet_of(&tf, SPRITE_OFFSET_Y);
         let upset = mook.stun > 0.0 || ex.panic > 0.0 || ex.burning > 0.0 || ex.dance > 0.0;
-        let prey = hero.map(|(_, tf, ..)| feet_of(tf, SPRITE_OFFSET_Y));
+        let prey = live_heroes
+            .iter()
+            .min_by(|a, b| {
+                a.3.distance_squared(feet)
+                    .total_cmp(&b.3.distance_squared(feet))
+            })
+            .map(|h| h.3);
         let grip = match leap.as_deref().map(|leap| &leap.phase) {
             _ if upset || ex.lure.is_some() => None,
             Some(Phase::Flight(_)) => Some(LEAP_GRIP),
@@ -332,19 +373,31 @@ pub fn leap_face_huggers(
         let gun = mook.gun;
         let mut hugger = commands.entity(entity);
         // A blind one takes only its own (`firingPlayerNum`).
-        let sees = hero.filter(|_| ex.blind <= 0.0);
-        if let (Some((player, hero_tf, _, life)), Some(buffs)) = (sees, fb.buffs.as_deref_mut())
-            && !safe(buffs)
-            && !life.is_some_and(|l| l.invuln > 0.0)
-            && !fends_off(id, buffs, player, fires, mook.vel.x)
-            && unit_in_reach(mouth, grip, feet_of(hero_tf, SPRITE_OFFSET_Y), size)
+        let grabbed_slot = if ex.blind <= 0.0 {
+            live_heroes
+                .iter()
+                .find(|&&(slot, id, fires, hfeet, facing, invuln)| {
+                    if invuln || !unit_in_reach(mouth, grip, hfeet, size) {
+                        return false;
+                    }
+                    let Some(buffs) = fb.buffs_for(slot) else {
+                        return false;
+                    };
+                    !safe(buffs) && !fends_off(id, buffs, facing, fires, mook.vel.x)
+                })
+                .map(|h| h.0)
+        } else {
+            None
+        };
+        if let Some(slot) = grabbed_slot
+            && let Some(buffs) = fb.buffs_for_mut(slot)
         {
             buffs.sprint = default();
             buffs.hug = Hug {
                 hugger: Some(entity),
                 ..default()
             };
-            hugger.insert(OnFace { gun });
+            hugger.insert(OnFace { gun, slot });
         } else if let Some(soldier) = soldiers
             .iter()
             .find(|soldier| soldier.is_in_reach(mouth, grip) && !taken.contains(&soldier.who))
@@ -372,11 +425,12 @@ pub fn leap_face_huggers(
 pub fn hug_heroes(
     mut commands: Commands,
     time: Res<Time>,
-    active: Option<Res<ActiveBroDef>>,
+    (active, coop_art): (Option<Res<ActiveBroDef>>, Option<Res<CoopArt>>),
     sprites: Option<Res<DoodadSprites>>,
     mut fb: PlayerFeedback,
     mut heroes: Query<
         (
+            Option<&PlayerSlot>,
             &Player,
             &Transform,
             &mut Sprite,
@@ -391,80 +445,116 @@ pub fn hug_heroes(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let (Some(buffs), Some((player, hero_tf, mut body, mut shown, mut life))) =
-        (fb.buffs.as_deref_mut(), heroes.iter_mut().next())
-    else {
-        return;
-    };
     let sprites = sprites.as_deref();
-    let flexes = buffs.flex.is_on();
-    let hug = &mut buffs.hug;
-    let was_doomed = hug.time > DIES_AT;
-    if hug.hugger.is_some() || was_doomed {
-        hug.time += dt;
+    let mut slot_state: [Option<(f32, Option<Entity>, Vec2, Vec2, f32, bool, bool)>;
+        crate::coop::MAX_LOCAL_PLAYERS] = [None; crate::coop::MAX_LOCAL_PLAYERS];
+
+    for (slot_opt, player, hero_tf, mut body, mut shown, mut life) in &mut heroes {
+        let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0;
+        let Some(buffs) = fb.buffs_for_mut(slot) else {
+            continue;
+        };
+        let flexes = buffs.flex.is_on();
+        let hug = &mut buffs.hug;
+        let was_doomed = hug.time > DIES_AT;
+        if hug.hugger.is_some() || was_doomed {
+            hug.time += dt;
+        }
+        if hug.time > DIES_AT && !was_doomed && !life.dead && !flexes {
+            life.dead = true;
+            life.timer = DEATH_PAUSE;
+            life.hit_applied = false;
+        }
+        let bursts = hug.time > BURSTS_AT;
+        let falls_off = life.dead && hug.time > FALLS_OFF_AT;
+        if std::mem::take(&mut hug.lets_go) || falls_off || bursts {
+            hug.hugger = None;
+        }
+        let is_doomed = hug.time > DIES_AT;
+        if !is_doomed && hug.hugger.is_none() || bursts {
+            hug.time = 0.0;
+        }
+        let (hug_time, hugger) = (hug.time, hug.hugger);
+        let ducking = matches!(player.action, Action::DuckIdle | Action::DuckRun);
+        slot_state[slot as usize] = Some((
+            hug_time,
+            hugger,
+            hero_tf.translation.truncate(),
+            player.vel,
+            player.facing,
+            life.dead,
+            ducking,
+        ));
+
+        if life.dead && is_doomed && hug_time > BURSTS_AT - CHEST_TIME {
+            let frame = ((hug_time - BURSTS_AT + CHEST_TIME) / CHEST_FRAME) as usize;
+            let bro_id = if slot == 0 {
+                active.as_deref().map_or(0, |a| a.0.id)
+            } else {
+                coop_art
+                    .as_deref()
+                    .and_then(|a| a.def(slot))
+                    .map(|d| d.id)
+                    .unwrap_or(0)
+            };
+            let (first, row) = match bro_id {
+                15 => (24, 6),
+                16 | 25 => (24, 7),
+                _ => (11, 7),
+            };
+            body.rect = Some(frame_rect(first + frame.min(7), row, CELL));
+        }
+        if bursts {
+            if !life.dead {
+                life.dead = true;
+                life.timer = DEATH_PAUSE;
+                life.hit_applied = false;
+            }
+            *shown = Visibility::Hidden;
+            let feet = feet_of(hero_tf, SPRITE_OFFSET_Y);
+            burst_chest(
+                &mut commands,
+                sprites,
+                &mut fb,
+                MookKind::Regular.into(),
+                feet,
+            );
+        }
     }
-    if hug.time > DIES_AT && !was_doomed && !life.dead && !flexes {
-        life.dead = true;
-        life.timer = DEATH_PAUSE;
-        life.hit_applied = false;
-    }
-    let bursts = hug.time > BURSTS_AT;
-    let falls_off = life.dead && hug.time > FALLS_OFF_AT;
-    if std::mem::take(&mut hug.lets_go) || falls_off || bursts {
-        hug.hugger = None;
-    }
-    let is_doomed = hug.time > DIES_AT;
-    if !is_doomed && hug.hugger.is_none() || bursts {
-        hug.time = 0.0;
-    }
-    let (time, hugger) = (hug.time, hug.hugger);
 
     for (entity, face, mut tf, mut sprite) in &mut huggers {
+        let Some((hug_time, hugger, hero_pos, vel, facing, dead, ducking)) =
+            slot_state.get(face.slot as usize).and_then(|s| *s)
+        else {
+            let units = (entity, face.gun);
+            fall_off(
+                &mut commands,
+                sprites,
+                &mut fb,
+                units,
+                tf.translation.truncate(),
+                (Vec2::ZERO, 1.0),
+            );
+            continue;
+        };
         if hugger != Some(entity) {
             let units = (entity, face.gun);
-            let (at, way) = (tf.translation.truncate(), (player.vel, player.facing));
+            let (at, way) = (tf.translation.truncate(), (vel, facing));
             fall_off(&mut commands, sprites, &mut fb, units, at, way);
             continue;
         }
-        let stoop = if matches!(player.action, Action::DuckIdle | Action::DuckRun) {
-            Vec2::new(2.0 * player.facing, -2.0)
+        let stoop = if ducking {
+            Vec2::new(2.0 * facing, -2.0)
         } else {
             Vec2::ZERO
         };
-        let at = hero_tf.translation.truncate() + stoop;
+        let at = hero_pos + stoop;
         tf.translation = at.extend(Z_PLAYER + 0.15);
-        let frame = (time / HUG_FRAME) as usize;
-        let col = if life.dead { 28 } else { 14 + frame.min(12) };
+        let frame = (hug_time / HUG_FRAME) as usize;
+        let col = if dead { 28 } else { 14 + frame.min(12) };
         sprite.rect = Some(frame_rect(col, 1, CELL));
-        sprite.flip_x = player.facing < 0.0;
+        sprite.flip_x = facing < 0.0;
     }
-
-    if life.dead && is_doomed && time > BURSTS_AT - CHEST_TIME {
-        let frame = ((time - BURSTS_AT + CHEST_TIME) / CHEST_FRAME) as usize;
-        let (first, row) = match active.map_or(0, |active| active.0.id) {
-            15 => (24, 6),
-            16 | 25 => (24, 7),
-            _ => (11, 7),
-        };
-        body.rect = Some(frame_rect(first + frame.min(7), row, CELL));
-    }
-    if !bursts {
-        return;
-    }
-    if !life.dead {
-        life.dead = true;
-        life.timer = DEATH_PAUSE;
-        life.hit_applied = false;
-    }
-    *shown = Visibility::Hidden;
-    let feet = feet_of(hero_tf, SPRITE_OFFSET_Y);
-    burst_chest(
-        &mut commands,
-        sprites,
-        &mut fb,
-        MookKind::Regular.into(),
-        feet,
-    );
 }
 
 /// `Mook.Inseminate` and `TestVanDammeAnim.Update` of a soldier: he runs about with

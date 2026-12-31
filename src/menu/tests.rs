@@ -321,7 +321,7 @@ fn the_campaign_begins_on_the_map() {
         .mark_ironbro_dead(3);
     press(&mut app, KeyCode::Enter);
     let world = app.world();
-    assert_eq!(*world.resource::<GameScreen>(), GameScreen::Map);
+    assert_eq!(*world.resource::<GameScreen>(), GameScreen::Join);
     assert!(world.resource::<BroUnlocks>().dead_ironbros.is_empty());
     // The mission starts after the landing.
     assert!(!world.resource::<MissionFail>().restart);

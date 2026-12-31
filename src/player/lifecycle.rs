@@ -181,6 +181,7 @@ pub fn update_player_life(
         art: coop_art,
         pending: mut coop_pending,
         mut revive_queue,
+        buffs: mut coop_buffs,
     } = coop;
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     let ironbro = settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
@@ -291,11 +292,12 @@ pub fn update_player_life(
 
         // Nothing shields him from the abyss.
         if !hit_applied
-            && slot == 0
             && feet_y >= -TILE * 3.0
-            && let Some(b) = buffs.as_deref_mut()
+            && let Some(p1) = buffs.as_deref_mut()
             && let Ok((_, _, mut life, ..)) = set.p2().get_mut(ent)
-            && b.hug.shields(&mut life)
+            && CoopBuffs::get_mut(slot, p1, coop_buffs.as_deref_mut())
+                .hug
+                .shields(&mut life)
         {
             continue;
         }
@@ -309,31 +311,31 @@ pub fn update_player_life(
         // `SnakeBroskin.Damage`: lethal hit while a HologramDecoy is active cancels
         // death and automatically teleports Snake to his Hologram!
         if !hit_applied
-            && slot == 0
             && slot_def.is_some_and(|d| d.id == 9)
-            && let Some(b) = buffs.as_deref_mut()
-            && b.snake_holo_active
-            && !b.snake_fade_to_holo
+            && let Some(p1) = buffs.as_deref_mut()
         {
-            if let Ok((_, _, mut life, mut player, ..)) = set.p2().get_mut(ent) {
-                life.dead = false;
-                life.hit_applied = false;
-                life.invuln = life.invuln.max(bros::snake::TELEPORT_FADE_TIME + 0.15);
-                player.vel = Vec2::ZERO;
+            let b = CoopBuffs::get_mut(slot, p1, coop_buffs.as_deref_mut());
+            if b.snake_holo_active && !b.snake_fade_to_holo {
+                if let Ok((_, _, mut life, mut player, ..)) = set.p2().get_mut(ent) {
+                    life.dead = false;
+                    life.hit_applied = false;
+                    life.invuln = life.invuln.max(bros::snake::TELEPORT_FADE_TIME + 0.15);
+                    player.vel = Vec2::ZERO;
+                }
+                b.snake_glider_active = false;
+                b.snake_flipping_off = false;
+                b.snake_fade_to_holo = true;
+                b.snake_fade_timer = bros::snake::TELEPORT_FADE_TIME;
+                continue;
             }
-            b.snake_glider_active = false;
-            b.snake_flipping_off = false;
-            b.snake_fade_to_holo = true;
-            b.snake_fade_timer = bros::snake::TELEPORT_FADE_TIME;
-            continue;
         }
         // `BoondockBro.ReduceLives` -> `SwitchToLeadBro`.
         if !hit_applied
-            && slot == 0
             && slot_def.is_some_and(|d| d.id == 15)
-            && let Some(b) = buffs.as_deref_mut()
-            && b.boondock_trail_alive
+            && let Some(p1) = buffs.as_deref_mut()
+            && CoopBuffs::get(slot, p1, coop_buffs.as_deref()).boondock_trail_alive
         {
+            let b = CoopBuffs::get_mut(slot, p1, coop_buffs.as_deref_mut());
             let mut old_pos = Vec2::ZERO;
             let mut oob = false;
             if let Ok((_, _, _, _, tf, ..)) = set.p2().get_mut(ent) {
@@ -366,12 +368,17 @@ pub fn update_player_life(
             }
         }
         if !hit_applied
-            && slot == 0
             && feet_y >= -TILE * 3.0
             && let Some(d) = slot_def
-            && let Some(b) = buffs.as_deref_mut()
+            && let Some(p1) = buffs.as_deref_mut()
             && let Ok((_, _, mut life, mut player, _, mut body, ..)) = set.p2().get_mut(ent)
-            && bros::intercept_death(d.id, b, &mut life, &mut player, dt)
+            && bros::intercept_death(
+                d.id,
+                CoopBuffs::get_mut(slot, p1, coop_buffs.as_deref_mut()),
+                &mut life,
+                &mut player,
+                dt,
+            )
         {
             if life.dead {
                 body.rect = Some(frame_rect(if grounded { 5 } else { 4 }, 0));
@@ -597,7 +604,10 @@ pub fn apply_bro_switch(
     mut active: ResMut<ActiveBroDef>,
     mut hud: ResMut<HudSprites>,
     mut coop_art: Option<ResMut<CoopArt>>,
-    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    (mut buffs, mut coop_buffs): (
+        Option<ResMut<ActiveSpecialBuffs>>,
+        Option<ResMut<CoopBuffs>>,
+    ),
     mut set: ParamSet<(
         Query<
             (
@@ -660,16 +670,17 @@ pub fn apply_bro_switch(
             continue;
         };
         let slot = slot_idx as u8;
+        if let Some(p1) = buffs.as_deref_mut() {
+            let b = CoopBuffs::get_mut(slot, p1, coop_buffs.as_deref_mut());
+            bros::burt_brommer::despawn_markers(&mut commands, &mut b.burt_brommer);
+            if at_spawn {
+                b.clear_modes();
+            } else {
+                b.clear_modes_preserving_flex();
+            }
+        }
         let (body_img, gun_img, avatar_img, grenade_img) = if slot == 0 {
             active.0 = def;
-            if let Some(b) = buffs.as_deref_mut() {
-                bros::burt_brommer::despawn_markers(&mut commands, &mut b.burt_brommer);
-                if at_spawn {
-                    b.clear_modes();
-                } else {
-                    b.clear_modes_preserving_flex();
-                }
-            }
             *sprites = PlayerSprites::load(&root, &mut images, &def);
             hud.refresh(&root, &mut images, &def);
             (

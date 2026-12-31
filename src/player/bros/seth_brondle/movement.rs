@@ -6,7 +6,9 @@ use crate::input::PlayerInput;
 use crate::parallax::TILE;
 
 use super::super::super::movement::solid_above;
-use super::super::super::{Action, ActiveSpecialBuffs, BODY_SIZE, GRAVITY, Player, TERRAIN_HALF};
+use super::super::super::{
+    Action, ActiveSpecialBuffs, BODY_SIZE, CoopBuffs, GRAVITY, Player, TERRAIN_HALF,
+};
 use super::super::{BroCtx, Motion};
 use super::{
     AIR_JUMP_DELAY, CEILING_HANG_RADIUS, FLOAT, HANG_GRACE, HANG_PRESS_GRACE, HANG_PRESS_VY,
@@ -14,6 +16,7 @@ use super::{
     HOVER_FRAME_RATE, HOVER_START_VY_MULT, HOVER_VX_IDLE_DAMP, HOVER_VX_MOVE_DAMP, HOVER_VY_DAMP,
     SethBrondleState, with_state,
 };
+use crate::coop::PlayerSlot;
 
 /// `BrondleFly.CanCheckClimbAlongCeiling`: solid ground touches the head.
 fn can_hang(ctx: &BroCtx) -> bool {
@@ -86,10 +89,19 @@ fn run_hanging(ctx: &mut BroCtx, st: &mut SethBrondleState, run_speed: f32) -> b
 /// head of the port, which is 1 px lower than [`HEAD_HEIGHT`].
 pub fn lower_hanging_body(
     buffs: Res<ActiveSpecialBuffs>,
-    mut bodies: Query<&mut Anchor, With<Player>>,
+    coop_buffs: Option<Res<CoopBuffs>>,
+    mut bodies: Query<(Option<&PlayerSlot>, &mut Anchor), With<Player>>,
 ) {
-    let lower = if buffs.seth_brondle.hanging { 3.0 } else { 0.0 };
-    for mut anchor in &mut bodies {
+    for (slot, mut anchor) in &mut bodies {
+        let s = slot.copied().unwrap_or(PlayerSlot::P1).0;
+        let lower = if CoopBuffs::get(s, &buffs, coop_buffs.as_deref())
+            .seth_brondle
+            .hanging
+        {
+            3.0
+        } else {
+            0.0
+        };
         anchor.set_if_neq(Anchor(Vec2::new(0.0, lower / BODY_SIZE)));
     }
 }

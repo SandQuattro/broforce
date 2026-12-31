@@ -311,12 +311,13 @@ pub fn update_top_text(
     }
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_hud_pips(
     hud: Option<Res<HudSprites>>,
     coop_art: Option<Res<CoopArt>>,
     supply: Option<Res<crate::ammo_box::SupplySprites>>,
     buffs: Option<Res<crate::player::ActiveSpecialBuffs>>,
+    coop_buffs: Option<Res<crate::player::CoopBuffs>>,
     players: Query<(Option<&PlayerSlot>, &Player)>,
     mut pips: Query<
         (
@@ -337,9 +338,6 @@ pub fn update_hud_pips(
         let idx = slot.copied().unwrap_or(PlayerSlot::P1).index();
         ammo_by_slot[idx] = Some(player.special_ammo as usize);
     }
-    let pocketed = buffs
-        .as_deref()
-        .and_then(|b| b.pocketed_specials.last().copied());
     for (slot, pip, mut vis, mut sprite) in &mut pips {
         let slot = slot.copied().unwrap_or(PlayerSlot::P1);
         let Some(ammo) = ammo_by_slot[slot.index()] else {
@@ -353,9 +351,13 @@ pub fn update_hud_pips(
                 .and_then(|a| a.hud(slot.0))
                 .or(hud.as_deref())
         };
-        if slot.0 == 0
-            && let Some(drop) = pocketed
-        {
+        let pocketed = buffs.as_deref().and_then(|p1| {
+            crate::player::CoopBuffs::get(slot.0, p1, coop_buffs.as_deref())
+                .pocketed_specials
+                .last()
+                .copied()
+        });
+        if let Some(drop) = pocketed {
             *vis = if pip.0 == 0 {
                 Visibility::Inherited
             } else {
@@ -380,12 +382,14 @@ pub fn update_hud_pips(
             }
         }
     }
-    let flex_power = buffs.as_deref().and_then(|b| b.flex.power);
     for (slot, mut vis, mut sprite) in &mut flex_icon {
         let slot = slot.copied().unwrap_or(PlayerSlot::P1);
-        if slot.0 == 0
-            && let Some(power) = flex_power
-        {
+        let flex_power = buffs.as_deref().and_then(|p1| {
+            crate::player::CoopBuffs::get(slot.0, p1, coop_buffs.as_deref())
+                .flex
+                .power
+        });
+        if let Some(power) = flex_power {
             *vis = Visibility::Inherited;
             if let Some(s) = supply.as_deref()
                 && sprite.image != s.flex_power_icon
@@ -412,6 +416,7 @@ pub fn update_hud_avatar(
     hud: Res<HudSprites>,
     coop_art: Option<Res<CoopArt>>,
     buffs: Option<Res<crate::player::ActiveSpecialBuffs>>,
+    coop_buffs: Option<Res<crate::player::CoopBuffs>>,
     players: Query<(
         Option<&PlayerSlot>,
         &Player,
@@ -426,7 +431,6 @@ pub fn update_hud_avatar(
         let idx = slot.copied().unwrap_or(PlayerSlot::P1).index();
         flash_by_slot[idx] = bubble.flash;
     }
-    let alt_active = buffs.is_some_and(|b| b.metal_timer > 0.0 || b.rampage_timer > 0.0);
     for (slot, mut sprite) in &mut avatar_q {
         let slot = slot.copied().unwrap_or(PlayerSlot::P1);
         let flash = flash_by_slot[slot.index()];
@@ -455,10 +459,11 @@ pub fn update_hud_avatar(
                 .and_then(|a| a.hud(slot.0))
                 .unwrap_or(&*hud)
         };
-        let desired = if slot.0 == 0
-            && alt_active
-            && let Some(alt) = slot_hud.alt_avatar.as_ref()
-        {
+        let alt_active = buffs.as_deref().is_some_and(|p1| {
+            let b = crate::player::CoopBuffs::get(slot.0, p1, coop_buffs.as_deref());
+            b.metal_timer > 0.0 || b.rampage_timer > 0.0
+        });
+        let desired = if alt_active && let Some(alt) = slot_hud.alt_avatar.as_ref() {
             alt
         } else if player.gun_frame >= 2 {
             &slot_hud.fire_avatar_2

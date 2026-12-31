@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 use crate::assets::HudSprites;
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::{CoopInputs, CoopRoster, MAX_LOCAL_PLAYERS};
 use crate::flow::MissionFail;
 use crate::hanging::cell_of;
 use crate::helicopter::Helicopter;
@@ -110,11 +111,15 @@ pub fn blow_up_level(
 }
 
 /// The end of a level and its `"AREA LIBERATED"` victory screen.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_extraction(
     mut commands: Commands,
     time: Res<Time>,
-    input: Option<Res<PlayerInput>>,
+    (input, coop_inputs, roster): (
+        Option<Res<PlayerInput>>,
+        Option<Res<CoopInputs<PlayerInput>>>,
+        Option<Res<CoopRoster>>,
+    ),
     keys: Option<Res<ButtonInput<KeyCode>>>,
     mut menu: ExtractionMenu,
     sprites: Option<Res<ExtractionSprites>>,
@@ -178,6 +183,14 @@ pub fn update_extraction(
                 })
                 .or_else(|| hud.as_deref().map(|h| h.avatar.clone()));
             let stats = menu.stats.as_deref().copied().unwrap_or_default();
+            let mut joined_mask = [false; MAX_LOCAL_PLAYERS];
+            if let Some(r) = roster.as_deref() {
+                for (i, m) in joined_mask.iter_mut().enumerate() {
+                    *m = r.is_joined(i as u8);
+                }
+            } else {
+                joined_mask[0] = true;
+            }
             spawn_victory_overlay(
                 &mut commands,
                 cam,
@@ -186,6 +199,7 @@ pub fn update_extraction(
                 next_avatar,
                 stats,
                 menu.unlocks.as_deref(),
+                joined_mask,
             );
         }
     }
@@ -194,12 +208,43 @@ pub fn update_extraction(
         && keys
             .as_deref()
             .is_some_and(|k| k.just_pressed(KeyCode::Escape));
-    let skip = extraction.timer >= VICTORY_SKIP_DELAY
-        && (input.as_deref().is_some_and(|i| {
+    let joined_count = roster.as_deref().map_or(1, CoopRoster::joined_count);
+    let enter_all = keys
+        .as_deref()
+        .is_some_and(|k| k.just_pressed(KeyCode::Enter));
+    let skip = if extraction.timer < VICTORY_SKIP_DELAY {
+        false
+    } else if joined_count <= 1 {
+        input.as_deref().is_some_and(|i| {
             i.jump_button_just_pressed || i.fire_just_pressed || i.respawn_just_pressed
-        }) || keys
-            .as_deref()
-            .is_some_and(|k| k.just_pressed(KeyCode::Enter)));
+        }) || enter_all
+    } else {
+        // `LevelOverScreen.cs:195-260`: each joined co-op player raises their
+        // `PlayerReadyFlag[slot]` by pressing Fire/Jump; once every joined
+        // player is ready (or `Enter` is pressed), advance to the next screen.
+        let mut all_ready = true;
+        for (slot, ready_flag) in extraction.ready_players.iter_mut().enumerate() {
+            if !roster.as_deref().is_some_and(|r| r.is_joined(slot as u8)) {
+                continue;
+            }
+            let pressed = if slot == 0 {
+                input.as_deref().is_some_and(|i| {
+                    i.fire_just_pressed || i.jump_button_just_pressed || i.respawn_just_pressed
+                }) || enter_all
+            } else {
+                coop_inputs.as_deref().is_some_and(|c| {
+                    let ci = c.get(slot as u8);
+                    ci.fire_just_pressed || ci.jump_button_just_pressed || ci.respawn_just_pressed
+                }) || enter_all
+            };
+            if pressed && !*ready_flag {
+                *ready_flag = true;
+                emit_sfx(&mut sfx, Sfx::TargetLock);
+            }
+            all_ready &= *ready_flag;
+        }
+        all_ready
+    };
     if to_menu {
         if let Some(sc) = menu.screen.as_deref_mut() {
             *sc = crate::menu::GameScreen::MainMenu;

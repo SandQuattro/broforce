@@ -201,7 +201,11 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                 ts.timer = TIME_SLOW_DURATION;
             }
             if let Some(b) = ctx.fb.buffs.as_deref_mut() {
-                b.time_bro.boost_time = HERO_BOOST_DURATION;
+                crate::player::CoopBuffs::boost_all_time_bro(
+                    b,
+                    ctx.fb.coop_buffs.as_deref_mut(),
+                    HERO_BOOST_DURATION,
+                );
             }
             emit_sfx(&mut ctx.fb.sfx, Sfx::Electric);
             emit_vfx(

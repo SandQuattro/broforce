@@ -35,7 +35,7 @@ use crate::heat_haze::HeatHazePlugin;
 use crate::input::PlayerInput;
 use crate::layers::LayersPlugin;
 use crate::level::{RestartPoint, initial_campaign_state};
-use crate::menu::{MenuState, MissionStats, initial_game_screen};
+use crate::menu::{JoinLobbyState, MenuState, MissionStats, initial_game_screen};
 use crate::player::{
     AcidExplosion, EnemyExplosion, Explosion, FreezePulse, GrenadeBlast, MissileHit,
     NoisyExplosion, PanicPulse, PipeBlast, WreckBlast,
@@ -117,6 +117,7 @@ pub fn run() {
     .init_resource::<Sides>()
     .init_resource::<DistortionWaves>()
     .init_resource::<MenuState>()
+    .init_resource::<JoinLobbyState>()
     .init_resource::<MissionStats>()
     .init_resource::<TriggerRuntime>()
     .init_resource::<Brotality>()

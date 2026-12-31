@@ -19,6 +19,11 @@ pub struct ActiveSpecialBuffs {
     pub rider: rider::Rider,
     pub hug: crate::face_hugger::Hug,
     pub flex: flex::Flex,
+    /// `TestVanDammeAnim.highFiveBoostTime`: `3.7 s` from High-Five (`1.4×`
+    /// during slow-mo) or `5.0 s` from Broheart's FREEDOM (`1.2×`).
+    pub high_five_boost_time: f32,
+    /// Brief cooldown so holding Flex after a High-Five does not retrigger.
+    pub high_five_cooldown: f32,
     /// `attachedToZipline`.
     pub ride: Option<Ride>,
     /// `IsWithinGrass`: he ducks in the long grass or in a pool, and it is the first
@@ -531,5 +536,91 @@ impl ActiveSpecialBuffs {
         self.steroids_timer = 0.0;
         self.steroids_counter = 0.0;
         self.steroids_grunts = 0;
+        self.high_five_boost_time = 0.0;
+        self.high_five_cooldown = 0.0;
+    }
+}
+
+/// Per-slot [`ActiveSpecialBuffs`] storage for co-op players `P2..=P4`
+/// (slots `1..MAX_LOCAL_PLAYERS`). Slot `0` (`P1`) stays in the primary
+/// [`ActiveSpecialBuffs`] resource so single-player code and tests work unchanged.
+#[derive(Resource, Default)]
+pub struct CoopBuffs {
+    pub slots: [ActiveSpecialBuffs; crate::coop::MAX_LOCAL_PLAYERS - 1],
+}
+
+impl CoopBuffs {
+    /// Returns the `ActiveSpecialBuffs` belonging to `slot` (`0..4`).
+    pub fn get<'a>(
+        slot: u8,
+        p1: &'a ActiveSpecialBuffs,
+        coop: Option<&'a Self>,
+    ) -> &'a ActiveSpecialBuffs {
+        if slot == 0 {
+            p1
+        } else {
+            coop.and_then(|c| c.slots.get(slot as usize - 1))
+                .unwrap_or(p1)
+        }
+    }
+
+    /// Mutable access to the `ActiveSpecialBuffs` belonging to `slot` (`0..4`).
+    pub fn get_mut<'a>(
+        slot: u8,
+        p1: &'a mut ActiveSpecialBuffs,
+        coop: Option<&'a mut Self>,
+    ) -> &'a mut ActiveSpecialBuffs {
+        if slot == 0 {
+            p1
+        } else if let Some(entry) = coop.and_then(|c| c.slots.get_mut(slot as usize - 1)) {
+            entry
+        } else {
+            p1
+        }
+    }
+
+    /// Swaps `p1` with `self.slots[slot - 1]` when `slot >= 1`. Calling this
+    /// before and after processing slot `slot` lets every per-bro module
+    /// operate transparently on that player's own [`ActiveSpecialBuffs`].
+    pub fn swap_with(slot: u8, p1: &mut ActiveSpecialBuffs, coop: &mut Self) {
+        if let Some(entry) = (slot > 0)
+            .then(|| slot as usize - 1)
+            .and_then(|i| coop.slots.get_mut(i))
+        {
+            std::mem::swap(p1, entry);
+        }
+    }
+
+    /// Resets slot `1..4` to a clean default state (on drop-out or fresh join).
+    pub fn clear_slot(&mut self, slot: u8) {
+        if let Some(entry) = (slot > 0)
+            .then(|| slot as usize - 1)
+            .and_then(|i| self.slots.get_mut(i))
+        {
+            *entry = ActiveSpecialBuffs::default();
+        }
+    }
+
+    /// `HeroController.BoostHeroes(time)` (`HeroController.cs:2142`): grants
+    /// the High-Five / Broheart FREEDOM boost timer to every local player slot.
+    pub fn boost_all_high_five(p1: &mut ActiveSpecialBuffs, coop: Option<&mut Self>, secs: f32) {
+        p1.high_five_boost_time = p1.high_five_boost_time.max(secs);
+        if let Some(c) = coop {
+            for slot in &mut c.slots {
+                slot.high_five_boost_time = slot.high_five_boost_time.max(secs);
+            }
+        }
+    }
+
+    /// `HeroController.TimeBroBoostHeroes(time)` (`HeroController.cs:2153`):
+    /// grants Time Bro's unscaled-time boost to every local player slot so
+    /// co-op teammates also move at full speed during slow-mo.
+    pub fn boost_all_time_bro(p1: &mut ActiveSpecialBuffs, coop: Option<&mut Self>, secs: f32) {
+        p1.time_bro.boost_time = p1.time_bro.boost_time.max(secs);
+        if let Some(c) = coop {
+            for slot in &mut c.slots {
+                slot.time_bro.boost_time = slot.time_bro.boost_time.max(secs);
+            }
+        }
     }
 }

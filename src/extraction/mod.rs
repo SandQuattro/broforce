@@ -156,6 +156,9 @@ pub struct ExtractionState {
     /// The camera looks at the end of a miniboss.
     pub wreck: Option<Vec2>,
     in_portal: bool,
+    /// `LevelOverScreen.PlayerReadyFlag[0..4]`: which joined co-op players
+    /// have pressed Fire on the `"AREA LIBERATED"` screen.
+    pub ready_players: [bool; crate::coop::MAX_LOCAL_PLAYERS],
 }
 
 impl ExtractionState {

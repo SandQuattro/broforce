@@ -205,6 +205,11 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                 b.broheart.freedom_time = FREEDOM_DURATION;
                 b.broheart.aura_radius = FREEDOM_RADIUS_START;
                 b.broheart.aura_tick = FREEDOM_FIRST_TICK;
+                crate::player::CoopBuffs::boost_all_high_five(
+                    b,
+                    ctx.fb.coop_buffs.as_deref_mut(),
+                    5.0,
+                );
             }
             emit_sfx(&mut ctx.fb.sfx, Sfx::Rescue);
             emit_vfx(

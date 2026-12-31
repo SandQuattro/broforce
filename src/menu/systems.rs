@@ -20,8 +20,8 @@ use super::ui::{
     control_row_label, reset_label, spawn_controls_menu_ui, spawn_main_menu_ui, spawn_pause_menu_ui,
 };
 use super::{
-    GameScreen, MAIN_MENU_ITEMS, MenuAssets, MenuOverlay, MenuState, MenuVisual, SHADOW_TILE_W,
-    SpawnedMenu,
+    GameScreen, JoinLobbyState, MAIN_MENU_ITEMS, MenuAssets, MenuOverlay, MenuState, MenuVisual,
+    SHADOW_TILE_W, SpawnedMenu,
 };
 
 #[derive(SystemParam)]
@@ -36,6 +36,7 @@ pub struct MenuGameRefs<'w> {
     progress: Option<ResMut<'w, CampaignProgress>>,
     seen_intros: Option<ResMut<'w, SeenIntros>>,
     journey: Option<ResMut<'w, Journey>>,
+    lobby: Option<ResMut<'w, JoinLobbyState>>,
     sfx: Option<ResMut<'w, Messages<Sfx>>>,
 }
 
@@ -184,7 +185,7 @@ pub fn update_menu_and_pause(
         }
     } else {
         match *screen {
-            GameScreen::Flight | GameScreen::Map | GameScreen::Credits => {}
+            GameScreen::Join | GameScreen::Flight | GameScreen::Map | GameScreen::Credits => {}
             GameScreen::Playing => {
                 let blocked = refs.cutscene.as_deref().is_some_and(|c| c.active)
                     || refs.fail.as_deref().is_some_and(|f| f.active)
@@ -228,7 +229,10 @@ pub fn update_menu_and_pause(
                             if let Some(u) = refs.unlocks.as_deref_mut() {
                                 u.reset_ironbro();
                             }
-                            *screen = GameScreen::Map;
+                            if let Some(lobby) = refs.lobby.as_deref_mut() {
+                                lobby.reset();
+                            }
+                            *screen = GameScreen::Join;
                         }
                         1 => {
                             if let Some(gs) = refs.settings.as_deref_mut() {
@@ -318,9 +322,14 @@ pub fn update_menu_and_pause(
 
     // 2) Spawn / despawn overlay entities when GameScreen or submenu changes.
     let want = match (*screen, state.controls_open) {
-        (GameScreen::Playing | GameScreen::Flight | GameScreen::Map | GameScreen::Credits, _) => {
-            None
-        }
+        (
+            GameScreen::Join
+            | GameScreen::Playing
+            | GameScreen::Flight
+            | GameScreen::Map
+            | GameScreen::Credits,
+            _,
+        ) => None,
         (sc, true) => Some(SpawnedMenu::Controls(sc)),
         (GameScreen::MainMenu, false) => Some(SpawnedMenu::Main),
         (GameScreen::Paused, false) => Some(SpawnedMenu::Paused),

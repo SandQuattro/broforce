@@ -1,4 +1,5 @@
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::{CoopArt, CoopInputs, PlayerSlot};
 use crate::cutscene::CutsceneState;
 use crate::doodads::BlindPulse;
 use crate::input::PlayerInput;
@@ -13,14 +14,22 @@ use super::*;
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_special_retriggers(
     mut commands: Commands,
-    input: Res<PlayerInput>,
-    active_bro: Option<Res<ActiveBroDef>>,
-    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    (input, coop_inputs): (Res<PlayerInput>, Option<Res<CoopInputs<PlayerInput>>>),
+    (active_bro, coop_art): (Option<Res<ActiveBroDef>>, Option<Res<CoopArt>>),
+    (mut buffs, mut coop_buffs): (
+        Option<ResMut<ActiveSpecialBuffs>>,
+        Option<ResMut<CoopBuffs>>,
+    ),
     mut booms: MessageWriter<Explosion>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut set: ParamSet<(
-        Query<(&mut Player, &mut Transform, Option<&PlayerLife>)>,
+        Query<(
+            Option<&PlayerSlot>,
+            &mut Player,
+            &mut Transform,
+            Option<&PlayerLife>,
+        )>,
         Query<(Entity, &mut Grenade, &mut Transform)>,
         Query<(Entity, &HologramDecoy, &Transform), Without<Grenade>>,
         Query<&mut BrobocopTargeting>,
@@ -32,117 +41,145 @@ pub fn update_special_retriggers(
         )>,
     )>,
 ) {
-    let Some(b) = buffs.as_deref_mut() else {
+    let Some(p1_buffs) = buffs.as_deref_mut() else {
         return;
     };
-    b.retriggered_this_frame = false;
-    b.rambro_threw_grenade = false;
-    let def_id = active_bro.map(|a| a.0.id).unwrap_or(0);
-    // `TestVanDammeAnim.PressHighFiveMelee` -> `ThrowBackGrenade`: knife/kick/whip/bat bros
-    // kick/throw a nearby live grenade within 20 px instead of slashing air.
-    if (crate::player::bros::uses_knife(def_id) || matches!(def_id, 3 | 4 | 9 | 21))
-        && input.melee_just_pressed
-    {
-        let player_info = set
-            .p0()
-            .single()
-            .ok()
-            .filter(|(_, _, life)| !life.is_some_and(|l| l.dead))
-            .map(|(p, tf, _)| {
-                (
-                    tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
-                    p.facing,
-                    p.using_special,
-                )
-            });
-        if let Some((ppos, dir, blocked)) = player_info
-            && !blocked
+    let active_players: Vec<(u8, Vec2, f32, bool, bool)> = set
+        .p0()
+        .iter()
+        .map(|(slot_opt, p, tf, life)| {
+            (
+                slot_opt.copied().unwrap_or(PlayerSlot::P1).0,
+                tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+                p.facing,
+                p.using_special,
+                life.is_some_and(|l| l.dead),
+            )
+        })
+        .collect();
+    if active_players.is_empty() {
+        p1_buffs.retriggered_this_frame = false;
+        p1_buffs.rambro_threw_grenade = false;
+    }
+
+    for (slot, ppos, dir, using_special, dead) in active_players {
+        let b = CoopBuffs::get_mut(slot, p1_buffs, coop_buffs.as_deref_mut());
+        b.retriggered_this_frame = false;
+        b.rambro_threw_grenade = false;
+        let slot_input = if slot == 0 {
+            *input
+        } else {
+            coop_inputs
+                .as_deref()
+                .map(|c| *c.get(slot))
+                .unwrap_or_default()
+        };
+        let def_id = if slot == 0 {
+            active_bro.as_deref().map(|a| a.0.id).unwrap_or(0)
+        } else {
+            coop_art
+                .as_deref()
+                .and_then(|a| a.def(slot))
+                .map(|d| d.id)
+                .unwrap_or(0)
+        };
+        // `TestVanDammeAnim.PressHighFiveMelee` -> `ThrowBackGrenade`: knife/kick/whip/bat bros
+        // kick/throw a nearby live grenade within 20 px instead of slashing air.
+        if (crate::player::bros::uses_knife(def_id) || matches!(def_id, 3 | 4 | 9 | 21))
+            && slot_input.melee_just_pressed
+            && !dead
+            && !using_special
         {
             let mut gq = set.p1();
             if crate::player::bros::rambro::try_throw_back_grenade(ppos, dir, &mut gq, &mut sfx) {
                 b.rambro_threw_grenade = true;
             }
         }
-    }
-    if !input.special_just_pressed {
-        return;
-    }
-    if def_id == 7 {
-        let mut rq = set.p4();
-        if crate::player::bros::dredd::trigger_remote_rocket_retrigger(
-            &mut commands,
-            b,
-            &mut booms,
-            &mut sfx,
-            &mut vfx,
-            &mut rq,
-        ) {
-            return;
+        if !slot_input.special_just_pressed {
+            continue;
         }
-    }
-    if def_id == 11 {
-        let mut fired_any = false;
-        for mut tgt in &mut set.p3() {
-            if !tgt.firing {
-                tgt.firing = true;
-                tgt.fire_timer = 0.0;
-                fired_any = true;
+        if def_id == 7 {
+            let mut rq = set.p4();
+            if crate::player::bros::dredd::trigger_remote_rocket_retrigger(
+                &mut commands,
+                b,
+                &mut booms,
+                &mut sfx,
+                &mut vfx,
+                &mut rq,
+            ) {
+                continue;
             }
         }
-        if fired_any {
-            b.retriggered_this_frame = true;
+        if def_id == 11 {
+            let mut fired_any = false;
+            for mut tgt in &mut set.p3() {
+                if !tgt.firing {
+                    tgt.firing = true;
+                    tgt.fire_timer = 0.0;
+                    fired_any = true;
+                }
+            }
+            if fired_any {
+                b.retriggered_this_frame = true;
+            }
+            continue;
         }
-        return;
-    }
-    if def_id == 5 {
-        let turkeys: Vec<(Entity, Vec2)> = set
-            .p1()
-            .iter()
-            .filter(|(_, g, _)| g.def.class == "SachelPackTurkey")
-            .map(|(e, _, tf)| (e, tf.translation.truncate()))
-            .collect();
-        if !turkeys.is_empty() {
-            for (e, pos) in turkeys {
-                crate::player::bros::macbrover::detonate_turkey(
-                    &mut commands,
-                    &mut booms,
-                    &mut sfx,
-                    &mut vfx,
-                    pos,
-                );
-                commands.entity(e).try_despawn();
+        if def_id == 5 {
+            let turkeys: Vec<(Entity, Vec2)> = set
+                .p1()
+                .iter()
+                .filter(|(_, g, _)| g.def.class == "SachelPackTurkey")
+                .map(|(e, _, tf)| (e, tf.translation.truncate()))
+                .collect();
+            if !turkeys.is_empty() {
+                for (e, pos) in turkeys {
+                    crate::player::bros::macbrover::detonate_turkey(
+                        &mut commands,
+                        &mut booms,
+                        &mut sfx,
+                        &mut vfx,
+                        pos,
+                    );
+                    commands.entity(e).try_despawn();
+                }
+                if let Some((_, mut player, _, _)) = set
+                    .p0()
+                    .iter_mut()
+                    .find(|(s, ..)| s.copied().unwrap_or(PlayerSlot::P1).0 == slot)
+                {
+                    player.gun_frame = 3;
+                    player.gun_counter = 0.0;
+                }
+                b.retriggered_this_frame = true;
             }
-            if let Some((mut player, _, _)) = set.p0().iter_mut().next() {
-                player.gun_frame = 3;
-                player.gun_counter = 0.0;
+        } else if def_id == 9 {
+            let decoy = set
+                .p2()
+                .iter()
+                .next()
+                .map(|(e, _, tf)| (e, tf.translation.truncate()));
+            if let Some((_, dpos)) = decoy {
+                b.snake_holo_active = true;
+                b.snake_holo_pos = Vec2::new(dpos.x, (dpos.y - SPRITE_OFFSET_Y + 4.0).max(8.0));
+                b.snake_glider_active = false;
+                if !b.snake_fade_to_holo
+                    && let Some((_, mut player, _, life)) = set
+                        .p0()
+                        .iter_mut()
+                        .find(|(s, ..)| s.copied().unwrap_or(PlayerSlot::P1).0 == slot)
+                    && !life.is_some_and(|l| l.dead)
+                    && !player.using_special
+                {
+                    b.snake_flipping_off = true;
+                    player.using_special = true;
+                    player.special_thrown = false;
+                    player.frame = 0;
+                    player.frame_counter = 0.0;
+                    player.frame_rate = crate::player::bros::snake::FLIP_OFF_FRAME_RATE;
+                }
+                b.retriggered_this_frame = true;
             }
-            b.retriggered_this_frame = true;
-        }
-    } else if def_id == 9 {
-        let decoy = set
-            .p2()
-            .iter()
-            .next()
-            .map(|(e, _, tf)| (e, tf.translation.truncate()));
-        if let Some((_, dpos)) = decoy {
-            // `SnakeBroskin.PressSpecial`: start flipping-off taunt (`row 10 cols 25..=28`)
-            // even at 0 special ammo; frame 4 triggers `StartTeleportToHologram` (`0.75 s`)!
-            b.snake_holo_active = true;
-            b.snake_holo_pos = Vec2::new(dpos.x, (dpos.y - SPRITE_OFFSET_Y + 4.0).max(8.0));
-            b.snake_glider_active = false;
-            if !b.snake_fade_to_holo
-                && let Some((mut player, _, life)) = set.p0().iter_mut().next()
-                && !life.is_some_and(|l| l.dead)
-                && !player.using_special
-            {
-                b.snake_flipping_off = true;
-                player.using_special = true;
-                player.special_thrown = false;
-                player.frame = 0;
-                player.frame_counter = 0.0;
-                player.frame_rate = crate::player::bros::snake::FLIP_OFF_FRAME_RATE;
-            }
-            b.retriggered_this_frame = true;
         }
     }
 }
@@ -155,18 +192,28 @@ pub fn update_special_retriggers(
 pub fn update_special_buffs(
     mut commands: Commands,
     time: Res<Time>,
-    input: Option<Res<PlayerInput>>,
-    sprites: Res<PlayerSprites>,
+    (input, coop_inputs): (
+        Option<Res<PlayerInput>>,
+        Option<Res<CoopInputs<PlayerInput>>>,
+    ),
+    (sprites, coop_art): (Res<PlayerSprites>, Option<Res<CoopArt>>),
     active_bro: Option<Res<ActiveBroDef>>,
     grid: Option<Res<TerrainGrid>>,
-    cutscene: Option<Res<CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
-    buffs: Option<ResMut<ActiveSpecialBuffs>>,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
-    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut booms: Option<ResMut<Messages<Explosion>>>,
-    mut panics: Option<ResMut<Messages<PanicPulse>>>,
-    mut blinds: Option<ResMut<Messages<BlindPulse>>>,
+    (cutscene, fail): (
+        Option<Res<CutsceneState>>,
+        Option<Res<crate::flow::MissionFail>>,
+    ),
+    (mut buffs, mut coop_buffs): (
+        Option<ResMut<ActiveSpecialBuffs>>,
+        Option<ResMut<CoopBuffs>>,
+    ),
+    (mut sfx, mut vfx, mut booms, mut panics, mut blinds): (
+        Option<ResMut<Messages<Sfx>>>,
+        Option<ResMut<Messages<VfxEvent>>>,
+        Option<ResMut<Messages<Explosion>>>,
+        Option<ResMut<Messages<PanicPulse>>>,
+        Option<ResMut<Messages<BlindPulse>>>,
+    ),
     mut broffy_halos: Query<
         (Entity, &mut Transform, &mut Sprite),
         (
@@ -182,7 +229,13 @@ pub fn update_special_buffs(
     >,
     mut set: ParamSet<(
         Query<
-            (&Player, &Transform, &mut Sprite, Option<&mut PlayerLife>),
+            (
+                Option<&PlayerSlot>,
+                &Player,
+                &Transform,
+                &mut Sprite,
+                Option<&mut PlayerLife>,
+            ),
             (
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
@@ -190,7 +243,7 @@ pub fn update_special_buffs(
             ),
         >,
         Query<
-            &mut Sprite,
+            (Option<&PlayerSlot>, &mut Sprite),
             (
                 With<GunVisual>,
                 Without<IndianaWhipVisual>,
@@ -214,7 +267,12 @@ pub fn update_special_buffs(
             ),
         >,
         Query<
-            (&mut Transform, &mut Sprite, &mut Visibility),
+            (
+                Option<&PlayerSlot>,
+                &mut Transform,
+                &mut Sprite,
+                &mut Visibility,
+            ),
             (
                 With<IndianaWhipVisual>,
                 Without<Player>,
@@ -245,67 +303,92 @@ pub fn update_special_buffs(
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
-    let Some(mut b) = buffs else {
+    let Some(p1_buffs) = buffs.as_deref_mut() else {
         return;
     };
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    let was_metal = b.metal_timer > 0.0;
-    b.metal_timer = (b.metal_timer - dt).max(0.0);
-    let metal_ended = was_metal && b.metal_timer <= 0.0;
-    b.deflect_timer = (b.deflect_timer - dt).max(0.0);
 
-    let (player_pos, facing, hero_alive) = {
+    // Snapshot every spawned hero slot and apply body/invuln/metal/stealth updates.
+    let mut hero_snapshots: Vec<(u8, Vec2, f32, bool)> = Vec::new();
+    {
         let mut pq = set.p0();
-        let Some((player, tf, mut body, mut life)) = pq.iter_mut().next() else {
-            return;
-        };
-        let alive = life.as_deref().is_none_or(|l| !l.dead);
-        if let Some(l) = life.as_deref_mut() {
-            if b.metal_timer > 0.0 {
-                l.invuln = l.invuln.max(0.15);
-            } else if metal_ended {
-                // `Brominator.Update`: `SetInvulnerable(0.5f)` upon reverting to human.
-                l.invuln = l
-                    .invuln
-                    .max(crate::player::bros::brominator::METAL_END_INVULN);
+        for (slot_opt, player, tf, mut body, mut life) in &mut pq {
+            let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0;
+            let b = CoopBuffs::get_mut(slot, p1_buffs, coop_buffs.as_deref_mut());
+            let was_metal = b.metal_timer > 0.0;
+            b.metal_timer = (b.metal_timer - dt).max(0.0);
+            let metal_ended = was_metal && b.metal_timer <= 0.0;
+            b.deflect_timer = (b.deflect_timer - dt).max(0.0);
+
+            let slot_sprites: &PlayerSprites = if slot == 0 {
+                &sprites
+            } else {
+                coop_art
+                    .as_deref()
+                    .and_then(|a| a.sprites(slot))
+                    .unwrap_or(&sprites)
+            };
+            let alive = life.as_deref().is_none_or(|l| !l.dead);
+            if let Some(l) = life.as_deref_mut() {
+                if b.metal_timer > 0.0 {
+                    l.invuln = l.invuln.max(0.15);
+                } else if metal_ended {
+                    l.invuln = l
+                        .invuln
+                        .max(crate::player::bros::brominator::METAL_END_INVULN);
+                }
             }
-        }
-        let use_alt = b.metal_timer > 0.0 && sprites.alt_body.is_some();
-        let is_extra_body = sprites.extra.iter().any(|h| *h == body.image);
-        if use_alt {
-            let desired = sprites.alt_body.as_ref().unwrap();
-            if body.image != *desired {
-                body.image = desired.clone();
+            let use_alt = b.metal_timer > 0.0 && slot_sprites.alt_body.is_some();
+            let is_extra_body = slot_sprites.extra.iter().any(|h| *h == body.image);
+            if use_alt {
+                let desired = slot_sprites.alt_body.as_ref().unwrap();
+                if body.image != *desired {
+                    body.image = desired.clone();
+                }
+            } else if !is_extra_body && body.image != slot_sprites.body {
+                body.image = slot_sprites.body.clone();
             }
-        } else if !is_extra_body && body.image != sprites.body {
-            body.image = sprites.body.clone();
+            let desired_color = if b.brodator.stealth_time > 0.0 {
+                crate::player::bros::brodator::stealth_glitch_color(&b.brodator)
+            } else {
+                Color::WHITE
+            };
+            if body.color != desired_color {
+                body.color = desired_color;
+            }
+            hero_snapshots.push((
+                slot,
+                tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+                player.facing.signum(),
+                alive,
+            ));
         }
-        let desired_color = if b.brodator.stealth_time > 0.0 {
-            crate::player::bros::brodator::stealth_glitch_color(&b.brodator)
-        } else {
-            Color::WHITE
-        };
-        if body.color != desired_color {
-            body.color = desired_color;
-        }
-        (
-            tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
-            player.facing.signum(),
-            alive,
-        )
-    };
+    }
+    if hero_snapshots.is_empty() {
+        return;
+    }
     {
         let mut gq = set.p1();
-        if let Ok(mut gun) = gq.single_mut() {
-            let use_alt = b.metal_timer > 0.0 && sprites.alt_gun.is_some();
-            let is_extra_gun = sprites.extra.iter().any(|h| *h == gun.image);
+        for (slot_opt, mut gun) in &mut gq {
+            let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0;
+            let b = CoopBuffs::get(slot, p1_buffs, coop_buffs.as_deref());
+            let slot_sprites: &PlayerSprites = if slot == 0 {
+                &sprites
+            } else {
+                coop_art
+                    .as_deref()
+                    .and_then(|a| a.sprites(slot))
+                    .unwrap_or(&sprites)
+            };
+            let use_alt = b.metal_timer > 0.0 && slot_sprites.alt_gun.is_some();
+            let is_extra_gun = slot_sprites.extra.iter().any(|h| *h == gun.image);
             if use_alt {
-                let desired = sprites.alt_gun.as_ref().unwrap();
+                let desired = slot_sprites.alt_gun.as_ref().unwrap();
                 if gun.image != *desired {
                     gun.image = desired.clone();
                 }
-            } else if !is_extra_gun && gun.image != sprites.gun {
-                gun.image = sprites.gun.clone();
+            } else if !is_extra_gun && gun.image != slot_sprites.gun {
+                gun.image = slot_sprites.gun.clone();
             }
             gun.color = if b.brodator.stealth_time > 0.0 {
                 crate::player::bros::brodator::stealth_glitch_color(&b.brodator)
@@ -315,158 +398,189 @@ pub fn update_special_buffs(
         }
     }
 
-    // Brommando (`id=1`): anchored staggered follow-up DrunkRockets (`0.1333 s`).
-    if b.brommando_barrage_left > 0 {
-        let sdef = active_bro
-            .as_deref()
-            .map(|a| a.0.special)
-            .unwrap_or(bro_defs::BROS[1].special);
-        let simage = sprites
-            .special
-            .clone()
-            .unwrap_or_else(|| sprites.grenade.clone());
-        crate::player::bros::brommando::tick_drunk_barrage(
-            &mut commands,
-            &mut b,
-            sdef,
-            simage,
-            &mut sfx,
-            &mut vfx,
-            dt,
-        );
-    }
+    for &(slot, player_pos, facing, hero_alive) in &hero_snapshots {
+        let b = CoopBuffs::get_mut(slot, p1_buffs, coop_buffs.as_deref_mut());
+        let slot_def = if slot == 0 {
+            active_bro.as_deref().map(|a| a.0)
+        } else {
+            coop_art
+                .as_deref()
+                .and_then(|a| a.def(slot))
+                .or_else(|| active_bro.as_deref().map(|a| a.0))
+        };
+        let slot_sprites: &PlayerSprites = if slot == 0 {
+            &sprites
+        } else {
+            coop_art
+                .as_deref()
+                .and_then(|a| a.sprites(slot))
+                .unwrap_or(&sprites)
+        };
+        let slot_input: Option<PlayerInput> = if slot == 0 {
+            input.as_deref().copied()
+        } else {
+            coop_inputs.as_deref().map(|c| *c.get(slot))
+        };
 
-    // BroDredd (`id=7`): 4-way crisp RemoteRocket steering, nose-forward rotation,
-    // smoke trail, enemy panic, Fire-to-detonate after 0.56s, and 0.25s post-delay!
-    {
-        let mut rq = set.p3();
-        crate::player::bros::dredd::update_remote_rocket(
-            &mut commands,
-            &mut b,
-            input.as_deref(),
-            &mut sfx,
-            &mut vfx,
-            &mut booms,
-            &mut panics,
-            &mut rq,
-            dt,
-        );
+        // Brommando (`id=1`): anchored staggered follow-up DrunkRockets (`0.1333 s`).
+        if b.brommando_barrage_left > 0 {
+            let sdef = slot_def
+                .map(|d| d.special)
+                .unwrap_or(bro_defs::BROS[1].special);
+            let simage = slot_sprites
+                .special
+                .clone()
+                .unwrap_or_else(|| slot_sprites.grenade.clone());
+            crate::player::bros::brommando::tick_drunk_barrage(
+                &mut commands,
+                b,
+                sdef,
+                simage,
+                &mut sfx,
+                &mut vfx,
+                dt,
+            );
+        }
+
+        // BroDredd (`id=7`): 4-way crisp RemoteRocket steering & post-delay.
+        if b.remote_rocket_active
+            || b.remote_rocket_delay > 0.0
+            || slot_def.is_some_and(|d| d.id == 7)
+        {
+            let mut rq = set.p3();
+            crate::player::bros::dredd::update_remote_rocket(
+                &mut commands,
+                b,
+                slot_input.as_ref(),
+                &mut sfx,
+                &mut vfx,
+                &mut booms,
+                &mut panics,
+                &mut rq,
+                dt,
+            );
+        }
+
+        // `IndianaBrones.DrawWhip` (`IndianaBrones.cs:700-762`)
+        {
+            let is_indiana = slot_def.is_some_and(|d| d.id == 12);
+            let mut wq = set.p4();
+            if let Some((_, mut wtf, mut wsp, mut wvis)) = wq
+                .iter_mut()
+                .find(|(ws, ..)| ws.copied().unwrap_or(PlayerSlot::P1).0 == slot)
+            {
+                crate::player::bros::indiana::update_whip_visual(
+                    is_indiana,
+                    b,
+                    slot_sprites,
+                    player_pos,
+                    facing,
+                    &mut wtf,
+                    &mut wsp,
+                    &mut wvis,
+                );
+            }
+        }
+
+        // Bullet deflection (Brolander Quickening, Broden dash, BrocSnipes, Brade/Anderbro/Bronan).
+        let broc_dash = b.broc_snipes.combo.dash.active;
+        let broden_dash = b.broden.dash_time > 0.0;
+        let is_broc = slot_def.is_some_and(|d| crate::player::bros::uses_broc_deflect(d.id));
+        if b.deflect_timer > 0.0 || b.brolander.zapping || broc_dash || broden_dash {
+            let is_quickening = b.brolander.zapping;
+            let center = if is_quickening {
+                player_pos + Vec2::new(0.0, 24.0)
+            } else if broden_dash {
+                player_pos + Vec2::new(facing * 1.0, 6.0)
+            } else if broc_dash || is_broc {
+                player_pos + Vec2::new(facing * 6.0, 6.0)
+            } else {
+                player_pos + Vec2::new(facing * 12.0, 9.0)
+            };
+            let rad = if is_quickening {
+                48.0
+            } else if broden_dash || broc_dash {
+                16.0
+            } else if is_broc {
+                10.0
+            } else {
+                28.0
+            };
+            let caught: Vec<(Entity, Vec2, Vec2)> = set
+                .p2()
+                .iter()
+                .filter(|(_, _, tf)| tf.translation.truncate().distance(center) <= rad)
+                .map(|(e, eb, tf)| (e, tf.translation.truncate(), eb.vel))
+                .collect();
+            if !caught.is_empty() {
+                emit_sfx(&mut sfx, Sfx::SwordSlash);
+                let rdef = bro_defs::ProjectileDef {
+                    class: "BulletRambro",
+                    sprite: None,
+                    frame_w: 16.0,
+                    frame_h: 16.0,
+                    frames: 1,
+                    draw_w: 16.0,
+                    draw_h: 16.0,
+                    damage: 8,
+                    life: 0.8,
+                    size: 8.0,
+                    affect_scenery: true,
+                    wide: false,
+                    horizontal: true,
+                    explode_range: 0.0,
+                    gravity: 0.0,
+                    bounce_x: 0.0,
+                    bounce_y: 0.0,
+                    friction: 0.0,
+                    max_penetrations: 1,
+                };
+                let img = slot_sprites.projectile.clone().unwrap_or_default();
+                for (e, pos, vel) in caught {
+                    commands.entity(e).try_despawn();
+                    let rvel = -vel.normalize_or_zero() * 420.0;
+                    commands.spawn((
+                        Bullet {
+                            vel: rvel,
+                            life: rdef.life,
+                            anim_time: 0.0,
+                            def: rdef,
+                            pierce_left: 2,
+                            hit_cooldown: 0.0,
+                        },
+                        Sprite {
+                            image: img.clone(),
+                            rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                            custom_size: Some(Vec2::splat(16.0)),
+                            color: Color::srgb(0.6, 1.0, 0.7),
+                            flip_x: rvel.x < 0.0,
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, Z_BULLET),
+                    ));
+                }
+            }
+        }
+
+        // Sync Broffy's `EXTRA_HALO` (`BroffyHalo`) while `blessed > 0`.
+        let active_id = slot_def.map(|d| d.id).unwrap_or(0);
+        if active_id == 38 || b.broffy.blessed > 0.0 || slot == 0 {
+            crate::player::bros::broffy::sync_halo(
+                &mut commands,
+                active_id,
+                hero_alive,
+                player_pos,
+                slot_sprites,
+                b,
+                &mut broffy_halos,
+            );
+        }
     }
 
     // Fade out Brade / Anderbro afterimages (`CreateFaderTrailInstance`).
     {
         let mut aq = set.p5();
         crate::player::bros::brade::update_afterimages(&mut commands, &mut aq, dt);
-    }
-
-    // `IndianaBrones.DrawWhip` (`IndianaBrones.cs:700-762`)
-    {
-        let is_indiana = active_bro.as_deref().is_some_and(|a| a.0.id == 12);
-        let mut wq = set.p4();
-        if let Ok((mut wtf, mut wsp, mut wvis)) = wq.single_mut() {
-            crate::player::bros::indiana::update_whip_visual(
-                is_indiana, &b, &sprites, player_pos, facing, &mut wtf, &mut wsp, &mut wvis,
-            );
-        }
-    }
-
-    // Brolander Quickening deflect (half 48 at `(X, Y+24)`), Broden dash deflect
-    // (radius 16 at `(X+dir, Y+6)`), BrocSnipes deflect (10 px / 16 px during dash
-    // at `(X+6*dir, Y+6)`), OR Brade/Anderbro/Bronan melee bullet deflection:
-    let broc_dash = b.broc_snipes.combo.dash.active;
-    let broden_dash = b.broden.dash_time > 0.0;
-    let is_broc = active_bro
-        .as_deref()
-        .is_some_and(|a| crate::player::bros::uses_broc_deflect(a.0.id));
-    if b.deflect_timer > 0.0 || b.brolander.zapping || broc_dash || broden_dash {
-        let is_quickening = b.brolander.zapping;
-        let center = if is_quickening {
-            player_pos + Vec2::new(0.0, 24.0)
-        } else if broden_dash {
-            player_pos + Vec2::new(facing * 1.0, 6.0)
-        } else if broc_dash || is_broc {
-            player_pos + Vec2::new(facing * 6.0, 6.0)
-        } else {
-            player_pos + Vec2::new(facing * 12.0, 9.0)
-        };
-        let rad = if is_quickening {
-            48.0
-        } else if broden_dash || broc_dash {
-            16.0
-        } else if is_broc {
-            10.0
-        } else {
-            28.0
-        };
-        let caught: Vec<(Entity, Vec2, Vec2)> = set
-            .p2()
-            .iter()
-            .filter(|(_, _, tf)| tf.translation.truncate().distance(center) <= rad)
-            .map(|(e, eb, tf)| (e, tf.translation.truncate(), eb.vel))
-            .collect();
-        if !caught.is_empty() {
-            emit_sfx(&mut sfx, Sfx::SwordSlash);
-            let rdef = bro_defs::ProjectileDef {
-                class: "BulletRambro",
-                sprite: None,
-                frame_w: 16.0,
-                frame_h: 16.0,
-                frames: 1,
-                draw_w: 16.0,
-                draw_h: 16.0,
-                damage: 8,
-                life: 0.8,
-                size: 8.0,
-                affect_scenery: true,
-                wide: false,
-                horizontal: true,
-                explode_range: 0.0,
-                gravity: 0.0,
-                bounce_x: 0.0,
-                bounce_y: 0.0,
-                friction: 0.0,
-                max_penetrations: 1,
-            };
-            let img = sprites.projectile.clone().unwrap_or_default();
-            for (e, pos, vel) in caught {
-                commands.entity(e).try_despawn();
-                let rvel = -vel.normalize_or_zero() * 420.0;
-                commands.spawn((
-                    Bullet {
-                        vel: rvel,
-                        life: rdef.life,
-                        anim_time: 0.0,
-                        def: rdef,
-                        pierce_left: 2,
-                        hit_cooldown: 0.0,
-                    },
-                    Sprite {
-                        image: img.clone(),
-                        rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
-                        custom_size: Some(Vec2::splat(16.0)),
-                        color: Color::srgb(0.6, 1.0, 0.7),
-                        flip_x: rvel.x < 0.0,
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x, pos.y, Z_BULLET),
-                ));
-            }
-        }
-    }
-
-    // Sync Broffy's `EXTRA_HALO` (`BroffyHalo`) while `blessed > 0`, and clean
-    // it up on expiry, death, or bro switch (`BroHalo.cs:1-54`).
-    {
-        let active_id = active_bro.as_deref().map(|a| a.0.id).unwrap_or(0);
-        crate::player::bros::broffy::sync_halo(
-            &mut commands,
-            active_id,
-            hero_alive,
-            player_pos,
-            &sprites,
-            &mut b,
-            &mut broffy_halos,
-        );
     }
 
     // Step Bro in Black's growing, black/white strobing `Neuraliser` flash beam.
