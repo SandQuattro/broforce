@@ -7,6 +7,7 @@ use bevy::camera::{CompositingSpace, RenderTarget, ScalingMode};
 use bevy::prelude::*;
 
 use crate::assets::hero_type_to_bro_id;
+use crate::assets::load_local_audio;
 use crate::assets::world_map::{EMBERS, FIRE, MAGIC, PIECES, SMOKE, TERRITORIES, TerritoryDef};
 use crate::flow::Remains;
 use crate::layers::OffStage;
@@ -489,7 +490,7 @@ fn spawn_interface(commands: &mut Commands, art: &mut Art) {
 }
 
 fn spawn_sounds(commands: &mut Commands, sounds: &AssetServer, states: &[State]) {
-    let clip = |name: &str| AudioPlayer::new(sounds.load(format!("local/map/{name}.wav")));
+    let clip = |name: &str| AudioPlayer::new(load_local_audio(sounds, &format!("map/{name}.wav")));
     let quiet = PlaybackSettings::LOOP.with_volume(Volume::Linear(0.0));
     commands.spawn((OnMap, Engine, clip("engine"), quiet));
     let mut layers = vec!["worldmap"];

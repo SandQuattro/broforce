@@ -30,7 +30,9 @@ use bevy::core_pipeline::fullscreen_material::FullscreenMaterialPlugin;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::sprite_render::Material2dPlugin;
+use platformer_core::remote_assets::assets_ready;
 
+use crate::assets::load_local_audio;
 use crate::assets::world_map::VARIANTS;
 use crate::flight::take_off;
 use crate::input::read_player_input;
@@ -95,6 +97,7 @@ impl Plugin for WorldMapPlugin {
                     close.run_if(resource_exists::<Globe>.and_then(not(is_shown))),
                 )
                     .chain()
+                    .run_if(assets_ready)
                     .after(update_menu_and_pause)
                     .before(take_off),
             );
@@ -189,7 +192,7 @@ struct Speaker<'w, 's> {
 impl Speaker<'_, '_> {
     fn play(&mut self, name: &str, volume: f32) -> Entity {
         let loudness = Volume::Linear(volume * self.settings.volume_scale());
-        let clip = self.files.load(format!("local/map/{name}.wav"));
+        let clip = load_local_audio(&self.files, &format!("map/{name}.wav"));
         let once = PlaybackSettings::DESPAWN.with_volume(loudness);
         self.commands
             .spawn((OnMap, AudioPlayer::new(clip), once))

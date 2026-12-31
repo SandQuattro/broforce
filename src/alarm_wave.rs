@@ -14,7 +14,9 @@ use bevy::sprite_render::{
 };
 
 use crate::alarms::Alert;
-use crate::assets::{local_assets_dir, read_rgba_file, rgba_to_image};
+use platformer_core::remote_assets::AssetState;
+
+use crate::assets::{LoadGameArt, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::decor::{Cell, center};
 use crate::flame_worm::enemy_step;
 use crate::flood::{Flood, Spread};
@@ -147,7 +149,7 @@ impl Plugin for AlarmWavePlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(Material2dPlugin::<RippleMaterial>::default())
             .init_resource::<RippleArt>()
-            .add_systems(Startup, load_ripple);
+            .add_systems(OnEnter(AssetState::Ready), load_ripple.in_set(LoadGameArt));
     }
 }
 

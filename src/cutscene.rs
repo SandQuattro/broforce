@@ -15,7 +15,9 @@ use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings};
 use bevy::prelude::*;
 use platformer_core::curve::sample_curve;
 
-use crate::assets::{HudSprites, bro_intros, local_assets_dir, read_rgba_file, rgba_to_image};
+use crate::assets::{
+    HudSprites, bro_intros, load_local_audio, local_assets_dir, read_rgba_file, rgba_to_image,
+};
 use crate::input::PlayerInput;
 use crate::parallax::ParallaxCamera;
 
@@ -320,7 +322,7 @@ pub fn update_cutscene(
             .and_then(|b| b.announcer_clip_for_bro(state.bro_id, seed))
             .or_else(|| {
                 let (bark, assets) = (state.bark_path?, asset_server.as_deref()?);
-                Some(assets.load(format!("local/{bark}")))
+                Some(load_local_audio(assets, bark))
             });
         if let Some(handle) = handle {
             state.bark_played = true;

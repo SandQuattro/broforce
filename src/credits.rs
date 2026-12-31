@@ -28,7 +28,7 @@ use crate::assets::credits_data::{
     PRESS_FIRE_SIZE_PX, TEXT_ANCHORED_Y, TEXT_HEIGHT_PX, TEXT_LEFT_PX, TEXT_WIDTH_PX,
     WHITE_FLASH_ALPHA,
 };
-use crate::assets::{local_assets_dir, read_rgba_file, rgba_to_image};
+use crate::assets::{load_local_audio, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::audio::MusicPlayer;
 use crate::flow::{LONGEST_STEP, Remains, Reveal};
 use crate::input::sample_input_with_bindings;
@@ -476,7 +476,7 @@ pub fn enter_credits(
     // Play `1 - Strident - Broforce Theme Song` (vol = 0.667, non-looping).
     if let Some(server) = asset_server.as_deref() {
         let vol = MUSIC_VOLUME * settings.as_deref().map_or(1.0, |s| s.volume_scale());
-        let handle: Handle<AudioSource> = server.load("local/credits/music.wav");
+        let handle: Handle<AudioSource> = load_local_audio(server, "credits/music.wav");
         commands.spawn((
             AudioPlayer::new(handle),
             PlaybackSettings::DESPAWN.with_volume(Volume::Linear(vol)),

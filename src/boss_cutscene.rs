@@ -17,7 +17,7 @@ use bevy::shader::ShaderRef;
 use bevy::sprite_render::{Material2d, MeshMaterial2d};
 
 use crate::assets::boss_cutscenes::BOSS_CUTSCENES;
-use crate::assets::{local_assets_dir, read_rgba_file, rgba_to_image};
+use crate::assets::{load_local_audio, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::audio::MusicPlayer;
 use crate::cutscene::{CutsceneOverlay, CutsceneQueue, CutsceneState, skip_pressed};
 use crate::input::PlayerInput;
@@ -368,7 +368,7 @@ impl BossAudio<'_, '_> {
             PlaybackSettings::DESPAWN
         };
         commands.spawn((
-            AudioPlayer::new(server.load(format!("local/{clip}"))),
+            AudioPlayer::new(load_local_audio(server, clip)),
             settings.with_volume(Volume::Linear(volume * scale)),
             BossSoundPlayer { slowed },
         ));
