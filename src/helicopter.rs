@@ -468,6 +468,10 @@ pub fn board_helicopters(
                     heli.board_wait = (heli.board_wait - dt).max(0.0);
                 }
                 if all_boarded || heli.board_wait <= 0.0 {
+                    let mut boarded_mask = [false; MAX_LOCAL_PLAYERS];
+                    for (i, seat) in heli.boarded.iter().enumerate() {
+                        boarded_mask[i] = seat.is_some();
+                    }
                     let seat_off = heli
                         .boarded
                         .iter()
@@ -483,6 +487,7 @@ pub fn board_helicopters(
                     if only_triggers_win || heli.fake {
                         end.fly_away_fake(anchor_feet);
                     } else {
+                        end.boarded_slots = boarded_mask;
                         end.fly_away(anchor_feet);
                     }
                 }

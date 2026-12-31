@@ -11,7 +11,9 @@ mod parse;
 #[cfg(test)]
 mod tests;
 
-pub use catalog::{BRODOWN_ARENA, BiomeTheme, CAMPAIGN_MISSIONS, Territory, VERSUS_ARENAS};
+pub use catalog::{
+    BRODOWN_ARENA, BiomeTheme, CAMPAIGN_MISSIONS, RACE_COURSES, Territory, VERSUS_ARENAS,
+};
 pub use parse::parse_level;
 
 use std::path::Path;
@@ -79,6 +81,14 @@ pub fn load_versus_arena(root: &Path, index: usize) -> LevelData {
 
 pub fn load_brodown_arena(root: &Path) -> LevelData {
     let path = root.join(BRODOWN_ARENA.file);
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
+}
+
+pub fn load_race_course(root: &Path, index: usize) -> LevelData {
+    let course = RACE_COURSES[index % RACE_COURSES.len()];
+    let path = root.join(course.file);
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
     parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))

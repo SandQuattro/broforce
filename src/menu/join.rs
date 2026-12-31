@@ -236,8 +236,9 @@ fn spawn_join_ui(
     cam: Entity,
     assets: &MenuAssets,
     ironbro: bool,
-    is_versus: bool,
+    versus_kind: crate::versus::VersusKind,
 ) {
+    let is_versus = !matches!(versus_kind, crate::versus::VersusKind::Off);
     commands.entity(cam).with_children(|p| {
         // Waving US flag backdrop + dark cinema scrim.
         p.spawn((
@@ -275,12 +276,13 @@ fn spawn_join_ui(
 
         // Title & "PRESS FIRE TO JOIN" banner.
         p.spawn((
-            Text2d::new(if is_versus {
-                "VERSUS DEATHMATCH"
-            } else if ironbro {
-                "IRONBRO CAMPAIGN"
-            } else {
-                "JOIN GAME"
+            Text2d::new(match versus_kind {
+                crate::versus::VersusKind::Race => "VERSUS RACE",
+                crate::versus::VersusKind::Deathmatch | crate::versus::VersusKind::BroDown => {
+                    "VERSUS DEATHMATCH"
+                }
+                crate::versus::VersusKind::Off if ironbro => "IRONBRO CAMPAIGN",
+                crate::versus::VersusKind::Off => "JOIN GAME",
             }),
             TextFont {
                 font_size: FontSize::Px(32.0),
@@ -444,11 +446,14 @@ pub fn update_join_screen(
         return;
     }
 
-    let is_versus = versus.as_deref().is_some_and(VersusState::is_active);
+    let versus_kind = versus
+        .as_deref()
+        .map_or(crate::versus::VersusKind::Off, |v| v.kind);
+    let is_versus = !matches!(versus_kind, crate::versus::VersusKind::Off);
     let ironbro = !is_versus && settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
     if !lobby.spawned {
         if let (Some(assets), Ok(cam)) = (assets.as_deref(), cam_q.single()) {
-            spawn_join_ui(&mut commands, cam, assets, ironbro, is_versus);
+            spawn_join_ui(&mut commands, cam, assets, ironbro, versus_kind);
         }
         lobby.spawned = true;
     }

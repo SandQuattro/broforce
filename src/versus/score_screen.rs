@@ -11,7 +11,6 @@ use platformer_core::coop::DEFAULT_COOP_COLORS;
 use crate::audio::{Sfx, emit_sfx};
 use crate::coop::{CoopRoster, MAX_LOCAL_PLAYERS};
 use crate::flow::MissionFail;
-use crate::level::VERSUS_ARENAS;
 use crate::menu::{GameScreen, MenuAssets};
 use crate::parallax::ParallaxCamera;
 
@@ -29,17 +28,28 @@ fn spawn_score_overlay(
     assets: &MenuAssets,
     versus: &VersusState,
 ) {
+    let has_brodown_tie = versus.is_draw && versus.brodown_tied.iter().any(|&t| t);
+    let hide_kills_box = versus.kind == VersusKind::Race;
     let (heading, heading_color) = if versus.is_draw {
-        let label = match versus.kind {
-            VersusKind::BroDown => "BRODOWN DRAW!",
-            _ => "DRAW! BRODOWN TIME!",
+        let label = if versus.kind == VersusKind::BroDown {
+            "BRODOWN DRAW!"
+        } else if has_brodown_tie {
+            if versus.kind == VersusKind::Race {
+                "TIED! BRODOWN TIME!"
+            } else {
+                "DRAW! BRODOWN TIME!"
+            }
+        } else {
+            "TIED!"
         };
         (label.to_string(), Color::srgb(1.0, 0.88, 0.22))
     } else if let Some(w) = versus.winner {
-        (
-            format!("{} WINS!", VersusState::color_name(w)),
-            DEFAULT_COOP_COLORS[w as usize],
-        )
+        let title = if versus.kind == VersusKind::Race {
+            format!("{} WINS THE RACE!", VersusState::color_name(w))
+        } else {
+            format!("{} WINS!", VersusState::color_name(w))
+        };
+        (title, DEFAULT_COOP_COLORS[w as usize])
     } else {
         ("ROUND OVER".to_string(), Color::WHITE)
     };
@@ -110,36 +120,39 @@ fn spawn_score_overlay(
                 ScoreOverlay,
             ));
             if active {
-                p.spawn((
-                    Text2d::new(format!("KILLS: {}", versus.kills[slot])),
-                    TextFont {
-                        font_size: FontSize::Px(15.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.92, 0.95, 1.0)),
-                    Transform::from_xyz(cx, 10.0, 622.2).with_scale(Vec3::splat(0.42)),
-                    ScoreOverlay,
-                ));
-                p.spawn((
-                    Text2d::new(format!("SUICIDES: {}", versus.suicides[slot])),
-                    TextFont {
-                        font_size: FontSize::Px(14.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.95, 0.55, 0.55)),
-                    Transform::from_xyz(cx, -6.0, 622.2).with_scale(Vec3::splat(0.40)),
-                    ScoreOverlay,
-                ));
-                p.spawn((
-                    Text2d::new(format!("SCORE: {}", versus.net_score(slot))),
-                    TextFont {
-                        font_size: FontSize::Px(16.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(1.0, 0.90, 0.25)),
-                    Transform::from_xyz(cx, -24.0, 622.3).with_scale(Vec3::splat(0.44)),
-                    ScoreOverlay,
-                ));
+                if !hide_kills_box {
+                    p.spawn((
+                        Text2d::new(format!("KILLS: {}", versus.kills[slot])),
+                        TextFont {
+                            font_size: FontSize::Px(15.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.92, 0.95, 1.0)),
+                        Transform::from_xyz(cx, 10.0, 622.2).with_scale(Vec3::splat(0.42)),
+                        ScoreOverlay,
+                    ));
+                    p.spawn((
+                        Text2d::new(format!("SUICIDES: {}", versus.suicides[slot])),
+                        TextFont {
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.95, 0.55, 0.55)),
+                        Transform::from_xyz(cx, -6.0, 622.2).with_scale(Vec3::splat(0.40)),
+                        ScoreOverlay,
+                    ));
+                    p.spawn((
+                        Text2d::new(format!("SCORE: {}", versus.net_score(slot))),
+                        TextFont {
+                            font_size: FontSize::Px(16.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(1.0, 0.90, 0.25)),
+                        Transform::from_xyz(cx, -24.0, 622.3).with_scale(Vec3::splat(0.44)),
+                        ScoreOverlay,
+                    ));
+                }
+                let wins_y = if hide_kills_box { -8.0 } else { -42.0 };
                 p.spawn((
                     Text2d::new(format!("WINS: {}", versus.round_wins[slot])),
                     TextFont {
@@ -147,7 +160,7 @@ fn spawn_score_overlay(
                         ..default()
                     },
                     TextColor(Color::srgb(0.45, 0.95, 0.55)),
-                    Transform::from_xyz(cx, -42.0, 622.4).with_scale(Vec3::splat(0.44)),
+                    Transform::from_xyz(cx, wins_y, 622.4).with_scale(Vec3::splat(0.44)),
                     ScoreOverlay,
                 ));
             } else {
@@ -164,8 +177,10 @@ fn spawn_score_overlay(
             }
         }
 
-        let prompt = if versus.is_draw && versus.kind == VersusKind::Deathmatch {
+        let prompt = if has_brodown_tie {
             "[FIRE / ENTER] START BRODOWN   |   [ESC] MAIN MENU"
+        } else if versus.is_draw && versus.kind == VersusKind::Race {
+            "[FIRE / ENTER] RETRY COURSE   |   [ESC] MAIN MENU"
         } else {
             "[FIRE / ENTER] NEXT ROUND   |   [ESC] MAIN MENU"
         };
@@ -249,8 +264,9 @@ pub fn update_versus_score_screen(
     versus.score_spawned = false;
     emit_sfx(&mut sfx, Sfx::TargetLock);
 
-    if versus.is_draw && versus.kind == VersusKind::Deathmatch {
-        // Tie -> launch BroDown sudden-death tie-breaker (`GameModeController.cs:846-863`).
+    let has_brodown_tie = versus.is_draw && versus.brodown_tied.iter().any(|&t| t);
+    if has_brodown_tie && matches!(versus.kind, VersusKind::Deathmatch | VersusKind::Race) {
+        // Tie -> launch BroDown sudden-death tie-breaker (`GameModeController.cs:846-863, 1134-1152`).
         let tied = versus.brodown_tied;
         versus.reset_round(VersusKind::BroDown, tied);
         if let Some(r) = roster.as_deref_mut() {
@@ -265,10 +281,29 @@ pub fn update_versus_score_screen(
         }
         fail.restart = true;
         *screen = GameScreen::Playing;
+    } else if versus.is_draw && versus.kind == VersusKind::Race {
+        // All racers died simultaneously -> replay current Race course (`GameModeController.cs:1076-1079`).
+        let parts = versus.participants;
+        versus.reset_round(VersusKind::Race, parts);
+        if let Some(r) = roster.as_deref_mut() {
+            for (slot, &active) in parts.iter().enumerate() {
+                if active {
+                    r.set_lives(slot as u8, versus.starting_lives());
+                    r.mark_alive(slot as u8);
+                }
+            }
+        }
+        fail.restart = true;
+        *screen = GameScreen::Playing;
     } else {
-        // Advance to next arena and open HeroSelect (`GameModeController.cs:829`).
-        versus.arena_index = (versus.arena_index + 1) % VERSUS_ARENAS.len();
-        versus.kind = VersusKind::Deathmatch;
+        // Advance to next arena/course and open HeroSelect (`GameModeController.cs:829, 1094, 1166`).
+        let next_kind = if versus.kind == VersusKind::BroDown {
+            versus.pre_brodown_kind
+        } else {
+            versus.kind
+        };
+        versus.kind = next_kind;
+        versus.advance_arena();
         versus.round_over = false;
         versus.round_timer = 0.0;
         *screen = GameScreen::HeroSelect;

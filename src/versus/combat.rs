@@ -8,9 +8,10 @@ use bevy::prelude::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::coop::{CoopRoster, MAX_LOCAL_PLAYERS, PlayerSlot};
 use crate::cutscene::CutsceneState;
+use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::level::LevelData;
-use crate::parallax::TILE;
+use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::player::bros::StrikeBox;
 use crate::player::{Bullet, Explosion, Grenade, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::{TerrainDirty, TerrainGrid};
@@ -34,7 +35,7 @@ pub fn tag_attack_owners(
     strikes: Query<(Entity, &Transform), (With<StrikeBox>, Without<AttackOwner>)>,
     grenades: Query<(Entity, &Transform), (With<Grenade>, Without<AttackOwner>)>,
 ) {
-    if !versus.is_active() {
+    if !versus.is_pvp_friendly_fire() {
         return;
     }
     let alive: Vec<(u8, Vec2)> = players
@@ -102,7 +103,7 @@ pub fn resolve_versus_pvp_hits(
         With<Player>,
     >,
 ) {
-    if !versus.is_active() || versus.round_over || cutscene.is_some_and(|c| c.active) {
+    if !versus.is_pvp_friendly_fire() || versus.round_over || cutscene.is_some_and(|c| c.active) {
         explosions.clear();
         return;
     }
@@ -224,7 +225,7 @@ pub fn update_versus_collapse(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
 ) {
-    if !versus.is_active() || versus.round_over {
+    if !versus.uses_collapse() || versus.round_over {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
@@ -351,21 +352,26 @@ pub fn farthest_spawn_point(spawns: &[Vec2], living_others: &[Vec2]) -> Vec2 {
         .unwrap_or(spawns[0])
 }
 
-/// Manages Versus respawn positions, uncredited suicide tracking, and
-/// Last-Bro-Standing round completion (`GameModeController.cs:411-428, 765-865`).
+/// Manages Versus respawn positions, uncredited suicide tracking, Race
+/// trailing-edge crush (`RaceModeController.cs`), Race helicopter finish, and
+/// Last-Bro-Standing round completion (`GameModeController.cs:411-448, 765-1155`).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_versus_round(
     time: Res<Time>,
     level: Option<Res<LevelData>>,
     roster: Option<Res<CoopRoster>>,
+    extraction: Option<Res<ExtractionState>>,
     mut versus: ResMut<VersusState>,
     mut fail: ResMut<MissionFail>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    cam_q: Query<&Transform, With<ParallaxCamera>>,
     mut players: Query<(
         Option<&PlayerSlot>,
         &mut Player,
         &Transform,
-        Option<&PlayerLife>,
+        Option<&PlayerIntro>,
+        Option<&mut PlayerLife>,
     )>,
 ) {
     if !versus.is_active() {
@@ -383,16 +389,59 @@ pub fn update_versus_round(
         return;
     }
 
+    // `RaceModeController.cs`: crush any living player who falls behind the left
+    // edge of the scrolling horizontal Race camera (`x < screenMinX`).
+    if versus.kind == VersusKind::Race
+        && let Ok(cam_tf) = cam_q.single()
+    {
+        let kill_x = cam_tf.translation.x - VIEW_HALF_WIDTH - 4.0;
+        let mut crushed: Vec<Vec2> = Vec::new();
+        for (_, mut player, tf, intro, mut life_opt) in &mut players {
+            if intro.is_some_and(|i| i.pending) {
+                continue;
+            }
+            let Some(life) = life_opt.as_deref_mut() else {
+                continue;
+            };
+            if life.dead {
+                continue;
+            }
+            let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
+            if feet.x < kill_x {
+                life.dead = true;
+                life.timer = 1.6;
+                life.hit_applied = false;
+                player.vel = Vec2::new(200.0, 100.0);
+                crushed.push(feet + Vec2::new(0.0, 9.5));
+            }
+        }
+        for pos in crushed {
+            emit_sfx(&mut sfx, Sfx::Hurt);
+            emit_vfx(
+                &mut vfx,
+                VfxEvent::BloodBurst {
+                    pos,
+                    count: 10,
+                    big: true,
+                },
+            );
+        }
+    }
+
     let spawns = level
         .as_deref()
         .map(LevelData::spawn_points)
         .unwrap_or_default();
     let mut alive_positions: Vec<(u8, Vec2)> = Vec::new();
     let mut alive_count = 0usize;
+    let mut deployed_count = 0usize;
     let mut last_alive_slot: Option<u8> = None;
 
-    for (slot_opt, _, tf, life) in &players {
+    for (slot_opt, _, tf, intro, life) in &players {
         let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0;
+        if !intro.is_some_and(|i| i.pending) {
+            deployed_count += 1;
+        }
         let dead = life.is_some_and(|l| l.dead);
         if dead && !versus.prev_dead[slot as usize] && !versus.killed_by_opponent[slot as usize] {
             versus.suicides[slot as usize] += 1;
@@ -406,10 +455,10 @@ pub fn update_versus_round(
     }
 
     // Update each dead player's respawn anchor to the arena SpawnPoint farthest
-    // from living opponents.
-    if !spawns.is_empty() {
-        for (slot_opt, mut player, _, life) in &mut players {
-            if !life.is_some_and(|l| l.dead) {
+    // from living opponents (Deathmatch & BroDown only).
+    if versus.uses_arena_spawns() && !spawns.is_empty() {
+        for (slot_opt, mut player, _, _, life) in &mut players {
+            if !life.as_deref().is_some_and(|l| l.dead) {
                 continue;
             }
             let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1).0;
@@ -422,9 +471,74 @@ pub fn update_versus_round(
         }
     }
 
-    // Check Last-Bro-Standing round completion (`GameModeController.cs:413-428`).
+    // `GameMode.Race` helicopter finish (`GameModeController.cs:1100-1155`):
+    // 1 player boarded -> wins the Race; 2+ players boarded -> tied BroDown!
+    if versus.kind == VersusKind::Race
+        && let Some(ext) = extraction.as_deref()
+        && ext.is_over()
+    {
+        let boarded: Vec<u8> = (0..MAX_LOCAL_PLAYERS)
+            .filter(|&i| versus.participants[i] && ext.boarded_slots[i])
+            .map(|i| i as u8)
+            .collect();
+        versus.round_over = true;
+        versus.round_timer = 0.0;
+        versus.brodown_tied = [false; MAX_LOCAL_PLAYERS];
+        match boarded.as_slice() {
+            &[win] => {
+                versus.winner = Some(win);
+                versus.is_draw = false;
+                versus.round_wins[win as usize] += 1;
+                emit_sfx(&mut sfx, Sfx::AnnouncerCelebration);
+            }
+            many if many.len() >= 2 => {
+                versus.winner = None;
+                versus.is_draw = true;
+                versus.pre_brodown_kind = VersusKind::Race;
+                for &s in many {
+                    versus.brodown_tied[s as usize] = true;
+                }
+                emit_sfx(&mut sfx, Sfx::BassDrop);
+            }
+            _ => {
+                if let Some(win) = last_alive_slot {
+                    versus.winner = Some(win);
+                    versus.is_draw = false;
+                    versus.round_wins[win as usize] += 1;
+                    emit_sfx(&mut sfx, Sfx::AnnouncerCelebration);
+                } else {
+                    versus.winner = None;
+                    versus.is_draw = true;
+                }
+            }
+        }
+        return;
+    }
+
+    // Check Last-Bro-Standing round completion (`GameModeController.cs:413-448`).
     let participant_count = versus.participants.iter().filter(|&&p| p).count();
     if participant_count < 2 {
+        return;
+    }
+    if versus.kind == VersusKind::Race {
+        if deployed_count == 0 {
+            return;
+        }
+        if alive_count <= 1 {
+            versus.round_over = true;
+            versus.round_timer = 0.0;
+            versus.brodown_tied = [false; MAX_LOCAL_PLAYERS];
+            if let Some(win) = last_alive_slot {
+                versus.winner = Some(win);
+                versus.is_draw = false;
+                versus.round_wins[win as usize] += 1;
+                emit_sfx(&mut sfx, Sfx::AnnouncerCelebration);
+            } else {
+                // Everyone died simultaneously -> `"TIED!"` and replay current course.
+                versus.winner = None;
+                versus.is_draw = true;
+            }
+        }
         return;
     }
     let players_with_lives = roster.as_deref().map_or(alive_count, |r| {
@@ -461,6 +575,7 @@ pub fn update_versus_round(
                 RoundOutcome::Tie(tied) => {
                     versus.winner = None;
                     versus.is_draw = true;
+                    versus.pre_brodown_kind = VersusKind::Deathmatch;
                     versus.brodown_tied = [false; MAX_LOCAL_PLAYERS];
                     for s in tied {
                         versus.brodown_tied[s as usize] = true;
@@ -472,7 +587,7 @@ pub fn update_versus_round(
                     versus.is_draw = true;
                 }
             },
-            VersusKind::Off => {}
+            VersusKind::Race | VersusKind::Off => {}
         }
     }
 }

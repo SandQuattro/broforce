@@ -1,6 +1,7 @@
 //! Local 2–4 player Versus modes: **Deathmatch** (`DefaultDeathmatch`, 15
-//! arenas) and **BroDown** sudden-death tie-breaker (`DefaultBrodown`), ported
-//! from `GameModeController.cs`, `CollapsingDeathmatchLevel.cs`,
+//! arenas), **Race** (`DefaultRace`, 5 courses), and **BroDown** sudden-death
+//! tie-breaker (`DefaultBrodown`), ported from `GameModeController.cs`,
+//! `RaceModeController.cs`, `CollapsingDeathmatchLevel.cs`,
 //! `HeroSelectController.cs`, and `ScoreScreen.cs`.
 
 pub mod combat;
@@ -12,7 +13,7 @@ mod tests;
 use bevy::prelude::*;
 
 use crate::coop::MAX_LOCAL_PLAYERS;
-use crate::level::VERSUS_ARENAS;
+use crate::level::{BRODOWN_ARENA, RACE_COURSES, VERSUS_ARENAS};
 
 #[cfg(test)]
 pub use combat::AttackOwner;
@@ -26,6 +27,8 @@ pub use score_screen::update_versus_score_screen;
 pub const DEATHMATCH_LIVES: i32 = 5;
 /// Lives per player in a BroDown tie-breaker round.
 pub const BRODOWN_LIVES: i32 = 1;
+/// Lives per player in a Race round (`GameModeController.CanRespawn = false`).
+pub const RACE_LIVES: i32 = 1;
 /// Seconds between top-down arena collapses (`CollapsingDeathmatchLevel.fallInterval`).
 pub const DEFAULT_COLLAPSE_INTERVAL: f32 = 3.0;
 /// Minimum row preserved by `Map.CollapseTop()` (`Map.cs:8329`).
@@ -37,6 +40,7 @@ pub enum VersusKind {
     Off,
     Deathmatch,
     BroDown,
+    Race,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,10 +78,12 @@ impl Default for CollapseState {
     }
 }
 
-/// Persistent match & current-round state for Versus (Deathmatch + BroDown).
+/// Persistent match & current-round state for Versus (Deathmatch, Race, BroDown).
 #[derive(Resource, Debug, Clone)]
 pub struct VersusState {
     pub kind: VersusKind,
+    /// Mode to return to after a `BroDown` tie-breaker (`gameModeBeforeBrodown`).
+    pub pre_brodown_kind: VersusKind,
     pub arena_index: usize,
     pub kills: [u32; MAX_LOCAL_PLAYERS],
     pub suicides: [u32; MAX_LOCAL_PLAYERS],
@@ -102,6 +108,7 @@ impl Default for VersusState {
     fn default() -> Self {
         Self {
             kind: VersusKind::Off,
+            pre_brodown_kind: VersusKind::Deathmatch,
             arena_index: 0,
             kills: [0; MAX_LOCAL_PLAYERS],
             suicides: [0; MAX_LOCAL_PLAYERS],
@@ -126,25 +133,76 @@ impl VersusState {
         !matches!(self.kind, VersusKind::Off)
     }
 
+    /// Whether friendly-fire PvP damage is enabled (`GameModeController.DoesPlayerNumDamage`).
+    pub fn is_pvp_friendly_fire(&self) -> bool {
+        matches!(self.kind, VersusKind::Deathmatch | VersusKind::BroDown)
+    }
+
+    /// Whether `CollapsingDeathmatchLevel` top-down collapse runs.
+    pub fn uses_collapse(&self) -> bool {
+        matches!(self.kind, VersusKind::Deathmatch | VersusKind::BroDown)
+    }
+
+    /// Whether players spawn immediately at arena `SpawnPoint` doodads instead
+    /// of the level's truck/helicopter intro (`Deathmatch` & `BroDown`).
+    pub fn uses_arena_spawns(&self) -> bool {
+        matches!(self.kind, VersusKind::Deathmatch | VersusKind::BroDown)
+    }
+
     pub fn starting_lives(&self) -> i32 {
         match self.kind {
             VersusKind::BroDown => BRODOWN_LIVES,
+            VersusKind::Race => RACE_LIVES,
             VersusKind::Deathmatch | VersusKind::Off => DEATHMATCH_LIVES,
         }
     }
 
-    /// Resets match-wide counters when starting a fresh Versus session.
+    /// Display name of the current Deathmatch arena, Race course, or BroDown arena.
+    pub fn current_arena_name(&self) -> &'static str {
+        match self.kind {
+            VersusKind::Race => RACE_COURSES[self.arena_index % RACE_COURSES.len()].display_name,
+            VersusKind::BroDown => BRODOWN_ARENA.display_name,
+            VersusKind::Deathmatch | VersusKind::Off => {
+                VERSUS_ARENAS[self.arena_index % VERSUS_ARENAS.len()].display_name
+            }
+        }
+    }
+
+    /// Advances to the next arena/course index within the active mode's catalog.
+    pub fn advance_arena(&mut self) {
+        let len = match self.kind {
+            VersusKind::Race => RACE_COURSES.len(),
+            _ => VERSUS_ARENAS.len(),
+        };
+        self.arena_index = (self.arena_index + 1) % len;
+    }
+
+    /// Resets match-wide counters when starting a fresh Deathmatch session.
     pub fn start_session(&mut self, arena_index: usize) {
         *self = Self {
             kind: VersusKind::Deathmatch,
+            pre_brodown_kind: VersusKind::Deathmatch,
             arena_index: arena_index % VERSUS_ARENAS.len(),
             ..Default::default()
         };
     }
 
-    /// Resets per-round counters when entering a new arena or BroDown tie-breaker.
+    /// Resets match-wide counters when starting a fresh Race session.
+    pub fn start_race_session(&mut self, course_index: usize) {
+        *self = Self {
+            kind: VersusKind::Race,
+            pre_brodown_kind: VersusKind::Race,
+            arena_index: course_index % RACE_COURSES.len(),
+            ..Default::default()
+        };
+    }
+
+    /// Resets per-round counters when entering a new arena, Race course, or BroDown.
     pub fn reset_round(&mut self, kind: VersusKind, participants: [bool; MAX_LOCAL_PLAYERS]) {
         self.kind = kind;
+        if kind != VersusKind::BroDown && kind != VersusKind::Off {
+            self.pre_brodown_kind = kind;
+        }
         self.participants = participants;
         self.kills = [0; MAX_LOCAL_PLAYERS];
         self.suicides = [0; MAX_LOCAL_PLAYERS];
@@ -152,6 +210,7 @@ impl VersusState {
         self.round_timer = 0.0;
         self.winner = None;
         self.is_draw = false;
+        self.brodown_tied = [false; MAX_LOCAL_PLAYERS];
         self.collapse = CollapseState::default();
         self.score_spawned = false;
         self.prev_dead = [false; MAX_LOCAL_PLAYERS];
@@ -202,8 +261,20 @@ impl VersusState {
     }
 }
 
-/// Startup [`VersusState`] from `BF_VERSUS=<arena_idx>` (defaults to `Off`).
+/// Startup [`VersusState`] from `BF_VERSUS=<idx|slug>` or `BF_RACE=<idx|slug>`.
 pub fn initial_versus_state() -> VersusState {
+    if let Ok(val) = std::env::var("BF_RACE") {
+        let low = val.trim().to_ascii_lowercase();
+        let idx = low
+            .parse::<usize>()
+            .map(|n| n % RACE_COURSES.len())
+            .ok()
+            .or_else(|| RACE_COURSES.iter().position(|a| a.id == low))
+            .unwrap_or(0);
+        let mut vs = VersusState::default();
+        vs.start_race_session(idx);
+        return vs;
+    }
     if let Ok(val) = std::env::var("BF_VERSUS") {
         let low = val.trim().to_ascii_lowercase();
         let idx = low

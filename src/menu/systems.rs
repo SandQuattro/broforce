@@ -211,8 +211,8 @@ pub fn update_menu_and_pause(
                     state.selected = (state.selected + 1) % MAIN_MENU_ITEMS;
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 }
-                state.asks_to_reset &= state.selected == 5;
-                if state.selected == 2 && (left || right) {
+                state.asks_to_reset &= state.selected == 6;
+                if state.selected == 3 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.mode = if right {
                             gs.mode.next()
@@ -221,7 +221,7 @@ pub fn update_menu_and_pause(
                         };
                     }
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
-                } else if state.selected == 3 && (left || right) {
+                } else if state.selected == 4 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.adjust_volume(if right { 10 } else { -10 });
                     }
@@ -253,20 +253,30 @@ pub fn update_menu_and_pause(
                             *screen = GameScreen::Join;
                         }
                         2 => {
+                            emit_sfx(&mut refs.sfx, Sfx::TargetLock);
+                            if let Some(v) = refs.versus.as_deref_mut() {
+                                v.start_race_session(0);
+                            }
+                            if let Some(lobby) = refs.lobby.as_deref_mut() {
+                                lobby.reset();
+                            }
+                            *screen = GameScreen::Join;
+                        }
+                        3 => {
                             if let Some(gs) = refs.settings.as_deref_mut() {
                                 gs.mode = gs.mode.next();
                             }
                             emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                         }
-                        3 => {}
-                        4 => {
+                        4 => {}
+                        5 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             state.prev_selected = state.selected;
                             state.controls_open = true;
                             state.rebinding = None;
                             state.selected = 0;
                         }
-                        5 => {
+                        6 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             if state.asks_to_reset {
                                 refs.reset_progress(&mut state);
@@ -412,12 +422,13 @@ pub fn update_menu_and_pause(
                     }
                     (SpawnedMenu::Main, 0) => "PLAY CAMPAIGN".to_string(),
                     (SpawnedMenu::Main, 1) => "VERSUS (DEATHMATCH)".to_string(),
-                    (SpawnedMenu::Main, 2) => format!("MODE: < {} >", cur_settings.mode.label()),
-                    (SpawnedMenu::Main, 3) => {
+                    (SpawnedMenu::Main, 2) => "VERSUS (RACE)".to_string(),
+                    (SpawnedMenu::Main, 3) => format!("MODE: < {} >", cur_settings.mode.label()),
+                    (SpawnedMenu::Main, 4) => {
                         format!("VOLUME: < {}% >", cur_settings.volume_pct)
                     }
-                    (SpawnedMenu::Main, 4) => "CONTROLS".to_string(),
-                    (SpawnedMenu::Main, 5) => reset_label(&state),
+                    (SpawnedMenu::Main, 5) => "CONTROLS".to_string(),
+                    (SpawnedMenu::Main, 6) => reset_label(&state),
                     (SpawnedMenu::Main, _) => "QUIT".to_string(),
                     (SpawnedMenu::Paused, 0) => "RESUME".to_string(),
                     (SpawnedMenu::Paused, 1) => {

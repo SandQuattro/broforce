@@ -277,3 +277,196 @@ fn hero_select_locks_both_players_and_starts_deathmatch_round() {
         DEATHMATCH_LIVES
     );
 }
+
+#[test]
+fn all_five_race_courses_load_cleanly() {
+    let root = crate::assets::local_assets_dir();
+    assert_eq!(crate::level::RACE_COURSES.len(), 5);
+    for (idx, course) in crate::level::RACE_COURSES.iter().enumerate() {
+        let lvl = crate::level::load_race_course(&root, idx);
+        assert!(
+            lvl.width >= 100 && lvl.height >= 40,
+            "Race course {} ({}) too small: {}x{}",
+            course.id,
+            course.display_name,
+            lvl.width,
+            lvl.height
+        );
+    }
+}
+
+#[test]
+fn race_mode_disables_pvp_friendly_fire_and_crushes_trailing_player() {
+    use crate::extraction::ExtractionState;
+    use crate::parallax::ParallaxCamera;
+    use crate::player::{Bullet, Explosion, Player, PlayerLife, SPRITE_OFFSET_Y};
+
+    let mut app = App::new();
+    app.insert_resource(Time::<()>::default());
+    app.insert_resource(MissionFail::default());
+    app.insert_resource(ExtractionState::default());
+    app.insert_resource(CoopRoster::with_players(2, RACE_LIVES));
+    let mut vs = VersusState::default();
+    vs.start_race_session(0);
+    vs.reset_round(VersusKind::Race, [true, true, false, false]);
+    app.insert_resource(vs);
+    app.add_message::<Explosion>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(
+        Update,
+        (
+            tag_attack_owners,
+            resolve_versus_pvp_hits,
+            update_versus_round,
+        )
+            .chain(),
+    );
+
+    // Camera centered at x = 600 -> left kill edge at 600 - 227 - 4 = 369.
+    app.world_mut()
+        .spawn((ParallaxCamera, Transform::from_xyz(600.0, 170.0, 0.0)));
+    let p1 = app
+        .world_mut()
+        .spawn((
+            Player::standing(Vec2::new(620.0, 144.0)),
+            PlayerSlot::P1,
+            PlayerLife::default(),
+            Transform::from_xyz(620.0, 144.0 + SPRITE_OFFSET_Y, 0.0),
+        ))
+        .id();
+    let p2 = app
+        .world_mut()
+        .spawn((
+            Player::standing(Vec2::new(580.0, 144.0)),
+            PlayerSlot::P2,
+            PlayerLife::default(),
+            Transform::from_xyz(580.0, 144.0 + SPRITE_OFFSET_Y, 0.0),
+        ))
+        .id();
+    // P1 bullet directly overlapping P2 must NOT harm P2 in Race (`DoesPlayerNumDamage`).
+    app.world_mut().spawn((
+        Bullet {
+            vel: Vec2::new(-300.0, 0.0),
+            life: 1.0,
+            anim_time: 0.0,
+            def: bro_defs::BROS[0].projectile,
+            pierce_left: 1,
+            hit_cooldown: 0.0,
+        },
+        AttackOwner(0),
+        Transform::from_xyz(580.0, 153.5, 0.0),
+    ));
+
+    app.update();
+    assert!(
+        !app.world().get::<PlayerLife>(p2).unwrap().dead,
+        "Race must disable friendly-fire PvP"
+    );
+    assert!(!app.world().resource::<VersusState>().round_over);
+
+    // Now P2 falls off the left edge of the camera -> RaceModeController crushes P2 & P1 wins!
+    app.world_mut()
+        .get_mut::<Transform>(p2)
+        .unwrap()
+        .translation
+        .x = 300.0;
+    app.update();
+
+    assert!(app.world().get::<PlayerLife>(p2).unwrap().dead);
+    assert!(!app.world().get::<PlayerLife>(p1).unwrap().dead);
+    let vs = app.world().resource::<VersusState>();
+    assert!(vs.round_over);
+    assert_eq!(vs.winner, Some(0));
+    assert!(!vs.is_draw);
+    assert_eq!(vs.round_wins[0], 1);
+}
+
+#[test]
+fn race_helicopter_finish_awards_solo_winner_and_triggers_brodown_on_tie() {
+    use crate::extraction::ExtractionState;
+    use crate::parallax::ParallaxCamera;
+    use crate::player::{Player, PlayerLife, SPRITE_OFFSET_Y};
+
+    let make_app = |boarded: [bool; MAX_LOCAL_PLAYERS]| {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(MissionFail::default());
+        let mut ext = ExtractionState::default();
+        ext.boarded_slots = boarded;
+        ext.fly_away(Vec2::new(2000.0, 160.0));
+        app.insert_resource(ext);
+        app.insert_resource(CoopRoster::with_players(2, RACE_LIVES));
+        let mut vs = VersusState::default();
+        vs.start_race_session(1);
+        vs.reset_round(VersusKind::Race, [true, true, false, false]);
+        app.insert_resource(vs);
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.add_systems(Update, update_versus_round);
+        app.world_mut()
+            .spawn((ParallaxCamera, Transform::from_xyz(2000.0, 170.0, 0.0)));
+        app.world_mut().spawn((
+            Player::standing(Vec2::new(2000.0, 160.0)),
+            PlayerSlot::P1,
+            PlayerLife::default(),
+            Transform::from_xyz(2000.0, 160.0 + SPRITE_OFFSET_Y, 0.0),
+        ));
+        app.world_mut().spawn((
+            Player::standing(Vec2::new(2000.0, 160.0)),
+            PlayerSlot::P2,
+            PlayerLife::default(),
+            Transform::from_xyz(2000.0, 160.0 + SPRITE_OFFSET_Y, 0.0),
+        ));
+        app.update();
+        app
+    };
+
+    // Case 1: Only P2 boarded the extraction helicopter -> P2 wins the Race.
+    let solo = make_app([false, true, false, false]);
+    let vs = solo.world().resource::<VersusState>();
+    assert!(vs.round_over);
+    assert_eq!(vs.winner, Some(1));
+    assert!(!vs.is_draw);
+    assert_eq!(vs.round_wins[1], 1);
+
+    // Case 2: Both P1 and P2 boarded together -> tied BroDown, returning to Race afterward.
+    let tied = make_app([true, true, false, false]);
+    let vs = tied.world().resource::<VersusState>();
+    assert!(vs.round_over);
+    assert_eq!(vs.winner, None);
+    assert!(vs.is_draw);
+    assert_eq!(vs.brodown_tied, [true, true, false, false]);
+    assert_eq!(vs.pre_brodown_kind, VersusKind::Race);
+}
+
+#[test]
+fn hero_select_preserves_race_mode_and_sets_one_life() {
+    let mut app = App::new();
+    app.insert_resource(Time::<()>::default());
+    app.insert_resource(ButtonInput::<KeyCode>::default());
+    app.insert_resource(GameScreen::HeroSelect);
+    app.insert_resource(HeroSelectState::default());
+    app.insert_resource(Assets::<Image>::default());
+    app.insert_resource(MissionFail::default());
+    app.insert_resource(CoopRoster::with_players(2, 5));
+    let mut vs = VersusState::default();
+    vs.start_race_session(0);
+    app.insert_resource(vs);
+    app.add_message::<Sfx>();
+    app.add_systems(Update, update_hero_select);
+
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyZ);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyT);
+    app.update();
+
+    assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Playing);
+    assert_eq!(app.world().resource::<VersusState>().kind, VersusKind::Race);
+    assert_eq!(app.world().resource::<CoopRoster>().lives(0), RACE_LIVES);
+    assert_eq!(app.world().resource::<CoopRoster>().lives(1), RACE_LIVES);
+}
