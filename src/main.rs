@@ -114,11 +114,12 @@ mod world_map;
 mod ziplines;
 
 use bevy::{
+    app::AppExit,
     camera::{ImageRenderTarget, RenderTarget, ScalingMode},
     core_pipeline::fullscreen_material::FullscreenMaterialPlugin,
     prelude::*,
     render::render_resource::{TextureFormat, TextureUsages},
-    render::view::screenshot::{Screenshot, save_to_disk},
+    render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     sprite_render::Material2dPlugin,
     window::PrimaryWindow,
 };
@@ -845,6 +846,10 @@ struct OffscreenShot {
     path: String,
 }
 
+fn exit_after_screenshot(_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>) {
+    exit.write(AppExit::Success);
+}
+
 fn auto_screenshot(
     mut commands: Commands,
     time: Res<Time>,
@@ -878,11 +883,13 @@ fn auto_screenshot(
     if let Some(off) = offscreen {
         commands
             .spawn(Screenshot::image(off.handle.clone()))
-            .observe(save_to_disk(off.path.clone()));
+            .observe(save_to_disk(off.path.clone()))
+            .observe(exit_after_screenshot);
     } else if let Ok(path) = std::env::var("BF_SCREENSHOT") {
         commands
             .spawn(Screenshot::primary_window())
-            .observe(save_to_disk(path));
+            .observe(save_to_disk(path))
+            .observe(exit_after_screenshot);
     }
 }
 
