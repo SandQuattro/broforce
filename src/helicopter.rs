@@ -298,7 +298,7 @@ pub fn strike_helicopters(
     }
 }
 
-fn spawn_helicopter(
+pub(crate) fn spawn_helicopter(
     commands: &mut Commands,
     sprites: &ExtractionSprites,
     grid: &TerrainGrid,

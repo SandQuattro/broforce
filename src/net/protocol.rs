@@ -110,6 +110,46 @@ pub struct WorldSnapshot {
     pub versus_wins: [u16; MAX_LOCAL_PLAYERS],
 }
 
+/// Compact replicated state of an interactive world actor (cage, captive,
+/// Satan/General, door, elevator, vehicle, boss, or extraction helicopter).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActorSnapshot {
+    pub family: u8,
+    pub index: u16,
+    pub pos: Vec2,
+    pub rot_mrad: i16,
+    pub flip_x: bool,
+    pub visible: bool,
+}
+
+pub const ACTOR_RESCUE: u8 = 0;
+pub const ACTOR_CAGE: u8 = 1;
+pub const ACTOR_PURE_EVIL: u8 = 2;
+pub const ACTOR_DOOR: u8 = 3;
+pub const ACTOR_ELEVATOR: u8 = 4;
+pub const ACTOR_VEHICLE: u8 = 5;
+pub const ACTOR_BOSS: u8 = 6;
+pub const ACTOR_HELI: u8 = 7;
+
+/// Authoritative level-progression state broadcast reliably on change:
+/// checkpoints, broken cages, extraction helicopter / victory banner, and fail overlay.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LevelFlowState {
+    pub extraction_phase: u8,
+    pub extraction_timer: f32,
+    pub extraction_flights: u16,
+    pub extraction_order: Option<Vec2>,
+    pub extraction_order_fake: bool,
+    pub mission_fail_active: bool,
+    pub stats_elapsed: f32,
+    pub stats_kills: u32,
+    pub stats_rescues: u32,
+    pub stats_satan_killed: bool,
+    pub ready_players: [bool; MAX_LOCAL_PLAYERS],
+    pub activated_checkpoints: u32,
+    pub broken_cages: u32,
+}
+
 /// Scene / level transition broadcast by Host (`GameModeController.LoadNextScene`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SceneStartMsg {
@@ -118,6 +158,7 @@ pub struct SceneStartMsg {
     pub campaign_kind: u8,
     pub versus_kind: u8,
     pub level_index: u16,
+    pub restart_gen: u16,
     pub player_count: u8,
     pub selected_bros: [u8; MAX_LOCAL_PLAYERS],
 }
@@ -147,6 +188,8 @@ pub enum NetMsg {
     },
     VfxBatch(Vec<NetVfxEvent>),
     SfxBatch(Vec<NetSfxEvent>),
+    WorldActors(Vec<ActorSnapshot>),
+    LevelFlow(LevelFlowState),
 }
 
 const TAG_CLIENT_INPUT: u8 = 1;
@@ -158,6 +201,8 @@ const TAG_TERRAIN_FULL_RLE: u8 = 6;
 const TAG_CHAT: u8 = 7;
 const TAG_VFX_BATCH: u8 = 8;
 const TAG_SFX_BATCH: u8 = 9;
+const TAG_WORLD_ACTORS: u8 = 10;
+const TAG_LEVEL_FLOW: u8 = 11;
 
 pub fn pack_input_bits(i: &PlayerInput) -> u16 {
     let mut b = 0u16;
@@ -249,6 +294,7 @@ impl NetMsg {
                 w.write_u8(s.campaign_kind);
                 w.write_u8(s.versus_kind);
                 w.write_u16(s.level_index);
+                w.write_u16(s.restart_gen);
                 w.write_u8(s.player_count);
                 for &b in &s.selected_bros {
                     w.write_u8(b);
@@ -338,6 +384,43 @@ impl NetMsg {
                     ev.encode(&mut w);
                 }
             }
+            Self::WorldActors(actors) => {
+                w.write_u8(TAG_WORLD_ACTORS);
+                let cap = actors.len().min(48);
+                w.write_u8(cap as u8);
+                for a in actors.iter().take(cap) {
+                    let fam_flags =
+                        (a.family & 0x3F) | (u8::from(a.flip_x) << 6) | (u8::from(a.visible) << 7);
+                    w.write_u8(fam_flags);
+                    w.write_u16(a.index);
+                    w.write_vec2(a.pos);
+                    w.write_i16(a.rot_mrad);
+                }
+            }
+            Self::LevelFlow(f) => {
+                w.write_u8(TAG_LEVEL_FLOW);
+                w.write_u8(f.extraction_phase);
+                w.write_f32(f.extraction_timer);
+                w.write_u16(f.extraction_flights);
+                let mut flags = u8::from(f.extraction_order.is_some())
+                    | (u8::from(f.extraction_order_fake) << 1)
+                    | (u8::from(f.mission_fail_active) << 2)
+                    | (u8::from(f.stats_satan_killed) << 3);
+                for (i, &r) in f.ready_players.iter().enumerate() {
+                    if r {
+                        flags |= 1 << (4 + i);
+                    }
+                }
+                w.write_u8(flags);
+                if let Some(order) = f.extraction_order {
+                    w.write_vec2(order);
+                }
+                w.write_f32(f.stats_elapsed);
+                w.write_u32(f.stats_kills);
+                w.write_u32(f.stats_rescues);
+                w.write_u32(f.activated_checkpoints);
+                w.write_u32(f.broken_cages);
+            }
         }
         w.into_bytes()
     }
@@ -366,6 +449,7 @@ impl NetMsg {
                 let campaign_kind = r.read_u8()?;
                 let versus_kind = r.read_u8()?;
                 let level_index = r.read_u16()?;
+                let restart_gen = r.read_u16()?;
                 let player_count = r.read_u8()?;
                 let mut selected_bros = [0u8; MAX_LOCAL_PLAYERS];
                 for b in &mut selected_bros {
@@ -377,6 +461,7 @@ impl NetMsg {
                     campaign_kind,
                     versus_kind,
                     level_index,
+                    restart_gen,
                     player_count,
                     selected_bros,
                 }))
@@ -494,6 +579,52 @@ impl NetMsg {
                     events.push(NetSfxEvent::decode(&mut r)?);
                 }
                 Some(Self::SfxBatch(events))
+            }
+            TAG_WORLD_ACTORS => {
+                let n = r.read_u8()? as usize;
+                let mut actors = Vec::with_capacity(n);
+                for _ in 0..n {
+                    let fam_flags = r.read_u8()?;
+                    actors.push(ActorSnapshot {
+                        family: fam_flags & 0x3F,
+                        index: r.read_u16()?,
+                        pos: r.read_vec2()?,
+                        rot_mrad: r.read_i16()?,
+                        flip_x: (fam_flags & 0x40) != 0,
+                        visible: (fam_flags & 0x80) != 0,
+                    });
+                }
+                Some(Self::WorldActors(actors))
+            }
+            TAG_LEVEL_FLOW => {
+                let extraction_phase = r.read_u8()?;
+                let extraction_timer = r.read_f32()?;
+                let extraction_flights = r.read_u16()?;
+                let flags = r.read_u8()?;
+                let extraction_order = if (flags & 1) != 0 {
+                    Some(r.read_vec2()?)
+                } else {
+                    None
+                };
+                let mut ready_players = [false; MAX_LOCAL_PLAYERS];
+                for (i, slot) in ready_players.iter_mut().enumerate() {
+                    *slot = (flags & (1 << (4 + i))) != 0;
+                }
+                Some(Self::LevelFlow(LevelFlowState {
+                    extraction_phase,
+                    extraction_timer,
+                    extraction_flights,
+                    extraction_order,
+                    extraction_order_fake: (flags & 2) != 0,
+                    mission_fail_active: (flags & 4) != 0,
+                    stats_elapsed: r.read_f32()?,
+                    stats_kills: r.read_u32()?,
+                    stats_rescues: r.read_u32()?,
+                    stats_satan_killed: (flags & 8) != 0,
+                    ready_players,
+                    activated_checkpoints: r.read_u32()?,
+                    broken_cages: r.read_u32()?,
+                }))
             }
             _ => None,
         }

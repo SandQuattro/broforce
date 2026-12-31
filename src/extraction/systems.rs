@@ -126,7 +126,10 @@ pub fn update_extraction(
     hud: Option<Res<HudSprites>>,
     mut images: Option<ResMut<Assets<Image>>>,
     mut extraction: ResMut<ExtractionState>,
-    versus: Option<Res<crate::versus::VersusState>>,
+    (versus, net): (
+        Option<Res<crate::versus::VersusState>>,
+        Option<Res<crate::net::NetSession>>,
+    ),
     mut fail: ResMut<MissionFail>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
@@ -260,6 +263,9 @@ pub fn update_extraction(
         }
         all_ready
     };
+    if net.as_deref().is_some_and(|n| n.is_client()) {
+        return;
+    }
     if to_menu {
         if let Some(sc) = menu.screen.as_deref_mut() {
             *sc = crate::menu::GameScreen::MainMenu;
