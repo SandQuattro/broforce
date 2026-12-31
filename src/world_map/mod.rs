@@ -17,6 +17,7 @@ mod particles;
 mod portal;
 pub mod progress;
 mod shadows;
+mod ssao;
 
 use std::f32::consts::TAU;
 
@@ -80,6 +81,7 @@ impl Plugin for WorldMapPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(Material2dPlugin::<MapMaterial>::default())
             .add_plugins(FullscreenMaterialPlugin::<Swirl>::default())
+            .add_plugins(ssao::SsaoPlugin)
             .init_resource::<Shelf>()
             .init_resource::<Journey>()
             .add_systems(
@@ -376,6 +378,8 @@ fn spawn_cameras(
         (Camera2d, camera, space, Msaa::Off, layer, OnMap)
     };
     let ocean = ClearColorConfig::Custom(Color::srgb(0.0, 0.048, 0.103));
+    let view_depth = art.view_depth();
+    commands.insert_resource(ssao::DepthImage(view_depth.clone()));
     let mut globe = commands.spawn((
         look(0, ocean, GLOBE),
         watcher,
@@ -385,10 +389,12 @@ fn spawn_cameras(
             far: 18.0,
             ..default()
         }),
+        ssao::WorldMapSsao::new(30.0_f32.to_radians(), 16.0 / 9.0),
     ));
     // The glow around the globe and that over it, before the camera, which
     // looks along -z.
     let light = shadows::light(art.shadows());
+    let depth_cam = ssao::depth_camera(view_depth);
     let mut glow = |name: &str, size: f32, distance: f32| {
         (
             thing(art.quad(Vec2::splat(size)), art.material(name)),
@@ -399,6 +405,7 @@ fn spawn_cameras(
         camera.spawn(glow("backgroundglow", 12.5, 16.62));
         camera.spawn(glow("worldglow", 30.0 * 0.288, 10.74));
         camera.spawn(light);
+        camera.spawn(depth_cam);
     });
     if let Some(target) = target {
         globe.insert(target.clone());
@@ -805,8 +812,29 @@ fn draw_globe(
     model: Single<&mut Transform, (With<Model>, Without<Helicopter>)>,
     mut rotors: Query<(&Rotor, &mut Transform), (Without<Helicopter>, Without<Model>)>,
     camera: Single<
-        (&Watcher, &mut Transform, &mut Projection),
-        (Without<Helicopter>, Without<Model>, Without<Rotor>),
+        (
+            &Watcher,
+            &Camera,
+            &mut Transform,
+            &mut Projection,
+            &mut ssao::WorldMapSsao,
+        ),
+        (
+            Without<Helicopter>,
+            Without<Model>,
+            Without<Rotor>,
+            Without<ssao::DepthCamera>,
+        ),
+    >,
+    mut depth_cams: Query<
+        &mut Projection,
+        (
+            With<ssao::DepthCamera>,
+            Without<Watcher>,
+            Without<Helicopter>,
+            Without<Model>,
+            Without<Rotor>,
+        ),
     >,
     mut borders: Query<(&Border, &mut Visibility)>,
 ) {
@@ -825,14 +853,21 @@ fn draw_globe(
     }
     art.bend_trees(helicopter.place);
 
-    let (watcher, mut view, mut projection) = camera.into_inner();
+    let (watcher, cam, mut view, mut projection, mut ssao_params) = camera.into_inner();
     view.rotation = look_rotation(-watcher.place(), Vec3::Y);
     view.translation = watcher.place() + watcher.jolt();
     // The world is left-handed, and the camera turns the picture back.
     view.scale = Vec3::new(1.0, 1.0, -1.0);
+    let fov = watcher.field_of_view().to_radians();
     if let Projection::Perspective(lens) = &mut *projection {
-        lens.fov = watcher.field_of_view().to_radians();
+        lens.fov = fov;
     }
+    for mut depth_proj in &mut depth_cams {
+        if let Projection::Perspective(lens) = &mut *depth_proj {
+            lens.fov = fov;
+        }
+    }
+    *ssao_params = ssao::WorldMapSsao::new(fov, aspect(cam));
     for (border, mut visibility) in &mut borders {
         visibility.set_if_neq(match globe.below == Some(border.0) {
             true => Visibility::Inherited,
@@ -1250,6 +1285,19 @@ mod tests {
             let height = glow.translation.dot(eye.normalize());
             assert!(height < 6.0, "{height} of {}", eye.length());
         }
+        assert!(
+            matches!(
+                world.query::<&ssao::WorldMapSsao>().single(world),
+                Ok(params) if (params.intensity - ssao::INTENSITY).abs() < 1e-6
+                    && (params.radius - ssao::RADIUS).abs() < 1e-6
+            ),
+            "globe camera carries ScreenSpaceAmbientObscurance parameters"
+        );
+        assert_eq!(
+            world.query::<&ssao::DepthCamera>().iter(world).count(),
+            1,
+            "child SSAO depth camera mirrors the globe camera"
+        );
     }
 
     #[test]
@@ -1293,7 +1341,8 @@ mod tests {
         let mut cameras = world.query::<(&Transform, &Projection, Option<&RenderTarget>)>();
         let mut seen_from = cameras.iter(world).filter(|camera| {
             let target = camera.2;
-            matches!(target, Some(RenderTarget::Image(image)) if image.handle != Handle::default())
+            matches!(camera.1, Projection::Orthographic(_))
+                && matches!(target, Some(RenderTarget::Image(image)) if image.handle != Handle::default())
         });
         let (light, lens, _) = seen_from.next().unwrap();
         let (light, mut lens) = (*light, lens.clone());

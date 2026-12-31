@@ -253,6 +253,16 @@ fn nearness(in: Point) -> @location(0) vec4<f32> {
     return vec4((view.view_from_world * vec4(in.place, 1.0)).z + LIGHT_DISTANCE);
 }
 
+// Positive linear eye distance for `ScreenSpaceAmbientObscurance`.
+@fragment
+fn view_depth(in: Point) -> @location(0) vec4<f32> {
+    let texel = textureSample(picture, picture_tiles, flip(in.uv));
+    if texel.a < look.shadow.a {
+        discard;
+    }
+    return vec4<f32>(abs((view.view_from_world * vec4(in.place, 1.0)).z), 0.0, 0.0, 1.0);
+}
+
 // The particles have their colours in the vertices.
 @fragment
 fn specks(in: Point) -> @location(0) vec4<f32> {
