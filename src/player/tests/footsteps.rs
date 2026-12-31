@@ -166,12 +166,12 @@ fn a_landing_sounds_as_the_floor() {
         );
         land(&mut app, speed, PlayerInput::default());
         run_for(&mut app, 0.1, PlayerInput::default());
-        let sounds = sounds.map(|clips| ClipSfx {
-            clips,
-            volume: 0.6,
-            pitch: 1.0,
-        });
-        assert_eq!(clips(&mut app), Vec::from_iter(sounds), "{speed} {raw}");
+        let actual: Vec<_> = clips(&mut app)
+            .into_iter()
+            .map(|c| (c.clips, c.volume, c.pitch))
+            .collect();
+        let expected: Vec<_> = sounds.into_iter().map(|clips| (clips, 0.6, 1.0)).collect();
+        assert_eq!(actual, expected, "{speed} {raw}");
     }
 }
 
@@ -307,12 +307,11 @@ fn a_head_that_meets_a_ceiling_makes_a_sound() {
         let now = clips(&mut app).into_iter();
         bumps.extend(now.filter(|clip| clip.clips == FEET_STEP_METAL));
     }
-    let bump = ClipSfx {
-        clips: FEET_STEP_METAL,
-        volume: 0.2,
-        pitch: 0.6,
-    };
-    assert_eq!(bumps, [bump]);
+    let actual: Vec<_> = bumps
+        .into_iter()
+        .map(|c| (c.clips, c.volume, c.pitch))
+        .collect();
+    assert_eq!(actual, [(FEET_STEP_METAL, 0.2, 0.6)]);
 }
 
 /// `AnimateRolling`, `PlayRollLandSound`: he keeps silent when he has rolled within 2 s.
@@ -583,11 +582,13 @@ fn a_clip_plays_as_it_is_told() {
         clips: FEET_LAND_DIRT,
         volume: 0.6,
         pitch: 0.9,
+        at: None,
     });
     app.world_mut().write_message(ClipSfx {
         clips: &[],
         volume: 0.6,
         pitch: 0.9,
+        at: None,
     });
     app.update();
     let world = app.world_mut();
@@ -598,6 +599,40 @@ fn a_clip_plays_as_it_is_told() {
     };
     assert_close(player.volume.to_linear(), 0.6);
     assert_close(player.speed, 0.9);
+}
+
+/// `Sound.PlayAudioClip`: positioned footstep clips attenuate with distance to `ParallaxCamera`.
+#[test]
+fn positioned_clips_attenuate_with_camera_distance() {
+    let mut app = App::new();
+    app.insert_resource(silent_bank());
+    app.add_message::<ClipSfx>();
+    app.world_mut()
+        .spawn((ParallaxCamera, Transform::from_xyz(0.0, 0.0, 0.0)));
+    app.add_systems(Update, play_clips);
+    app.world_mut().write_message(ClipSfx {
+        clips: FEET_LAND_DIRT,
+        volume: 0.6,
+        pitch: 1.0,
+        at: Some(Vec2::ZERO),
+    });
+    app.world_mut().write_message(ClipSfx {
+        clips: FEET_LAND_DIRT,
+        volume: 0.6,
+        pitch: 1.0,
+        at: Some(Vec2::new(500.0, 0.0)),
+    });
+    app.update();
+    let world = app.world_mut();
+    let mut vols: Vec<f32> = world
+        .query::<&bevy::audio::PlaybackSettings>()
+        .iter(world)
+        .map(|p| p.volume.to_linear())
+        .collect();
+    vols.sort_by(|a, b| a.total_cmp(b));
+    assert_eq!(vols.len(), 2, "{vols:?}");
+    assert_close(vols[0], 0.06);
+    assert!(vols[1] > 0.55 && vols[1] < 0.6, "{vols:?}");
 }
 
 /// `TankBroTank.Jump`, `ChangeFrame` and `MookArmouredGuy.Land`.

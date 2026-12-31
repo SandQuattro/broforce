@@ -277,6 +277,7 @@ pub fn sound_treads(
                     clips: words,
                     volume,
                     pitch: 1.0,
+                    at: Some(feet),
                 });
             }
         }
@@ -313,6 +314,7 @@ pub fn sound_treads(
                     volume * 0.5
                 },
                 pitch,
+                at: Some(feet),
             });
         }
     }

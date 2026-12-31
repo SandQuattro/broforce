@@ -18,7 +18,8 @@ use crate::enemies::Terrorcopter;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::menu::GameScreen;
-use crate::player::{ActiveBroDef, Player, SPRITE_OFFSET_Y};
+use crate::parallax::ParallaxCamera;
+use crate::player::{ActiveBroDef, Explosion, Player, SPRITE_OFFSET_Y};
 use crate::save::GameSettings;
 use crate::triggers::LevelCue;
 use crate::vfx::next_unit;
@@ -1151,26 +1152,75 @@ impl SfxPlaybackState {
     }
 }
 
-/// Consumes queued [`Sfx`] messages and spawns one-shot `AudioPlayer` entities
-/// with per-bro `SoundHolder` variant picking, subtle pitch variation, and
-/// debounce so bursts never clip the mixer.
+/// `SortOfFollow` camera Z offset in Unity gameplay scenes (`Main Camera`).
+pub const CAMERA_AUDIO_Z: f32 = 70.359_88;
+
+/// `Sound.PlayAudioClip` (`Sound.cs:1414-1425`): linear distance falloff from the
+/// active gameplay camera, clamped to `[0.1, 1.0]`.
+pub fn camera_sound_falloff(pos: Vec2, camera: Vec2) -> f32 {
+    let dist = (pos - camera).extend(CAMERA_AUDIO_Z).length();
+    (1.0 - (dist - 64.0) / 286.0).clamp(0.1, 1.0)
+}
+
+/// Positioned gameplay sound effect (`Sound.PlaySoundEffectAt`).
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct SfxAt {
+    pub sfx: Sfx,
+    pub at: Vec2,
+}
+
+/// Helper to emit a positioned [`SfxAt`] when the message bus is registered.
+#[allow(dead_code)]
+pub fn emit_sfx_at(out: &mut Option<ResMut<Messages<SfxAt>>>, sfx: Sfx, at: Vec2) {
+    if let Some(writer) = out.as_deref_mut() {
+        writer.write(SfxAt { sfx, at });
+    }
+}
+
+/// Consumes queued [`Sfx`] and [`SfxAt`] messages and spawns one-shot `AudioPlayer`
+/// entities with per-bro `SoundHolder` variant picking, subtle pitch variation,
+/// camera-distance attenuation, and debounce so bursts never clip the mixer.
+#[allow(clippy::too_many_arguments)]
 pub fn play_sfx(
     mut commands: Commands,
     time: Res<Time>,
     bank: Option<Res<SoundBank>>,
     active_bro: Option<Res<ActiveBroDef>>,
     settings: Option<Res<GameSettings>>,
+    cameras: Query<&Transform, With<ParallaxCamera>>,
     mut reader: MessageReader<Sfx>,
+    mut spatial: Option<MessageReader<SfxAt>>,
+    mut explosions: Option<MessageReader<Explosion>>,
     mut state: Local<SfxPlaybackState>,
 ) {
     let Some(bank) = bank else {
         reader.clear();
+        if let Some(spatial) = spatial.as_mut() {
+            spatial.clear();
+        }
+        if let Some(explosions) = explosions.as_mut() {
+            explosions.clear();
+        }
         return;
     };
     let vol_scale = settings.as_deref().map(|s| s.volume_scale()).unwrap_or(1.0);
     let bro_id = active_bro.map(|a| a.0.id).unwrap_or(0);
     let now = time.elapsed_secs();
-    for &sfx in reader.read() {
+    let cam = cameras.iter().next().map(|tf| tf.translation.truncate());
+    // Nearest explosion on this frame provides world position for `Sfx::Explosion`
+    // callers that only emit bare `Sfx`.
+    let blast_falloff = explosions.as_mut().and_then(|reader| {
+        let cam = cam?;
+        reader
+            .read()
+            .map(|boom| camera_sound_falloff(boom.pos, cam))
+            .reduce(f32::max)
+    });
+    let mut queued: Vec<(Sfx, Option<Vec2>)> = reader.read().map(|&sfx| (sfx, None)).collect();
+    if let Some(spatial) = spatial.as_mut() {
+        queued.extend(spatial.read().map(|ev| (ev.sfx, Some(ev.at))));
+    }
+    for (sfx, at) in queued {
         let idx = sfx as usize;
         let cd = sfx_cooldown(sfx);
         if state.last_played[idx] > 0.0 && now - state.last_played[idx] < cd {
@@ -1199,7 +1249,16 @@ pub fn play_sfx(
         if announcer {
             state.last_announcer = now;
         }
-        let vol = sfx_volume(sfx) * vol_scale;
+        let falloff = if announcer {
+            1.0
+        } else if let (Some(pos), Some(cam)) = (at, cam) {
+            camera_sound_falloff(pos, cam)
+        } else if sfx == Sfx::Explosion {
+            blast_falloff.unwrap_or(1.0)
+        } else {
+            1.0
+        };
+        let vol = sfx_volume(sfx) * vol_scale * falloff;
         if vol <= 0.0001 {
             continue;
         }
@@ -1223,12 +1282,15 @@ pub struct ClipSfx {
     pub clips: &'static [u16],
     pub volume: f32,
     pub pitch: f32,
+    /// World position for `Sound.PlayAudioClip` camera-distance attenuation.
+    pub at: Option<Vec2>,
 }
 
 pub fn play_clips(
     mut commands: Commands,
     bank: Option<Res<SoundBank>>,
     settings: Option<Res<GameSettings>>,
+    cameras: Query<&Transform, With<ParallaxCamera>>,
     mut sounds: MessageReader<ClipSfx>,
     mut rng: Local<u32>,
 ) {
@@ -1237,13 +1299,18 @@ pub fn play_clips(
         return;
     };
     let scale = settings.map_or(1.0, |settings| settings.volume_scale());
+    let cam = cameras.iter().next().map(|tf| tf.translation.truncate());
     for sound in sounds.read() {
         let pick = (next_unit(&mut rng) * sound.clips.len() as f32) as usize;
         let Some(&clip) = sound.clips.get(pick) else {
             continue;
         };
+        let falloff = match (sound.at, cam) {
+            (Some(pos), Some(cam)) => camera_sound_falloff(pos, cam),
+            _ => 1.0,
+        };
         let playback = PlaybackSettings::DESPAWN
-            .with_volume(Volume::Linear(sound.volume * scale))
+            .with_volume(Volume::Linear(sound.volume * scale * falloff))
             .with_speed(sound.pitch);
         commands.spawn((
             AudioPlayer::new(bank.bank[usize::from(clip)].clone()),
@@ -1799,5 +1866,72 @@ pub(crate) mod tests {
         assert_eq!(after(&mut app, 17, 13, 1), (HellChase, 0));
         app.world_mut().resource_mut::<MissionFail>().active = true;
         assert_eq!(after(&mut app, 0, 0, 1).0, Silent);
+    }
+
+    #[test]
+    fn camera_sound_falloff_matches_sound_play_audio_clip() {
+        // Directly under camera: dz = 70.35988 -> 1 - (70.35988 - 64)/286 ≈ 0.9778
+        let center = camera_sound_falloff(Vec2::ZERO, Vec2::ZERO);
+        assert!((center - 0.97776).abs() < 0.001, "center={center}");
+        // Screen edge (~227 px): dist ≈ 237.65 -> ≈ 0.3928
+        let edge = camera_sound_falloff(Vec2::new(227.0, 0.0), Vec2::ZERO);
+        assert!((edge - 0.3928).abs() < 0.002, "edge={edge}");
+        // Far offscreen clamps to 0.1 floor.
+        let far = camera_sound_falloff(Vec2::new(500.0, 0.0), Vec2::ZERO);
+        assert!((far - 0.1).abs() < 1e-5, "far={far}");
+    }
+
+    #[test]
+    fn play_sfx_attenuates_spatial_and_explosion_sounds_but_not_announcer() {
+        let mut app = App::new();
+        app.init_resource::<Time>();
+        app.add_message::<Sfx>();
+        app.add_message::<SfxAt>();
+        app.add_message::<Explosion>();
+        app.insert_resource(silent_bank());
+        app.world_mut()
+            .spawn((ParallaxCamera, Transform::from_xyz(0.0, 0.0, 0.0)));
+        app.add_systems(Update, play_sfx);
+
+        // Far positioned SFX clamps to 0.1x base volume.
+        app.world_mut().write_message(SfxAt {
+            sfx: Sfx::MookDeath,
+            at: Vec2::new(500.0, 0.0),
+        });
+        // Far explosion attenuates bare Sfx::Explosion on the same frame.
+        app.world_mut().write_message(Explosion {
+            pos: Vec2::new(500.0, 0.0),
+            radius: 32.0,
+            damage: 10,
+            ..default()
+        });
+        app.world_mut().write_message(Sfx::Explosion);
+        // Announcer is never attenuated even via SfxAt.
+        app.world_mut().write_message(SfxAt {
+            sfx: Sfx::AnnouncerBroforce,
+            at: Vec2::new(500.0, 0.0),
+        });
+        app.update();
+
+        let world = app.world_mut();
+        let mut vols: Vec<f32> = world
+            .query::<&PlaybackSettings>()
+            .iter(world)
+            .map(|p| p.volume.to_linear())
+            .collect();
+        vols.sort_by(|a, b| a.total_cmp(b));
+        assert_eq!(vols.len(), 3, "{vols:?}");
+        assert!(
+            (vols[0] - sfx_volume(Sfx::MookDeath) * 0.1).abs() < 0.001,
+            "{vols:?}"
+        );
+        assert!(
+            (vols[1] - sfx_volume(Sfx::Explosion) * 0.1).abs() < 0.001,
+            "{vols:?}"
+        );
+        assert!(
+            (vols[2] - sfx_volume(Sfx::AnnouncerBroforce)).abs() < 0.001,
+            "{vols:?}"
+        );
     }
 }

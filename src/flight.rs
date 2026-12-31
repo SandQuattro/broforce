@@ -4,7 +4,7 @@
 use std::f32::consts::TAU;
 use std::time::Duration;
 
-use bevy::audio::Volume;
+use bevy::audio::{AudioSink, AudioSinkPlayback, Volume};
 use bevy::prelude::*;
 
 use crate::assets::{L1Background, L1Piece, local_assets_dir};
@@ -47,6 +47,37 @@ const MUSIC_AFTER: f32 = 0.6;
 const MUSIC_FROM: Duration = Duration::from_millis(35_550);
 const MUSIC_VOLUME: f32 = 0.3;
 const ENGINE_VOLUME: f32 = 0.102;
+/// `Main Camera` (`AudioListener`) Z distance in `BuildPlayer-MissionScreen*`.
+const LISTENER_Z: f32 = 200.0;
+/// `AudioSource.MaxDistance` on `Helicopter Mission huey`.
+const ENGINE_MAX_DISTANCE: f32 = 400.0;
+
+/// Exact Unity `AudioSource` `rolloffCustomCurve` of `Helicopter Mission huey`
+/// (`BuildPlayer-MissionScreen*`, `MinDistance = 200`, `MaxDistance = 400`,
+/// `AudioListener` at `(0, 0, -200)`).
+pub fn flight_engine_rolloff(place: Vec2) -> f32 {
+    const T0: f32 = 0.516_993_1;
+    const T1: f32 = 1.0;
+    const M0: f32 = -4.425_287_7;
+    const M1: f32 = -0.241_860_45;
+
+    let dist = place.extend(LISTENER_Z).length();
+    let t = (dist / ENGINE_MAX_DISTANCE).clamp(0.0, 1.0);
+    if t <= T0 {
+        return 1.0;
+    }
+    if t >= T1 {
+        return 0.0;
+    }
+    let dt = T1 - T0;
+    let u = (t - T0) / dt;
+    let u2 = u * u;
+    let u3 = u2 * u;
+    let h00 = 2.0 * u3 - 3.0 * u2 + 1.0;
+    let h10 = u3 - 2.0 * u2 + u;
+    let h11 = u3 - u2;
+    (h00 + h10 * dt * M0 + h11 * dt * M1).clamp(0.0, 1.0)
+}
 
 /// Whether the next level lies in another territory.
 #[derive(Resource, Default)]
@@ -223,6 +254,7 @@ pub fn fly(
     mut helicopters: Query<(&mut Helicopter, &mut Transform)>,
     mut blades: Query<(&Blades, &mut Transform, &mut Sprite), Without<Helicopter>>,
     mut curtains: Query<&mut Transform, (With<Curtain>, Without<Helicopter>, Without<Blades>)>,
+    mut engine_sinks: Query<&mut AudioSink, With<HeliLoopAudio>>,
 ) {
     let Ok((mut helicopter, mut place)) = helicopters.single_mut() else {
         return;
@@ -234,11 +266,17 @@ pub fn fly(
         (AudioPlayer::new(clip.clone()), settings)
     };
     if helicopter.age == 0.0 {
-        commands.spawn((sound(&bank.flight_engine, ENGINE_VOLUME), HeliLoopAudio));
+        let start_vol = ENGINE_VOLUME * flight_engine_rolloff(helicopter.place);
+        commands.spawn((sound(&bank.flight_engine, start_vol), HeliLoopAudio));
     }
     let dt = time.delta_secs().min(LONGEST_STEP);
     let before = helicopter.age;
     helicopter.advance(dt);
+    let engine_vol =
+        Volume::Linear(ENGINE_VOLUME * flight_engine_rolloff(helicopter.place) * loudness);
+    for mut sink in &mut engine_sinks {
+        sink.set_volume(engine_vol);
+    }
     if (before..helicopter.age).contains(&MUSIC_AFTER) {
         let (clip, settings) = sound(&bank.music_flight, MUSIC_VOLUME);
         let settings = settings.with_start_position(MUSIC_FROM);
@@ -1094,5 +1132,15 @@ mod tests {
                 "{id}: expected populated flight layers, got {count}"
             );
         }
+    }
+
+    #[test]
+    fn flight_engine_rolloff_fades_with_distance_from_listener() {
+        let at_start = flight_engine_rolloff(START);
+        let at_rest = flight_engine_rolloff(REST);
+        let far_right = flight_engine_rolloff(Vec2::new(360.0, 0.0));
+        assert!(at_rest > 0.95 && at_rest <= 1.0, "rest={at_rest}");
+        assert!(at_start > 0.0 && at_start < at_rest, "start={at_start}");
+        assert_eq!(far_right, 0.0, "far_right={far_right}");
     }
 }
