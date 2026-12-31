@@ -38,15 +38,15 @@ fn main_menu_wraps_six_items_quits_and_esc_toggles_pause() {
     app.insert_resource(GameSettings::default());
     app.add_systems(Update, update_menu_and_pause);
 
-    // Down 10 times wraps around cleanly back to row 0 (PLAY CAMPAIGN).
-    for expected in [1, 2, 3, 4, 5, 6, 7, 8, 9, 0] {
+    // Down 11 times wraps around cleanly back to row 0 (PLAY CAMPAIGN).
+    for expected in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0] {
         press(&mut app, KeyCode::ArrowDown);
         assert_eq!(app.world().resource::<MenuState>().selected, expected);
     }
 
-    // Up from 0 wraps to row 9 (QUIT), and Enter exits.
+    // Up from 0 wraps to row 10 (QUIT), and Enter exits.
     press(&mut app, KeyCode::ArrowUp);
-    assert_eq!(app.world().resource::<MenuState>().selected, 9);
+    assert_eq!(app.world().resource::<MenuState>().selected, 10);
     press(&mut app, KeyCode::Enter);
     assert!(app.should_exit().is_some());
 
@@ -91,7 +91,7 @@ fn main_menu_spawns_six_evenly_spaced_items_without_mission_or_bro() {
         })
         .collect();
     items.sort_by_key(|(idx, _, _)| *idx);
-    assert_eq!(items.len(), 10);
+    assert_eq!(items.len(), 11);
     let labels: Vec<&str> = items.iter().map(|(_, _, t)| t.as_str()).collect();
     assert_eq!(
         labels,
@@ -101,6 +101,7 @@ fn main_menu_spawns_six_evenly_spaced_items_without_mission_or_bro() {
             "BOSS RUSH",
             "VERSUS (DEATHMATCH)",
             "VERSUS (RACE)",
+            "ONLINE MULTIPLAYER",
             "MODE: < NORMAL >",
             "VOLUME: < 100% >",
             "CONTROLS",
@@ -108,10 +109,10 @@ fn main_menu_spawns_six_evenly_spaced_items_without_mission_or_bro() {
             "QUIT",
         ]
     );
-    // Verify uniform vertical spacing across all 10 rows.
+    // Verify uniform vertical spacing across all 11 rows.
     for pair in items.windows(2) {
         let gap = pair[0].1 - pair[1].1;
-        assert!((gap - 11.0).abs() < 1e-4, "expected 11.0 gap, got {gap}");
+        assert!((gap - 10.2).abs() < 1e-4, "expected 10.2 gap, got {gap}");
     }
 }
 
@@ -128,11 +129,11 @@ fn menu_adjusts_game_mode_and_volume_in_main_and_pause() {
     app.insert_resource(GameSettings::default());
     app.add_systems(Update, update_menu_and_pause);
 
-    // Row 5 = MODE: Normal -> Hard -> Ironbro -> Normal (via Enter)
-    for _ in 0..5 {
+    // Row 6 = MODE: Normal -> Hard -> Ironbro -> Normal (via Enter)
+    for _ in 0..6 {
         press(&mut app, KeyCode::ArrowDown);
     }
-    assert_eq!(app.world().resource::<MenuState>().selected, 5);
+    assert_eq!(app.world().resource::<MenuState>().selected, 6);
     press(&mut app, KeyCode::ArrowRight);
     assert_eq!(
         app.world().resource::<GameSettings>().mode,
@@ -150,21 +151,21 @@ fn menu_adjusts_game_mode_and_volume_in_main_and_pause() {
     );
     assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::MainMenu);
 
-    // Row 6 = VOLUME: 100% -> 80%
+    // Row 7 = VOLUME: 100% -> 80%
     press(&mut app, KeyCode::ArrowDown);
-    assert_eq!(app.world().resource::<MenuState>().selected, 6);
+    assert_eq!(app.world().resource::<MenuState>().selected, 7);
     press(&mut app, KeyCode::ArrowLeft);
     press(&mut app, KeyCode::ArrowLeft);
     assert_eq!(app.world().resource::<GameSettings>().volume_pct, 80);
 
-    // Row 7 = CONTROLS from Main Menu -> opens and Esc returns to row 7
+    // Row 8 = CONTROLS from Main Menu -> opens and Esc returns to row 8
     press(&mut app, KeyCode::ArrowDown);
-    assert_eq!(app.world().resource::<MenuState>().selected, 7);
+    assert_eq!(app.world().resource::<MenuState>().selected, 8);
     press(&mut app, KeyCode::Enter);
     assert!(app.world().resource::<MenuState>().controls_open);
     press(&mut app, KeyCode::Escape);
     assert!(!app.world().resource::<MenuState>().controls_open);
-    assert_eq!(app.world().resource::<MenuState>().selected, 7);
+    assert_eq!(app.world().resource::<MenuState>().selected, 8);
 
     // During Playing, Pause -> Row 1 = VOLUME -> 70%
     *app.world_mut().resource_mut::<GameScreen>() = GameScreen::Playing;
@@ -266,7 +267,7 @@ fn the_second_press_resets_the_progress_but_not_the_settings() {
     let mut app = played();
     press(&mut app, KeyCode::ArrowUp);
     press(&mut app, KeyCode::ArrowUp);
-    assert_eq!(app.world().resource::<MenuState>().selected, 8);
+    assert_eq!(app.world().resource::<MenuState>().selected, 9);
     press(&mut app, KeyCode::Enter);
     assert_eq!(kept(&app), (9, 3, 2, 40), "it does not ask");
 

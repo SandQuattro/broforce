@@ -40,6 +40,7 @@ pub struct MenuGameRefs<'w> {
     campaign_kind: Option<ResMut<'w, crate::level::CampaignKind>>,
     lobby: Option<ResMut<'w, JoinLobbyState>>,
     versus: Option<ResMut<'w, crate::versus::VersusState>>,
+    net: Option<ResMut<'w, crate::net::NetSession>>,
     sfx: Option<ResMut<'w, Messages<Sfx>>>,
 }
 
@@ -188,7 +189,8 @@ pub fn update_menu_and_pause(
         }
     } else {
         match *screen {
-            GameScreen::Join
+            GameScreen::Online
+            | GameScreen::Join
             | GameScreen::HeroSelect
             | GameScreen::Flight
             | GameScreen::Map
@@ -213,8 +215,8 @@ pub fn update_menu_and_pause(
                     state.selected = (state.selected + 1) % MAIN_MENU_ITEMS;
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 }
-                state.asks_to_reset &= state.selected == 8;
-                if state.selected == 5 && (left || right) {
+                state.asks_to_reset &= state.selected == 9;
+                if state.selected == 6 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.mode = if right {
                             gs.mode.next()
@@ -223,7 +225,7 @@ pub fn update_menu_and_pause(
                         };
                     }
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
-                } else if state.selected == 6 && (left || right) {
+                } else if state.selected == 7 && (left || right) {
                     if let Some(gs) = refs.settings.as_deref_mut() {
                         gs.adjust_volume(if right { 10 } else { -10 });
                     }
@@ -322,20 +324,29 @@ pub fn update_menu_and_pause(
                             *screen = GameScreen::Join;
                         }
                         5 => {
+                            emit_sfx(&mut refs.sfx, Sfx::TargetLock);
+                            if let Some(n) = refs.net.as_deref_mut() {
+                                n.view = crate::net::OnlineView::Root;
+                                n.selected = 0;
+                                n.status_msg.clear();
+                            }
+                            *screen = GameScreen::Online;
+                        }
+                        6 => {
                             if let Some(gs) = refs.settings.as_deref_mut() {
                                 gs.mode = gs.mode.next();
                             }
                             emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                         }
-                        6 => {}
-                        7 => {
+                        7 => {}
+                        8 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             state.prev_selected = state.selected;
                             state.controls_open = true;
                             state.rebinding = None;
                             state.selected = 0;
                         }
-                        8 => {
+                        9 => {
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             if state.asks_to_reset {
                                 refs.reset_progress(&mut state);
@@ -396,6 +407,9 @@ pub fn update_menu_and_pause(
                                 if let Some(v) = refs.versus.as_deref_mut() {
                                     v.stop();
                                 }
+                                if let Some(n) = refs.net.as_deref_mut() {
+                                    n.stop();
+                                }
                                 if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                     *ck = crate::level::CampaignKind::WorldMap;
                                 }
@@ -416,7 +430,8 @@ pub fn update_menu_and_pause(
     // 2) Spawn / despawn overlay entities when GameScreen or submenu changes.
     let want = match (*screen, state.controls_open) {
         (
-            GameScreen::Join
+            GameScreen::Online
+            | GameScreen::Join
             | GameScreen::HeroSelect
             | GameScreen::Playing
             | GameScreen::Flight
@@ -498,12 +513,13 @@ pub fn update_menu_and_pause(
                     (SpawnedMenu::Main, 2) => "BOSS RUSH".to_string(),
                     (SpawnedMenu::Main, 3) => "VERSUS (DEATHMATCH)".to_string(),
                     (SpawnedMenu::Main, 4) => "VERSUS (RACE)".to_string(),
-                    (SpawnedMenu::Main, 5) => format!("MODE: < {} >", cur_settings.mode.label()),
-                    (SpawnedMenu::Main, 6) => {
+                    (SpawnedMenu::Main, 5) => "ONLINE MULTIPLAYER".to_string(),
+                    (SpawnedMenu::Main, 6) => format!("MODE: < {} >", cur_settings.mode.label()),
+                    (SpawnedMenu::Main, 7) => {
                         format!("VOLUME: < {}% >", cur_settings.volume_pct)
                     }
-                    (SpawnedMenu::Main, 7) => "CONTROLS".to_string(),
-                    (SpawnedMenu::Main, 8) => reset_label(&state),
+                    (SpawnedMenu::Main, 8) => "CONTROLS".to_string(),
+                    (SpawnedMenu::Main, 9) => reset_label(&state),
                     (SpawnedMenu::Main, _) => "QUIT".to_string(),
                     (SpawnedMenu::Paused, 0) => "RESUME".to_string(),
                     (SpawnedMenu::Paused, 1) => {

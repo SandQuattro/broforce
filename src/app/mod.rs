@@ -36,6 +36,7 @@ use crate::input::PlayerInput;
 use crate::layers::LayersPlugin;
 use crate::level::{RestartPoint, initial_campaign_kind, initial_campaign_state};
 use crate::menu::{JoinLobbyState, MenuState, MissionStats, initial_game_screen};
+use crate::net::initial_net_session;
 use crate::player::{
     AcidExplosion, EnemyExplosion, Explosion, FreezePulse, GrenadeBlast, MissileHit,
     NoisyExplosion, PanicPulse, PipeBlast, WreckBlast,
@@ -121,6 +122,7 @@ pub fn run() {
     .init_resource::<JoinLobbyState>()
     .init_resource::<HeroSelectState>()
     .insert_resource(initial_versus_state())
+    .insert_resource(initial_net_session())
     .init_resource::<MissionStats>()
     .init_resource::<TriggerRuntime>()
     .init_resource::<Brotality>()

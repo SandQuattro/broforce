@@ -136,18 +136,19 @@ pub(super) fn spawn_main_menu_ui(
             Sprite {
                 image: assets.white.clone(),
                 color: Color::srgba(0.0, 0.02, 0.08, 0.82),
-                custom_size: Some(Vec2::new(290.0, 122.0)),
+                custom_size: Some(Vec2::new(296.0, 124.0)),
                 ..default()
             },
-            Transform::from_xyz(0.0, -43.0, 706.0),
+            Transform::from_xyz(0.0, -43.5, 706.0),
             MenuOverlay,
         ));
-        let main_rows: [String; 10] = [
+        let main_rows: [String; 11] = [
             "PLAY CAMPAIGN".into(),
             "ARCADE MODE".into(),
             "BOSS RUSH".into(),
             "VERSUS (DEATHMATCH)".into(),
             "VERSUS (RACE)".into(),
+            "ONLINE MULTIPLAYER".into(),
             format!("MODE: < {} >", settings.mode.label()),
             format!("VOLUME: < {}% >", settings.volume_pct),
             "CONTROLS".into(),
@@ -155,8 +156,8 @@ pub(super) fn spawn_main_menu_ui(
             "QUIT".into(),
         ];
         for (idx, label) in main_rows.into_iter().enumerate() {
-            let y = 6.5 - idx as f32 * 11.0;
-            spawn_menu_item_scaled(p, idx, label, y, state.selected == idx, 0.42);
+            let y = 7.5 - idx as f32 * 10.2;
+            spawn_menu_item_scaled(p, idx, label, y, state.selected == idx, 0.40);
         }
 
         p.spawn((

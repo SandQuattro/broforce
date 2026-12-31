@@ -1,0 +1,261 @@
+use std::thread;
+use std::time::Duration;
+
+use bevy::prelude::*;
+use platformer_core::net::{NetRole, PeerId};
+
+use crate::coop::{CoopInputs, CoopRoster, PlayerSlot};
+use crate::level::LevelData;
+
+use super::protocol::{decode_terrain_grid_rle, encode_terrain_grid_rle};
+use super::*;
+use crate::flow::MissionFail;
+use crate::input::PlayerInput;
+use crate::level::{CampaignKind, CampaignState};
+use crate::menu::GameScreen;
+use crate::parallax::ParallaxCamera;
+use crate::player::{Player, PlayerLife, SPRITE_OFFSET_Y};
+use crate::terrain::{TerrainDirty, TerrainGrid};
+use crate::versus::VersusState;
+
+#[test]
+fn net_protocol_messages_round_trip_cleanly() {
+    let input = PlayerInput {
+        move_x: -0.75,
+        move_y: 1.0,
+        jump_just_pressed: true,
+        fire_held: true,
+        special_just_pressed: true,
+        dash_held: true,
+        ..default()
+    };
+    let m1 = NetMsg::ClientInput { slot: 2, input };
+    let NetMsg::ClientInput {
+        slot,
+        input: decoded,
+    } = NetMsg::decode(&m1.encode()).unwrap()
+    else {
+        panic!("expected ClientInput");
+    };
+    assert_eq!(slot, 2);
+    assert!((decoded.move_x - (-0.75)).abs() < 0.02);
+    assert!((decoded.move_y - 1.0).abs() < 0.02);
+    assert!(decoded.jump_just_pressed && decoded.fire_held && decoded.special_just_pressed);
+    assert!(decoded.dash_held && !decoded.melee_held);
+
+    let ws = NetMsg::WorldSnapshot(WorldSnapshot {
+        timestamp: 12.5,
+        cam_pos: Vec2::new(320.0, 170.0),
+        players: vec![PlayerSnapshot {
+            slot: 1,
+            pos: Vec2::new(280.0, 128.0),
+            vel: Vec2::new(90.0, 0.0),
+            facing: -1,
+            dead: false,
+            grounded: true,
+            special_ammo: 3,
+            lives: 5,
+            bro_id: 7,
+        }],
+        enemies: vec![EnemySnapshot {
+            index: 4,
+            pos: Vec2::new(400.0, 128.0),
+            facing: 1,
+            alive: true,
+        }],
+        versus_round_over: false,
+        versus_winner: -1,
+        versus_is_draw: false,
+        versus_kills: [2, 1, 0, 0],
+        versus_wins: [1, 0, 0, 0],
+    });
+    assert_eq!(NetMsg::decode(&ws.encode()).unwrap(), ws);
+
+    let grid = vec![vec![1u8, 1, 0, 0, 2], vec![0, 0, 0, 3, 3]];
+    let rle = encode_terrain_grid_rle(&grid);
+    assert_eq!(decode_terrain_grid_rle(5, 2, &rle).unwrap(), grid);
+}
+
+#[test]
+fn localhost_host_and_client_sync_inputs_terrain_deltas_snapshots_and_chat() {
+    let mut host_app = App::new();
+    let mut client_app = App::new();
+
+    let mut host_net = NetSession::default();
+    let host_addr = host_net.start_host(0).expect("bind host");
+    let connect_str = format!("127.0.0.1:{}", host_addr.port());
+    let mut client_net = NetSession::default();
+    client_net.start_client(&connect_str).expect("bind client");
+
+    let setup_app = |app: &mut App, net: NetSession| {
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(GameScreen::Playing);
+        app.insert_resource(CampaignState::default());
+        app.insert_resource(CampaignKind::WorldMap);
+        app.insert_resource(VersusState::default());
+        app.insert_resource(MissionFail::default());
+        app.insert_resource(CoopRoster::with_players(2, 1));
+        app.insert_resource(CoopInputs::<PlayerInput>::default());
+        app.insert_resource(PlayerInput::default());
+        let empty_lvl = LevelData {
+            width: 16,
+            height: 10,
+            raw_terrain: vec![vec![0; 16]; 10],
+            raw_back: vec![vec![0; 16]; 10],
+            ..default()
+        };
+        app.insert_resource(TerrainGrid::from_level(&empty_lvl));
+        app.insert_resource(TerrainDirty::default());
+        app.insert_resource(net);
+        app.world_mut()
+            .spawn((ParallaxCamera, Transform::from_xyz(200.0, 140.0, 0.0)));
+        app.world_mut().spawn((
+            Player::standing(Vec2::new(100.0, 64.0)),
+            PlayerSlot::P1,
+            PlayerLife::default(),
+            Sprite::default(),
+            Transform::from_xyz(100.0, 64.0 + SPRITE_OFFSET_Y, 0.0),
+        ));
+        app.world_mut().spawn((
+            Player::standing(Vec2::new(120.0, 64.0)),
+            PlayerSlot::P2,
+            PlayerLife::default(),
+            Sprite::default(),
+            Transform::from_xyz(120.0, 64.0 + SPRITE_OFFSET_Y, 0.0),
+        ));
+        app.add_systems(
+            Update,
+            (
+                net_poll_and_dispatch,
+                net_apply_inputs,
+                net_host_broadcast,
+                net_client_apply,
+            )
+                .chain(),
+        );
+    };
+
+    setup_app(&mut host_app, host_net);
+    setup_app(&mut client_app, client_net);
+
+    let step_both = |h: &mut App, c: &mut App| {
+        h.world_mut()
+            .resource_mut::<Time<()>>()
+            .advance_by(Duration::from_millis(20));
+        c.world_mut()
+            .resource_mut::<Time<()>>()
+            .advance_by(Duration::from_millis(20));
+        c.update();
+        h.update();
+        thread::sleep(Duration::from_millis(4));
+    };
+
+    // 1. Handshake completes over localhost UDP.
+    for _ in 0..30 {
+        step_both(&mut host_app, &mut client_app);
+        if host_app
+            .world()
+            .resource::<NetSession>()
+            .lobby
+            .player_count()
+            == 2
+            && client_app
+                .world()
+                .resource::<NetSession>()
+                .peer
+                .as_ref()
+                .is_some_and(|p| p.is_connected())
+        {
+            break;
+        }
+    }
+    assert_eq!(
+        host_app
+            .world()
+            .resource::<NetSession>()
+            .lobby
+            .player_count(),
+        2
+    );
+    assert_eq!(
+        client_app.world().resource::<NetSession>().role,
+        NetRole::Client
+    );
+    assert_eq!(client_app.world().resource::<NetSession>().local_slot, 1);
+
+    // 2. Client sends input -> Host receives it in `CoopInputs` slot 1.
+    client_app.world_mut().resource_mut::<PlayerInput>().move_x = 1.0;
+    client_app
+        .world_mut()
+        .resource_mut::<PlayerInput>()
+        .fire_held = true;
+    // Host carves a crater at (5, 4) and moves P1 to x=240.
+    host_app.world_mut().resource_mut::<TerrainGrid>().cells[4][5] = 7;
+    {
+        let mut q = host_app
+            .world_mut()
+            .query::<(&PlayerSlot, &mut Transform)>();
+        for (slot, mut tf) in q.iter_mut(host_app.world_mut()) {
+            if *slot == PlayerSlot::P1 {
+                tf.translation.x = 240.0;
+            }
+        }
+    }
+    // Host sends chat message.
+    host_app
+        .world_mut()
+        .resource_mut::<NetSession>()
+        .send_chat("BROFORCE ONLINE".into());
+
+    let mut host_got_input = false;
+    for _ in 0..30 {
+        step_both(&mut host_app, &mut client_app);
+        let p2_in = *host_app
+            .world()
+            .resource::<CoopInputs<PlayerInput>>()
+            .get(1);
+        if p2_in.move_x > 0.5 && p2_in.fire_held {
+            host_got_input = true;
+        }
+    }
+    assert!(host_got_input, "Host must receive Client P2 input");
+    assert_eq!(
+        client_app.world().resource::<TerrainGrid>().cells[4][5],
+        7,
+        "Client TerrainGrid must receive Host tile delta"
+    );
+    assert!(
+        client_app
+            .world()
+            .resource::<NetSession>()
+            .chat
+            .entries
+            .iter()
+            .any(|e| e.text == "BROFORCE ONLINE"),
+        "Client chat log must receive Host chat message"
+    );
+    // Client P1 interpolated toward Host's x = 240.
+    let mut p1_x = 0.0;
+    {
+        let mut q = client_app.world_mut().query::<(&PlayerSlot, &Transform)>();
+        for (slot, tf) in q.iter(client_app.world()) {
+            if *slot == PlayerSlot::P1 {
+                p1_x = tf.translation.x;
+            }
+        }
+    }
+    assert!(
+        p1_x > 200.0,
+        "Client P1 transform must track Host snapshot, got x={p1_x}"
+    );
+    assert!(
+        host_app
+            .world()
+            .resource::<NetSession>()
+            .peer
+            .as_ref()
+            .unwrap()
+            .connected_peers()
+            .contains(&PeerId(1))
+    );
+}
