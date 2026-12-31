@@ -1,306 +1,19 @@
-//! `DoodadType.AlienTurrets` (`65`, `activeTheme.alienTurrets[variation]`):
-//! - `var = 1`: `Alien Turret Mosquito Hive` (floor-mounted upward hive, launches `AlienMosquito`
-//!   with `launchVelocity = (0, 150)` and `FlyInstant(1.0)`).
-//! - `var = 4`: `Alien Turret Mosquito Hive Downward` (ceiling-mounted downward hive, launches
-//!   `AlienMosquito` with `launchVelocity = (0, -200)` and `FlyDownwards(0.8)`).
-//! - `var = 2`: `Door Alien Mouth Concertina` (`DoorOfGuns`, 64 px wide telescoping alien jaws
-//!   closing from floor and ceiling with `FollowAveragePosition` tendons, destructible `Motor`s,
-//!   and `Teeth`).
-//! - `var = 3`: `Door Mouth Concertina Small` (`DoorOfGuns`, 32 px wide telescoping alien jaws).
+//! `DoorOfGuns` Concertina Jaws (`var = 2` Large, `var = 3` Small): telescoping alien jaws,
+//! destructible motors/teeth, tendons, crush checks, and caged cell updates.
 
 use bevy::prelude::*;
 
-use super::InteractiveSprites;
 use crate::audio::{Sfx, emit_sfx};
-use crate::blows::{Blows, Shell};
-use crate::doodads::{DoodadSprites, MookExtra, MookKind, Z_DOODAD, feet_of, spawn_mook_with_vel};
+use crate::blows::Shell;
+use crate::bosses::InteractiveSprites;
+use crate::doodads::feet_of;
 use crate::hanging::cell_of;
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::{
-    Player, PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, raycast_solid_terrain,
-};
+use crate::player::{Player, PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
-use crate::triggers::view_half;
 use crate::vfx::{VfxEvent, emit_vfx};
 
-const Z_ALIEN_TURRET: f32 = Z_DOODAD + 0.45;
-const HURT_TIME: f32 = 0.05;
-
-// --- AlienMosquitoHive (`var = 1` upward, `var = 4` downward) ----------------
-
-const HIVE_HP: i32 = 15;
-const HIVE_BROKEN_HP: i32 = 15;
-const HIVE_FRAME_TIME: f32 = 0.045;
-const HIVE_FIRE_DELAY: f32 = 1.3;
-const HIVE_THINK_RATE: f32 = 0.5;
-const HIVE_SIGHT: Vec2 = Vec2::new(220.0, 180.0);
-const HIVE_SIGHT_OFF: Vec2 = Vec2::new(-24.0, 0.0);
-
-struct HiveRubble {
-    world_pos: Vec2,
-    half: Vec2,
-    hp: i32,
-    hurt: f32,
-    sprite: Entity,
-}
-
-#[derive(Component)]
-pub struct AlienMosquitoHive {
-    pub root: Vec2,
-    pub downward: bool,
-    pub hp: i32,
-    pub destroyed: bool,
-    pub revealed: bool,
-    pub firing: bool,
-    pub fired_count: u32,
-    frame: usize,
-    frame_timer: f32,
-    think_timer: f32,
-    hurt_timer: f32,
-    hive_sprite: Entity,
-    extra_sprite: Entity,
-    rubble: Vec<HiveRubble>,
-    cells: Vec<(i32, i32)>,
-}
-
-impl AlienMosquitoHive {
-    fn hive_pos(&self) -> Vec2 {
-        if self.downward {
-            self.root
-        } else {
-            self.root + Vec2::new(8.0, 40.0)
-        }
-    }
-
-    fn hive_shell(&self) -> Shell {
-        let hp = self.hive_pos();
-        if self.downward {
-            Shell {
-                center: hp + Vec2::new(8.0, 8.0),
-                half: Vec2::new(16.0, 16.0),
-                round: 0.0,
-            }
-        } else {
-            Shell {
-                center: hp + Vec2::new(0.0, -1.5),
-                half: Vec2::new(16.0, 14.5),
-                round: 0.0,
-            }
-        }
-    }
-
-    fn extra_shell(&self) -> Shell {
-        let hp = self.hive_pos();
-        if self.downward {
-            Shell {
-                center: hp + Vec2::new(8.0, 40.0),
-                half: Vec2::new(16.0, 16.0),
-                round: 0.0,
-            }
-        } else {
-            Shell {
-                center: hp + Vec2::new(0.0, -32.0),
-                half: Vec2::new(16.0, 16.0),
-                round: 0.0,
-            }
-        }
-    }
-
-    fn fire_offset(&self) -> Vec2 {
-        if self.downward {
-            Vec2::new(7.0, -20.0)
-        } else {
-            Vec2::ZERO
-        }
-    }
-
-    pub fn launch_velocity(&self) -> Vec2 {
-        if self.downward {
-            Vec2::new(0.0, -200.0)
-        } else {
-            Vec2::new(0.0, 150.0)
-        }
-    }
-
-    fn fire_frame(&self) -> usize {
-        if self.downward { 6 } else { 2 }
-    }
-
-    fn max_frame(&self) -> usize {
-        if self.downward { 21 } else { 22 }
-    }
-
-    fn update_cells(&mut self, grid: &mut TerrainGrid) {
-        for cell in &self.cells {
-            grid.caged.remove(cell);
-        }
-        self.cells.clear();
-        let shells: Vec<Shell> = if !self.destroyed {
-            vec![self.hive_shell(), self.extra_shell()]
-        } else {
-            self.rubble
-                .iter()
-                .map(|r| Shell {
-                    center: r.world_pos,
-                    half: r.half,
-                    round: 0.0,
-                })
-                .collect()
-        };
-        let min_col = cell_of(self.root.x - 16.0);
-        let max_col = cell_of(self.root.x + 24.0);
-        let min_row = cell_of(self.root.y - 16.0).max(0);
-        let max_row = cell_of(self.root.y + 64.0).min(grid.height as i32 - 1);
-        for row in min_row..=max_row {
-            for col in min_col..=max_col {
-                if grid.is_solid_cell_only(col, row) {
-                    continue;
-                }
-                let mid = Vec2::new(col as f32 * TILE, row as f32 * TILE);
-                if shells
-                    .iter()
-                    .any(|s| (mid - s.center).abs().cmplt(s.half).all())
-                {
-                    grid.caged.insert((col, row));
-                    self.cells.push((col, row));
-                }
-            }
-        }
-    }
-}
-
-fn rect_llp(llx: f32, lly: f32, w: f32, h: f32) -> Rect {
-    Rect::new(llx, lly - h, llx + w, lly)
-}
-
-fn spawn_hive_rubble(
-    commands: &mut Commands,
-    sprites: &InteractiveSprites,
-    hive: &mut AlienMosquitoHive,
-) {
-    let base = if hive.downward {
-        hive.hive_pos() + Vec2::new(8.0, 40.0)
-    } else {
-        hive.hive_pos()
-    };
-    let image = if hive.downward {
-        sprites.alien_hive_extra_downward.clone()
-    } else {
-        sprites.alien_hive_extra.clone()
-    };
-    // Exact 8 `BrokenState` 16x16 blocks from Unity prefab (`llp` `(32|48, 16|32|48|64)`).
-    let defs: [(Vec2, Vec2, f32, f32); 8] = [
-        (Vec2::new(-8.0, 8.0), Vec2::new(8.0, 6.5), 32.0, 16.0),
-        (Vec2::new(8.0, 8.0), Vec2::new(8.0, 6.5), 48.0, 16.0),
-        (Vec2::new(-8.0, -8.0), Vec2::new(8.0, 8.0), 32.0, 32.0),
-        (Vec2::new(8.0, -8.0), Vec2::new(8.0, 8.0), 48.0, 32.0),
-        (Vec2::new(-8.0, -24.0), Vec2::new(8.0, 8.0), 32.0, 48.0),
-        (Vec2::new(8.0, -24.0), Vec2::new(8.0, 8.0), 48.0, 48.0),
-        (Vec2::new(-8.0, -40.0), Vec2::new(8.0, 8.0), 32.0, 64.0),
-        (Vec2::new(8.0, -40.0), Vec2::new(8.0, 8.0), 48.0, 64.0),
-    ];
-    for (i, (off, half, llx, lly)) in defs.into_iter().enumerate() {
-        let pos = base + off;
-        let sprite = commands
-            .spawn((
-                Sprite {
-                    image: image.clone(),
-                    rect: Some(rect_llp(llx, lly, 16.0, 16.0)),
-                    custom_size: Some(Vec2::splat(16.0)),
-                    ..default()
-                },
-                Transform::from_xyz(pos.x, pos.y, Z_ALIEN_TURRET + 0.05 + i as f32 * 0.002),
-            ))
-            .id();
-        hive.rubble.push(HiveRubble {
-            world_pos: pos,
-            half,
-            hp: HIVE_BROKEN_HP,
-            hurt: 0.0,
-            sprite,
-        });
-    }
-}
-
-pub fn spawn_mosquito_hive(
-    commands: &mut Commands,
-    sprites: &InteractiveSprites,
-    root: Vec2,
-    downward: bool,
-    z_seq: f32,
-) {
-    let z = Z_ALIEN_TURRET + z_seq;
-    let hive_pos = if downward {
-        root
-    } else {
-        root + Vec2::new(8.0, 40.0)
-    };
-    let (hive_img, hive_off) = if downward {
-        (sprites.alien_hive_downward.clone(), Vec2::new(8.0, -8.0))
-    } else {
-        (sprites.alien_hive_top.clone(), Vec2::new(8.0, 16.0))
-    };
-    let (extra_img, extra_rect, extra_pos) = if downward {
-        (
-            sprites.alien_hive_extra_downward.clone(),
-            rect_llp(0.0, 32.0, 32.0, 32.0),
-            hive_pos + Vec2::new(8.0, 40.0),
-        )
-    } else {
-        (
-            sprites.alien_hive_extra.clone(),
-            rect_llp(0.0, 64.0, 32.0, 32.0),
-            hive_pos + Vec2::new(0.0, -32.0),
-        )
-    };
-
-    let extra_sprite = commands
-        .spawn((
-            Sprite {
-                image: extra_img,
-                rect: Some(extra_rect),
-                custom_size: Some(Vec2::splat(32.0)),
-                ..default()
-            },
-            Transform::from_xyz(extra_pos.x, extra_pos.y, z),
-        ))
-        .id();
-
-    let hive_sprite = commands
-        .spawn((
-            Sprite {
-                image: hive_img,
-                rect: Some(Rect::new(0.0, 0.0, 48.0, 64.0)),
-                custom_size: Some(Vec2::new(48.0, 64.0)),
-                ..default()
-            },
-            Transform::from_xyz(hive_pos.x + hive_off.x, hive_pos.y + hive_off.y, z + 0.15),
-        ))
-        .id();
-
-    commands.spawn((
-        AlienMosquitoHive {
-            root,
-            downward,
-            hp: HIVE_HP,
-            destroyed: false,
-            revealed: false,
-            firing: false,
-            fired_count: 0,
-            frame: 0,
-            frame_timer: 0.0,
-            think_timer: HIVE_THINK_RATE,
-            hurt_timer: 0.0,
-            hive_sprite,
-            extra_sprite,
-            rubble: Vec::new(),
-            cells: Vec::new(),
-        },
-        Transform::from_xyz(root.x, root.y, z),
-    ));
-}
-
-// --- DoorOfGuns Concertina Jaws (`var = 2` Large, `var = 3` Small) -----------
+use super::{HURT_TIME, Z_ALIEN_TURRET, rect_llp};
 
 const JAW_THINK_RATE: f32 = 0.15;
 const JAW_SHAKE_TIME: f32 = 0.3;
@@ -338,6 +51,12 @@ struct JawTooth {
     hp: i32,
     hurt: f32,
     sprite: Entity,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum DoorHitTarget {
+    Motor { top: bool, idx: usize },
+    Tooth { top: bool, idx: usize },
 }
 
 #[derive(Component)]
@@ -402,7 +121,32 @@ impl AlienMouthDoor {
         self.bottom.iter().filter(|s| s.alive).count() + self.top.iter().filter(|s| s.alive).count()
     }
 
-    fn active_shells(&self) -> Vec<(DoorHitTarget, Shell)> {
+    pub(super) fn apply_hit(&mut self, target: DoorHitTarget, dmg: i32) {
+        match target {
+            DoorHitTarget::Motor { top, idx } => {
+                let seg = if top {
+                    &mut self.top[idx]
+                } else {
+                    &mut self.bottom[idx]
+                };
+                if seg.alive {
+                    seg.hp -= dmg;
+                    seg.hurt = HURT_TIME;
+                }
+            }
+            DoorHitTarget::Tooth { top, idx } => {
+                let t = if top {
+                    &mut self.top_teeth[idx]
+                } else {
+                    &mut self.bottom_teeth[idx]
+                };
+                t.hp -= dmg;
+                t.hurt = HURT_TIME;
+            }
+        }
+    }
+
+    pub(super) fn active_shells(&self) -> Vec<(DoorHitTarget, Shell)> {
         let mut out = Vec::new();
         let bx = self.box_center_x();
         let hw = self.box_half_w();
@@ -486,13 +230,7 @@ impl AlienMouthDoor {
     }
 }
 
-#[derive(Clone, Copy)]
-enum DoorHitTarget {
-    Motor { top: bool, idx: usize },
-    Tooth { top: bool, idx: usize },
-}
-
-pub fn spawn_mouth_door(
+pub(super) fn spawn_mouth_door(
     commands: &mut Commands,
     sprites: &InteractiveSprites,
     root: Vec2,
@@ -731,302 +469,25 @@ pub fn spawn_mouth_door(
     ));
 }
 
-pub fn spawn_turret(
-    commands: &mut Commands,
-    sprites: &InteractiveSprites,
-    pos: Vec2,
-    variation: i32,
-    z_seq: f32,
-) {
-    match variation {
-        1 => spawn_mosquito_hive(commands, sprites, pos, false, z_seq),
-        2 => spawn_mouth_door(commands, sprites, pos, true, z_seq),
-        3 => spawn_mouth_door(commands, sprites, pos, false, z_seq),
-        4 => spawn_mosquito_hive(commands, sprites, pos, true, z_seq),
-        _ => spawn_mosquito_hive(commands, sprites, pos, false, z_seq),
-    }
-}
-
-/// Applies bullets, melee `StrikeBox`es, and explosions (`Blows`) to all
-/// `AlienMosquitoHive`s and `AlienMouthDoor`s in a single `blows.at` pass so
-/// explosions hit every turret/door in range.
-pub fn strike_alien_turrets(
-    mut blows: Blows,
-    mut hives: Query<&mut AlienMosquitoHive>,
-    mut doors: Query<&mut AlienMouthDoor>,
-) {
-    enum TurretTarget {
-        HiveBody(usize),
-        HiveRubble(usize, usize),
-        Door(usize, DoorHitTarget),
-    }
-
-    let mut hive_list: Vec<_> = hives.iter_mut().collect();
-    let mut door_list: Vec<_> = doors.iter_mut().collect();
-    let mut targets = Vec::new();
-    let mut shells = Vec::new();
-
-    for (hi, hive) in hive_list.iter().enumerate() {
-        if !hive.destroyed {
-            targets.push(TurretTarget::HiveBody(hi));
-            shells.push(hive.hive_shell());
-            targets.push(TurretTarget::HiveBody(hi));
-            shells.push(hive.extra_shell());
-        } else {
-            for (ri, r) in hive.rubble.iter().enumerate() {
-                targets.push(TurretTarget::HiveRubble(hi, ri));
-                shells.push(Shell {
-                    center: r.world_pos,
-                    half: r.half,
-                    round: 0.0,
-                });
-            }
-        }
-    }
-
-    for (di, door) in door_list.iter().enumerate() {
-        for (dt, sh) in door.active_shells() {
-            targets.push(TurretTarget::Door(di, dt));
-            shells.push(sh);
-        }
-    }
-
-    if shells.is_empty() {
-        return;
-    }
-
-    for (idx, dmg) in blows.at(&shells) {
-        match targets[idx] {
-            TurretTarget::HiveBody(hi) => {
-                let hive = &mut *hive_list[hi];
-                if !hive.destroyed {
-                    hive.hp -= dmg;
-                    hive.hurt_timer = HURT_TIME;
-                }
-            }
-            TurretTarget::HiveRubble(hi, ri) => {
-                if let Some(r) = hive_list[hi].rubble.get_mut(ri) {
-                    r.hp -= dmg;
-                    r.hurt = HURT_TIME;
-                }
-            }
-            TurretTarget::Door(di, DoorHitTarget::Motor { top, idx: mi }) => {
-                let door = &mut *door_list[di];
-                let seg = if top {
-                    &mut door.top[mi]
-                } else {
-                    &mut door.bottom[mi]
-                };
-                if seg.alive {
-                    seg.hp -= dmg;
-                    seg.hurt = HURT_TIME;
-                }
-            }
-            TurretTarget::Door(di, DoorHitTarget::Tooth { top, idx: ti }) => {
-                let door = &mut *door_list[di];
-                let t = if top {
-                    &mut door.top_teeth[ti]
-                } else {
-                    &mut door.bottom_teeth[ti]
-                };
-                t.hp -= dmg;
-                t.hurt = HURT_TIME;
-            }
-        }
-    }
-}
-
-/// Updates all `AlienMosquitoHive` (`var = 1, 4`) and `AlienMouthDoor` (`var = 2, 3`) turrets.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn update_alien_turrets(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut grid: ResMut<TerrainGrid>,
-    sprites: Option<Res<InteractiveSprites>>,
-    doodad_sprites: Option<Res<DoodadSprites>>,
-    mut fb: PlayerFeedback,
-    cameras: Query<&Transform, (With<ParallaxCamera>, Without<Player>)>,
-    mut hero_q: Query<
-        (
-            &mut Player,
-            &mut Transform,
-            Option<&PlayerIntro>,
-            Option<&mut PlayerLife>,
-        ),
-        Without<ParallaxCamera>,
-    >,
-    mut hives: Query<&mut AlienMosquitoHive>,
-    mut doors: Query<&mut AlienMouthDoor>,
-    mut visuals: Query<(&mut Transform, &mut Sprite), (Without<Player>, Without<ParallaxCamera>)>,
+pub(super) fn update_mouth_doors(
+    commands: &mut Commands,
+    dt: f32,
+    grid: &mut TerrainGrid,
+    sprites: Option<&InteractiveSprites>,
+    fb: &mut PlayerFeedback,
+    hero: &mut Option<(
+        Mut<'_, Player>,
+        Mut<'_, Transform>,
+        Option<&PlayerIntro>,
+        Option<Mut<'_, PlayerLife>>,
+    )>,
+    hero_feet: Option<Vec2>,
+    is_visible: &impl Fn(Vec2, Vec2) -> bool,
+    doors: &mut Query<&mut AlienMouthDoor>,
+    visuals: &mut Query<(&mut Transform, &mut Sprite), (Without<Player>, Without<ParallaxCamera>)>,
 ) {
-    if fb.cutscene.as_deref().is_some_and(|c| c.active)
-        || fb.fail.as_deref().is_some_and(|f| f.active)
-    {
-        return;
-    }
-    let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let view = cameras.single().ok();
-    let is_visible = |at: Vec2, margin: Vec2| {
-        view.is_none_or(|cam| {
-            let away = (at - cam.translation.truncate()).abs();
-            away.cmple(view_half(cam) + margin).all()
-        })
-    };
-    let mut hero = hero_q.single_mut().ok().filter(|(_, _, intro, life)| {
-        !intro.is_some_and(|i| i.pending) && !life.as_ref().is_some_and(|l| l.dead)
-    });
-    let hero_feet = hero
-        .as_ref()
-        .map(|(_, tf, ..)| feet_of(tf, SPRITE_OFFSET_Y));
-
-    // --- 1. AlienMosquitoHive (`var = 1, 4`) ---
-    for mut hive in &mut hives {
-        let hive = &mut *hive;
-        hive.hurt_timer = (hive.hurt_timer - dt).max(0.0);
-
-        if !hive.destroyed && hive.hp <= 0 {
-            hive.destroyed = true;
-            let pos = hive.hive_pos();
-            commands.entity(hive.hive_sprite).try_despawn();
-            commands.entity(hive.extra_sprite).try_despawn();
-            emit_sfx(&mut fb.sfx, Sfx::Explosion);
-            emit_vfx(&mut fb.vfx, VfxEvent::Explosion { pos, radius: 20.0 });
-            if let Some(sp) = sprites.as_deref() {
-                spawn_hive_rubble(&mut commands, sp, hive);
-            }
-        }
-
-        if hive.destroyed {
-            let mut i = 0;
-            while i < hive.rubble.len() {
-                hive.rubble[i].hurt = (hive.rubble[i].hurt - dt).max(0.0);
-                if hive.rubble[i].hp <= 0 {
-                    let r = hive.rubble.remove(i);
-                    commands.entity(r.sprite).try_despawn();
-                    emit_sfx(&mut fb.sfx, Sfx::FleshBreak);
-                    emit_vfx(&mut fb.vfx, VfxEvent::Scrap { pos: r.world_pos });
-                } else {
-                    if let Ok((_, mut sp)) = visuals.get_mut(hive.rubble[i].sprite) {
-                        sp.color = if hive.rubble[i].hurt > 0.0 {
-                            Color::srgb(1.0, 0.35, 0.35)
-                        } else {
-                            Color::WHITE
-                        };
-                    }
-                    i += 1;
-                }
-            }
-            hive.update_cells(&mut grid);
-            continue;
-        }
-
-        // Sight & firing state machine (`BossBlockWeapon` + `AlienMosquitoHive`).
-        // `HeroController.CanSeePlayer` checks range from `eye` (`fireOffset + sightOffset`),
-        // and Unity `Physics.Raycast` ignores colliders that contain the ray origin (the rim
-        // block beside a recessed pit hive), so raycast from the clear hive mouth opening.
-        let hp = hive.hive_pos();
-        let eye = hp + hive.fire_offset() + HIVE_SIGHT_OFF;
-        let mouth_origin = if hive.downward {
-            hp + Vec2::new(8.0, -20.0)
-        } else {
-            hp + Vec2::new(0.0, 20.0)
-        };
-        let can_see = hero_feet.is_some_and(|hf| {
-            let d = hf - eye;
-            let ray = (hf + Vec2::new(0.0, 6.0)) - mouth_origin;
-            d.x <= 16.0
-                && d.x >= -HIVE_SIGHT.x
-                && (d.y - 10.0).abs() <= HIVE_SIGHT.y
-                && raycast_solid_terrain(&grid, mouth_origin, ray, (ray.length() - 6.0).max(0.0))
-                    .is_none()
-        });
-        let visible = is_visible(hp, Vec2::splat(32.0));
-
-        if !hive.revealed {
-            hive.think_timer -= dt;
-            if hive.think_timer <= 0.0 {
-                hive.think_timer += HIVE_THINK_RATE;
-                if visible && can_see {
-                    hive.revealed = true;
-                    hive.frame = 1;
-                    hive.think_timer = 0.25;
-                }
-            }
-        } else if !hive.firing {
-            hive.think_timer -= dt;
-            if hive.think_timer <= 0.0 {
-                hive.think_timer += 0.25;
-                if visible && can_see {
-                    hive.firing = true;
-                    hive.frame = 1;
-                    hive.frame_timer = 0.0;
-                } else if !visible {
-                    hive.think_timer += 0.25;
-                }
-            }
-        } else {
-            hive.frame_timer += dt;
-            if hive.frame_timer >= HIVE_FRAME_TIME {
-                hive.frame_timer -= HIVE_FRAME_TIME;
-                hive.frame += 1;
-                if hive.frame == hive.fire_frame() {
-                    hive.fired_count += 1;
-                    emit_sfx(&mut fb.sfx, Sfx::WormSpit);
-                    if let Some(ds) = doodad_sprites.as_deref() {
-                        let spawn_pos = hp + hive.fire_offset();
-                        let vel = hive.launch_velocity();
-                        let mosquito = spawn_mook_with_vel(
-                            &mut commands,
-                            ds,
-                            spawn_pos,
-                            vel,
-                            MookKind::AlienMosquito,
-                            false,
-                            true,
-                        );
-                        // Match `AlienMosquitoHive.FireWeapon`: `FlyInstant` upward vs
-                        // `FlyDownwards` downward so ceiling hives dive into the cave.
-                        let target_hover = if hive.downward {
-                            (spawn_pos.y - 56.0).max(24.0)
-                        } else {
-                            spawn_pos.y + 48.0
-                        };
-                        commands
-                            .entity(mosquito)
-                            .entry::<MookExtra>()
-                            .and_modify(move |mut ex| {
-                                ex.jetpack_y = target_hover;
-                            });
-                    }
-                }
-                if hive.frame >= hive.max_frame() {
-                    hive.frame = 1;
-                    hive.firing = false;
-                    hive.think_timer = HIVE_FIRE_DELAY;
-                }
-            }
-        }
-
-        // Update sprite frame & hurt tint.
-        let frame_idx = hive.frame.min(hive.max_frame().saturating_sub(1));
-        let hurt_col = if hive.hurt_timer > 0.0 {
-            Color::srgb(1.0, 0.35, 0.35)
-        } else {
-            Color::WHITE
-        };
-        if let Ok((_, mut sp)) = visuals.get_mut(hive.hive_sprite) {
-            let fx = frame_idx as f32 * 48.0;
-            sp.rect = Some(Rect::new(fx, 0.0, fx + 48.0, 64.0));
-            sp.color = hurt_col;
-        }
-        if let Ok((_, mut sp)) = visuals.get_mut(hive.extra_sprite) {
-            sp.color = hurt_col;
-        }
-        hive.update_cells(&mut grid);
-    }
-
-    // --- 2. AlienMouthDoor (`var = 2` Large, `var = 3` Small) ---
-    for mut door in &mut doors {
+    for mut door in doors.iter_mut() {
         let door = &mut *door;
         let look_off = if door.large {
             Vec2::new(-16.0, 160.0)
@@ -1092,7 +553,7 @@ pub fn update_alien_turrets(
         }
 
         // Process damage/deaths on motors and teeth.
-        let dmg_sheet = sprites.as_deref().map(|s| {
+        let dmg_sheet = sprites.map(|s| {
             if door.large {
                 s.alien_mouth_large_damaged.clone()
             } else {
@@ -1240,7 +701,7 @@ pub fn update_alien_turrets(
                 .any(|s| s.opening && s.delay <= 0.0 && s.shake <= 0.0);
         if closing
             && (top_tip - bot_tip) <= 18.0
-            && let Some((_, tf, _, Some(life))) = &mut hero
+            && let Some((_, tf, _, Some(life))) = hero
         {
             let hf = feet_of(tf, SPRITE_OFFSET_Y);
             if (hf.x - door.box_center_x()).abs() <= door.box_half_w()
@@ -1342,6 +803,6 @@ pub fn update_alien_turrets(
             }
         }
 
-        door.update_cells(&mut grid);
+        door.update_cells(grid);
     }
 }
