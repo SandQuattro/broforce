@@ -1,7 +1,10 @@
 //! `ZiplinePoint` and `ZipLine`: the cables between two posts, and the hero who slides
 //! down on them.
 
+use std::ops::Deref;
+
 use bevy::prelude::*;
+use platformer_core::zipline::{ZiplineCable, ZiplineRider, cable_y_at};
 
 use crate::assets::bro_audio::WORLD_ZIPLINE;
 use crate::assets::decor_prefabs::{
@@ -23,10 +26,6 @@ use crate::vfx::VfxEvent;
 
 /// `DoodadType.Zipline`.
 pub const ZIPLINE: u16 = 43;
-/// `ziplineYBend`: how far the feet are below the cable.
-const HANGS: f32 = 16.0;
-/// How near to an end he lets go, along the cable.
-const END: f32 = 16.0;
 const CABLE_DEPTH: f32 = 9.0;
 
 type Cell = (i32, i32);
@@ -41,10 +40,16 @@ fn kinds(is_hell: bool) -> (&'static [DecorDef], &'static [ZiplineDef]) {
 
 #[derive(Clone, Copy)]
 pub struct Zipline {
-    /// The upper end, or the left one of a level cable.
-    pub from: Vec2,
-    pub to: Vec2,
+    pub cable: ZiplineCable,
     def: &'static ZiplineDef,
+}
+
+impl Deref for Zipline {
+    type Target = ZiplineCable;
+
+    fn deref(&self) -> &Self::Target {
+        &self.cable
+    }
 }
 
 /// The cables of the level.
@@ -58,50 +63,19 @@ impl Zipline {
         let (_, defs) = kinds(grid.is_hell);
         let def = &defs[second.variant_index(defs.len())];
         let [a, b] = [first, second].map(|post| center((post.x, post.y)));
-        let is_first_upper = a.y > b.y || (a.y == b.y && a.x < b.x);
-        let (from, to) = if is_first_upper { (a, b) } else { (b, a) };
         let [mut aside, up] = def.anchor;
         if def.is_washing && has_wall(second, grid) {
             aside = -aside;
         }
-        let aside = aside * (to.x - from.x).signum();
-        Self {
-            from: from + Vec2::new(aside, up),
-            to: to + Vec2::new(-aside, up + def.flipped.unwrap_or(0.0)),
-            def,
-        }
-    }
-
-    fn way(&self) -> Vec2 {
-        (self.to - self.from).normalize()
-    }
-
-    fn length(&self) -> f32 {
-        self.from.distance(self.to)
-    }
-
-    /// `IsHorizontalZipline`.
-    fn is_level(&self) -> bool {
-        (self.from.y - self.to.y).abs() < 1.0
-    }
-
-    /// How much of the cable is before `x`.
-    fn part(&self, x: f32) -> f32 {
-        ((x - self.from.x) / (self.to.x - self.from.x)).abs()
-    }
-
-    /// `ShouldUnitAttach`: he comes from above.
-    fn catches(&self, feet: Vec2, vel: Vec2, t: f32) -> bool {
-        const REACH: f32 = 6.0;
-        /// He would be there in the next frame.
-        const AHEAD: f32 = 1.2;
-
-        let (from, to) = (self.from, self.to);
-        let is_between = feet.x >= from.x.min(to.x) && feet.x <= from.x.max(to.x);
-        let above = |at: Vec2| at.y - (from.y.lerp(to.y, self.part(at.x).min(1.0)) - HANGS);
-        let height = above(feet);
-        let falls_past = above(feet + vel * t * AHEAD) < 0.0;
-        is_between && height > 0.0 && (falls_past || (vel.y < 0.0 && height < REACH))
+        let cable = ZiplineCable::between(
+            a,
+            b,
+            Vec2::new(aside, up),
+            def.flipped.unwrap_or(0.0),
+            def.cable.speed,
+            def.is_telephone,
+        );
+        Self { cable, def }
     }
 }
 
@@ -281,124 +255,55 @@ fn hang_cable(commands: &mut Commands, sprites: &DoodadSprites, n: usize, line: 
 /// `ZiplineUnit`: the hero on a cable.
 #[derive(Clone, Copy)]
 pub struct Ride {
-    /// Which cable it is.
-    index: usize,
-    line: Zipline,
-    /// How far he is from the upper end, along the cable.
-    progress: f32,
-    /// `ziplineDirection`: 0 while he hangs still.
-    direction: f32,
-    pub is_sliding: bool,
+    rider: ZiplineRider,
+    def: &'static ZiplineDef,
     /// Where he held his gun when he took hold.
     pub gun_at: Vec2,
+}
+
+impl Deref for Ride {
+    type Target = ZiplineRider;
+
+    fn deref(&self) -> &Self::Target {
+        &self.rider
+    }
 }
 
 impl Ride {
     /// `ZipLine.AttachUnit`.
     fn new(index: usize, line: Zipline, player: &Player, x: f32, gun_at: Vec2) -> Self {
-        let is_even = line.from.y == line.to.y;
         Self {
-            index,
-            line,
-            progress: line.part(x) * line.length(),
-            direction: if is_even { player.facing } else { line.way().x }.signum(),
-            is_sliding: false,
+            rider: ZiplineRider::attach(index, line.cable, player.facing, x),
+            def: line.def,
             gun_at,
         }
     }
 
     pub fn is_guts(&self) -> bool {
-        self.line.def.cable.is_guts
-    }
-
-    /// If `side` is back to where he comes from.
-    fn is_back(&self, side: f32) -> bool {
-        self.line.is_level() || self.line.way().x * side < -0.01
+        self.def.cable.is_guts
     }
 
     /// `AnimateZipline`: he climbs hand over hand.
     pub fn climbs(&self, input: &PlayerInput) -> bool {
-        let pulls = input.move_x != 0.0 && self.is_back(input.move_x);
-        !self.is_sliding && pulls && !input.fire_held
-    }
-
-    /// How high the straight cable is above him.
-    fn height(&self) -> f32 {
-        self.line.from.y + self.line.way().y * self.progress
+        self.rider.climbs(input.move_x, input.fire_held)
     }
 
     /// `ZipLine.Update`: goes on, and tells where his feet are. `None` at an end.
     fn step(&mut self, input: &PlayerInput, y: f32, t: f32) -> Option<Vec2> {
-        const CLIMB_SPEED: f32 = 60.0;
-        const SAG: f32 = 32.0;
-
-        let line = self.line;
-        let (is_level, length, way) = (line.is_level(), line.length(), line.way());
-        let (left, right) = (input.move_x < 0.0, input.move_x > 0.0);
-        let rest = if is_level && self.direction < 0.0 {
-            self.progress
-        } else {
-            length - self.progress
-        };
-        let runs_right = !is_level || self.direction > 0.0;
-        let is_over = (runs_right && !left) || (self.direction < 0.0 && !right);
-        if (rest < END && is_over) || rest > length {
-            return None;
-        }
-        let side = input.move_x.signum();
-        let turns = !is_level || self.direction * side <= 0.0;
-        if (left || right) && turns && self.is_back(side) {
-            self.is_sliding = false;
-            if !input.fire_held {
-                self.progress += CLIMB_SPEED * t * side * way.x.signum();
-            }
-            let is_off = if left {
-                self.progress < 8.0
-            } else {
-                self.progress > (line.from.x - line.to.x).abs() - 8.0
-            };
-            if is_off {
-                return None;
-            }
-            if is_level {
-                self.direction = 0.0;
-            }
-        } else {
-            self.is_sliding = self.direction != 0.0;
-            let direction = if is_level { self.direction } else { 1.0 };
-            self.progress += line.def.cable.speed * t * direction;
-        }
-        let sag = 0.5 - (0.5 - self.progress / length).abs();
-        let at = self.height() - HANGS - sag * SAG;
-        let x = line.from.x + way.x * self.progress;
-        Some(Vec2::new(x, y.lerp(at, (20.0 * t).min(1.0))))
+        self.rider.step(input.move_x, input.fire_held, y, t)
     }
 
     /// `ZipLine.DetachUnit` and `TestVanDammeAnim.SetVelocity`.
     fn throw(&self, player: &mut Player, blast_x: &mut f32, input: &PlayerInput) {
-        let speed = self.line.def.cable.speed;
-        let way = self.line.way();
-        let mut run = way.x * speed * 0.33;
-        let mut push = way.x * speed * 0.66;
-        let mut rise = way.y * speed;
-        if self.line.def.is_telephone {
-            if input.move_y >= 0.0 {
-                let is_steered = input.move_x != 0.0 || way.y.abs() < 0.03;
-                let side = if is_steered {
-                    player.facing
-                } else {
-                    way.x.signum()
-                };
-                (run, push, rise) = (run.abs() * side, 5.0 * side, 280.0);
-            }
-        } else if way.y.abs() < 0.01 {
-            push *= self.direction;
-        } else if input.move_x * self.direction < 0.0 {
+        let Some(impulse) = self
+            .rider
+            .detach_impulse(player.facing, input.move_x, input.move_y)
+        else {
             return;
-        }
-        player.vel.x = (player.vel.x + run).clamp(-200.0, 200.0);
-        player.vel.y += rise;
-        *blast_x = push;
+        };
+        player.vel.x = (player.vel.x + impulse.run).clamp(-200.0, 200.0);
+        player.vel.y += impulse.rise;
+        *blast_x = impulse.push;
     }
 }
 
@@ -545,13 +450,8 @@ pub fn draw_ziplines(
         .iter()
         .enumerate()
         .map(|(n, line)| {
-            let (left, right) = if line.from.x < line.to.x {
-                (line.from, line.to)
-            } else {
-                (line.to, line.from)
-            };
             let held = hands.iter().copied().find(|(index, _, _)| *index == n);
-            [left, held.map_or(right, |(_, hand, _)| hand), right]
+            line.bend_points(held.map(|(_, hand, _)| hand))
         })
         .collect();
 
@@ -565,16 +465,11 @@ pub fn draw_ziplines(
         tf.rotation = Quat::from_rotation_z(along.to_angle());
     }
     for (cloth, mut sprite, mut tf) in &mut clothes {
-        let height = |x: f32| {
-            let [left, bend, right] = bends[cloth.line];
-            let (a, b) = if x < bend.x {
-                (left, bend)
-            } else {
-                (bend, right)
-            };
-            a.y.lerp(b.y, (x - a.x) / (b.x - a.x))
-        };
-        let (top, bottom) = (height(tf.translation.x) + 1.0, height(cloth.middle) - 13.0);
+        let bends = bends[cloth.line];
+        let (top, bottom) = (
+            cable_y_at(bends, tf.translation.x) + 1.0,
+            cable_y_at(bends, cloth.middle) - 13.0,
+        );
         sprite.custom_size = Some(Vec2::new(1.0, top - bottom));
         tf.translation.y = (top + bottom) * 0.5;
     }
