@@ -73,6 +73,13 @@ pub fn update_dolf(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let players = res.roster.as_deref().map_or(1, |r| r.joined_count());
+    // `DolphLundrenSoldier.Start`: `healthReviveAmount = 90 + 30 * players`.
+    let revive_hp = if players > 1 {
+        90 + 30 * players as i32
+    } else {
+        DOLF_REVIVE_HP
+    };
     let hero_feet = hero_q.iter().find_map(|(tf, intro, life)| {
         let waiting = intro.is_some_and(|i| i.pending);
         (!waiting && !life.dead)
@@ -90,7 +97,7 @@ pub fn update_dolf(
             continue;
         }
         boss.hurt_flash = (boss.hurt_flash - dt).max(0.0);
-        boss.bonus_health = (boss.bonus_health - dt * DOLF_REVIVE_HP as f32 * 0.25).max(0.0);
+        boss.bonus_health = (boss.bonus_health - dt * revive_hp as f32 * 0.25).max(0.0);
         boss.blind_time = (boss.blind_time - dt).max(0.0);
 
         // Run active airstrike bombardment queue (`DolfLundgrenAI.RunBombardment`).
@@ -109,8 +116,8 @@ pub fn update_dolf(
         if boss.revive_time > 0.0 {
             let speed_mul = if boss.get_up_quick { 2.5 } else { 1.0 };
             boss.revive_time -= dt * speed_mul;
-            boss.hp = DOLF_REVIVE_HP;
-            boss.max_hp = DOLF_REVIVE_HP;
+            boss.hp = revive_hp;
+            boss.max_hp = revive_hp;
             if boss.revive_time <= 0.0 {
                 on_revived(&mut boss, &io.grid);
                 if boss.death_count == 1
@@ -128,9 +135,9 @@ pub fn update_dolf(
                 boss.invulnerable = false;
                 boss.death_count += 1;
                 boss.death_down_time = 0.0;
-                boss.hp = DOLF_REVIVE_HP;
-                boss.max_hp = DOLF_REVIVE_HP;
-                boss.bonus_health = DOLF_REVIVE_HP as f32 * 0.5;
+                boss.hp = revive_hp;
+                boss.max_hp = revive_hp;
+                boss.bonus_health = revive_hp as f32 * 0.5;
                 boss.revive_time = 1.7;
                 boss.revive_roar_frame = 0;
                 boss.has_laughed = false;

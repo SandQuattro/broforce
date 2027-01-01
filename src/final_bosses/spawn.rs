@@ -139,6 +139,8 @@ pub fn spawn_final_bosses(
                             hp_bar_spawned: false,
                             death_blasts: 16,
                             death_timer: 0.0,
+                            damage_cooldown: 0.0,
+                            damaged_this_frame: false,
                         },
                     ))
                     .with_children(|p| {
@@ -178,8 +180,9 @@ pub fn spawn_final_bosses(
                         Transform::from_xyz(center.x, center.y, z),
                         FinalBoss {
                             kind: FinalBossKind::AlienQueen,
-                            hp: 280,
-                            max_hp: 280,
+                            // `SLUG _ FACE ^_^` (`BossSlugFace`) prefab `health = 450`.
+                            hp: 450,
+                            max_hp: 450,
                             phase2: false,
                             dead: false,
                             alerted: false,
@@ -192,6 +195,8 @@ pub fn spawn_final_bosses(
                             hp_bar_spawned: false,
                             death_blasts: 14,
                             death_timer: 0.0,
+                            damage_cooldown: 0.0,
+                            damaged_this_frame: false,
                         },
                     ))
                     .with_children(|p| {
@@ -226,8 +231,9 @@ pub fn spawn_final_bosses(
                         Transform::from_xyz(center.x, center.y, z),
                         FinalBoss {
                             kind: FinalBossKind::MegaSatan,
-                            hp: 420,
-                            max_hp: 420,
+                            // `BossSatanFloatingHead` prefab `health = 450`.
+                            hp: 450,
+                            max_hp: 450,
                             phase2: false,
                             dead: false,
                             alerted: false,
@@ -240,6 +246,8 @@ pub fn spawn_final_bosses(
                             hp_bar_spawned: false,
                             death_blasts: 20,
                             death_timer: 0.0,
+                            damage_cooldown: 0.0,
+                            damaged_this_frame: false,
                         },
                     ))
                     .with_children(|p| {
@@ -376,6 +384,8 @@ fn spawn_goliath_mech(
                 hp_bar_spawned: false,
                 death_blasts: 16,
                 death_timer: 0.0,
+                damage_cooldown: 0.0,
+                damaged_this_frame: false,
             },
         ))
         .with_children(|p| {

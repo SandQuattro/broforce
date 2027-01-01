@@ -109,6 +109,7 @@ pub fn update_giant_boss_worms(
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     doodad_sprites: Option<Res<DoodadSprites>>,
     inter_sprites: Option<Res<InteractiveSprites>>,
+    roster: Option<Res<crate::coop::CoopRoster>>,
     hero: HeroPlace,
     cameras: Query<&Transform, (With<ParallaxCamera>, Without<HawaiiWormPart>)>,
     mut worms: Query<&mut AlienGiantBossSandworm>,
@@ -128,10 +129,19 @@ pub fn update_giant_boss_worms(
         return;
     };
     let cam = cameras.single().ok();
+    let players = roster.as_deref().map_or(1, |r| r.joined_count());
     let hero_feet = hero.feet();
     let prey_pos = hero_feet.map(|f| f + Vec2::new(0.0, 9.5));
 
     for mut worm in &mut worms {
+        if !worm.coop_scaled {
+            worm.coop_scaled = true;
+            if players > 1 {
+                let scaled = crate::boss_strikes::scale_coop_hp(worm.max_hp, players, 0.33);
+                worm.hp = scaled;
+                worm.max_hp = scaled;
+            }
+        }
         if !worm.activated {
             let act_pt = Vec2::new(worm.start_x, worm.start_y);
             let visible = cam.is_none_or(|c| {

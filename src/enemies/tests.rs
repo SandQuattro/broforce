@@ -154,6 +154,8 @@ fn terrorcopter_boss_fires_carpet_bombs_and_triggers_victory_after_15_blasts() {
                 death_blasts_left: 15,
                 death_blast_timer: 0.0,
                 hp_bar_spawned: true,
+                damage_cooldown: 0.0,
+                coop_scaled: false,
             },
         ))
         .id();

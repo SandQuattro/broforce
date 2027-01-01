@@ -122,6 +122,8 @@ pub struct FinalBoss {
     pub hp_bar_spawned: bool,
     pub death_blasts: u8,
     pub death_timer: f32,
+    pub damage_cooldown: f32,
+    pub damaged_this_frame: bool,
 }
 
 #[derive(Component)]

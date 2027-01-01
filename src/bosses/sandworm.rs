@@ -43,6 +43,7 @@ pub struct AlienSandwormBoss {
     pub segments: Vec<Entity>,
     pub hp_bar_spawned: bool,
     pub death_blasts: u8,
+    pub coop_scaled: bool,
 }
 
 #[derive(Component)]
@@ -99,8 +100,9 @@ pub(super) fn spawn(
         },
         Transform::from_xyz(start.x, start.y, z_head),
         AlienSandwormBoss {
-            hp: 180,
-            max_hp: 180,
+            // `AlienMiniBoss SandWorm` prefab `health = 150`.
+            hp: 150,
+            max_hp: 150,
             phase: SandwormPhase::Burrowing,
             pos: start,
             vel: Vec2::new(0.0, 180.0),
@@ -112,6 +114,7 @@ pub(super) fn spawn(
             segments,
             hp_bar_spawned: false,
             death_blasts: 10,
+            coop_scaled: false,
         },
     ));
 }
@@ -158,6 +161,17 @@ pub fn update_sandworm(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let players = res.roster.as_deref().map_or(1, |r| r.joined_count());
+    for (_, mut w, _, _) in &mut worms {
+        if !w.coop_scaled {
+            w.coop_scaled = true;
+            if players > 1 {
+                let scaled = crate::boss_strikes::scale_coop_hp(w.max_hp, players, 0.33);
+                w.hp = scaled;
+                w.max_hp = scaled;
+            }
+        }
+    }
     let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
     let in_mech = res.piloted.as_deref().and_then(|p| p.entity).is_some();
     let hero_invuln = in_mech || res.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
@@ -418,6 +432,7 @@ mod tests {
                     segments: vec![],
                     hp_bar_spawned: false,
                     death_blasts: 2,
+                    coop_scaled: false,
                 },
             ))
             .id();

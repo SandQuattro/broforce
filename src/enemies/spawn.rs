@@ -201,6 +201,8 @@ pub fn spawn_world_hazards_and_bosses(
                         death_blasts_left: 15,
                         death_blast_timer: 0.0,
                         hp_bar_spawned: false,
+                        damage_cooldown: 0.0,
+                        coop_scaled: false,
                     });
             }
             _ => {}

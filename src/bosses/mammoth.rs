@@ -31,6 +31,8 @@ pub struct MammothTankBoss {
     pub hp_bar_spawned: bool,
     pub death_blasts: u8,
     pub death_timer: f32,
+    pub damage_cooldown: f32,
+    pub coop_scaled: bool,
 }
 
 pub(super) fn spawn(
@@ -50,8 +52,9 @@ pub(super) fn spawn(
         },
         Transform::from_xyz(pos.x, gy + 31.0, z),
         MammothTankBoss {
-            hp: 220,
-            max_hp: 220,
+            // `Mook_Tank_Mammoth` (`TankBig`) prefab `health = 350`.
+            hp: 350,
+            max_hp: 350,
             dead: false,
             alerted: false,
             vel: Vec2::ZERO,
@@ -63,6 +66,8 @@ pub(super) fn spawn(
             hp_bar_spawned: false,
             death_blasts: 15,
             death_timer: 0.0,
+            damage_cooldown: 0.0,
+            coop_scaled: false,
         },
     ));
 }
@@ -98,6 +103,18 @@ pub fn update_mammoth_tank(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let players = res.roster.as_deref().map_or(1, |r| r.joined_count());
+    for (_, mut m, _, _) in &mut mammoths {
+        m.damage_cooldown = (m.damage_cooldown - dt).max(0.0);
+        if !m.coop_scaled {
+            m.coop_scaled = true;
+            if players > 1 {
+                let scaled = crate::boss_strikes::scale_coop_hp(m.max_hp, players, 0.33);
+                m.hp = scaled;
+                m.max_hp = scaled;
+            }
+        }
+    }
     let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
     let hero_feet = hero.feet();
 
@@ -117,8 +134,8 @@ pub fn update_mammoth_tank(
     for blast in &blasts {
         for (_, mut m, mtf, _) in &mut mammoths {
             if !m.dead && mtf.translation.truncate().distance(blast.pos) <= blast.radius + 54.0 {
-                m.hp = (m.hp - blast.damage.max(16)).max(0);
-                m.alerted = true;
+                m.hurt(blast.damage);
+                m.hp = m.hp.max(0);
             }
         }
     }

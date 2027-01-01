@@ -396,6 +396,7 @@ pub struct BossFightRes<'w> {
     pub hud: Option<Res<'w, HudSprites>>,
     pub doodad_sprites: Option<Res<'w, DoodadSprites>>,
     pub piloted: Option<Res<'w, PilotedMech>>,
+    pub roster: Option<Res<'w, crate::coop::CoopRoster>>,
     pub extraction: Option<ResMut<'w, ExtractionState>>,
 }
 

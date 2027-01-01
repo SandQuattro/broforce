@@ -98,6 +98,8 @@ fn mega_satan_and_goliath_mech_attack_and_die_cleanly() {
                     hp_bar_spawned: false,
                     death_blasts: 1,
                     death_timer: 0.0,
+                    damage_cooldown: 0.0,
+                    damaged_this_frame: false,
                 },
             ))
             .id();

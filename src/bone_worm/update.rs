@@ -31,6 +31,7 @@ pub fn raise_bone_worms(
     mut fb: PlayerFeedback,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     sprites: Option<Res<DoodadSprites>>,
+    roster: Option<Res<crate::coop::CoopRoster>>,
     hero: HeroPlace,
     cameras: Query<&Transform, With<ParallaxCamera>>,
     mut worms: Query<(Entity, &mut BoneWorm)>,
@@ -41,10 +42,19 @@ pub fn raise_bone_worms(
         return;
     };
     let sprites = sprites.as_deref();
+    let players = roster.as_deref().map_or(1, |r| r.joined_count());
     let hero = hero.feet();
     // The middle of the hero.
     let prey = hero.map(|feet| feet + Vec2::new(0.0, 9.5));
     for (entity, mut worm) in &mut worms {
+        if !worm.coop_scaled {
+            worm.coop_scaled = true;
+            if players > 1 {
+                let scaled = crate::boss_strikes::scale_coop_hp(worm.max_hp, players, 0.33);
+                worm.hp = scaled;
+                worm.max_hp = scaled;
+            }
+        }
         if !worm.enabled {
             continue;
         }

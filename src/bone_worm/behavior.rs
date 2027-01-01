@@ -22,6 +22,7 @@ impl BoneWorm {
         Self {
             hp,
             max_hp: hp,
+            coop_scaled: false,
             behind,
             enabled: true,
             x: ground.x,

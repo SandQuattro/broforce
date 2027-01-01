@@ -168,6 +168,7 @@ impl RocketBatteryState {
 pub struct AlienGiantBossSandworm {
     pub hp: i32,
     pub max_hp: i32,
+    pub coop_scaled: bool,
     pub activated: bool,
     pub enraged: bool,
     pub vomitting: bool,
@@ -644,6 +645,7 @@ pub(in crate::bosses) fn spawn_giant_boss_worm(
     commands.entity(root).insert(AlienGiantBossSandworm {
         hp: GIANT_BOSS_MAX_HP,
         max_hp: GIANT_BOSS_MAX_HP,
+        coop_scaled: false,
         activated: false,
         enraged: false,
         vomitting: false,

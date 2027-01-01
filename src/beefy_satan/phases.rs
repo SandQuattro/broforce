@@ -18,9 +18,9 @@ use crate::weather::Sky;
 
 use super::systems::Cave;
 use super::{
-    AIR_FRAME, Act, BODY, DOOM_FRAME, GET_UP_FRAME, GET_UP_TIME, GREET_TIME, HEALTH, JUMP_FORCE,
-    Plan, RISE_FRAME, SHIELD_RISE, SHIELD_SPEED, SMASH_LOCK, SMASH_RANGE, SPEED, Satan, Stage,
-    THRONE, TURN_TIME, WINDUP_TIME, sheet,
+    AIR_FRAME, Act, BODY, DOOM_FRAME, GET_UP_FRAME, GET_UP_TIME, GREET_TIME, JUMP_FORCE, Plan,
+    RISE_FRAME, SHIELD_RISE, SHIELD_SPEED, SMASH_LOCK, SMASH_RANGE, SPEED, Satan, Stage, THRONE,
+    TURN_TIME, WINDUP_TIME, sheet,
 };
 
 impl Satan {
@@ -38,7 +38,7 @@ impl Satan {
         }
         self.stage = Stage::Fights;
         self.is_second = true;
-        self.health = HEALTH;
+        self.health = self.max_health;
         self.greeting = GREET_TIME;
         (self.locked, self.getting_up, self.last) = (0.0, 0.0, None);
         let pos = feet + Vec2::new(0.0, 12.0);

@@ -52,6 +52,8 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
             death_blasts_left: 0,
             death_blast_timer: 0.0,
             hp_bar_spawned: true,
+            damage_cooldown: 0.0,
+            coop_scaled: false,
         }),
         "turret" => e.insert(WallOfGunsTurret {
             hp: 90,
@@ -94,6 +96,7 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
             segments: vec![],
             hp_bar_spawned: true,
             death_blasts: 0,
+            coop_scaled: false,
         }),
         "goliath" => e.insert(FinalBoss {
             kind: FinalBossKind::GoliathMech,
@@ -111,6 +114,8 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
             hp_bar_spawned: true,
             death_blasts: 0,
             death_timer: 0.0,
+            damage_cooldown: 0.0,
+            damaged_this_frame: false,
         }),
         _ => unreachable!(),
     };

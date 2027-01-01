@@ -168,6 +168,10 @@ pub fn update_final_bosses(
     }
 
     // 2) Player bullets & explosions vs FinalBosses.
+    for (_, mut boss, _, _) in &mut bosses {
+        boss.damage_cooldown = (boss.damage_cooldown - dt).max(0.0);
+        boss.damaged_this_frame = false;
+    }
     for (be, mut b, btf) in &mut bullets {
         let bp = btf.translation.truncate();
         let dmg = b.def.damage.max(1);
@@ -200,8 +204,8 @@ pub fn update_final_bosses(
                 && bosstf.translation.truncate().distance(blast.pos)
                     <= blast.radius + boss.kind.hit_half().x
             {
-                boss.hp = (boss.hp - blast.damage.max(16)).max(0);
-                boss.alerted = true;
+                boss.hurt(blast.damage);
+                boss.hp = boss.hp.max(0);
             }
         }
     }

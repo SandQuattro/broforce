@@ -62,6 +62,8 @@ pub struct Terrorcopter {
     pub death_blasts_left: u8,
     pub death_blast_timer: f32,
     pub hp_bar_spawned: bool,
+    pub damage_cooldown: f32,
+    pub coop_scaled: bool,
 }
 
 #[derive(Component)]
@@ -103,6 +105,7 @@ pub struct BossClock<'w> {
     pub time_slow: Option<Res<'w, crate::player::TimeSlow>>,
     pub buffs: Option<Res<'w, crate::player::ActiveSpecialBuffs>>,
     pub settings: Option<Res<'w, crate::save::GameSettings>>,
+    pub roster: Option<Res<'w, crate::coop::CoopRoster>>,
 }
 
 #[derive(SystemParam)]

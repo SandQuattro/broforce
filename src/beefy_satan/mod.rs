@@ -149,6 +149,8 @@ struct Doom {
 #[derive(Component)]
 pub struct Satan {
     health: i32,
+    max_health: i32,
+    coop_scaled: bool,
     stage: Stage,
     is_second: bool,
     is_hard: bool,
@@ -204,6 +206,8 @@ pub struct Satan {
 pub fn spawn_satan(commands: &mut Commands, image: Handle<Image>, feet: Vec2) {
     let satan = Satan {
         health: HEALTH,
+        max_health: HEALTH,
+        coop_scaled: false,
         stage: Stage::Waits(SIGHT_TIME),
         is_second: false,
         is_hard: false,
@@ -267,7 +271,7 @@ fn sheet(col: usize, row: usize) -> Rect {
 impl Satan {
     /// `GetHealthPercentage`.
     pub fn health(&self) -> f32 {
-        self.health as f32 / HEALTH as f32
+        self.health as f32 / self.max_health.max(1) as f32
     }
 
     #[cfg(test)]

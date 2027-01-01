@@ -56,7 +56,7 @@ fn strike(app: &mut App, center: Vec2) {
 fn a_strike_hurts_every_machine_and_boss_once() {
     for (name, half) in [
         ("truck", 33.0),
-        ("terrorcopter", 36.0),
+        ("terrorcopter", 20.0),
         ("turret", 28.0),
         ("mech", 20.0),
         ("sandworm", 36.0),

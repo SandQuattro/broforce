@@ -118,6 +118,18 @@ pub fn update_vehicles_and_bosses(
         1.0
     };
     let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
+    let players = clock.roster.as_deref().map_or(1, |r| r.joined_count());
+    for (mut boss, _, _) in &mut bosses {
+        boss.damage_cooldown = (boss.damage_cooldown - dt).max(0.0);
+        if !boss.coop_scaled {
+            boss.coop_scaled = true;
+            if players > 1 {
+                let scaled = crate::boss_strikes::scale_coop_hp(boss.max_hp, players, 0.33);
+                boss.hp = scaled;
+                boss.max_hp = scaled;
+            }
+        }
+    }
     let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
     let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
     let piloted_tank = clock
@@ -177,9 +189,8 @@ pub fn update_vehicles_and_bosses(
             }
         }
         for (mut boss, btf, _) in &mut bosses {
-            if !boss.dead && btf.translation.truncate().distance(boom.pos) <= boom.radius + 36.0 {
-                boss.hp -= boom.damage;
-                boss.alerted = true;
+            if !boss.dead && btf.translation.truncate().distance(boom.pos) <= boom.radius + 20.0 {
+                boss.hurt(boom.damage);
             }
         }
     }

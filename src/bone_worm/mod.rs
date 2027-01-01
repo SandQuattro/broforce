@@ -154,6 +154,7 @@ struct Blow {
 pub struct BoneWorm {
     hp: i32,
     max_hp: i32,
+    coop_scaled: bool,
     /// `hellEnemies[13]` (`Hell MiniBoss BoneWorm Behind`): mirrored vertically
     /// so its jaw sits right-side-up when bending rightward toward the hero.
     behind: bool,

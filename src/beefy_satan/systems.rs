@@ -120,6 +120,7 @@ pub fn fight_satan(
     time: Res<Time>,
     mut cave: Cave,
     settings: Option<Res<GameSettings>>,
+    roster: Option<Res<crate::coop::CoopRoster>>,
     art: Option<Res<FinalBossSprites>>,
     hero: HeroPlace,
     mut cues: Local<MessageCursor<LevelCue>>,
@@ -142,9 +143,18 @@ pub fn fight_satan(
         return;
     };
     let is_hard = settings.is_some_and(|settings| settings.mode.is_hard());
+    let players = roster.as_deref().map_or(1, |r| r.joined_count());
     let hero = hero.feet();
     for (mut satan, mut tf, mut sprite, mut voice) in &mut satans {
         let satan = &mut *satan;
+        if !satan.coop_scaled {
+            satan.coop_scaled = true;
+            if players > 1 {
+                let scaled = crate::boss_strikes::scale_coop_hp(satan.max_health, players, 0.20);
+                satan.health = scaled;
+                satan.max_health = scaled;
+            }
+        }
         let mut feet = tf.translation.truncate() - PICTURE;
         satan.age += dt;
         satan.is_hard = is_hard;
