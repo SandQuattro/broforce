@@ -3,6 +3,10 @@
 
 use bevy::audio::{AudioPlayer, AudioSink, AudioSinkPlayback, PlaybackSettings, Volume};
 use bevy::prelude::*;
+pub use platformer_core::footsteps::{
+    SurfaceKind as Floor, TreadMove as Move, VoiceCooldowns as Voice,
+};
+use platformer_core::footsteps::{is_soon, probe_ceiling_above, probe_wall_beside};
 
 use crate::alien_earth::ALIEN_EARTH;
 use crate::alien_flesh::ALIEN_FLESH;
@@ -27,51 +31,38 @@ use crate::vfx::next_unit;
 
 const STEEL: u8 = 13;
 
-/// `currentFootStepGroundType`: the tag of the collider under the feet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Floor {
-    Dirt,
-    Stone,
-    Metal,
-    Wood,
-    Grass,
-    Slime,
+/// Broforce surface classification and sound lookup for [`Floor`].
+pub fn floor_of(grid: &TerrainGrid, (col, row): (i32, i32)) -> Floor {
+    if grid.caged.contains(&(col, row)) {
+        let is_alien = grid.has_alien_cage((col, row));
+        return if is_alien { Floor::Slime } else { Floor::Metal };
+    }
+    if grid.tank_under(col, row).is_some() {
+        return Floor::Metal;
+    }
+    match grid.raw(col, row) {
+        1 | 57 if grid.block_ground_type(col, row) == 0 => Floor::Grass,
+        1 | 7 | 21 | SKULLS | 43 | 45..=48 | 52 | 78 => Floor::Dirt,
+        4 if grid.theme == BiomeTheme::City => Floor::Metal,
+        5 if grid.theme == BiomeTheme::Forest => Floor::Metal,
+        9 | STEEL | 16 | 17 | PIPE | 61 => Floor::Metal,
+        18 | HEAVY if is_metal_crate(grid, (col, row)) => Floor::Metal,
+        4 | 5 | 18 | 20 | HUT..=BOARDS | SANDBAG | SMALL_CAGE | TYRE => Floor::Wood,
+        ALIEN_EARTH | MOUTH_PIPE | EGG | ALIEN_FLESH | 37 | 40 | ACID_EGG => Floor::Slime,
+        _ if grid.is_ladder(col, row) => Floor::Wood,
+        _ => Floor::Stone,
+    }
 }
 
-impl Floor {
-    /// The tag of the prefab of the block in this cell, which is solid.
-    pub fn of(grid: &TerrainGrid, (col, row): (i32, i32)) -> Self {
-        if grid.caged.contains(&(col, row)) {
-            let is_alien = grid.has_alien_cage((col, row));
-            return if is_alien { Self::Slime } else { Self::Metal };
-        }
-        if grid.tank_under(col, row).is_some() {
-            return Self::Metal;
-        }
-        match grid.raw(col, row) {
-            1 | 57 if grid.block_ground_type(col, row) == 0 => Self::Grass,
-            1 | 7 | 21 | SKULLS | 43 | 45..=48 | 52 | 78 => Self::Dirt,
-            4 if grid.theme == BiomeTheme::City => Self::Metal,
-            5 if grid.theme == BiomeTheme::Forest => Self::Metal,
-            9 | STEEL | 16 | 17 | PIPE | 61 => Self::Metal,
-            18 | HEAVY if is_metal_crate(grid, (col, row)) => Self::Metal,
-            4 | 5 | 18 | 20 | HUT..=BOARDS | SANDBAG | SMALL_CAGE | TYRE => Self::Wood,
-            ALIEN_EARTH | MOUTH_PIPE | EGG | ALIEN_FLESH | 37 | 40 | ACID_EGG => Self::Slime,
-            _ if grid.is_ladder(col, row) => Self::Wood,
-            _ => Self::Stone,
-        }
-    }
-
-    /// The clips of a step, a jump, and a landing.
-    fn clips(self) -> [&'static [u16]; 3] {
-        match self {
-            Self::Dirt => [FEET_STEP_DIRT, FEET_JUMP_DIRT, FEET_LAND_DIRT],
-            Self::Stone => [FEET_STEP_CONCRETE, FEET_JUMP_CONCRETE, FEET_LAND_CONCRETE],
-            Self::Metal => [FEET_STEP_METAL, FEET_JUMP_METAL, FEET_LAND_METAL],
-            Self::Wood => [FEET_STEP_BRIDGE, FEET_JUMP_BRIDGE, FEET_LAND_BRIDGE],
-            Self::Grass => [FEET_STEP_GRASS, FEET_JUMP_GRASS, FEET_LAND_GRASS],
-            Self::Slime => [FEET_STEP_GUNK, FEET_JUMP_GUNK, FEET_LAND_GUNK],
-        }
+/// The clips of a step, a jump, and a landing for a [`Floor`].
+fn floor_clips(floor: Floor) -> [&'static [u16]; 3] {
+    match floor {
+        Floor::Dirt => [FEET_STEP_DIRT, FEET_JUMP_DIRT, FEET_LAND_DIRT],
+        Floor::Stone => [FEET_STEP_CONCRETE, FEET_JUMP_CONCRETE, FEET_LAND_CONCRETE],
+        Floor::Metal => [FEET_STEP_METAL, FEET_JUMP_METAL, FEET_LAND_METAL],
+        Floor::Wood => [FEET_STEP_BRIDGE, FEET_JUMP_BRIDGE, FEET_LAND_BRIDGE],
+        Floor::Grass => [FEET_STEP_GRASS, FEET_JUMP_GRASS, FEET_LAND_GRASS],
+        Floor::Slime => [FEET_STEP_GUNK, FEET_JUMP_GUNK, FEET_LAND_GUNK],
     }
 }
 
@@ -85,27 +76,6 @@ fn is_metal_crate(grid: &TerrainGrid, (col, row): (i32, i32)) -> bool {
 pub enum Walker {
     Hero,
     Unit(MookKind),
-}
-
-/// What somebody does with his feet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Move {
-    Step,
-    /// A step on a ladder.
-    Rung,
-    /// His head meets a ceiling.
-    Bump,
-    Jump,
-    WallJump,
-    /// He drives his knife into a wall.
-    Stab,
-    /// He pulls himself up on it.
-    Climb,
-    LeaveLadder,
-    Land,
-    Flip,
-    Roll,
-    Push,
 }
 
 /// A move that one may hear.
@@ -141,7 +111,7 @@ fn floor_below(
             is_ladder || grid.is_solid(col, *row)
         };
         let tops = rows.rev().filter(is_top);
-        let mut tops = tops.map(|row| ((row as f32 + 0.5) * TILE, Floor::of(grid, (col, row))));
+        let mut tops = tops.map(|row| ((row as f32 + 0.5) * TILE, floor_of(grid, (col, row))));
         tops.find(|&(top, _)| is_below(top))
     };
     let blocks = [0.0, -4.0, 4.0].into_iter().filter_map(block);
@@ -163,24 +133,27 @@ fn floor_below(
         .map(|(_, floor)| floor)
 }
 
-/// The first solid one of these places.
-fn floor_at(grid: &TerrainGrid, places: impl IntoIterator<Item = Vec2>) -> Option<Floor> {
-    let cells = places.into_iter().map(|at| (cell_of(at.x), cell_of(at.y)));
-    let mut cells = cells.filter(|&(col, row)| grid.is_solid(col, row));
-    cells.next().map(|cell| Floor::of(grid, cell))
-}
-
 /// The block that a jump off a wall goes from: at the head, or below it.
 fn wall_beside(grid: &TerrainGrid, feet: Vec2) -> Option<Floor> {
-    let height = TERRAIN_HALF.y * 2.0;
-    let places = [height - 1.0, height * 0.5, 1.0].into_iter();
-    let places = places.flat_map(|y| [-10.0, 10.0].map(|x| feet + Vec2::new(x, y)));
-    floor_at(grid, places)
+    probe_wall_beside(
+        feet,
+        TERRAIN_HALF.y * 2.0,
+        10.0,
+        |at| (cell_of(at.x), cell_of(at.y)),
+        |(col, row)| grid.is_solid(col, row),
+        |cell| floor_of(grid, cell),
+    )
 }
 
 fn ceiling_above(grid: &TerrainGrid, feet: Vec2) -> Option<Floor> {
-    let head = TERRAIN_HALF.y * 2.0 + 2.0;
-    floor_at(grid, [0.0, -4.0, 4.0].map(|x| feet + Vec2::new(x, head)))
+    probe_ceiling_above(
+        feet,
+        TERRAIN_HALF.y * 2.0,
+        4.0,
+        |at| (cell_of(at.x), cell_of(at.y)),
+        |(col, row)| grid.is_solid(col, row),
+        |cell| floor_of(grid, cell),
+    )
 }
 
 impl Walker {
@@ -201,21 +174,6 @@ impl Walker {
             Self::Unit(_) => what == Move::Land,
         }
     }
-}
-
-/// When a bro last raised his voice, and how often he has stabbed a wall.
-#[derive(Default)]
-pub struct Voice {
-    jump: Option<f32>,
-    climb: Option<f32>,
-    roll: Option<f32>,
-    push: Option<f32>,
-    stabs: usize,
-}
-
-/// Whether less than `gap` seconds have passed since the last time.
-fn is_soon(last: &mut Option<f32>, now: f32, gap: f32) -> bool {
-    last.replace(now).is_some_and(|at| now - at < gap)
 }
 
 /// Turns the moves into clips.
@@ -286,7 +244,7 @@ pub fn sound_treads(
             Move::WallJump => wall_beside(&grid, feet),
             _ => floor_below(&grid, platforms, &ledges, feet),
         };
-        let [step, jump, land] = floor.map_or([&[][..]; 3], Floor::clips);
+        let [step, jump, land] = floor.map_or([&[][..]; 3], floor_clips);
         let soft = if floor == Some(Floor::Slime) {
             0.7
         } else {

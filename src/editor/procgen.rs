@@ -5,37 +5,12 @@
 //! bunkers with ladders & backwalls, explosive barrels/propane, biome-matched
 //! enemies, rescue cages, checkpoints, and a final Satan fortress for extraction.
 
+use platformer_core::editor::ProcgenRng as Rng;
+
 use crate::level::{Doodad, LevelData, LevelMeta, parse_level, serialize_level};
 
 const PROCGEN_W: usize = 68;
 const PROCGEN_H: usize = 28;
-
-struct Rng(u64);
-
-impl Rng {
-    fn new(seed: u64) -> Self {
-        Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xB40F_04CE_CAFE_BABE)
-    }
-
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        self.0
-    }
-
-    fn range(&mut self, lo: usize, hi_excl: usize) -> usize {
-        if hi_excl <= lo {
-            return lo;
-        }
-        lo + ((self.next_u64() >> 16) as usize % (hi_excl - lo))
-    }
-
-    fn chance(&mut self, num: u64, den: u64) -> bool {
-        (self.next_u64() >> 20) % den < num
-    }
-}
 
 struct ThemePalette {
     earth: u8,

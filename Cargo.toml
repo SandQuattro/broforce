@@ -5,7 +5,7 @@ edition = "2024"
 
 [dependencies]
 bevy = { version = "=0.20.1", default-features = false, features = ["2d", "bevy_audio", "wav"] }
-platformer-core = { git = "https://github.com/SandQuattro/platform-core", tag = "v0.31.0" }
+platformer-core = { git = "https://github.com/SandQuattro/platform-core", tag = "v0.32.0" }
 
 [profile.dev]
 debug = 0

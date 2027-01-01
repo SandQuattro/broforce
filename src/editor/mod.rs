@@ -11,6 +11,7 @@ pub mod ui;
 mod tests;
 
 use bevy::prelude::*;
+pub use platformer_core::editor::{DoodadBrush, EditorTool, GridHistory, TileBrush, cycle_index};
 
 use crate::level::LevelData;
 
@@ -41,43 +42,6 @@ pub enum CustomPlayMode {
     CustomCampaign,
     /// Endless procedural Broforce campaign (`MainMenu.LoadProcGen`, `BF_PROCGEN`).
     ProcGen,
-}
-
-/// Active brush category in the Level Editor (`LevelEditorGUI.EditorMode`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum EditorTool {
-    #[default]
-    Terrain,
-    Backwall,
-    Doodad,
-    Spawn,
-}
-
-impl EditorTool {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Terrain => "TERRAIN (FG)",
-            Self::Backwall => "BACKWALL (BG)",
-            Self::Doodad => "DOODAD / UNIT",
-            Self::Spawn => "HERO SPAWN",
-        }
-    }
-
-    pub fn next(self) -> Self {
-        match self {
-            Self::Terrain => Self::Backwall,
-            Self::Backwall => Self::Doodad,
-            Self::Doodad => Self::Spawn,
-            Self::Spawn => Self::Terrain,
-        }
-    }
-}
-
-/// One foreground or background tile palette entry matching `TerrainType`.
-#[derive(Debug, Clone, Copy)]
-pub struct TileBrush {
-    pub raw: u8,
-    pub label: &'static str,
 }
 
 /// Curated foreground `TerrainType` palette for the Level Editor.
@@ -196,14 +160,6 @@ pub const BG_BRUSHES: &[TileBrush] = &[
     },
 ];
 
-/// One doodad / unit palette entry matching `DoodadType` + `variation`.
-#[derive(Debug, Clone, Copy)]
-pub struct DoodadBrush {
-    pub dtype: u16,
-    pub variation: i32,
-    pub label: &'static str,
-}
-
 /// Curated `DoodadType` palette covering enemies, cages, checkpoints, Satan, traps, vehicles & bosses.
 pub const DOODAD_BRUSHES: &[DoodadBrush] = &[
     DoodadBrush {
@@ -314,6 +270,7 @@ pub struct EditorState {
     pub play_mode: CustomPlayMode,
     /// Working level currently open in the Level Editor (and used for `EditorPlaytest`).
     pub draft: LevelData,
+    pub history: GridHistory<LevelData>,
     pub draft_name: String,
     pub tool: EditorTool,
     pub fg_brush: usize,
@@ -342,6 +299,7 @@ impl Default for EditorState {
         Self {
             play_mode: CustomPlayMode::Off,
             draft: generate_procgen_level(1984, 0),
+            history: GridHistory::new(48),
             draft_name: "my_level".to_string(),
             tool: EditorTool::Terrain,
             fg_brush: 0,
@@ -394,15 +352,38 @@ impl EditorState {
     }
 
     pub fn cycle_brush(&mut self, delta: isize) {
-        let step = |cur: usize, len: usize| -> usize {
-            ((cur as isize + delta).rem_euclid(len as isize)) as usize
-        };
         match self.tool {
-            EditorTool::Terrain => self.fg_brush = step(self.fg_brush, FG_BRUSHES.len()),
-            EditorTool::Backwall => self.bg_brush = step(self.bg_brush, BG_BRUSHES.len()),
-            EditorTool::Doodad => self.doodad_brush = step(self.doodad_brush, DOODAD_BRUSHES.len()),
+            EditorTool::Terrain => {
+                self.fg_brush = cycle_index(self.fg_brush, FG_BRUSHES.len(), delta);
+            }
+            EditorTool::Backwall => {
+                self.bg_brush = cycle_index(self.bg_brush, BG_BRUSHES.len(), delta);
+            }
+            EditorTool::Doodad => {
+                self.doodad_brush = cycle_index(self.doodad_brush, DOODAD_BRUSHES.len(), delta);
+            }
             EditorTool::Spawn => {}
         }
+    }
+
+    /// Restores the previous editor snapshot from [`GridHistory`].
+    pub fn undo(&mut self) -> bool {
+        let Some(prev) = self.history.undo(self.draft.clone()) else {
+            return false;
+        };
+        self.draft = prev;
+        self.stage_dirty = true;
+        true
+    }
+
+    /// Re-applies the most recently undone editor snapshot from [`GridHistory`].
+    pub fn redo(&mut self) -> bool {
+        let Some(next) = self.history.redo(self.draft.clone()) else {
+            return false;
+        };
+        self.draft = next;
+        self.stage_dirty = true;
+        true
     }
 
     pub fn refresh_custom_levels(&mut self) {

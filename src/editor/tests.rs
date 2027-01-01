@@ -1,6 +1,6 @@
 use crate::level::{parse_level, serialize_level};
 
-use super::editor_sys::apply_editor_action;
+use super::editor_sys::{apply_editor_action, apply_editor_flood_fill};
 use super::procgen::blank_template_level;
 use super::storage::{
     delete_custom_level, list_custom_levels_in, load_custom_level, sanitize_level_name,
@@ -82,6 +82,30 @@ fn custom_level_storage_saves_lists_loads_and_deletes() {
     delete_custom_level(&entries[0].path).unwrap();
     assert!(list_custom_levels_in(&dir).is_empty());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn editor_undo_redo_and_flood_fill_work_via_platformer_core() {
+    let mut ed = EditorState {
+        draft: blank_template_level(0),
+        ..Default::default()
+    };
+    ed.tool = EditorTool::Terrain;
+    ed.fg_brush = 1; // STONE (raw = 2)
+    assert_eq!(ed.draft.raw_terrain[10][10], 0);
+    assert!(apply_editor_action(&mut ed, (10, 10), false));
+    assert_eq!(ed.draft.raw_terrain[10][10], 2);
+    assert!(ed.undo());
+    assert_eq!(ed.draft.raw_terrain[10][10], 0);
+    assert!(ed.redo());
+    assert_eq!(ed.draft.raw_terrain[10][10], 2);
+
+    // Flood-fill the bottom earth band (row 0, col 0) from earth (1) to stone (2).
+    let filled = apply_editor_flood_fill(&mut ed, (0, 0));
+    assert!(filled > 50);
+    assert_eq!(ed.draft.raw_terrain[0][0], 2);
+    assert!(ed.undo());
+    assert_eq!(ed.draft.raw_terrain[0][0], 1);
 }
 
 #[test]
