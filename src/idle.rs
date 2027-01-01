@@ -70,9 +70,9 @@ impl Idle {
     /// `PolymorphicAI.HearSound` of one who is not alerted.
     pub fn hear(&mut self, sound: Vec2, feet: Vec2, facing: f32, seed: f32) {
         self.doubts = Some(match self.doubts.take() {
-            None => Doubts::of_enemy(sound, feet, seed),
+            None => crate::hearing::enemy_doubts(sound, feet, seed),
             Some(old) if old.turns() || !is_behind(sound, feet, facing) => old,
-            Some(_) => Doubts::turning(sound, feet, seed),
+            Some(_) => crate::hearing::turning_doubts(sound, feet, seed),
         });
     }
 

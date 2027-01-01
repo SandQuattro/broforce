@@ -118,7 +118,7 @@ fn standing(facing: f32) -> Mook {
 #[test]
 fn a_hunter_turns_to_a_sound_behind_it() {
     let turned = || Mind::Turns(Doubts::pausing(0.1));
-    let turning = || Mind::Turns(Doubts::turning(FEET + Vec2::X, FEET, 0.0));
+    let turning = || Mind::Turns(crate::hearing::turning_doubts(FEET + Vec2::X, FEET, 0.0));
     let (xenomorph, hugger) = (MookKind::AlienXenomorph, MookKind::AlienFaceHugger);
     for (i, (kind, mind, away, turns)) in [
         (xenomorph, Mind::Hunts(None), 80.0, true),
@@ -161,7 +161,7 @@ fn a_fall_cuts_its_deeds_short() {
         starts && doubts.step(0.02).is_none() && doubts.is_over()
     };
     let sound = FEET + Vec2::X * 80.0;
-    let wonders = || Mind::Wonders(Doubts::of_alien(sound, FEET, 0.0), None);
+    let wonders = || Mind::Wonders(crate::hearing::alien_doubts(sound, FEET, 0.0), None);
     let (xenomorph, melter) = (MookKind::AlienXenomorph, MookKind::AlienMelter);
     for (kind, fall_speed, is_deep) in [
         (xenomorph, 345.0, false),

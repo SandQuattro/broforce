@@ -69,7 +69,7 @@ pub struct Strung {
 
 /// A number from 0 to 1 that depends on `seed` alone.
 pub fn chance(seed: f32) -> f32 {
-    (seed.sin() * 43_758.547).rem_euclid(1.0)
+    platformer_core::parallax::hash_unit(seed)
 }
 
 pub fn cell_of(v: f32) -> i32 {
