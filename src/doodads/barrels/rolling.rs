@@ -104,10 +104,12 @@ pub fn update_rolling_barrels(
     time: Res<Time>,
     clock: EnemyClock,
     input: Option<Res<crate::input::PlayerInput>>,
+    coop_inputs: Option<Res<crate::coop::CoopInputs<crate::input::PlayerInput>>>,
     mut env: RollingBarrelEnv,
     mut z_seq: Local<u32>,
     player_q: Query<
         (
+            Option<&crate::coop::PlayerSlot>,
             &Player,
             &Transform,
             Option<&PlayerIntro>,
@@ -174,17 +176,28 @@ pub fn update_rolling_barrels(
     }
 
     // 1. Pushing (`TestVanDammeAnim.cs:8282`, `FallingBlock.Push`):
-    let mut pushed_this_frame = false;
+    // Check every alive grounded/ladder player slot (P1..P4) so co-op and
+    // online Clients can push and roll barrels, propane, boulders, and crates.
+    let mut pushed_slots = [false; crate::coop::MAX_LOCAL_PLAYERS];
     let mut rolls = std::mem::take(&mut env.grid.shoved);
-    if let Some(inp) = input.as_deref()
-        && inp.move_x.abs() > 0.1
-        && let Some((player, ptf, ..)) = player_q.iter().find(|(player, _, intro, life)| {
-            !intro.is_some_and(|i| i.pending)
-                && !life.is_some_and(|l| l.dead)
-                && (player.grounded || player.on_ladder)
-        })
-    {
-        let _ = player;
+    for (slot_opt, player, ptf, intro, life) in &player_q {
+        if intro.is_some_and(|i| i.pending)
+            || life.is_some_and(|l| l.dead)
+            || !(player.grounded || player.on_ladder)
+        {
+            continue;
+        }
+        let slot = slot_opt.copied().unwrap_or(crate::coop::PlayerSlot::P1).0;
+        let Some(inp) = (if slot == 0 {
+            input.as_deref()
+        } else {
+            coop_inputs.as_deref().map(|c| c.get(slot))
+        }) else {
+            continue;
+        };
+        if inp.move_x.abs() <= 0.1 {
+            continue;
+        }
         let push_dir: i32 = if inp.move_x > 0.0 { 1 } else { -1 };
         let feet = feet_of(ptf, SPRITE_OFFSET_Y);
         let probe_x = feet.x + push_dir as f32 * (crate::player::TERRAIN_HALF.x + 3.0);
@@ -198,17 +211,20 @@ pub fn update_rolling_barrels(
             if can_roll(&env.grid, &occupied, (col, row), push_dir)
                 && !heavy_blocks_cell(&mooks, dest_col, row as i32)
             {
-                pushed_this_frame = true;
-                if env.push_state.cell != Some((col, row)) {
-                    env.push_state.cell = Some((col, row));
-                    env.push_state.force = 0.0;
+                if (slot as usize) < pushed_slots.len() {
+                    pushed_slots[slot as usize] = true;
                 }
-                env.push_state.force += push_dir as f32 * dt;
-                if env.push_state.force.abs() >= 0.10 {
+                let (push_cell, push_force) = env.push_state.slot_mut(slot);
+                if *push_cell != Some((col, row)) {
+                    *push_cell = Some((col, row));
+                    *push_force = 0.0;
+                }
+                *push_force += push_dir as f32 * dt;
+                if push_force.abs() >= 0.10 {
                     rolls.push(((col, row), push_dir));
                     emit_tread(&mut env.treads, Walker::Hero, Move::Push, feet);
-                    env.push_state.force = 0.0;
-                    env.push_state.cell = None;
+                    *push_force = 0.0;
+                    *push_cell = None;
                 }
             }
         }
@@ -262,13 +278,16 @@ pub fn update_rolling_barrels(
             commands.entity(block).insert(boulder);
         }
     }
-    if !pushed_this_frame {
-        let decay = 0.3 * dt;
-        if env.push_state.force.abs() <= decay {
-            env.push_state.force = 0.0;
-            env.push_state.cell = None;
-        } else {
-            env.push_state.force -= env.push_state.force.signum() * decay;
+    for (slot_idx, &pushed) in pushed_slots.iter().enumerate() {
+        if !pushed {
+            let decay = 0.3 * dt;
+            let (push_cell, push_force) = env.push_state.slot_mut(slot_idx as u8);
+            if push_force.abs() <= decay {
+                *push_force = 0.0;
+                *push_cell = None;
+            } else {
+                *push_force -= push_force.signum() * decay;
+            }
         }
     }
 

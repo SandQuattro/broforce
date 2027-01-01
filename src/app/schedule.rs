@@ -25,7 +25,7 @@ use crate::boss_strikes::strike_bulks;
 use crate::bosses::{
     draw_brood_worms, press_elevator, press_elevator_buttons, run_elevators, run_giant_elevator,
     strike_alien_heart, strike_alien_turrets, strike_brood_worms, strike_dolf,
-    strike_giant_boss_worms, update_alien_heart, update_alien_turrets,
+    strike_giant_boss_worms, sync_sandworm_segments, update_alien_heart, update_alien_turrets,
     update_boss_airstrike_rockets, update_boss_tank, update_brood_worms, update_dolf,
     update_giant_boss_worms, update_giant_sandworms, update_mammoth_tank, update_pilotable_mechs,
     update_rail_boss, update_sandworm, update_walls_of_guns,
@@ -53,7 +53,9 @@ use crate::doors::run_doors;
 use crate::drips::drip_from_ceilings;
 use crate::editor::{update_custom_campaigns_menu, update_level_editor};
 use crate::eggs::update_eggs;
-use crate::enemies::{hit_missiles, update_rockets, update_vehicles_and_bosses};
+use crate::enemies::{
+    hit_missiles, sync_terrorcopter_visuals, update_rockets, update_vehicles_and_bosses,
+};
 use crate::enter_portal::draw_enter_portal;
 use crate::exit_portal::{
     blow_to_exit_portal, draw_exit_portal, draw_portals, dress_portals, enter_exit_portal,
@@ -109,8 +111,10 @@ use crate::mouth_pipes::{
 };
 use crate::net::{
     NetSession, net_apply_inputs, net_capture_combat_events, net_client_apply,
-    net_client_apply_world, net_host_broadcast, net_host_scene_sync, net_host_world_broadcast,
-    net_poll_and_dispatch, not_net_client, update_net_chat_hud, update_online_menu,
+    net_client_apply_dynamic_actors, net_client_apply_overlays, net_client_apply_pending_terrain,
+    net_client_apply_world, net_host_broadcast, net_host_broadcast_overlays, net_host_scene_sync,
+    net_host_world_broadcast, net_poll_and_dispatch, not_net_client, update_net_chat_hud,
+    update_online_menu,
 };
 use crate::parallax::{change_backdrops, light_clouds, update_parallax_layers};
 use crate::pigs::{fall_on_others, lay_backs, scare_pigs};
@@ -193,11 +197,23 @@ pub(super) fn register_update_systems(app: &mut App) {
             take_off,
             enter_credits,
             restart_level,
+            net_client_apply_pending_terrain,
             net_host_scene_sync,
             reveal,
-            (read_player_input, net_apply_inputs)
-                .chain()
-                .run_if(is_playing),
+            (read_player_input, net_apply_inputs).chain().run_if(
+                |s: Option<Res<crate::menu::GameScreen>>, net: Option<Res<NetSession>>| {
+                    let online = net.is_some_and(|n| n.is_online());
+                    s.is_some_and(|g| {
+                        *g == crate::menu::GameScreen::Playing
+                            || (online
+                                && matches!(
+                                    *g,
+                                    crate::menu::GameScreen::Paused
+                                        | crate::menu::GameScreen::HeroSelect
+                                ))
+                    })
+                },
+            ),
             (
                 (
                     handle_coop_drop_in,
@@ -579,15 +595,43 @@ pub(super) fn register_update_systems(app: &mut App) {
             (
                 net_host_broadcast,
                 net_host_world_broadcast,
+                net_host_broadcast_overlays,
                 net_capture_combat_events,
             )
                 .chain()
-                .run_if(is_playing),
+                .run_if(|s: Option<Res<crate::menu::GameScreen>>| {
+                    s.is_some_and(|g| {
+                        matches!(
+                            *g,
+                            crate::menu::GameScreen::Playing | crate::menu::GameScreen::Paused
+                        )
+                    })
+                }),
             (
-                (drive_hero_truck, update_intro).chain(),
-                net_client_apply,
-                net_client_apply_world,
-                apply_bro_switch,
+                handle_coop_drop_in,
+                (
+                    net_client_apply,
+                    apply_bro_switch,
+                    net_client_apply_world,
+                    net_client_apply_dynamic_actors,
+                    net_client_apply_overlays,
+                    (
+                        start_boss_cutscene,
+                        update_boss_cutscene,
+                        start_cutscene,
+                        update_cutscene.run_if(no_boss_card),
+                    )
+                        .chain(),
+                    sync_terrorcopter_visuals,
+                    update_mook_corpses,
+                    dress_tanks,
+                    sync_sandworm_segments,
+                    draw_brood_worms,
+                    dress_portals,
+                    draw_exit_portal,
+                    draw_portals,
+                )
+                    .chain(),
                 update_player_bubble,
                 update_checkpoint_flags,
                 dress_helicopters,
@@ -610,7 +654,14 @@ pub(super) fn register_update_systems(app: &mut App) {
                     .chain(),
             )
                 .chain()
-                .run_if(is_playing)
+                .run_if(|s: Option<Res<crate::menu::GameScreen>>| {
+                    s.is_some_and(|g| {
+                        matches!(
+                            *g,
+                            crate::menu::GameScreen::Playing | crate::menu::GameScreen::Paused
+                        )
+                    })
+                })
                 .run_if(|net: Option<Res<NetSession>>| net.is_some_and(|n| n.is_client())),
             (
                 fly,

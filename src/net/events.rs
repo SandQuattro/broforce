@@ -14,16 +14,35 @@ pub const PROJ_KIND_ROCKET: u8 = 1;
 pub const PROJ_KIND_GRENADE: u8 = 2;
 pub const PROJ_KIND_ENEMY_BULLET: u8 = 3;
 
-/// Compact replicated projectile state (`Bullet`, `Grenade`, `EnemyBullet`).
+/// Exact texture source for a replicated projectile so every single bro (`0..48`)
+/// renders its authentic weapon/special sprite sheet and animation frame on Clients.
+pub const PROJ_TEX_DOODAD_BULLET: u8 = 0;
+pub const PROJ_TEX_PLAYER_PROJ: u8 = 1;
+pub const PROJ_TEX_PLAYER_SPECIAL: u8 = 2;
+pub const PROJ_TEX_PLAYER_ALT_SPECIAL: u8 = 3;
+pub const PROJ_TEX_PLAYER_GRENADE: u8 = 4;
+pub const PROJ_TEX_ENEMY_ROCKET: u8 = 5;
+pub const PROJ_TEX_EVIL_GRENADE: u8 = 6;
+
+/// Compact replicated projectile state (`Bullet`, `Grenade`, `EnemyBullet`, `EnemyRocket`, `EnemyBomb`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectileSnapshot {
     pub kind: u8,
+    /// Player slot (`0..=3`) owning the texture sheet, or `-1` for enemy/shared doodad textures.
+    pub owner_slot: i8,
+    /// Texture selector (`PROJ_TEX_*`).
+    pub tex_kind: u8,
     pub pos: Vec2,
     /// Rotation angle in milliradians (`angle * 1000`).
     pub rot_mrad: i16,
     pub flip_x: bool,
     pub size_x: u8,
     pub size_y: u8,
+    /// Exact sprite-sheet cell `(col, row, w, h)` (`0x0` means full texture).
+    pub frame_col: u8,
+    pub frame_row: u8,
+    pub frame_w: u8,
+    pub frame_h: u8,
     pub color_rgb: [u8; 3],
 }
 
@@ -31,10 +50,16 @@ impl ProjectileSnapshot {
     pub fn encode(&self, w: &mut WireWriter) {
         let kind_flags = (self.kind & 0x7F) | (u8::from(self.flip_x) << 7);
         w.write_u8(kind_flags);
+        w.write_i8(self.owner_slot);
+        w.write_u8(self.tex_kind);
         w.write_vec2(self.pos);
         w.write_i16(self.rot_mrad);
         w.write_u8(self.size_x);
         w.write_u8(self.size_y);
+        w.write_u8(self.frame_col);
+        w.write_u8(self.frame_row);
+        w.write_u8(self.frame_w);
+        w.write_u8(self.frame_h);
         w.write_u8(self.color_rgb[0]);
         w.write_u8(self.color_rgb[1]);
         w.write_u8(self.color_rgb[2]);
@@ -42,20 +67,32 @@ impl ProjectileSnapshot {
 
     pub fn decode(r: &mut WireReader<'_>) -> Option<Self> {
         let kind_flags = r.read_u8()?;
+        let owner_slot = r.read_i8()?;
+        let tex_kind = r.read_u8()?;
         let pos = r.read_vec2()?;
         let rot_mrad = r.read_i16()?;
         let size_x = r.read_u8()?;
         let size_y = r.read_u8()?;
+        let frame_col = r.read_u8()?;
+        let frame_row = r.read_u8()?;
+        let frame_w = r.read_u8()?;
+        let frame_h = r.read_u8()?;
         let cr = r.read_u8()?;
         let cg = r.read_u8()?;
         let cb = r.read_u8()?;
         Some(Self {
             kind: kind_flags & 0x7F,
+            owner_slot,
+            tex_kind,
             pos,
             rot_mrad,
             flip_x: (kind_flags & 0x80) != 0,
             size_x,
             size_y,
+            frame_col,
+            frame_row,
+            frame_w,
+            frame_h,
             color_rgb: [cr, cg, cb],
         })
     }
@@ -364,6 +401,45 @@ pub enum NetVfxEvent {
         pos: Vec2,
         count: u8,
     },
+    LaserBeam {
+        start: Vec2,
+        end: Vec2,
+        width: f32,
+        color_rgb: [u8; 3],
+    },
+    NoisyBeamSegment {
+        pos: Vec2,
+        frame_time: f32,
+    },
+    NoisyMuzzleKick {
+        pos: Vec2,
+        facing: i8,
+    },
+    ExplosionRangePop {
+        pos: Vec2,
+        radius: f32,
+    },
+    FreezeSpreadPuff {
+        pos: Vec2,
+    },
+    TearGas {
+        pos: Vec2,
+        in_front: bool,
+    },
+    TazerSpark {
+        pos: Vec2,
+    },
+    PinkPlumes {
+        pos: Vec2,
+    },
+    Plumes {
+        pos: Vec2,
+        count: u8,
+        speed: f32,
+    },
+    SlimeTrail {
+        pos: Vec2,
+    },
 }
 
 impl NetVfxEvent {
@@ -496,6 +572,38 @@ impl NetVfxEvent {
                 bloody,
             },
             VfxEvent::EvilSpunk { pos, count } => Self::EvilSpunk { pos, count },
+            VfxEvent::LaserBeam {
+                start,
+                end,
+                width,
+                color,
+            } => {
+                let s = color.to_srgba();
+                Self::LaserBeam {
+                    start,
+                    end,
+                    width,
+                    color_rgb: [
+                        (s.red.clamp(0.0, 1.0) * 255.0).round() as u8,
+                        (s.green.clamp(0.0, 1.0) * 255.0).round() as u8,
+                        (s.blue.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    ],
+                }
+            }
+            VfxEvent::NoisyBeamSegment { pos, frame_time } => {
+                Self::NoisyBeamSegment { pos, frame_time }
+            }
+            VfxEvent::NoisyMuzzleKick { pos, facing } => Self::NoisyMuzzleKick {
+                pos,
+                facing: if facing < 0.0 { -1 } else { 1 },
+            },
+            VfxEvent::ExplosionRangePop { pos, radius } => Self::ExplosionRangePop { pos, radius },
+            VfxEvent::FreezeSpreadPuff { pos } => Self::FreezeSpreadPuff { pos },
+            VfxEvent::TearGas { pos, in_front } => Self::TearGas { pos, in_front },
+            VfxEvent::TazerSpark { pos } => Self::TazerSpark { pos },
+            VfxEvent::PinkPlumes { pos } => Self::PinkPlumes { pos },
+            VfxEvent::Plumes { pos, count, speed } => Self::Plumes { pos, count, speed },
+            VfxEvent::SlimeTrail { pos } => Self::SlimeTrail { pos },
             _ => return None,
         })
     }
@@ -631,6 +739,35 @@ impl NetVfxEvent {
                 bloody,
             },
             Self::EvilSpunk { pos, count } => VfxEvent::EvilSpunk { pos, count },
+            Self::LaserBeam {
+                start,
+                end,
+                width,
+                color_rgb,
+            } => VfxEvent::LaserBeam {
+                start,
+                end,
+                width,
+                color: Color::srgb(
+                    color_rgb[0] as f32 / 255.0,
+                    color_rgb[1] as f32 / 255.0,
+                    color_rgb[2] as f32 / 255.0,
+                ),
+            },
+            Self::NoisyBeamSegment { pos, frame_time } => {
+                VfxEvent::NoisyBeamSegment { pos, frame_time }
+            }
+            Self::NoisyMuzzleKick { pos, facing } => VfxEvent::NoisyMuzzleKick {
+                pos,
+                facing: if facing < 0 { -1.0 } else { 1.0 },
+            },
+            Self::ExplosionRangePop { pos, radius } => VfxEvent::ExplosionRangePop { pos, radius },
+            Self::FreezeSpreadPuff { pos } => VfxEvent::FreezeSpreadPuff { pos },
+            Self::TearGas { pos, in_front } => VfxEvent::TearGas { pos, in_front },
+            Self::TazerSpark { pos } => VfxEvent::TazerSpark { pos },
+            Self::PinkPlumes { pos } => VfxEvent::PinkPlumes { pos },
+            Self::Plumes { pos, count, speed } => VfxEvent::Plumes { pos, count, speed },
+            Self::SlimeTrail { pos } => VfxEvent::SlimeTrail { pos },
         }
     }
 
@@ -868,6 +1005,62 @@ impl NetVfxEvent {
                 w.write_vec2(pos);
                 w.write_u8(count);
             }
+            Self::LaserBeam {
+                start,
+                end,
+                width,
+                color_rgb,
+            } => {
+                w.write_u8(40);
+                w.write_vec2(start);
+                w.write_vec2(end);
+                w.write_f32(width);
+                w.write_u8(color_rgb[0]);
+                w.write_u8(color_rgb[1]);
+                w.write_u8(color_rgb[2]);
+            }
+            Self::NoisyBeamSegment { pos, frame_time } => {
+                w.write_u8(41);
+                w.write_vec2(pos);
+                w.write_f32(frame_time);
+            }
+            Self::NoisyMuzzleKick { pos, facing } => {
+                w.write_u8(42);
+                w.write_vec2(pos);
+                w.write_i8(facing);
+            }
+            Self::ExplosionRangePop { pos, radius } => {
+                w.write_u8(43);
+                w.write_vec2(pos);
+                w.write_f32(radius);
+            }
+            Self::FreezeSpreadPuff { pos } => {
+                w.write_u8(44);
+                w.write_vec2(pos);
+            }
+            Self::TearGas { pos, in_front } => {
+                w.write_u8(45);
+                w.write_vec2(pos);
+                w.write_bool(in_front);
+            }
+            Self::TazerSpark { pos } => {
+                w.write_u8(46);
+                w.write_vec2(pos);
+            }
+            Self::PinkPlumes { pos } => {
+                w.write_u8(47);
+                w.write_vec2(pos);
+            }
+            Self::Plumes { pos, count, speed } => {
+                w.write_u8(48);
+                w.write_vec2(pos);
+                w.write_u8(count);
+                w.write_f32(speed);
+            }
+            Self::SlimeTrail { pos } => {
+                w.write_u8(49);
+                w.write_vec2(pos);
+            }
         }
     }
 
@@ -1036,6 +1229,45 @@ impl NetVfxEvent {
             39 => Self::EvilSpunk {
                 pos: r.read_vec2()?,
                 count: r.read_u8()?,
+            },
+            40 => Self::LaserBeam {
+                start: r.read_vec2()?,
+                end: r.read_vec2()?,
+                width: r.read_f32()?,
+                color_rgb: [r.read_u8()?, r.read_u8()?, r.read_u8()?],
+            },
+            41 => Self::NoisyBeamSegment {
+                pos: r.read_vec2()?,
+                frame_time: r.read_f32()?,
+            },
+            42 => Self::NoisyMuzzleKick {
+                pos: r.read_vec2()?,
+                facing: r.read_i8()?,
+            },
+            43 => Self::ExplosionRangePop {
+                pos: r.read_vec2()?,
+                radius: r.read_f32()?,
+            },
+            44 => Self::FreezeSpreadPuff {
+                pos: r.read_vec2()?,
+            },
+            45 => Self::TearGas {
+                pos: r.read_vec2()?,
+                in_front: r.read_bool()?,
+            },
+            46 => Self::TazerSpark {
+                pos: r.read_vec2()?,
+            },
+            47 => Self::PinkPlumes {
+                pos: r.read_vec2()?,
+            },
+            48 => Self::Plumes {
+                pos: r.read_vec2()?,
+                count: r.read_u8()?,
+                speed: r.read_f32()?,
+            },
+            49 => Self::SlimeTrail {
+                pos: r.read_vec2()?,
             },
             _ => return None,
         })

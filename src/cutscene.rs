@@ -303,6 +303,7 @@ pub fn update_cutscene(
     mut state: ResMut<CutsceneState>,
     input: Option<Res<PlayerInput>>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
+    net: Option<Res<crate::net::NetSession>>,
     asset_server: Option<Res<AssetServer>>,
     bank: Option<Res<crate::audio::SoundBank>>,
     overlays: Query<Entity, With<CutsceneOverlay>>,
@@ -311,6 +312,7 @@ pub fn update_cutscene(
     if !state.active {
         return;
     }
+    let is_client = net.as_deref().is_some_and(|n| n.is_client());
     state.timer += time.delta_secs().clamp(0.0, 0.05);
     let t = state.timer;
 
@@ -331,9 +333,11 @@ pub fn update_cutscene(
     }
 
     // Allow player skip after a short 0.45 s lock so accidental taps never eat it.
-    let skipped = t >= CUTSCENE_SKIP_LOCK && skip_pressed(input.as_deref(), keys.as_deref());
+    // Online Clients stay strictly synchronized to Host's `CutsceneSync`.
+    let skipped =
+        !is_client && t >= CUTSCENE_SKIP_LOCK && skip_pressed(input.as_deref(), keys.as_deref());
 
-    if t >= CUTSCENE_TIME || skipped {
+    if (!is_client && t >= CUTSCENE_TIME) || skipped {
         state.active = false;
         state.timer = 0.0;
         state.bark_played = false;

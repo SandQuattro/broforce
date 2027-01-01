@@ -64,6 +64,10 @@ pub struct Cage {
 }
 
 impl Cage {
+    pub fn cell(&self) -> Option<(i32, i32)> {
+        self.cell
+    }
+
     fn new(cell: Option<(i32, i32)>) -> Self {
         Self {
             broken: false,
@@ -191,19 +195,16 @@ pub fn spawn_parachuted_cage(
     sprites: &DoodadSprites,
     terrain: &L1TerrainSprites,
     corner: Vec2,
-) {
-    let Some(bars) = &terrain.cage_broken else {
-        return;
-    };
+) -> Option<Entity> {
+    let bars = terrain.cage_broken.as_ref()?;
     let pos = corner + Vec2::new(8.0, -8.0) - bars.center;
-    let Some(cage) = spawn_cage(commands, sprites, terrain, pos, Cage::new(None)) else {
-        return;
-    };
+    let cage = spawn_cage(commands, sprites, terrain, pos, Cage::new(None))?;
     let at = Transform::from_translation(CANOPY.extend(-0.002));
     let canopy = commands
         .spawn((canopy_sprite(sprites), at, CageCanopy))
         .id();
     commands.entity(cage).add_child(canopy);
+    Some(cage)
 }
 
 /// `AirdropTriggerDoodad` / `TriggerManager.CreateScriptedBlock` (`GroundType.AmmoCrate`,

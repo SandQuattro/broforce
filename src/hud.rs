@@ -449,9 +449,6 @@ pub fn update_hud_avatar(
         else {
             continue;
         };
-        if life.is_some_and(|l| l.dead) {
-            continue;
-        }
         let slot_hud = if slot.0 == 0 {
             &*hud
         } else {
@@ -460,6 +457,12 @@ pub fn update_hud_avatar(
                 .and_then(|a| a.hud(slot.0))
                 .unwrap_or(&*hud)
         };
+        if life.is_some_and(|l| l.dead) {
+            if sprite.image != slot_hud.dead_avatar {
+                sprite.image = slot_hud.dead_avatar.clone();
+            }
+            continue;
+        }
         let alt_active = buffs.as_deref().is_some_and(|p1| {
             let b = crate::player::CoopBuffs::get(slot.0, p1, coop_buffs.as_deref());
             b.metal_timer > 0.0 || b.rampage_timer > 0.0

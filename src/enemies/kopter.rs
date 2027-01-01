@@ -19,6 +19,88 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::*;
 
+impl Terrorcopter {
+    /// Packs `dead` and facing sign into 1 byte for `ActorSnapshot::extra`.
+    pub fn net_pack_state(&self) -> u8 {
+        u8::from(self.dead) | (u8::from(self.facing < 0.0) << 1)
+    }
+
+    /// Applies Host-replicated `dead` and `facing` flags on a remote Client.
+    pub fn net_apply_state(&mut self, extra: u8) {
+        self.dead = (extra & 1) != 0;
+        self.facing = if (extra & 2) != 0 { -1.0 } else { 1.0 };
+    }
+}
+
+/// Pure visual rotor/wreck synchronization for `Terrorcopter` on remote Clients
+/// (rotors spin while alive, flip with facing, and hide + show wreck frame on death).
+#[allow(clippy::type_complexity)]
+pub fn sync_terrorcopter_visuals(
+    time: Res<Time>,
+    mut kopters: Query<
+        (&mut Terrorcopter, &mut Sprite),
+        (
+            Without<TerrorcopterMainRotor>,
+            Without<TerrorcopterTailRotor>,
+        ),
+    >,
+    mut main_rotors: Query<
+        (&ChildOf, &mut Sprite, &mut Visibility),
+        (
+            With<TerrorcopterMainRotor>,
+            Without<Terrorcopter>,
+            Without<TerrorcopterTailRotor>,
+        ),
+    >,
+    mut tail_rotors: Query<
+        (&ChildOf, &mut Transform, &mut Visibility),
+        (
+            With<TerrorcopterTailRotor>,
+            Without<Terrorcopter>,
+            Without<TerrorcopterMainRotor>,
+        ),
+    >,
+) {
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    for (mut boss, mut sp) in &mut kopters {
+        boss.rotor_time += dt;
+        if boss.dead {
+            sp.rect = Some(Rect::new(9.0 * 80.0, 0.0, 10.0 * 80.0, 64.0));
+        } else {
+            sp.flip_x = boss.facing > 0.0;
+        }
+    }
+    for (parent, mut rsp, mut vis) in &mut main_rotors {
+        let Ok((boss, _)) = kopters.get(parent.0) else {
+            continue;
+        };
+        if boss.dead {
+            *vis = Visibility::Hidden;
+        } else {
+            *vis = Visibility::Inherited;
+            let rframe = ((boss.rotor_time / 0.02) as usize) % 4;
+            rsp.rect = Some(Rect::new(
+                rframe as f32 * 96.0,
+                0.0,
+                (rframe + 1) as f32 * 96.0,
+                16.0,
+            ));
+        }
+    }
+    for (parent, mut ttf, mut vis) in &mut tail_rotors {
+        let Ok((boss, _)) = kopters.get(parent.0) else {
+            continue;
+        };
+        if boss.dead {
+            *vis = Visibility::Hidden;
+        } else {
+            *vis = Visibility::Inherited;
+            ttf.rotate_z(3000.0_f32.to_radians() * dt);
+            ttf.translation.x = if boss.facing < 0.0 { 34.0 } else { -34.0 };
+        }
+    }
+}
+
 /// Shots at `MookTruck`s, and the `Terrorcopter` (`Mookopter`) boss AI/weapons/death
 /// sequence, top-of-screen boss HP bar, and falling `EnemyBomb` projectiles.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -145,7 +227,12 @@ pub fn update_vehicles_and_bosses(
         })
         .map(|(tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
         .collect();
-    let hero_feet = hero_positions.first().copied();
+    let nearest_hero = |pos: Vec2| -> Option<Vec2> {
+        hero_positions
+            .iter()
+            .copied()
+            .min_by(|a, b| a.distance_squared(pos).total_cmp(&b.distance_squared(pos)))
+    };
     let mut rotor_kill_positions: Vec<Vec2> = Vec::new();
 
     // 1) Bullets & explosions vs `MookTruck` and `Terrorcopter`.
@@ -201,8 +288,12 @@ pub fn update_vehicles_and_bosses(
         boss.rotor_time += dt;
         let pos = tf.translation.truncate();
 
-        // Spawn top-of-screen Boss HP bar once alerted or within view.
-        if !boss.alerted && hero_feet.is_some_and(|hf| (hf.x - pos.x).abs() <= 260.0) {
+        // Spawn top-of-screen Boss HP bar once alerted by ANY living hero within view.
+        if !boss.alerted
+            && hero_positions
+                .iter()
+                .any(|hf| (hf.x - pos.x).abs() <= 260.0)
+        {
             boss.alerted = true;
         }
         if boss.alerted && !boss.hp_bar_spawned && !boss.dead {
@@ -398,7 +489,8 @@ pub fn update_vehicles_and_bosses(
             }
             KopterPhase::StrafingLeft => {
                 boss.facing = 1.0;
-                let aim_y = hero_feet
+                let target_hero = nearest_hero(pos);
+                let aim_y = target_hero
                     .map(|hf| (hf.y + 26.0).clamp(low_y, high_y))
                     .unwrap_or(low_y);
                 boss.target = Vec2::new(min_x, aim_y);
@@ -410,7 +502,7 @@ pub fn update_vehicles_and_bosses(
                         &mut commands,
                         io.sprites.as_deref(),
                         pos,
-                        hero_feet,
+                        target_hero,
                         1.0,
                         &mut io.sfx,
                         &mut io.vfx,
@@ -445,7 +537,8 @@ pub fn update_vehicles_and_bosses(
             }
             KopterPhase::StrafingRight => {
                 boss.facing = -1.0;
-                let aim_y = hero_feet
+                let target_hero = nearest_hero(pos);
+                let aim_y = target_hero
                     .map(|hf| (hf.y + 26.0).clamp(low_y, high_y))
                     .unwrap_or(low_y);
                 boss.target = Vec2::new(max_x, aim_y);
@@ -457,7 +550,7 @@ pub fn update_vehicles_and_bosses(
                         &mut commands,
                         io.sprites.as_deref(),
                         pos,
-                        hero_feet,
+                        target_hero,
                         -1.0,
                         &mut io.sfx,
                         &mut io.vfx,
@@ -494,7 +587,7 @@ pub fn update_vehicles_and_bosses(
         tf.translation.y = next.y;
         let tx = ((next.x + TILE * 0.5) / TILE).floor() as i32;
         let ty = ((next.y + TILE * 0.5) / TILE).floor() as i32;
-        let hit_hero = hero_feet.is_some_and(|hf| hf.distance(next) <= 14.0);
+        let hit_hero = hero_positions.iter().any(|hf| hf.distance(next) <= 14.0);
         if bomb.life <= 0.0 || io.grid.is_solid(tx, ty) || hit_hero || next.y < -32.0 {
             commands.entity(be).try_despawn();
             io.booms.write(Explosion {

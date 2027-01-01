@@ -467,6 +467,10 @@ impl Sprint {
         (self.delayed || (self.active && self.tap_window == [0.0; 2])) && self.start(false)
     }
 
+    pub(crate) fn is_exhausted(&self) -> bool {
+        self.exhausted > 0.0
+    }
+
     /// Breath of the bro. Returns `true` when he loses a drop of sweat.
     pub(super) fn tire(&mut self, grounded: bool, tireless: bool, t: f32) -> bool {
         if self.exhausted > 0.0 {

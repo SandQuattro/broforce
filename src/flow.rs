@@ -311,6 +311,7 @@ pub fn restart_level(
     mut commands: Commands,
     mut assets: RestartAssets,
     mut state: RestartState,
+    mut net: Option<ResMut<crate::net::NetSession>>,
     mut cam_q: Query<(Entity, &mut Transform), With<ParallaxCamera>>,
     stage: Stage,
 ) {
@@ -414,7 +415,13 @@ pub fn restart_level(
     };
     let again = died && level.triggers == assets.level.triggers;
     // `Map.ClearSuperCheckpointStatus`, and a new count of failures.
-    if !died {
+    if let Some(ns) = net.as_deref_mut().filter(|n| n.is_client()) {
+        // Authoritative super-checkpoint comes from Host's `SceneStart`.
+        state.restart_point.0 = ns.pending_restart_point.map(|(c, r)| (c as i32, r as i32));
+        if state.restart_point.0.is_none() {
+            *state.fails = LevelFails::default();
+        }
+    } else if !died {
         state.restart_point.0 = None;
         *state.fails = LevelFails::default();
     }
@@ -443,11 +450,44 @@ pub fn restart_level(
         .as_deref()
         .map_or_else(crate::save::GameMode::default, |s| s.mode);
     let in_campaign = state.journey.as_deref().is_some_and(|j| j.is_on);
-    *assets.grid = match state.progress.as_deref() {
-        Some(progress) => {
-            TerrainGrid::load_for_campaign(&assets.level, progress, mode, in_campaign)
+    let level_seed = if let Some(ns) = net.as_deref_mut() {
+        if ns.is_client() {
+            ns.client_mooks.clear();
+            ns.client_mooks_cleared_gen = 0;
+            ns.client_actors_bound_gen = 0;
+            ns.client_dynamic_bound_gen = 0;
+            ns.pending_level_seed
+                .unwrap_or_else(crate::terrain::generate_level_seed)
+        } else {
+            let s = crate::terrain::generate_level_seed();
+            ns.current_level_seed = s;
+            ns.current_restart_point = state
+                .restart_point
+                .0
+                .map(|(c, r)| (c.max(0) as u16, r.max(0) as u16));
+            ns.next_net_id = 1;
+            ns.host_mook_ids.clear();
+            ns.host_actor_ids.clear();
+            ns.host_despawned_actor_ids.clear();
+            ns.rolled_shadow.clear();
+            ns.host_actors_bound_gen = 0;
+            if ns.is_host() {
+                ns.host_needs_initial_rle = true;
+            }
+            s
         }
-        None => TerrainGrid::load(&assets.level),
+    } else {
+        crate::terrain::generate_level_seed()
+    };
+    *assets.grid = match state.progress.as_deref() {
+        Some(progress) => TerrainGrid::load_for_campaign_with_seed(
+            &assets.level,
+            progress,
+            mode,
+            in_campaign,
+            level_seed,
+        ),
+        None => TerrainGrid::load_with_seed(&assets.level, level_seed),
     };
     *assets.terrain_hp = TerrainHealth::from_grid(&assets.grid);
     if !again {

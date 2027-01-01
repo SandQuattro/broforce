@@ -193,6 +193,58 @@ pub struct BroodWorm {
     parts: Vec<Entity>,
 }
 
+impl BroodWorm {
+    /// Packs BroodWorm pose/damage state for remote Client `draw_brood_worms`.
+    pub(crate) fn net_pack_state(&self) -> (u8, i8) {
+        let clip_bits = match self.clip {
+            Clip::Idle => 0,
+            Clip::Bite => 1,
+            Clip::Spit => 2,
+            Clip::Dead => 3,
+            Clip::Swallow => 4,
+        };
+        let extra = (clip_bits & 0x07)
+            | (u8::from(self.is_headless) << 3)
+            | (u8::from(self.pain > 0.0) << 4)
+            | (u8::from(self.is_awake) << 5);
+        // Pack `ruptured (0..55)` + aim angle quantization (`-60..+60` via `rot_mrad`).
+        let ruptured = self.ruptured.min(120) as i8;
+        (extra, ruptured)
+    }
+
+    pub(crate) fn net_rot_mrad(&self) -> i16 {
+        (self.angle.to_radians() * 1000.0)
+            .round()
+            .clamp(-3142.0, 3142.0) as i16
+    }
+
+    pub(crate) fn net_apply_state(
+        &mut self,
+        pos: Vec2,
+        rot_mrad: i16,
+        extra: u8,
+        ladder_px: i8,
+        dt: f32,
+    ) {
+        self.x = pos.x;
+        self.y = pos.y;
+        self.angle = (rot_mrad as f32 / 1000.0).to_degrees();
+        self.phase += dt * self.sway_speed.max(2.0);
+        self.clip_time += dt;
+        self.clip = match extra & 0x07 {
+            1 => Clip::Bite,
+            2 => Clip::Spit,
+            3 => Clip::Dead,
+            4 => Clip::Swallow,
+            _ => Clip::Idle,
+        };
+        self.is_headless = (extra & 0x08) != 0;
+        self.pain = if (extra & 0x10) != 0 { 0.1 } else { 0.0 };
+        self.is_awake = (extra & 0x20) != 0;
+        self.ruptured = ladder_px.max(0) as usize;
+    }
+}
+
 #[derive(Component)]
 pub struct BroodWormPart;
 

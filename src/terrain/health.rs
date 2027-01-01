@@ -119,7 +119,7 @@ pub(super) fn collapsed_back_raw(raw: u8, is_city: bool, is_hell: bool) -> u8 {
     }
 }
 
-pub(super) fn promote_collapsed_background(grid: &mut TerrainGrid, x: usize, y: usize, raw: u8) {
+pub(crate) fn promote_collapsed_background(grid: &mut TerrainGrid, x: usize, y: usize, raw: u8) {
     let back = collapsed_back_raw(raw, grid.is_city, grid.is_hell);
     let wall = grid.back[y][x];
     // `Map.PlaceGround` puts these before the wall behind them.

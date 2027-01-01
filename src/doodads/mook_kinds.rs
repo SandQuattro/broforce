@@ -93,6 +93,85 @@ pub enum MookKind {
 }
 
 impl MookKind {
+    /// Stable wire tag for online multiplayer replication (`EnemySnapshot`).
+    pub fn to_u8(self) -> u8 {
+        match self {
+            Self::Regular => 0,
+            Self::Suicide => 1,
+            Self::SuicideBig => 2,
+            Self::RiotShield => 3,
+            Self::BigGuy => 4,
+            Self::Scout => 5,
+            Self::Dog => 6,
+            Self::MegaDog => 7,
+            Self::Grenadier => 8,
+            Self::Bazooka => 9,
+            Self::Jetpack => 10,
+            Self::JetpackBazooka => 11,
+            Self::Snake => 12,
+            Self::Agent => 13,
+            Self::Skinless => 14,
+            Self::Undead => 15,
+            Self::HellDog => 16,
+            Self::UndeadBomber => 17,
+            Self::Warlock => 18,
+            Self::HellBoomer => 19,
+            Self::SoulCatcher => 20,
+            Self::HellBigGuy => 21,
+            Self::LostSoul => 22,
+            Self::AlienFaceHugger => 23,
+            Self::AlienXenomorph => 24,
+            Self::AlienBrute => 25,
+            Self::AlienMelter => 26,
+            Self::AlienMosquito => 27,
+            Self::Pig => 28,
+            Self::Villager(look) => {
+                // Pack person (0..63) + armed bit into 128..=255.
+                128u8 | ((look.person.min(63) as u8) << 1) | u8::from(look.armed)
+            }
+        }
+    }
+
+    /// Decodes a wire tag produced by [`Self::to_u8`].
+    pub fn from_u8(tag: u8) -> Self {
+        if (tag & 128) != 0 {
+            let person = ((tag & 0x7E) >> 1) as usize;
+            let armed = (tag & 1) != 0;
+            return Self::Villager(crate::villagers::Look { person, armed });
+        }
+        match tag {
+            1 => Self::Suicide,
+            2 => Self::SuicideBig,
+            3 => Self::RiotShield,
+            4 => Self::BigGuy,
+            5 => Self::Scout,
+            6 => Self::Dog,
+            7 => Self::MegaDog,
+            8 => Self::Grenadier,
+            9 => Self::Bazooka,
+            10 => Self::Jetpack,
+            11 => Self::JetpackBazooka,
+            12 => Self::Snake,
+            13 => Self::Agent,
+            14 => Self::Skinless,
+            15 => Self::Undead,
+            16 => Self::HellDog,
+            17 => Self::UndeadBomber,
+            18 => Self::Warlock,
+            19 => Self::HellBoomer,
+            20 => Self::SoulCatcher,
+            21 => Self::HellBigGuy,
+            22 => Self::LostSoul,
+            23 => Self::AlienFaceHugger,
+            24 => Self::AlienXenomorph,
+            25 => Self::AlienBrute,
+            26 => Self::AlienMelter,
+            27 => Self::AlienMosquito,
+            28 => Self::Pig,
+            _ => Self::Regular,
+        }
+    }
+
     pub fn is_alien(self) -> bool {
         matches!(
             self,
@@ -288,7 +367,7 @@ impl MookKind {
 
     /// Cell width of the gun sheet and the shift of the sprite towards the
     /// facing side (`SpriteSM` of `gunSprite`).
-    pub(super) fn gun_dims(self) -> (f32, f32) {
+    pub(crate) fn gun_dims(self) -> (f32, f32) {
         match self {
             Self::BigGuy | Self::HellBigGuy => (36.0, 4.0),
             _ => (32.0, 0.0),

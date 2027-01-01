@@ -206,6 +206,7 @@ pub fn update_versus_score_screen(
     mut screen: ResMut<GameScreen>,
     mut versus: ResMut<VersusState>,
     mut fail: ResMut<MissionFail>,
+    mut net: Option<ResMut<crate::net::NetSession>>,
     mut roster: Option<ResMut<CoopRoster>>,
     assets: Option<Res<MenuAssets>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
@@ -229,17 +230,23 @@ pub fn update_versus_score_screen(
         versus.score_spawned = true;
     }
 
-    if versus.round_timer < SCORE_SKIP_DELAY {
-        return;
-    }
-
-    if keys.just_pressed(KeyCode::Escape) {
+    let is_client = net.as_deref().is_some_and(|n| n.is_client());
+    if keys.just_pressed(KeyCode::Escape) && (is_client || versus.round_timer >= SCORE_SKIP_DELAY) {
         for e in &overlays {
             commands.entity(e).try_despawn();
+        }
+        if let Some(n) = net.as_deref_mut()
+            && n.is_online()
+        {
+            n.stop();
         }
         versus.stop();
         emit_sfx(&mut sfx, Sfx::TargetBeep);
         *screen = GameScreen::MainMenu;
+        return;
+    }
+
+    if is_client || versus.round_timer < SCORE_SKIP_DELAY {
         return;
     }
 

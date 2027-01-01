@@ -193,6 +193,7 @@ pub fn handle_coop_drop_in(
         ResMut<CoopArt>,
         Option<ResMut<CoopBuffs>>,
     ),
+    net: Option<Res<crate::net::NetSession>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     players: Query<
@@ -216,25 +217,28 @@ pub fn handle_coop_drop_in(
         return;
     };
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+    let is_online = net.as_deref().is_some_and(|n| n.is_online());
 
-    // 1. Clean up disconnected gamepads.
-    let live_pads: Vec<Entity> = gamepads.iter().map(|(e, _)| e).collect();
+    // 1. Clean up disconnected gamepads (offline only).
     let mut dropped_slots: Vec<u8> = Vec::new();
-    for slot in 1..MAX_LOCAL_PLAYERS {
-        if let Some(InputDevice::Gamepad(pad)) = input_slots.device_for(slot)
-            && !live_pads.contains(&pad)
-        {
-            input_slots.remove_gamepad(pad);
-            dropped_slots.push(slot as u8);
+    if !is_online {
+        let live_pads: Vec<Entity> = gamepads.iter().map(|(e, _)| e).collect();
+        for slot in 1..MAX_LOCAL_PLAYERS {
+            if let Some(InputDevice::Gamepad(pad)) = input_slots.device_for(slot)
+                && !live_pads.contains(&pad)
+            {
+                input_slots.remove_gamepad(pad);
+                dropped_slots.push(slot as u8);
+            }
         }
-    }
 
-    // 2. Explicit drop-out (`Shift + F2/F3/F4`).
-    if shift {
-        for (key, slot) in [(KeyCode::F2, 1u8), (KeyCode::F3, 2u8), (KeyCode::F4, 3u8)] {
-            if keys.just_pressed(key) && roster.is_joined(slot) {
-                input_slots.leave_slot(slot as usize);
-                dropped_slots.push(slot);
+        // 2. Explicit drop-out (`Shift + F2/F3/F4`).
+        if shift {
+            for (key, slot) in [(KeyCode::F2, 1u8), (KeyCode::F3, 2u8), (KeyCode::F4, 3u8)] {
+                if keys.just_pressed(key) && roster.is_joined(slot) {
+                    input_slots.leave_slot(slot as usize);
+                    dropped_slots.push(slot);
+                }
             }
         }
     }
@@ -261,9 +265,10 @@ pub fn handle_coop_drop_in(
         }
     }
 
-    // 3. Drop-in triggers.
+    // 3. Drop-in triggers (local drop-in disabled during online sessions so
+    // keyboard/gamepad slots cannot collide with network peer slots).
     let mut newly_joined: Vec<u8> = Vec::new();
-    if !shift {
+    if !shift && !is_online {
         // P2 split-keyboard drop-in (`F2` or original P2 Fire `T`).
         let p2_kb_trigger = keys.just_pressed(KeyCode::F2)
             || (keys.just_pressed(KeyCode::KeyT) && input_slots.slot_for_keyboard(1).is_none());
@@ -284,18 +289,20 @@ pub fn handle_coop_drop_in(
         }
     }
     // Unassigned gamepad drop-in (`Start`, `South`, or `West`).
-    for (pad_entity, pad) in &gamepads {
-        if input_slots.slot_for_gamepad(pad_entity).is_some() {
-            continue;
-        }
-        let pressed = pad.just_pressed(GamepadButton::Start)
-            || pad.just_pressed(GamepadButton::South)
-            || pad.just_pressed(GamepadButton::West);
-        if pressed
-            && let Some(slot) = input_slots.join_gamepad(pad_entity)
-            && roster.join(slot as u8, 1)
-        {
-            newly_joined.push(slot as u8);
+    if !is_online {
+        for (pad_entity, pad) in &gamepads {
+            if input_slots.slot_for_gamepad(pad_entity).is_some() {
+                continue;
+            }
+            let pressed = pad.just_pressed(GamepadButton::Start)
+                || pad.just_pressed(GamepadButton::South)
+                || pad.just_pressed(GamepadButton::West);
+            if pressed
+                && let Some(slot) = input_slots.join_gamepad(pad_entity)
+                && roster.join(slot as u8, 1)
+            {
+                newly_joined.push(slot as u8);
+            }
         }
     }
     // Also spawn any slot joined externally (e.g. a late-joining online client).

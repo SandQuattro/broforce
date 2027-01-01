@@ -433,6 +433,12 @@ pub fn update_online_menu(
                 } else {
                     net.host_mode.prev()
                 };
+                net.lobby.mode_tag = net.host_mode.label().to_string();
+                let bytes = super::protocol::NetMsg::LobbySync(net.lobby.clone()).encode();
+                let now = net.clock;
+                if let Some(ref mut peer) = net.peer {
+                    peer.broadcast_reliable(&bytes, true, now);
+                }
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
             } else if allow_input && keys.just_pressed(KeyCode::KeyF) {
                 if net.funnel_url.is_some() || net.funnel_pending.is_some() {
@@ -467,9 +473,13 @@ pub fn update_online_menu(
                     emit_sfx(&mut sfx, Sfx::TargetBeep);
                 }
             } else if confirm {
-                // Launch the hosted game across all connected players!
+                // Launch the hosted game across all occupied lobby slots (preserving sparse slot indices)!
                 emit_sfx(&mut sfx, Sfx::TargetLock);
-                let players_n = net.lobby.player_count().max(1);
+                let mut mask = [false; MAX_LOCAL_PLAYERS];
+                for (i, slot) in net.lobby.slots.iter().enumerate() {
+                    mask[i] = slot.occupied;
+                }
+                mask[0] = true;
                 let mode = net.host_mode;
                 match mode {
                     OnlineHostMode::Campaign => {
@@ -490,34 +500,34 @@ pub fn update_online_menu(
                     OnlineHostMode::Deathmatch => {
                         *campaign_kind = CampaignKind::WorldMap;
                         versus.start_session(0);
-                        let mut mask = [false; MAX_LOCAL_PLAYERS];
-                        for entry in mask.iter_mut().take(players_n.max(2)) {
-                            *entry = true;
+                        if mask.iter().filter(|&&b| b).count() < 2 {
+                            mask[1] = true;
                         }
                         versus.reset_round(crate::versus::VersusKind::Deathmatch, mask);
                     }
                     OnlineHostMode::Race => {
                         *campaign_kind = CampaignKind::WorldMap;
                         versus.start_race_session(0);
-                        let mut mask = [false; MAX_LOCAL_PLAYERS];
-                        for entry in mask.iter_mut().take(players_n.max(2)) {
-                            *entry = true;
+                        if mask.iter().filter(|&&b| b).count() < 2 {
+                            mask[1] = true;
                         }
                         versus.reset_round(crate::versus::VersusKind::Race, mask);
                     }
                 }
-                let final_count = if versus.is_active() {
-                    players_n.max(2)
-                } else {
-                    players_n
-                };
                 let lives = if versus.is_active() {
                     versus.starting_lives()
                 } else {
                     1
                 };
                 if let Some(r) = roster.as_deref_mut() {
-                    *r = CoopRoster::with_players(final_count, lives);
+                    let mut built = CoopRoster::single_player(lives);
+                    built.leave(0);
+                    for (slot, &occupied) in mask.iter().enumerate() {
+                        if occupied {
+                            built.join(slot as u8, lives);
+                        }
+                    }
+                    *r = built;
                 }
                 if let Some(slots) = input_slots.as_deref_mut() {
                     *slots = LocalInputSlots::single_player();
@@ -584,9 +594,10 @@ pub fn update_online_menu(
         }
         OnlineView::ConnectedClient => {
             if let Some(err) = net.ws_client_bridge.as_ref().and_then(|b| b.last_error()) {
+                net.stop();
                 net.status_msg = err;
-            }
-            if esc {
+                emit_sfx(&mut sfx, Sfx::TargetBeep);
+            } else if esc {
                 net.stop();
                 net.view = OnlineView::Root;
                 net.status_msg.clear();
@@ -729,24 +740,54 @@ pub fn update_online_menu(
             "TYPE OR CMD+V PASTE  |  CTRL+U CLEAR  |  ENTER: JOIN  |  [ESC] BACK".to_string(),
         ),
         OnlineView::ConnectedClient => {
-            let mut lines = vec![
-                format!("ROOM: {}  [{}]", net.lobby.room_name, net.lobby.mode_tag),
-                String::new(),
-            ];
-            for (i, slot) in net.lobby.slots.iter().enumerate() {
-                if slot.occupied {
-                    lines.push(format!("P{}: {}", i + 1, slot.name));
+            let is_connected = net.peer.as_ref().is_some_and(|p| p.is_connected());
+            if !is_connected {
+                let elapsed = (net.clock - net.connect_started_at).max(0.0);
+                let target = if net.connect_target.is_empty() {
+                    "HOST"
                 } else {
-                    lines.push(format!("P{}: OPEN", i + 1));
+                    net.connect_target.as_str()
+                };
+                let mut lines = vec![
+                    format!("TARGET: {target}"),
+                    String::new(),
+                    format!("WAITING FOR HANDSHAKE... ({:.0}S)", elapsed),
+                ];
+                if elapsed >= 4.0 {
+                    lines.push(String::new());
+                    lines.push("NO RESPONSE YET - CHECK HOST IS OPEN,".to_string());
+                    lines.push("SAME LAN / SHARED TAILNET, OR WSS:// FUNNEL".to_string());
                 }
+                (
+                    "CONNECTING TO HOST...".to_string(),
+                    lines.join("\n"),
+                    "[ESC] CANCEL".to_string(),
+                )
+            } else {
+                let mut lines = vec![
+                    format!("ROOM: {}  [{}]", net.lobby.room_name, net.lobby.mode_tag),
+                    String::new(),
+                ];
+                for (i, slot) in net.lobby.slots.iter().enumerate() {
+                    if slot.occupied {
+                        let tag = if i as u8 == net.local_slot {
+                            " (YOU)"
+                        } else {
+                            ""
+                        };
+                        lines.push(format!("P{}: {}{}", i + 1, slot.name, tag));
+                    } else {
+                        lines.push(format!("P{}: OPEN", i + 1));
+                    }
+                }
+                lines.push(String::new());
+                lines.push("WAITING FOR HOST TO START...".to_string());
+                (
+                    "CONNECTED TO HOST".to_string(),
+                    lines.join("\n"),
+                    "[ESC] DISCONNECT".to_string(),
+                )
             }
-            lines.push(String::new());
-            lines.push("WAITING FOR HOST TO START...".to_string());
-            (
-                "CONNECTED TO HOST".to_string(),
-                lines.join("\n"),
-                "[ESC] DISCONNECT".to_string(),
-            )
         }
     };
 
@@ -800,6 +841,8 @@ pub fn update_net_chat_hud(
             }
             net.chat_hud_spawned = false;
         }
+        net.chat.typing = false;
+        net.chat.draft.clear();
         return;
     }
 
@@ -878,11 +921,19 @@ pub fn update_net_chat_hud(
             .peer
             .as_ref()
             .map_or(0, |p| p.peer_rtt_ms(platformer_core::net::PeerId::HOST));
-        format!(
-            "ONLINE CLIENT P{}  ({}MS)   [F1] CHAT",
-            net.local_slot + 1,
-            ping
-        )
+        if net.host_paused {
+            format!(
+                "HOST PAUSED  |  CLIENT P{}  ({}MS)   [F1] CHAT",
+                net.local_slot + 1,
+                ping
+            )
+        } else {
+            format!(
+                "ONLINE CLIENT P{}  ({}MS)   [F1] CHAT",
+                net.local_slot + 1,
+                ping
+            )
+        }
     };
     let lines = net
         .chat

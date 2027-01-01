@@ -586,6 +586,7 @@ pub fn update_boss_cutscene(
     mut state: ResMut<CutsceneState>,
     input: Option<Res<PlayerInput>>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
+    net: Option<Res<crate::net::NetSession>>,
     audio: BossAudio,
     mut cues: Option<ResMut<Messages<crate::triggers::LevelCue>>>,
     mut flags: Option<ResMut<Assets<EvilFlagMaterial>>>,
@@ -596,13 +597,17 @@ pub fn update_boss_cutscene(
     let Some(run) = active.0.as_mut() else {
         return;
     };
+    let is_client = net.as_deref().is_some_and(|n| n.is_client());
     let card = run.card;
     let dt = time.delta_secs().clamp(0.0, 0.05);
-    let skipped = run.seconds > card.skip_after && skip_pressed(input.as_deref(), keys.as_deref());
-    let finished_clip = card.auto_end && run.clip >= card.hold_at;
-    // A restarted level clears `state.active` itself.
+    let skipped = !is_client
+        && run.seconds > card.skip_after
+        && skip_pressed(input.as_deref(), keys.as_deref());
+    let finished_clip = !is_client && card.auto_end && run.clip >= card.hold_at;
+    // A restarted level or Host `CutsceneSync { active: false }` clears `state.active`.
     if skipped || finished_clip || !state.active {
-        let should_finish = card.finish_mission
+        let should_finish = !is_client
+            && card.finish_mission
             && state.active
             && (skipped || finished_clip)
             && std::env::var_os("BF_CUTSCENE").is_none();

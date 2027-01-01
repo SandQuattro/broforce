@@ -1,14 +1,17 @@
-//! Online Multiplayer (LAN + Direct-IP) built on `platformer_core::net`.
+//! Online Multiplayer (LAN + Direct-IP + Tailscale + Funnel) built on `platformer_core::net`.
 //!
 //! Listen-Server architecture inspired by original Broforce (`Connect.cs`,
 //! `ConnectionLayer`, `SyncController`, `NetworkObject.RunSync`, `ChatSystem`):
 //! - **Host** runs the authoritative 2–4P simulation across Campaign, Arcade,
 //!   Boss Rush, Deathmatch, Race, and BroDown, merging remote clients' 60 Hz
-//!   `PlayerInput` into `CoopInputs<PlayerInput>` and broadcasting 30 Hz world
-//!   snapshots + reliable `TerrainGrid` cell diffs + late-join RLE sync.
-//! - **Client** loads the matching level locally, sends 60 Hz `PlayerInput`,
-//!   applies Host terrain diffs & interpolated entity snapshots, and renders
-//!   the live HUD + fading `ChatSystem` overlay.
+//!   `PlayerInput` into `CoopInputs<PlayerInput>` and broadcasting 60 Hz world
+//!   snapshots, `NetId`-keyed enemy/actor states, and FIFO-ordered reliable
+//!   `TerrainGrid` cell diffs + full RLE snapshots.
+//! - **Client** loads the matching level with Host's deterministic seed and
+//!   `RestartPoint`, sends 60 Hz `PlayerInput`, applies Host terrain &
+//!   `NetId`-keyed enemy/actor/player snapshots cleanly without running
+//!   conflicting local world mutations, and renders the live HUD + fading
+//!   `ChatSystem` overlay.
 
 pub mod events;
 pub mod predict;
@@ -20,6 +23,7 @@ pub mod world;
 #[cfg(test)]
 mod tests;
 
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 
@@ -48,20 +52,40 @@ impl Drop for FunnelGuard {
     }
 }
 
+/// Stable network entity identity assigned by Host (`NetworkObject.NID` parity)
+/// so ECS archetype moves, despawns, and dynamic spawns never scramble entities.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NetId(pub u32);
+
+/// Client-side visual handle set for one Host-owned `Mook` (`body` + `gun` +
+/// optional `parachute`), always moved, hidden, and despawned atomically.
+#[derive(Debug, Clone, Copy)]
+pub struct ClientMookVisual {
+    pub body: Entity,
+    pub gun: Entity,
+    pub parachute: Option<Entity>,
+    pub kind: u8,
+    pub last_seen: f64,
+}
+
 use crate::input::PlayerInput;
 use predict::PredictedState;
 
 pub use protocol::{
-    ActorSnapshot, LevelFlowState, NetMsg, PlayerSnapshot, SceneStartMsg, WorldSnapshot,
+    ActorSnapshot, EnemySnapshot, LevelFlowState, NetMsg, PlayerSnapshot, SceneStartMsg,
+    WorldSnapshot,
 };
 #[cfg(test)]
-pub use protocol::{EnemySnapshot, NetSfxEvent, NetVfxEvent, ProjectileSnapshot};
+pub use protocol::{NetSfxEvent, NetVfxEvent, ProjectileSnapshot};
 pub use sync::{
-    net_apply_inputs, net_capture_combat_events, net_client_apply, net_host_broadcast,
-    net_poll_and_dispatch,
+    net_apply_inputs, net_capture_combat_events, net_client_apply,
+    net_client_apply_pending_terrain, net_host_broadcast, net_poll_and_dispatch,
 };
 pub use ui::{update_net_chat_hud, update_online_menu};
-pub use world::{net_client_apply_world, net_host_scene_sync, net_host_world_broadcast};
+pub use world::{
+    net_client_apply_dynamic_actors, net_client_apply_overlays, net_client_apply_world,
+    net_host_broadcast_overlays, net_host_scene_sync, net_host_world_broadcast,
+};
 
 /// Selectable gameplay mode when hosting an Online LAN/IP room.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -115,6 +139,28 @@ pub enum OnlineView {
     ConnectedClient,
 }
 
+/// Pending full terrain RLE snapshot buffered until `restart_level` completes.
+#[derive(Debug, Clone)]
+pub struct PendingTerrainFull {
+    pub scene_gen: u32,
+    pub width: u16,
+    pub height: u16,
+    pub rle: Vec<u8>,
+    pub rolled: Vec<protocol::RolledEntry>,
+}
+
+/// Pending terrain cell delta buffered until `restart_level` completes.
+#[derive(Debug, Clone)]
+pub struct PendingTerrainDelta {
+    pub scene_gen: u32,
+    pub cells: Vec<(u16, u16, u8)>,
+    pub rolled: Vec<protocol::RolledEntry>,
+}
+
+/// Key identifying a loaded level instance on Client (`campaign_kind`, `versus_kind`,
+/// `level_index`, `restart_gen`, `restart_point`) so Host Pause/Resume never triggers reload.
+pub type ClientLevelKey = (u8, u8, u16, u16, Option<(u16, u16)>);
+
 /// Master online multiplayer session resource (`Connect` + `SyncController` + `ChatSystem`).
 #[derive(Resource)]
 pub struct NetSession {
@@ -135,22 +181,80 @@ pub struct NetSession {
     pub view: OnlineView,
     pub selected: usize,
     pub direct_ip: String,
+    pub connect_target: String,
+    pub connect_started_at: f64,
     pub status_msg: String,
+    /// Monotonic real-time clock (seconds), independent of `Time<Virtual>` slow-mo.
     pub clock: f64,
     pub snapshot_accum: f32,
     pub actors_accum: f32,
     pub input_accum: f32,
     /// Latched remote client inputs consumed by Host each simulation tick.
     pub remote_inputs: [PlayerInput; MAX_LOCAL_PLAYERS],
-    /// Last `ClientInput.seq` applied by Host per slot (returned in `PlayerSnapshot`).
+    /// Monotonic last `ClientInput.seq` received by Host per slot.
     pub remote_input_seqs: [u32; MAX_LOCAL_PLAYERS],
-    /// Host shadow copy of `TerrainGrid::cells` for computing exact cell deltas.
+    /// Host real-time timestamp when each remote slot last sent a `ClientInput`.
+    pub remote_input_seen_at: [f64; MAX_LOCAL_PLAYERS],
+    /// Host shadow copy of `TerrainGrid::cells` and `rolled` for computing exact deltas.
     pub terrain_shadow: Vec<u8>,
     pub terrain_dims: (usize, usize),
+    pub rolled_shadow: HashMap<(usize, usize), (u8, i8)>,
+    /// Monotonic scene generation incremented on every Host level/mode/restart transition.
+    pub active_scene_gen: u32,
+    /// Deterministic RNG seed used by Host for the current level's `TerrainGrid`.
+    pub current_level_seed: u32,
+    /// Active Host super-checkpoint `RestartPoint` for the current level.
+    pub current_restart_point: Option<(u16, u16)>,
+    /// Client-side seed & restart point received from `SceneStart` for `restart_level`.
+    pub pending_level_seed: Option<u32>,
+    pub pending_restart_point: Option<(u16, u16)>,
     /// Tracks last scene signature broadcast by Host `(screen, camp_kind, vs_kind, idx, restart_gen)`.
     pub last_scene_sig: Option<(u8, u8, u8, usize, u16)>,
+    /// Tracks last level key applied on Client `(camp_kind, vs_kind, idx, restart_gen, restart_point)`.
+    pub client_loaded_level_key: Option<ClientLevelKey>,
+    /// Host flag to send an initial full RLE terrain baseline once `restart_level` finishes.
+    pub host_needs_initial_rle: bool,
     /// Host shadow copy of [`LevelFlowState`] for reliable on-change streaming.
     pub last_level_flow: Option<LevelFlowState>,
+    /// Monotonic Host counters for unreliable snapshot/enemy/actor ordering.
+    pub next_world_seq: u32,
+    pub next_enemy_seq: u32,
+    pub next_actors_seq: u32,
+    /// Last accepted sequence numbers on Client (drops out-of-order UDP frames).
+    pub last_world_seq: u32,
+    pub last_enemy_seq: u32,
+    pub last_actors_seq: u32,
+    /// Monotonic `NetId` allocator for Host-spawned Mooks & dynamic actors.
+    pub next_net_id: u32,
+    /// Host's live Mook & World-Actor `NetId` sets (for reliable `EntityDespawn`).
+    pub host_mook_ids: HashSet<u32>,
+    pub host_actor_ids: HashSet<u32>,
+    pub host_despawned_actor_ids: Vec<u32>,
+    /// Generation markers so deterministic actor `NetId` binding runs once per level load.
+    pub host_actors_bound_gen: u32,
+    pub client_actors_bound_gen: u32,
+    pub client_dynamic_bound_gen: u32,
+    /// Generation marker so locally pre-spawned Mooks on Client are purged once per level load.
+    pub client_mooks_cleared_gen: u32,
+    /// Client map from Host `NetId(u32)` -> `(body, gun, parachute)` entities.
+    pub client_mooks: HashMap<u32, ClientMookVisual>,
+    /// Permanently despawned `NetId`s in the active scene so delayed UDP snapshots
+    /// never resurrect a killed Mook or destroyed actor.
+    pub client_despawned_ids: HashSet<u32>,
+    /// Pending reliable `EntityDespawn` IDs queued for Client Mook & world-actor cleanup.
+    pub pending_despawns: Vec<u32>,
+    pub pending_actor_despawns: Vec<u32>,
+    /// Pending cosmetic `MookCorpse` spawns received from Host.
+    pub pending_corpses: Vec<protocol::CorpseSpawnEvent>,
+    /// Pending latest enemies received from Host `(EnemySnapshot, received_at_clock)`.
+    pub latest_enemies: HashMap<u32, (EnemySnapshot, f64)>,
+    /// Host pause & time-scale flags mirrored on Client for prediction & HUD.
+    pub host_paused: bool,
+    pub host_time_scale: f32,
+    pub last_world_received_at: f64,
+    /// Pending terrain snapshots/deltas applied right AFTER `restart_level` finishes.
+    pub pending_terrain_full: Option<PendingTerrainFull>,
+    pub pending_terrain_deltas: Vec<PendingTerrainDelta>,
     /// Client clock alignment `host_clock - client_clock` so `InterpBuffer`
     /// never stalls when Host and Client started at different times.
     pub host_clock_offset: Option<f64>,
@@ -163,8 +267,8 @@ pub struct NetSession {
     pub pred_state: Option<PredictedState>,
     /// Smoothly decaying visual correction offset after Server Reconciliation.
     pub pred_visual_offset: Vec2,
-    /// Host timestamp of the last snapshot reconciled into `pred_state`.
-    pub last_reconciled_ts: f64,
+    /// Host snapshot sequence of the last snapshot reconciled into `pred_state`.
+    pub last_reconciled_seq: u32,
     /// Local predicted run/air animation clock for `local_slot`.
     pub pred_anim_time: f32,
     /// Client interpolation buffers per player slot (`NetworkObject.RunSync`).
@@ -174,8 +278,22 @@ pub struct NetSession {
     pub latest_actors: Vec<ActorSnapshot>,
     /// Pending reliable [`LevelFlowState`] update to apply on Client.
     pub pending_level_flow: Option<LevelFlowState>,
+    /// Pending reliable Versus `HeroSelectSync` `(pool, cursor, locked_mask)` for Client.
+    pub pending_hero_select: Option<([u8; 6], [u8; MAX_LOCAL_PLAYERS], u8)>,
+    /// Last `HeroSelectSync` signature broadcast by Host.
+    pub last_hero_select_sig: Option<([u8; 6], [u8; MAX_LOCAL_PLAYERS], u8)>,
+    /// Last Boss HP bar state `(visible, ratio_x200, label)` broadcast by Host.
+    pub last_boss_bar_sig: Option<(bool, u8, String)>,
+    /// Pending Boss HP bar update received on Client.
+    pub pending_boss_bar: Option<(bool, u8, String)>,
+    /// Last cutscene state `(active, is_boss, id)` broadcast by Host.
+    pub last_cutscene_sig: Option<(bool, bool, u16)>,
+    /// Pending cutscene trigger/dismissal received on Client.
+    pub pending_cutscene: Option<(bool, bool, u16)>,
     /// Pending level load requested by Host `SceneStart`.
     pub pending_scene: Option<SceneStartMsg>,
+    /// Pending `SceneStart(Flight)` flag so `take_off` spawns the flight scene on Client.
+    pub pending_flight_due: bool,
     pub overlay_spawned: bool,
     pub chat_hud_spawned: bool,
     pub anim_time: f32,
@@ -201,6 +319,8 @@ impl Default for NetSession {
             view: OnlineView::Root,
             selected: 0,
             direct_ip: format!("127.0.0.1:{DEFAULT_GAME_PORT}"),
+            connect_target: String::new(),
+            connect_started_at: 0.0,
             status_msg: String::new(),
             clock: 0.0,
             snapshot_accum: 0.0,
@@ -208,22 +328,63 @@ impl Default for NetSession {
             input_accum: 0.0,
             remote_inputs: [PlayerInput::default(); MAX_LOCAL_PLAYERS],
             remote_input_seqs: [0; MAX_LOCAL_PLAYERS],
+            remote_input_seen_at: [0.0; MAX_LOCAL_PLAYERS],
             terrain_shadow: Vec::new(),
             terrain_dims: (0, 0),
+            rolled_shadow: HashMap::new(),
+            active_scene_gen: 0,
+            current_level_seed: 1,
+            current_restart_point: None,
+            pending_level_seed: None,
+            pending_restart_point: None,
             last_scene_sig: None,
+            client_loaded_level_key: None,
+            host_needs_initial_rle: false,
             last_level_flow: None,
+            next_world_seq: 1,
+            next_enemy_seq: 1,
+            next_actors_seq: 1,
+            last_world_seq: 0,
+            last_enemy_seq: 0,
+            last_actors_seq: 0,
+            next_net_id: 1,
+            host_mook_ids: HashSet::new(),
+            host_actor_ids: HashSet::new(),
+            host_despawned_actor_ids: Vec::new(),
+            host_actors_bound_gen: 0,
+            client_actors_bound_gen: 0,
+            client_dynamic_bound_gen: 0,
+            client_mooks_cleared_gen: 0,
+            client_mooks: HashMap::new(),
+            client_despawned_ids: HashSet::new(),
+            pending_despawns: Vec::new(),
+            pending_actor_despawns: Vec::new(),
+            pending_corpses: Vec::new(),
+            latest_enemies: HashMap::new(),
+            host_paused: false,
+            host_time_scale: 1.0,
+            last_world_received_at: 0.0,
+            pending_terrain_full: None,
+            pending_terrain_deltas: Vec::new(),
             host_clock_offset: None,
             pending_client_input: PlayerInput::default(),
             input_history: InputHistory::default(),
             pred_state: None,
             pred_visual_offset: Vec2::ZERO,
-            last_reconciled_ts: -1.0,
+            last_reconciled_seq: 0,
             pred_anim_time: 0.0,
-            player_interps: std::array::from_fn(|_| InterpBuffer::new(0.035)),
+            player_interps: std::array::from_fn(|_| InterpBuffer::new(0.075)),
             latest_world: None,
             latest_actors: Vec::new(),
             pending_level_flow: None,
+            pending_hero_select: None,
+            last_hero_select_sig: None,
+            last_boss_bar_sig: None,
+            pending_boss_bar: None,
+            last_cutscene_sig: None,
+            pending_cutscene: None,
             pending_scene: None,
+            pending_flight_due: false,
             overlay_spawned: false,
             chat_hud_spawned: false,
             anim_time: 0.0,
@@ -252,6 +413,22 @@ impl NetSession {
 
     pub fn is_client(&self) -> bool {
         self.role == NetRole::Client
+    }
+
+    pub fn alloc_net_id(&mut self) -> NetId {
+        let id = self.next_net_id.max(1);
+        self.next_net_id = id.wrapping_add(1).max(1);
+        NetId(id)
+    }
+
+    pub fn joined_mask(&self) -> u8 {
+        let mut mask = 0u8;
+        for (i, slot) in self.lobby.slots.iter().enumerate() {
+            if slot.occupied {
+                mask |= 1 << i;
+            }
+        }
+        mask.max(1)
     }
 
     /// Queries the local Tailscale daemon (`tailscale status --json`) and
@@ -381,7 +558,10 @@ impl NetSession {
 
     /// Stops the Tailscale Funnel public endpoint and closes the local WS bridge.
     pub fn disable_public_funnel(&mut self) {
-        self.funnel_pending = None;
+        if self.funnel_pending.take().is_some() {
+            // Ensure an in-flight `tailscale funnel` activation is also torn down.
+            stop_tailscale_funnel(FUNNEL_PATH);
+        }
         if self.funnel_url.take().is_some() {
             self.funnel_guard = None;
             self.chat
@@ -409,6 +589,8 @@ impl NetSession {
             .map_err(|e| format!("CLIENT SOCKET FAILED: {e}"))?;
         self.role = NetRole::Client;
         self.local_slot = 1;
+        self.connect_target = display_label.clone();
+        self.connect_started_at = self.clock;
         self.ws_client_bridge = bridge;
         self.peer = Some(peer);
         self.view = OnlineView::ConnectedClient;
@@ -443,7 +625,41 @@ impl NetSession {
         }
     }
 
-    /// Gracefully disconnects and returns to offline mode.
+    /// Resets per-scene replication state on Client when entering a new level.
+    pub fn reset_client_scene_state(&mut self) {
+        for buf in &mut self.player_interps {
+            buf.clear();
+        }
+        self.host_clock_offset = None;
+        self.latest_world = None;
+        self.latest_actors.clear();
+        self.latest_enemies.clear();
+        self.client_mooks.clear();
+        self.client_despawned_ids.clear();
+        self.pending_despawns.clear();
+        self.pending_actor_despawns.clear();
+        self.pending_corpses.clear();
+        self.host_paused = false;
+        self.host_time_scale = 1.0;
+        self.last_world_received_at = 0.0;
+        self.pending_level_flow = None;
+        self.pending_hero_select = None;
+        self.pending_boss_bar = None;
+        self.pending_cutscene = None;
+        self.input_history.clear();
+        self.pred_state = None;
+        self.pred_visual_offset = Vec2::ZERO;
+        self.last_reconciled_seq = 0;
+        self.last_world_seq = 0;
+        self.last_enemy_seq = 0;
+        self.last_actors_seq = 0;
+        self.client_actors_bound_gen = 0;
+        self.client_dynamic_bound_gen = 0;
+        self.client_mooks_cleared_gen = 0;
+    }
+
+    /// Gracefully disconnects and returns to offline mode, clearing stale lobby
+    /// and replication state so subsequent screens never display ghost rooms.
     pub fn stop(&mut self) {
         if let Some(ref mut peer) = self.peer {
             peer.disconnect();
@@ -452,27 +668,40 @@ impl NetSession {
         self.disable_public_funnel();
         self.ws_client_bridge = None;
         self.role = NetRole::Offline;
+        self.view = OnlineView::Root;
+        self.lobby = NetLobbyState::default();
+        self.connect_target.clear();
         self.local_slot = 0;
         self.remote_inputs = [PlayerInput::default(); MAX_LOCAL_PLAYERS];
         self.remote_input_seqs = [0; MAX_LOCAL_PLAYERS];
+        self.remote_input_seen_at = [0.0; MAX_LOCAL_PLAYERS];
         self.terrain_shadow.clear();
         self.terrain_dims = (0, 0);
+        self.rolled_shadow.clear();
+        self.active_scene_gen = 0;
+        self.pending_level_seed = None;
+        self.pending_restart_point = None;
         self.last_scene_sig = None;
+        self.client_loaded_level_key = None;
+        self.host_needs_initial_rle = false;
         self.last_level_flow = None;
-        self.host_clock_offset = None;
-        self.pending_client_input = PlayerInput::default();
-        self.input_history.clear();
-        self.pred_state = None;
-        self.pred_visual_offset = Vec2::ZERO;
-        self.last_reconciled_ts = -1.0;
-        self.pred_anim_time = 0.0;
-        for buf in &mut self.player_interps {
-            buf.clear();
-        }
-        self.latest_world = None;
-        self.latest_actors.clear();
-        self.pending_level_flow = None;
+        self.last_hero_select_sig = None;
+        self.last_boss_bar_sig = None;
+        self.last_cutscene_sig = None;
+        self.next_world_seq = 1;
+        self.next_enemy_seq = 1;
+        self.next_actors_seq = 1;
+        self.next_net_id = 1;
+        self.host_mook_ids.clear();
+        self.host_actor_ids.clear();
+        self.host_despawned_actor_ids.clear();
+        self.host_actors_bound_gen = 0;
+        self.pending_terrain_full = None;
+        self.pending_terrain_deltas.clear();
         self.pending_scene = None;
+        self.pending_flight_due = false;
+        self.pending_client_input = PlayerInput::default();
+        self.reset_client_scene_state();
         self.chat.typing = false;
         self.chat.draft.clear();
     }

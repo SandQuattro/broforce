@@ -38,12 +38,26 @@ pub fn shake_loose_blocks(grid: Res<TerrainGrid>, mut pieces: Query<(&Loose, &mu
     }
 }
 
-/// Accumulated horizontal push progress against a standing barrel
+/// Accumulated horizontal push progress against a standing barrel per player slot
 /// (`FallingBlock.Push` / `Block.RunPushLogic`).
 #[derive(Resource, Default, Debug)]
 pub struct BarrelPushState {
     pub cell: Option<(usize, usize)>,
     pub force: f32,
+    pub extra: [(Option<(usize, usize)>, f32); 3],
+}
+
+impl BarrelPushState {
+    pub fn slot_mut(&mut self, slot: u8) -> (&mut Option<(usize, usize)>, &mut f32) {
+        match slot {
+            0 => (&mut self.cell, &mut self.force),
+            i => {
+                let idx = (i as usize - 1).min(self.extra.len() - 1);
+                let (c, f) = &mut self.extra[idx];
+                (c, f)
+            }
+        }
+    }
 }
 
 /// What a barrel or a pushed block keeps in its new cell. A crate with ammo has

@@ -254,11 +254,16 @@ impl TerrainGrid {
     /// A level as the game starts it: `Map.woodBlockCount` and
     /// `Map.barrelBlockCount` begin anywhere.
     pub fn load(level: &LevelData) -> Self {
+        Self::load_with_seed(level, seed_nanos())
+    }
+
+    /// Deterministic variant of [`Self::load`] using an explicit RNG seed
+    /// (shared between online Host and Client so initial barrels/crates match).
+    pub fn load_with_seed(level: &LevelData, seed: u32) -> Self {
         let mut grid = Self::from_level(level);
-        let nanos = seed_nanos();
         // `Random.Range(0, 145)` and `Random.Range(0, 100)`.
-        grid.hide_ammo(level, nanos % 145);
-        grid.roll_barrels(level, nanos as usize / 1000 % 100);
+        grid.hide_ammo(level, seed % 145);
+        grid.roll_barrels(level, seed as usize / 1000 % 100);
         grid
     }
 
@@ -270,15 +275,29 @@ impl TerrainGrid {
         mode: crate::save::GameMode,
         in_campaign: bool,
     ) -> Self {
+        Self::load_for_campaign_with_seed(level, progress, mode, in_campaign, seed_nanos())
+    }
+
+    /// Deterministic variant of [`Self::load_for_campaign`] using an explicit seed.
+    pub fn load_for_campaign_with_seed(
+        level: &LevelData,
+        progress: &crate::save::CampaignProgress,
+        mode: crate::save::GameMode,
+        in_campaign: bool,
+        seed: u32,
+    ) -> Self {
         let mut grid = Self::from_level(level);
-        let nanos = seed_nanos();
         let pool = unlocked_supply_pool(level, progress, mode, in_campaign);
-        grid.hide_ammo_with_pool(level, nanos % 145, &pool);
+        grid.hide_ammo_with_pool(level, seed % 145, &pool);
         let flex_pool = crate::player::flex::unlocked_flex_powers(progress);
-        grid.hide_flex_prize(level, nanos, &flex_pool);
-        grid.roll_barrels(level, nanos as usize / 1000 % 100);
+        grid.hide_flex_prize(level, seed, &flex_pool);
+        grid.roll_barrels(level, seed as usize / 1000 % 100);
         grid
     }
+}
+
+pub fn generate_level_seed() -> u32 {
+    seed_nanos()
 }
 
 fn seed_nanos() -> u32 {

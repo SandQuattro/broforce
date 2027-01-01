@@ -387,6 +387,47 @@ pub fn update_sandworm(
     }
 }
 
+/// Pure visual trailing-segment sync for remote Clients: tracks each replicated
+/// `AlienSandwormBoss` head transform along its trail so all 8 armored body/tail
+/// segments slither behind the head identically to Host.
+#[allow(clippy::type_complexity)]
+pub fn sync_sandworm_segments(
+    mut worms: Query<(&mut AlienSandwormBoss, &Transform)>,
+    mut worm_segs: Query<(&SandwormSegment, &mut Transform), Without<AlienSandwormBoss>>,
+) {
+    for (mut w, wtf) in &mut worms {
+        let cur_pos = wtf.translation.truncate();
+        w.pos = cur_pos;
+        if w.trail
+            .front()
+            .is_none_or(|&front| front.distance(cur_pos) >= 4.0)
+        {
+            w.trail.push_front(cur_pos);
+            while w.trail.len() > 96 {
+                w.trail.pop_back();
+            }
+        }
+        for &seg_e in &w.segments {
+            if let Ok((seg, mut stf)) = worm_segs.get_mut(seg_e) {
+                let sample_idx = ((seg.index + 1) * 5).min(w.trail.len().saturating_sub(1));
+                if let Some(&sp) = w.trail.get(sample_idx) {
+                    stf.translation.x = sp.x;
+                    stf.translation.y = sp.y;
+                    let ahead = w
+                        .trail
+                        .get(sample_idx.saturating_sub(2))
+                        .copied()
+                        .unwrap_or(cur_pos);
+                    let dir = ahead - sp;
+                    if dir.length_squared() > 1.0 {
+                        stf.rotation = Quat::from_rotation_z(dir.y.atan2(dir.x));
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::{flat_grid, test_player};

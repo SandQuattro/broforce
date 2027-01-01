@@ -384,6 +384,34 @@ pub struct TankTurret;
 pub struct RocketHole(pub usize);
 
 impl MookTank {
+    /// Packs hull/turret visual state (`gun.cell`, wreck/dead, hurt flashes, hull `frame` + `looks`)
+    /// so `dress_tanks` renders identical hull, turret aiming, and damage sprites on remote Clients.
+    pub(crate) fn net_pack_state(&self) -> (u8, i8) {
+        let gun_cell = (self.gun.cell.min(15) as u8) & 0x0F;
+        let flags = gun_cell
+            | (u8::from(self.is_turret_dead) << 4)
+            | (u8::from(self.dead) << 5)
+            | (u8::from(self.hurt[0] > 0.0) << 6)
+            | (u8::from(self.hurt[1] > 0.0) << 7);
+        let frame_signed =
+            ((self.frame.min(100) as i8) + 1) * if self.looks < 0.0 { -1 } else { 1 };
+        (flags, frame_signed)
+    }
+
+    pub(crate) fn net_apply_state(&mut self, extra: u8, ladder_px: i8, pos: Vec2) {
+        self.gun.cell = (extra & 0x0F) as usize;
+        self.is_turret_dead = (extra & 0x10) != 0;
+        self.dead = (extra & 0x20) != 0;
+        self.hurt[0] = if (extra & 0x40) != 0 { HURT_TIME } else { 0.0 };
+        self.hurt[1] = if (extra & 0x80) != 0 { HURT_TIME } else { 0.0 };
+        if ladder_px != 0 {
+            self.looks = if ladder_px < 0 { -1.0 } else { 1.0 };
+            self.facing = self.looks;
+            self.frame = (ladder_px.unsigned_abs().saturating_sub(1)) as usize;
+        }
+        self.feet = pos - Vec2::Y * HULL_SPRITE;
+    }
+
     pub fn new(kind: TankKind, cell: (i32, i32), feet: Vec2) -> Self {
         let [hull, turret] = kind.health().map(Armor::new);
         Self {

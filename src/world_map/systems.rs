@@ -32,6 +32,7 @@ pub(super) fn fly(
     keys: Res<ButtonInput<KeyCode>>,
     progress: Res<CampaignProgress>,
     mut screen: ResMut<GameScreen>,
+    mut net: Option<ResMut<crate::net::NetSession>>,
     mut globe: ResMut<Globe>,
     mut helicopter: Single<&mut Helicopter>,
     mut watcher: Single<&mut Watcher>,
@@ -39,9 +40,19 @@ pub(super) fn fly(
     mut icons: Query<&mut Icon>,
 ) {
     let dt = time.delta_secs().min(LONGEST_STEP);
+    let is_client = net.as_deref().is_some_and(|n| n.is_client());
     if helicopter.phase == Phase::Flying {
         if keys.just_pressed(KeyCode::Escape) {
+            if let Some(n) = net.as_deref_mut()
+                && n.is_online()
+            {
+                n.stop();
+            }
             *screen = GameScreen::MainMenu;
+        }
+        if is_client {
+            watcher.follow(helicopter.place, dt);
+            return;
         }
         helicopter.fly(Vec2::new(input.move_x, input.move_y), dt);
         let below = globe.territory_below(helicopter.place);
@@ -97,6 +108,7 @@ pub(super) struct Mission<'w> {
 
 pub(super) fn arrive(
     time: Res<Time>,
+    net: Option<Res<crate::net::NetSession>>,
     mut globe: ResMut<Globe>,
     mut cover: Single<&mut Sprite, With<Cover>>,
     mut next: Mission,
@@ -107,6 +119,9 @@ pub(super) fn arrive(
         Some(_) => (globe.black + FADE_OUT * dt).min(1.0),
     };
     cover.color.set_alpha(globe.black);
+    if net.as_deref().is_some_and(|n| n.is_client()) {
+        return;
+    }
     if let Some(mission) = globe.mission
         && globe.black >= 1.0
     {

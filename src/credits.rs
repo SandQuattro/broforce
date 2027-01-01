@@ -500,6 +500,7 @@ pub fn run_credits(
     pads: Query<&Gamepad>,
     settings: Option<Res<GameSettings>>,
     mut screen: ResMut<GameScreen>,
+    mut net: Option<ResMut<crate::net::NetSession>>,
     mut remains: Remains,
     mut cameras: Query<(Entity, &mut Transform), With<ParallaxCamera>>,
     mut playback_q: Query<&mut CreditsPlayback>,
@@ -528,8 +529,27 @@ pub fn run_credits(
         || pad_skip;
     let cancel_pressed = keys.just_pressed(KeyCode::Escape) || pad_cancel;
 
-    let done = playback.step(dt, up, down, skip_pressed, cancel_pressed);
+    let is_client = net.as_deref().is_some_and(|n| n.is_client());
+    let done = if is_client {
+        // Clients follow Host out of Credits unless they explicitly press Escape to disconnect.
+        if cancel_pressed {
+            if let Some(n) = net.as_deref_mut() {
+                n.stop();
+            }
+            true
+        } else {
+            let _ = playback.step(dt, up, down, false, false);
+            false
+        }
+    } else {
+        playback.step(dt, up, down, skip_pressed, cancel_pressed)
+    };
     if done {
+        if let Some(n) = net.as_deref_mut()
+            && n.is_online()
+        {
+            n.stop();
+        }
         remains.clear(&mut commands);
         if let Ok((camera, mut view)) = cameras.single_mut() {
             *view = Transform::from_translation(Vec2::ZERO.extend(view.translation.z));

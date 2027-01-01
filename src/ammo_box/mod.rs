@@ -20,7 +20,6 @@ pub use beacons::{
     AlienPheromoneLure, PHEROMONE_X_RANGE, PHEROMONE_Y_OFFSET, PHEROMONE_Y_RANGE,
     spawn_mech_drop_beacon, spawn_pheromone_lure, update_supply_beacons,
 };
-#[cfg(test)]
 pub use pickup::AmmoBox;
 pub use pickup::run_ammo_boxes;
 
@@ -53,6 +52,22 @@ impl SupplyDrop {
             Self::Flex(FlexPower::Invulnerability) => 11,
             Self::Flex(FlexPower::GoldenLight) => 12,
             Self::Flex(FlexPower::Teleport) => 13,
+        }
+    }
+
+    pub const fn from_pickup_id(id: u8) -> Self {
+        match id {
+            2 => Self::RemoteControlCar,
+            3 => Self::TimeSlow,
+            4 => Self::Airstrike,
+            5 => Self::MechDrop,
+            6 => Self::AlienPheromones,
+            7 => Self::Steroids,
+            10 => Self::Flex(FlexPower::AirJump),
+            11 => Self::Flex(FlexPower::Invulnerability),
+            12 => Self::Flex(FlexPower::GoldenLight),
+            13 => Self::Flex(FlexPower::Teleport),
+            _ => Self::Standard,
         }
     }
 
@@ -204,7 +219,7 @@ impl AmmoSprites {
         }
     }
 
-    fn sheet(&self, drop: SupplyDrop) -> Handle<Image> {
+    pub(crate) fn sheet(&self, drop: SupplyDrop) -> Handle<Image> {
         if matches!(drop, SupplyDrop::Flex(_)) {
             return self.golden_prize.clone();
         }

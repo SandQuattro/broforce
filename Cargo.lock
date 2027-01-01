@@ -4476,8 +4476,8 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platformer-core"
-version = "0.34.3"
-source = "git+https://github.com/SandQuattro/platform-core?tag=v0.34.3#605fd041aa9cc618543f8e0de805b9ebc9ba18aa"
+version = "0.35.2"
+source = "git+https://github.com/SandQuattro/platform-core?tag=v0.35.2#8ea6a3c9b7b5681a2efbbe59044138ee838987b4"
 dependencies = [
  "bevy",
  "flate2",

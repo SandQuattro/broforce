@@ -126,9 +126,9 @@ pub fn update_extraction(
     hud: Option<Res<HudSprites>>,
     mut images: Option<ResMut<Assets<Image>>>,
     mut extraction: ResMut<ExtractionState>,
-    (versus, net): (
+    (versus, mut net): (
         Option<Res<crate::versus::VersusState>>,
-        Option<Res<crate::net::NetSession>>,
+        Option<ResMut<crate::net::NetSession>>,
     ),
     mut fail: ResMut<MissionFail>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
@@ -222,6 +222,9 @@ pub fn update_extraction(
         }
     }
 
+    if net.as_deref().is_some_and(|n| n.is_client()) {
+        return;
+    }
     let to_menu = extraction.timer >= VICTORY_SKIP_DELAY
         && keys
             .as_deref()
@@ -263,10 +266,12 @@ pub fn update_extraction(
         }
         all_ready
     };
-    if net.as_deref().is_some_and(|n| n.is_client()) {
-        return;
-    }
     if to_menu {
+        if let Some(n) = net.as_deref_mut()
+            && n.is_online()
+        {
+            n.stop();
+        }
         if let Some(sc) = menu.screen.as_deref_mut() {
             *sc = crate::menu::GameScreen::MainMenu;
         }

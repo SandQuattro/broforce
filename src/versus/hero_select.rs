@@ -382,7 +382,12 @@ pub fn update_hero_select(
     mut fail: ResMut<MissionFail>,
     (assets, mut images): (Option<Res<MenuAssets>>, ResMut<Assets<Image>>),
     (input_slots, mut roster): (Option<Res<LocalInputSlots>>, Option<ResMut<CoopRoster>>),
+    (mut net, coop_inputs): (
+        Option<ResMut<crate::net::NetSession>>,
+        Option<Res<crate::coop::CoopInputs<crate::input::PlayerInput>>>,
+    ),
     mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut prev_remote_dir: Local<[i8; MAX_LOCAL_PLAYERS]>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     overlays: Query<Entity, With<HeroSelectOverlay>>,
     mut visuals: Query<(
@@ -426,7 +431,48 @@ pub fn update_hero_select(
         return;
     }
 
+    let is_client = net.as_deref().is_some_and(|n| n.is_client());
+    let is_host = net.as_deref().is_some_and(|n| n.is_host());
+
+    if is_client
+        && let Some(n) = net.as_deref_mut()
+        && let Some((pool, cursor, locked_mask)) = n.pending_hero_select.take()
+    {
+        let mut pool_changed = false;
+        for (i, &b) in pool.iter().enumerate() {
+            if hs.pool[i] != b as usize {
+                hs.pool[i] = b as usize;
+                pool_changed = true;
+            }
+        }
+        for i in 0..MAX_LOCAL_PLAYERS {
+            hs.cursor[i] = (cursor[i] as usize) % POOL_SIZE;
+            hs.locked[i] = (locked_mask & (1 << i)) != 0;
+        }
+        if pool_changed && hs.spawned {
+            for e in &overlays {
+                commands.entity(e).try_despawn();
+            }
+            if let (Some(assets), Ok(cam)) = (assets.as_deref(), cam_q.single()) {
+                spawn_hero_select_ui(
+                    &mut commands,
+                    cam,
+                    assets,
+                    &mut images,
+                    &hs,
+                    &versus,
+                    roster.as_deref(),
+                );
+            }
+        }
+    }
+
     if keys.just_pressed(KeyCode::Escape) {
+        if let Some(n) = net.as_deref_mut()
+            && n.is_online()
+        {
+            n.stop();
+        }
         versus.stop();
         emit_sfx(&mut sfx, Sfx::TargetBeep);
         *screen = GameScreen::MainMenu;
@@ -440,29 +486,86 @@ pub fn update_hero_select(
             .map_or(slot < 2, |r| r.is_joined(slot as u8));
     }
 
-    for (slot, &is_joined) in joined_mask.iter().enumerate() {
-        if !is_joined {
-            continue;
-        }
-        let (left, right, confirm, cancel) =
-            slot_nav(slot, &keys, &gamepads, input_slots.as_deref());
-        if hs.locked[slot] {
-            if cancel {
-                hs.locked[slot] = false;
+    if !is_client {
+        for (slot, &is_joined) in joined_mask.iter().enumerate() {
+            if !is_joined {
+                continue;
+            }
+            let (left, right, confirm, cancel) = if is_host && slot > 0 {
+                // Drive remote online slots from networked `CoopInputs` so 2-4P
+                // Online Versus never softlocks on Round 2+ HeroSelect!
+                coop_inputs
+                    .as_deref()
+                    .map_or((false, false, false, false), |c| {
+                        let ci = c.get(slot as u8);
+                        let dir = if ci.move_x < -0.5 {
+                            -1
+                        } else if ci.move_x > 0.5 {
+                            1
+                        } else {
+                            0
+                        };
+                        let prev = prev_remote_dir[slot];
+                        prev_remote_dir[slot] = dir;
+                        (
+                            dir == -1 && prev != -1,
+                            dir == 1 && prev != 1,
+                            ci.fire_just_pressed || ci.jump_button_just_pressed,
+                            ci.special_just_pressed,
+                        )
+                    })
+            } else {
+                slot_nav(slot, &keys, &gamepads, input_slots.as_deref())
+            };
+            if hs.locked[slot] {
+                if cancel {
+                    hs.locked[slot] = false;
+                    emit_sfx(&mut sfx, Sfx::TargetBeep);
+                }
+                continue;
+            }
+            if left {
+                hs.cursor[slot] = (hs.cursor[slot] + POOL_SIZE - 1) % POOL_SIZE;
+                emit_sfx(&mut sfx, Sfx::TargetBeep);
+            } else if right {
+                hs.cursor[slot] = (hs.cursor[slot] + 1) % POOL_SIZE;
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
             }
-            continue;
+            if confirm {
+                hs.locked[slot] = true;
+                emit_sfx(&mut sfx, Sfx::TargetLock);
+            }
         }
-        if left {
-            hs.cursor[slot] = (hs.cursor[slot] + POOL_SIZE - 1) % POOL_SIZE;
-            emit_sfx(&mut sfx, Sfx::TargetBeep);
-        } else if right {
-            hs.cursor[slot] = (hs.cursor[slot] + 1) % POOL_SIZE;
-            emit_sfx(&mut sfx, Sfx::TargetBeep);
+    }
+
+    // Host reliably broadcasts `HeroSelectSync` whenever pool/cursor/locked state changes
+    // so remote Clients see the exact same 6 bro portraits, live cursors, and READY badges!
+    if is_host && let Some(n) = net.as_deref_mut() {
+        let mut pool = [0u8; POOL_SIZE];
+        for (i, dst) in pool.iter_mut().enumerate() {
+            *dst = hs.pool[i] as u8;
         }
-        if confirm {
-            hs.locked[slot] = true;
-            emit_sfx(&mut sfx, Sfx::TargetLock);
+        let mut cursor = [0u8; MAX_LOCAL_PLAYERS];
+        let mut locked_mask = 0u8;
+        for (i, dst) in cursor.iter_mut().enumerate() {
+            *dst = hs.cursor[i] as u8;
+            if hs.locked[i] {
+                locked_mask |= 1 << i;
+            }
+        }
+        let sig = (pool, cursor, locked_mask);
+        if n.last_hero_select_sig != Some(sig) {
+            n.last_hero_select_sig = Some(sig);
+            let now = n.clock;
+            let bytes = crate::net::NetMsg::HeroSelectSync {
+                pool,
+                cursor,
+                locked_mask,
+            }
+            .encode();
+            if let Some(ref mut peer) = n.peer {
+                peer.broadcast_reliable(&bytes, false, now);
+            }
         }
     }
 
@@ -472,7 +575,7 @@ pub fn update_hero_select(
         .filter(|(_, j)| **j)
         .all(|(i, _)| hs.locked[i]);
     let any_joined = joined_mask.iter().any(|&j| j);
-    if any_joined && all_locked {
+    if !is_client && any_joined && all_locked {
         for (slot, dst) in versus.selected_bros.iter_mut().enumerate() {
             *dst = hs.selected_bro_id(slot);
         }

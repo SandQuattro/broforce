@@ -106,6 +106,31 @@ impl ExitPortal {
         self.open.is_some()
     }
 
+    pub(crate) fn net_pack_state(&self) -> (u8, i8) {
+        let open_bit = u8::from(self.open.is_some());
+        let red_bit = u8::from(self.red > 0.0) << 1;
+        let blood_pct = ((self.blood / LIMIT).clamp(0.0, 1.0) * 100.0).round() as i8;
+        (open_bit | red_bit, blood_pct)
+    }
+
+    pub(crate) fn net_apply_state(&mut self, extra: u8, ladder_px: i8, dt: f32) {
+        self.age += dt;
+        let is_open = (extra & 1) != 0;
+        if is_open {
+            if self.open.is_none() {
+                self.open = Some(0.0);
+                self.age = 0.0;
+            } else if let Some(o) = self.open.as_mut() {
+                *o += dt;
+            }
+        } else {
+            self.open = None;
+        }
+        self.red = if (extra & 2) != 0 { RED_TIME } else { 0.0 };
+        self.blood = (ladder_px.clamp(0, 100) as f32 / 100.0) * LIMIT;
+        self.core = (self.blood / LIMIT).clamp(0.0, 1.0);
+    }
+
     fn look(&self) -> Look {
         Look {
             clip: self.open.map_or(Clip::Grows(self.age), Clip::Appears),
@@ -923,7 +948,9 @@ impl Plugin for PortalPlugin {
     }
 }
 
-pub fn spawn_exit_portal(commands: &mut Commands, checkpoint: Vec2) {
+pub fn spawn_exit_portal(commands: &mut Commands, checkpoint: Vec2) -> Entity {
     let at = (checkpoint + PLACE).extend(DEPTH);
-    commands.spawn((ExitPortal::default(), Transform::from_translation(at)));
+    commands
+        .spawn((ExitPortal::default(), Transform::from_translation(at)))
+        .id()
 }

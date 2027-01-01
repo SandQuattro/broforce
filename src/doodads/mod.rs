@@ -45,9 +45,9 @@ pub use alien_cage::{ALIEN_CAGE, update_remains};
 #[cfg(test)]
 pub use alien_cage::{Quiver, Remains};
 #[cfg(test)]
-pub use barrels::{BarrelWarning, PropaneRocket};
+pub use barrels::BarrelWarning;
 pub use barrels::{
-    flash_lit_barrels, push_off_tanks, update_explosive_crates, update_lit_barrels,
+    PropaneRocket, flash_lit_barrels, push_off_tanks, update_explosive_crates, update_lit_barrels,
     update_propane_rockets, update_rolling_barrels,
 };
 pub use blindness::{BLIND_TIME, BlindPulse, Stray, apply_blind_pulses, run_blindness};
@@ -82,7 +82,7 @@ pub(crate) use mooks::{
     MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, crush, settle, trigger_suicide_detonation,
     unit_in_reach, wall_ahead,
 };
-pub use mooks::{Mook, MookExtra, MookGun, update_mooks};
+pub use mooks::{Mook, MookExtra, MookGun, MookParachute, update_mooks};
 pub use pulses::{apply_freeze_pulse, apply_panic_pulses};
 pub(crate) use pulses::{disarm_shield, scare};
 #[cfg(test)]
@@ -281,6 +281,18 @@ impl DoodadSprites {
     }
 
     /// The sheet of an enemy, alive and dead.
+    pub fn gun_sheet(&self, kind: MookKind) -> &Handle<Image> {
+        match kind {
+            MookKind::RiotShield => &self.mook_shield,
+            MookKind::BigGuy => &self.mook_big_gun,
+            MookKind::HellBigGuy => &self.hell_brute_gun,
+            MookKind::Bazooka | MookKind::JetpackBazooka => &self.mook_bazooka_gun,
+            MookKind::Skinless => &self.mook_skinless_gun,
+            MookKind::Undead => &self.mook_undead_gun,
+            _ => &self.mook_gun,
+        }
+    }
+
     pub fn body(&self, who: impl Into<Victim>) -> &Handle<Image> {
         let who = who.into();
         let kind = who.kind;

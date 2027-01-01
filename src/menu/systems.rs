@@ -203,7 +203,8 @@ pub fn update_menu_and_pause(
             GameScreen::Playing => {
                 let blocked = refs.cutscene.as_deref().is_some_and(|c| c.active)
                     || refs.fail.as_deref().is_some_and(|f| f.active)
-                    || refs.extraction.as_deref().is_some_and(|e| e.is_over());
+                    || refs.extraction.as_deref().is_some_and(|e| e.is_over())
+                    || refs.net.as_deref().is_some_and(|n| n.chat.typing);
                 if esc && !blocked {
                     *screen = GameScreen::Paused;
                     state.selected = 0;
@@ -438,16 +439,25 @@ pub fn update_menu_and_pause(
                                 state.selected = 0;
                             }
                             3 => {
-                                state.keep_bro_on_restart = true;
-                                if let Some(f) = refs.fail.as_deref_mut() {
-                                    f.restart = true;
+                                if refs.net.as_deref().is_some_and(|n| n.is_client()) {
+                                    // Online Clients cannot locally restart the Host's level.
+                                    emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                                } else {
+                                    state.keep_bro_on_restart = true;
+                                    if let Some(f) = refs.fail.as_deref_mut() {
+                                        f.restart = true;
+                                    }
+                                    *screen = GameScreen::Playing;
                                 }
-                                *screen = GameScreen::Playing;
                             }
                             4 if refs.is_from_map() => {
-                                state.selected = 0;
-                                state.keep_bro_on_restart = true;
-                                *screen = GameScreen::Map;
+                                if refs.net.as_deref().is_some_and(|n| n.is_client()) {
+                                    emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                                } else {
+                                    state.selected = 0;
+                                    state.keep_bro_on_restart = true;
+                                    *screen = GameScreen::Map;
+                                }
                             }
                             _ => {
                                 state.selected = 0;

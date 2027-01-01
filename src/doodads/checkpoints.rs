@@ -120,7 +120,6 @@ fn is_at_checkpoint(cell: Vec2, feet: Vec2, speed: f32) -> bool {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_checkpoints(
     mut commands: Commands,
-    time: Res<Time>,
     grid: Option<Res<TerrainGrid>>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
@@ -146,7 +145,6 @@ pub fn update_checkpoints(
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
-    let dt = time.delta_secs().clamp(0.0, 0.05);
     let players: Vec<(Vec2, Option<Vec2>, f32)> = player_q
         .iter()
         .filter(|(_, _, intro, life, _)| {
@@ -164,10 +162,6 @@ pub fn update_checkpoints(
         })
         .collect();
     for mut cp in &mut checkpoint_q {
-        if cp.activated {
-            cp.rise = (cp.rise + FLAG_RAISE_SPEED * dt).min(FLAG_RAISE);
-            cp.anim_time += dt;
-        }
         // `CheckPoint.IsBlockedByUnit`: by the Satan next to it.
         let is_held = cp.is_final
             && evils
@@ -222,13 +216,15 @@ pub fn update_checkpoints(
 }
 
 pub fn update_checkpoint_flags(
-    checkpoint_q: Query<&Checkpoint>,
+    time: Res<Time>,
+    mut checkpoint_q: Query<&mut Checkpoint>,
     mut flag_q: Query<
         (&mut Transform, &mut Sprite, &mut Visibility),
         (With<CheckpointFlag>, Without<Checkpoint>),
     >,
 ) {
-    for cp in &checkpoint_q {
+    let dt = time.delta_secs().clamp(0.0, 0.05);
+    for mut cp in &mut checkpoint_q {
         let Ok((mut tf, mut sprite, mut vis)) = flag_q.get_mut(cp.flag) else {
             continue;
         };
@@ -236,6 +232,8 @@ pub fn update_checkpoint_flags(
             *vis = Visibility::Hidden;
             continue;
         }
+        cp.rise = (cp.rise + FLAG_RAISE_SPEED * dt).min(FLAG_RAISE);
+        cp.anim_time += dt;
         *vis = Visibility::Inherited;
         let [x, top] = if cp.is_super { TOWER_FLAG } else { FLAG_AT };
         tf.translation.x = cp.cell.x + x;

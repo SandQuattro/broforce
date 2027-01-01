@@ -59,7 +59,7 @@ pub use mech::{MechState, MookMech, PilotedMech, spawn_dropped_mech, update_pilo
 #[cfg(test)]
 pub use rail_boss::{BossRailSegment, WEAK_SPOT_MAX_HP};
 pub use rail_boss::{RailBoss, strike_rail_boss, update_rail_boss};
-pub use sandworm::{AlienSandwormBoss, SandwormPhase, update_sandworm};
+pub use sandworm::{AlienSandwormBoss, SandwormPhase, sync_sandworm_segments, update_sandworm};
 pub use wall_of_guns::{WallOfGunsTurret, update_walls_of_guns};
 
 use crate::assets::{HudSprites, read_rgba_file, rgba_to_image};
