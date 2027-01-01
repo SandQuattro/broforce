@@ -716,3 +716,51 @@ fn net_session_connects_by_room_code_and_discovers_unicast_tailscale_probe() {
         "Unicast Tailscale probe must discover active Host"
     );
 }
+
+#[test]
+fn net_session_connects_client_to_host_through_ws_bridge() {
+    use platformer_core::net::WsHostBridge;
+    use std::net::SocketAddr;
+
+    let mut host = NetSession {
+        tailscale_probed: true,
+        ..Default::default()
+    };
+    let host_addr = host.start_host(0).expect("bind host");
+    let host_udp = SocketAddr::from(([127, 0, 0, 1], host_addr.port()));
+    let host_bridge = WsHostBridge::start(0, host_udp).expect("start ws host bridge");
+    let ws_url = format!(
+        "ws://127.0.0.1:{}/broforce",
+        host_bridge.local_addr().port()
+    );
+    host.ws_host_bridge = Some(host_bridge);
+
+    let mut client = NetSession {
+        tailscale_probed: true,
+        ..Default::default()
+    };
+    client
+        .start_client(&ws_url)
+        .expect("start client over ws:// bridge");
+    assert!(client.ws_client_bridge.is_some());
+
+    let mut now = 0.0;
+    let mut connected = false;
+    for _ in 0..80 {
+        now += 0.05;
+        let _ = client.peer.as_mut().unwrap().poll(now);
+        let _ = host.peer.as_mut().unwrap().poll(now);
+        thread::sleep(Duration::from_millis(5));
+        let _ = client.peer.as_mut().unwrap().poll(now);
+        if client.peer.as_ref().unwrap().is_connected()
+            && !host.peer.as_ref().unwrap().connected_peers().is_empty()
+        {
+            connected = true;
+            break;
+        }
+    }
+    assert!(
+        connected,
+        "Client must connect to Host through WsClientBridge + WsHostBridge"
+    );
+}

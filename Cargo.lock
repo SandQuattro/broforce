@@ -4453,14 +4453,17 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platformer-core"
-version = "0.27.0"
-source = "git+file:///Users/sand/MyFiles/Projects/MyProjects/platformer-core?tag=v0.27.0#8392588711f0fc970a92a9c67219663cdc59635e"
+version = "0.28.0"
+source = "git+file:///Users/sand/MyFiles/Projects/MyProjects/platformer-core?tag=v0.28.0#7d6ee941231827d96a398d91375d5463c42c8f8a"
 dependencies = [
  "bevy",
  "flate2",
+ "rustls",
+ "rustls-pki-types",
  "sha2",
  "tar",
  "ureq",
+ "webpki-roots",
 ]
 
 [[package]]

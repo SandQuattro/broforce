@@ -156,8 +156,8 @@ fn read_addr_typing(keys: &ButtonInput<KeyCode>, buf: &mut String) -> Option<&'s
         if let Some(pasted) = paste_from_clipboard() {
             let clean: String = pasted
                 .chars()
-                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_'))
-                .take(48)
+                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_' | '/'))
+                .take(72)
                 .collect();
             if !clean.is_empty() {
                 *buf = clean;
@@ -174,7 +174,7 @@ fn read_addr_typing(keys: &ButtonInput<KeyCode>, buf: &mut String) -> Option<&'s
         buf.pop();
         return None;
     }
-    if buf.len() >= 48 {
+    if buf.len() >= 72 {
         return None;
     }
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
@@ -236,6 +236,9 @@ fn read_addr_typing(keys: &ButtonInput<KeyCode>, buf: &mut String) -> Option<&'s
     }
     if keys.just_pressed(KeyCode::Semicolon) && shift {
         buf.push(':');
+    }
+    if keys.just_pressed(KeyCode::Slash) && !shift {
+        buf.push('/');
     }
     None
 }
@@ -391,7 +394,7 @@ pub fn update_online_menu(
                     3 => {
                         net.view = OnlineView::DirectIp;
                         net.status_msg =
-                            "TYPE CODE (XXXX-XXXX), IP, OR MAGICDNS  |  CMD+V PASTE".to_string();
+                            "CODE, IP, MAGICDNS, OR WSS:// URL  |  CMD+V PASTE".to_string();
                     }
                     _ => {
                         net.stop();
@@ -414,14 +417,29 @@ pub fn update_online_menu(
                     net.host_mode.prev()
                 };
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
+            } else if keys.just_pressed(KeyCode::KeyF) {
+                if net.funnel_url.is_some() {
+                    net.disable_public_funnel();
+                    net.status_msg = "PUBLIC FUNNEL DISABLED".to_string();
+                    emit_sfx(&mut sfx, Sfx::TargetBeep);
+                } else {
+                    match net.enable_public_funnel() {
+                        Ok(_) => emit_sfx(&mut sfx, Sfx::TargetLock),
+                        Err(err) => {
+                            net.status_msg = err;
+                            emit_sfx(&mut sfx, Sfx::TargetBeep);
+                        }
+                    }
+                }
             } else if keys.just_pressed(KeyCode::KeyC) {
                 let port = net
                     .peer
                     .as_ref()
                     .map_or(DEFAULT_GAME_PORT, |p| p.local_addr().port());
                 let to_copy = net
-                    .tailscale
-                    .host_room_code(port, DEFAULT_GAME_PORT)
+                    .funnel_url
+                    .clone()
+                    .or_else(|| net.tailscale.host_room_code(port, DEFAULT_GAME_PORT))
                     .or_else(|| net.tailscale.host_endpoint(port))
                     .unwrap_or_else(|| format!("127.0.0.1:{port}"));
                 if copy_to_clipboard(&to_copy) {
@@ -548,6 +566,9 @@ pub fn update_online_menu(
             }
         }
         OnlineView::ConnectedClient => {
+            if let Some(err) = net.ws_client_bridge.as_ref().and_then(|b| b.last_error()) {
+                net.status_msg = err;
+            }
             if esc {
                 net.stop();
                 net.view = OnlineView::Root;
@@ -562,9 +583,9 @@ pub fn update_online_menu(
         OnlineView::Root => {
             let rows = [
                 format!("HOST MODE: < {} >", net.host_mode.label()),
-                "HOST LAN / TAILSCALE GAME".to_string(),
+                "HOST LAN / TAILSCALE / FUNNEL".to_string(),
                 "BROWSE LAN & TAILSCALE".to_string(),
-                "JOIN BY CODE / IP / DNS".to_string(),
+                "JOIN BY CODE / IP / WSS URL".to_string(),
                 "BACK".to_string(),
             ];
             let text = rows
@@ -605,8 +626,13 @@ pub fn update_online_menu(
                     .host_room_code(port, DEFAULT_GAME_PORT)
                     .unwrap_or_default();
                 lines.push(format!("ROOM CODE: {code}   |   TS: {ip}:{port}"));
-                if !net.tailscale.self_dns.is_empty() {
-                    lines.push(format!("DNS: {}", net.tailscale.self_dns));
+                if let Some(ref url) = net.funnel_url {
+                    lines.push(format!("PUBLIC WSS: {url}"));
+                } else if !net.tailscale.self_dns.is_empty() {
+                    lines.push(format!(
+                        "DNS: {}  ([F] PUBLIC FUNNEL)",
+                        net.tailscale.self_dns
+                    ));
                 }
             }
             lines.push(String::new());
@@ -622,10 +648,15 @@ pub fn update_online_menu(
                     lines.push(format!("P{}: OPEN SLOT", i + 1));
                 }
             }
+            let funnel_btn = if net.funnel_url.is_some() {
+                "[F] FUNNEL OFF"
+            } else {
+                "[F] PUBLIC FUNNEL"
+            };
             (
                 format!("HOST LOBBY - {}", net.lobby.room_name),
                 lines.join("\n"),
-                "LEFT/RIGHT: MODE  |  [C] COPY CODE  |  ENTER: START  |  [ESC] STOP".to_string(),
+                format!("L/R: MODE | {funnel_btn} | [C] COPY | ENTER: START | [ESC] STOP"),
             )
         }
         OnlineView::LanBrowser => {
@@ -673,8 +704,11 @@ pub fn update_online_menu(
             )
         }
         OnlineView::DirectIp => (
-            "JOIN BY ROOM CODE / IP / MAGICDNS".to_string(),
-            format!("CODE, IP:PORT, OR MAGICDNS:\n\n[ {}_ ]", net.direct_ip),
+            "JOIN BY CODE / IP / DNS / WSS URL".to_string(),
+            format!(
+                "CODE, IP, MAGICDNS, OR WSS:// URL:\n\n[ {}_ ]",
+                net.direct_ip
+            ),
             "TYPE OR CMD+V PASTE  |  CTRL+U CLEAR  |  ENTER: JOIN  |  [ESC] BACK".to_string(),
         ),
         OnlineView::ConnectedClient => {
