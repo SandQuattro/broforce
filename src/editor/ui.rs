@@ -250,14 +250,21 @@ pub fn update_custom_campaigns_menu(
         editor.menu_selected = 0;
     }
 
-    let up = keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW);
-    let down = keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::KeyS);
-    let left = keys.just_pressed(KeyCode::ArrowLeft) || keys.just_pressed(KeyCode::KeyA);
-    let right = keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyD);
-    let confirm = keys.just_pressed(KeyCode::Enter)
-        || keys.just_pressed(KeyCode::KeyZ)
-        || keys.just_pressed(KeyCode::Space);
-    let esc = keys.just_pressed(KeyCode::Escape);
+    // Ignore the key press that just transitioned onto this screen in the same frame.
+    let allow_input = !screen.is_changed();
+    let up =
+        allow_input && (keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW));
+    let down =
+        allow_input && (keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::KeyS));
+    let left =
+        allow_input && (keys.just_pressed(KeyCode::ArrowLeft) || keys.just_pressed(KeyCode::KeyA));
+    let right =
+        allow_input && (keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyD));
+    let confirm = allow_input
+        && (keys.just_pressed(KeyCode::Enter)
+            || keys.just_pressed(KeyCode::KeyZ)
+            || keys.just_pressed(KeyCode::Space));
+    let esc = allow_input && keys.just_pressed(KeyCode::Escape);
 
     if esc {
         emit_sfx(&mut sfx, Sfx::TargetBeep);
@@ -280,7 +287,7 @@ pub fn update_custom_campaigns_menu(
             };
             emit_sfx(&mut sfx, Sfx::TargetBeep);
         }
-        if keys.just_pressed(KeyCode::KeyR) {
+        if allow_input && keys.just_pressed(KeyCode::KeyR) {
             editor.procgen_seed = editor.procgen_seed.wrapping_add(97).max(1);
             editor.status_msg = format!("PROCGEN SEED -> {}", editor.procgen_seed);
             emit_sfx(&mut sfx, Sfx::TargetBeep);
@@ -290,7 +297,8 @@ pub fn update_custom_campaigns_menu(
     // Edit (`E`) or Delete (`D`) a selected custom level row.
     if editor.menu_selected >= 2 && editor.menu_selected < 2 + shown_levels {
         let lvl_idx = editor.menu_selected - 2;
-        if keys.just_pressed(KeyCode::KeyE)
+        if allow_input
+            && keys.just_pressed(KeyCode::KeyE)
             && let Some(entry) = editor.custom_levels.get(lvl_idx).cloned()
         {
             match storage::load_custom_level(&entry.path) {
@@ -306,7 +314,8 @@ pub fn update_custom_campaigns_menu(
                 Err(err) => editor.status_msg = err,
             }
         }
-        if keys.just_pressed(KeyCode::KeyD)
+        if allow_input
+            && keys.just_pressed(KeyCode::KeyD)
             && let Some(entry) = editor.custom_levels.get(lvl_idx).cloned()
         {
             match storage::delete_custom_level(&entry.path) {

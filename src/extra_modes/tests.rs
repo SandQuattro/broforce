@@ -241,3 +241,86 @@ fn film_mode_toggles_speed_zoom_free_cam_and_hud_hiding() {
         Visibility::Inherited
     );
 }
+
+#[test]
+fn confirming_extra_modes_from_main_menu_opens_extra_modes_without_bleeding_into_explosion_run() {
+    use crate::editor::{EditorState, update_custom_campaigns_menu};
+    use crate::level::{CampaignKind, CampaignState};
+    use crate::menu::{MenuState, update_menu_and_pause};
+    use crate::versus::VersusState;
+
+    let mut app = App::new();
+    app.add_message::<bevy::app::AppExit>();
+    app.add_message::<Sfx>();
+    app.insert_resource(Time::<()>::default());
+    app.insert_resource(ButtonInput::<KeyCode>::default());
+    app.insert_resource(GameScreen::MainMenu);
+    app.insert_resource(MenuState {
+        selected: 6, // EXTRA MODES
+        ..default()
+    });
+    app.insert_resource(ExtraModeState::default());
+    app.insert_resource(FilmModeState::default());
+    app.insert_resource(EditorState {
+        custom_loaded: true,
+        ..default()
+    });
+    app.insert_resource(VersusState::default());
+    app.insert_resource(CampaignState::default());
+    app.insert_resource(CampaignKind::WorldMap);
+    app.insert_resource(MissionFail::default());
+    app.add_systems(
+        Update,
+        (
+            update_menu_and_pause,
+            update_extra_modes_menu,
+            update_custom_campaigns_menu,
+        )
+            .chain(),
+    );
+
+    // Frame 1: settle initial `is_changed()` from resource insertion.
+    app.update();
+
+    // Frame 2: Press Enter on EXTRA MODES in Main Menu -> must stop on ExtraModes menu,
+    // NOT bleed into Explosion Run!
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Enter);
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    assert_eq!(
+        *app.world().resource::<GameScreen>(),
+        GameScreen::ExtraModes
+    );
+    assert_eq!(
+        app.world().resource::<ExtraModeState>().kind,
+        ExtraModeKind::Off
+    );
+
+    // Frame 3: Navigate down 3 times to LEVEL EDITOR / CUSTOM CAMPAIGNS / PROCGEN and press Enter
+    // -> must stop on CustomCampaigns, NOT bleed into Level Editor!
+    for _ in 0..3 {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ArrowDown);
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+    }
+    assert_eq!(app.world().resource::<ExtraModeState>().menu_selected, 3);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Enter);
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    assert_eq!(
+        *app.world().resource::<GameScreen>(),
+        GameScreen::CustomCampaigns
+    );
+}
