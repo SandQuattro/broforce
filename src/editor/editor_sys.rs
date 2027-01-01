@@ -252,9 +252,9 @@ pub fn update_level_editor(
         Option<ResMut<LocalInputSlots>>,
         Option<ResMut<Assets<Image>>>,
     ),
-    (mut terrain_art, doodads_art, menu_assets, mut sfx): (
+    (mut terrain_art, mut doodads_art, menu_assets, mut sfx): (
         Option<ResMut<L1TerrainSprites>>,
-        Option<Res<DoodadSprites>>,
+        Option<ResMut<DoodadSprites>>,
         Option<Res<MenuAssets>>,
         Option<ResMut<Messages<Sfx>>>,
     ),
@@ -321,7 +321,7 @@ pub fn update_level_editor(
         if let (Some(imgs), Some(t_art), Some(d_art), Ok((cam_e, _, _, mut cam_tf))) = (
             images.as_deref_mut(),
             terrain_art.as_deref_mut(),
-            doodads_art.as_deref(),
+            doodads_art.as_deref_mut(),
             cam_q.single_mut(),
         ) {
             let root = local_assets_dir();
@@ -330,7 +330,11 @@ pub fn update_level_editor(
             {
                 *t_art = L1TerrainSprites::load(&root, imgs);
             }
+            if d_art.decor.len() < crate::decor::sheets().len() {
+                *d_art = DoodadSprites::load(&root, imgs);
+            }
             let t_art = &*t_art;
+            let d_art = &*d_art;
             let bg = L1Background::load_for_level(&root, &draft, imgs);
             let max_x = (draft.width as f32 * TILE - 180.0).max(160.0);
             if cam_tf.translation.x < 80.0

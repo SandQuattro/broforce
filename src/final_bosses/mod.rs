@@ -41,26 +41,102 @@ pub struct FinalBossSprites {
 }
 
 impl FinalBossSprites {
-    pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
-        let opt = |rel: &str, images: &mut Assets<Image>| -> Handle<Image> {
+    /// Loads only the endgame boss sprite sheets actually spawned by `level`,
+    /// keeping unused slots as `Handle::default()`.
+    pub fn load_for_level(
+        root: &Path,
+        level: &crate::level::LevelData,
+        images: &mut Assets<Image>,
+    ) -> Self {
+        let mut goliath = false;
+        let mut alien_queen = false;
+        let mut beefy_satan = false;
+        let mut mega_satan = false;
+        let mut spawned_any = false;
+        for d in &level.doodads {
+            match (d.dtype, d.variation) {
+                (9, 3) => spawned_any = true,
+                (9, 4) => {
+                    spawned_any = true;
+                    goliath = true;
+                }
+                (67, 0) => {
+                    spawned_any = true;
+                    alien_queen = true;
+                }
+                (73, 0) => beefy_satan = true,
+                (73, _) => {
+                    spawned_any = true;
+                    mega_satan = true;
+                }
+                _ => {}
+            }
+        }
+        if !spawned_any && level.width == 156 && level.height == 197 {
+            goliath = true;
+        }
+        Self::load_filtered(
+            root,
+            images,
+            (goliath, alien_queen, beefy_satan, mega_satan),
+        )
+    }
+
+    fn load_filtered(
+        root: &Path,
+        images: &mut Assets<Image>,
+        (goliath, alien_queen, beefy_satan, mega_satan): (bool, bool, bool, bool),
+    ) -> Self {
+        let opt = |cond: bool, rel: &str, images: &mut Assets<Image>| -> Handle<Image> {
+            if !cond {
+                return Handle::default();
+            }
             match read_rgba_file(&root.join(rel)) {
                 Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, false)),
                 Err(_) => images.add(rgba_to_image(2, 2, [200, 60, 60, 255].repeat(4), false)),
             }
         };
         Self {
-            goliath_mech: opt("biomes/interactive/goliath_mech.rgba", images),
-            goliath_gun: opt("biomes/interactive/goliath_gun.rgba", images),
-            alien_queen_pristine: opt("biomes/interactive/alien_queen_pristine.rgba", images),
-            alien_queen_damaged: opt("biomes/interactive/alien_queen_damaged.rgba", images),
-            alien_queen_arm: opt("biomes/interactive/alien_queen_arm.rgba", images),
-            satan_stage1: opt("biomes/interactive/satan_stage1.rgba", images),
-            satan_stage2: opt("biomes/interactive/satan_stage2.rgba", images),
-            mega_satan_head: opt("biomes/interactive/mega_satan_head.rgba", images),
-            mega_satan_head_damaged: opt("biomes/interactive/mega_satan_head_damaged.rgba", images),
-            mega_satan_body: opt("biomes/interactive/mega_satan_body.rgba", images),
-            mega_satan_arms: opt("biomes/interactive/mega_satan_arms.rgba", images),
-            satan_laser: opt("biomes/interactive/satan_laser.rgba", images),
+            goliath_mech: opt(goliath, "biomes/interactive/goliath_mech.rgba", images),
+            goliath_gun: opt(goliath, "biomes/interactive/goliath_gun.rgba", images),
+            alien_queen_pristine: opt(
+                alien_queen,
+                "biomes/interactive/alien_queen_pristine.rgba",
+                images,
+            ),
+            alien_queen_damaged: opt(
+                alien_queen,
+                "biomes/interactive/alien_queen_damaged.rgba",
+                images,
+            ),
+            alien_queen_arm: opt(
+                alien_queen,
+                "biomes/interactive/alien_queen_arm.rgba",
+                images,
+            ),
+            satan_stage1: opt(beefy_satan, "biomes/interactive/satan_stage1.rgba", images),
+            satan_stage2: opt(beefy_satan, "biomes/interactive/satan_stage2.rgba", images),
+            mega_satan_head: opt(
+                mega_satan,
+                "biomes/interactive/mega_satan_head.rgba",
+                images,
+            ),
+            mega_satan_head_damaged: opt(
+                mega_satan,
+                "biomes/interactive/mega_satan_head_damaged.rgba",
+                images,
+            ),
+            mega_satan_body: opt(
+                mega_satan,
+                "biomes/interactive/mega_satan_body.rgba",
+                images,
+            ),
+            mega_satan_arms: opt(
+                mega_satan,
+                "biomes/interactive/mega_satan_arms.rgba",
+                images,
+            ),
+            satan_laser: opt(mega_satan, "biomes/interactive/satan_laser.rgba", images),
         }
     }
 }

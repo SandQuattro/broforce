@@ -254,10 +254,10 @@ pub struct RestartAssets<'w> {
     pub sound_bank: Option<Res<'w, crate::audio::SoundBank>>,
     pub sprites: ResMut<'w, PlayerSprites>,
     pub hud_sprites: ResMut<'w, HudSprites>,
-    pub doodads_assets: Res<'w, DoodadSprites>,
-    pub interactive_sprites: Option<Res<'w, crate::bosses::InteractiveSprites>>,
-    pub final_boss_sprites: Option<Res<'w, crate::final_bosses::FinalBossSprites>>,
-    pub extraction_sprites: Option<Res<'w, ExtractionSprites>>,
+    pub doodads_assets: ResMut<'w, DoodadSprites>,
+    pub interactive_sprites: Option<ResMut<'w, crate::bosses::InteractiveSprites>>,
+    pub final_boss_sprites: Option<ResMut<'w, crate::final_bosses::FinalBossSprites>>,
+    pub extraction_sprites: Option<ResMut<'w, ExtractionSprites>>,
     pub field_art: Option<Res<'w, crate::force_field::FieldArt>>,
     pub images: ResMut<'w, Assets<Image>>,
 }
@@ -450,6 +450,28 @@ pub fn restart_level(
         None => TerrainGrid::load(&assets.level),
     };
     *assets.terrain_hp = TerrainHealth::from_grid(&assets.grid);
+    if !again {
+        *assets.doodads_assets =
+            DoodadSprites::load_for_level(&root, &assets.level, &assets.grid, &mut assets.images);
+        if let Some(inter) = assets.interactive_sprites.as_deref_mut() {
+            *inter = crate::bosses::InteractiveSprites::load_for_level(
+                &root,
+                &assets.level,
+                &assets.grid,
+                &mut assets.images,
+            );
+        }
+        if let Some(fb) = assets.final_boss_sprites.as_deref_mut() {
+            *fb = crate::final_bosses::FinalBossSprites::load_for_level(
+                &root,
+                &assets.level,
+                &mut assets.images,
+            );
+        }
+        if let Some(ext) = assets.extraction_sprites.as_deref_mut() {
+            ext.sync_from_doodads(&assets.doodads_assets);
+        }
+    }
     assets.buffs.clear_modes();
     assets.buffs.return_zones.clear();
     if let Some(cb) = assets.coop_buffs.as_deref_mut() {

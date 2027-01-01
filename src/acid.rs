@@ -50,15 +50,23 @@ pub struct AcidSprites {
 }
 
 impl AcidSprites {
-    pub fn load(mut load: impl FnMut(&str) -> Handle<Image>) -> Self {
-        let mut load = |name: &str| load(&format!("biomes/enemies/acid_{name}.rgba"));
+    /// Loads only the acid-covered enemy sheets needed by the current level:
+    /// `[trooper, big_guy, grenadier, dog, mega_dog, soul_catcher]`.
+    pub fn load_filtered(mut load: impl FnMut(&str) -> Handle<Image>, mask: [bool; 6]) -> Self {
+        let mut opt = |cond: bool, name: &str| -> Handle<Image> {
+            if cond {
+                load(&format!("biomes/enemies/acid_{name}.rgba"))
+            } else {
+                Handle::default()
+            }
+        };
         Self {
-            trooper: load("trooper"),
-            big_guy: load("big_guy"),
-            grenadier: load("grenadier"),
-            dog: load("dog"),
-            mega_dog: load("mega_dog"),
-            soul_catcher: load("soul_catcher"),
+            trooper: opt(mask[0], "trooper"),
+            big_guy: opt(mask[1], "big_guy"),
+            grenadier: opt(mask[2], "grenadier"),
+            dog: opt(mask[3], "dog"),
+            mega_dog: opt(mask[4], "mega_dog"),
+            soul_catcher: opt(mask[5], "soul_catcher"),
         }
     }
 

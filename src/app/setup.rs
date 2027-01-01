@@ -93,17 +93,6 @@ pub(super) fn setup(
         })
         .unwrap_or(0);
     let bro_def = *bro_defs::by_id(bro_id).unwrap_or(&bro_defs::BROS[0]);
-    let rambro = PlayerSprites::load(&root, &mut images, &bro_def);
-    let hud_sprites = HudSprites::load(&root, &mut images, &bro_def);
-    let doodads = DoodadSprites::load(&root, &mut images);
-    let interactive_sprites = InteractiveSprites::load(&root, &mut images);
-    let final_boss_sprites = FinalBossSprites::load(&root, &mut images);
-    let extraction_sprites = ExtractionSprites::load(&root, &mut images);
-    let vfx_sprites = VfxSprites::load(&root, &mut images);
-    let menu_assets = MenuAssets::load(&root, &mut images);
-    let sound_bank = SoundBank::load(&asset_server);
-    commands.insert_resource(CountdownArt::load(&root, &mut images));
-    commands.insert_resource(SupplySprites::load(&root, &mut images));
     let saved = load_initial_save();
     let settings = saved
         .as_ref()
@@ -124,6 +113,17 @@ pub(super) fn setup(
         .unwrap_or_default();
     let grid = TerrainGrid::load_for_campaign(&level, &progress, settings.mode, false);
     let terrain_hp = TerrainHealth::from_grid(&grid);
+    let rambro = PlayerSprites::load(&root, &mut images, &bro_def);
+    let hud_sprites = HudSprites::load(&root, &mut images, &bro_def);
+    let doodads = DoodadSprites::load_for_level(&root, &level, &grid, &mut images);
+    let interactive_sprites = InteractiveSprites::load_for_level(&root, &level, &grid, &mut images);
+    let final_boss_sprites = FinalBossSprites::load_for_level(&root, &level, &mut images);
+    let extraction_sprites = ExtractionSprites::load_with_doodads(&root, &mut images, &doodads);
+    let vfx_sprites = VfxSprites::load(&root, &mut images);
+    let menu_assets = MenuAssets::load(&root, &mut images);
+    let sound_bank = SoundBank::load(&asset_server);
+    commands.insert_resource(CountdownArt::load(&root, &mut images));
+    commands.insert_resource(SupplySprites::load(&root, &mut images));
 
     // Optional static camera override (`BF_CAM="x,y"`) is applied immediately
     // on startup so parallax layers initialise at the exact capture coordinates.

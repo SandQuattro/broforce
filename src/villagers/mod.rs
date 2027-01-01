@@ -127,12 +127,31 @@ pub(super) struct Person {
 }
 
 impl VillagerSprites {
-    pub fn load(mut load: impl FnMut(&str) -> Handle<Image>) -> Self {
-        let bullet = load("proj/0.rgba");
+    /// Loads `stun_stars` unconditionally (used for stunned enemies on any level)
+    /// and only the villager/captive sheets actually needed by the current level.
+    pub fn load_filtered(
+        mut load: impl FnMut(&str) -> Handle<Image>,
+        city_and_hell: bool,
+        america: bool,
+        captives: bool,
+    ) -> Self {
+        let any_people = city_and_hell || america;
+        let bullet = if any_people {
+            load("proj/0.rgba")
+        } else {
+            Handle::default()
+        };
         let mut load = |name: &str| load(&format!("biomes/interactive/{name}.rgba"));
-        let gun = load("villager_gun");
+        let gun = if any_people {
+            load("villager_gun")
+        } else {
+            Handle::default()
+        };
         let people = PEOPLE.map(|name| {
             if name.starts_with("america_") {
+                if !america {
+                    return Person::default();
+                }
                 let sheet = load(name);
                 let gun_sheet = if name == "america_agent" {
                     load("america_agent_gun")
@@ -145,6 +164,9 @@ impl VillagerSprites {
                     gun: gun_sheet,
                 }
             } else {
+                if !city_and_hell {
+                    return Person::default();
+                }
                 Person {
                     armed: load(&format!("villager{name}_armed")),
                     unarmed: load(&format!("villager{name}_unarmed")),
@@ -157,17 +179,57 @@ impl VillagerSprites {
         });
         Self {
             people,
-            upgraded_gun: load("villager_gun_upgraded"),
+            upgraded_gun: if any_people {
+                load("villager_gun_upgraded")
+            } else {
+                Handle::default()
+            },
             bullet,
-            upgraded_bullet: load("villager_bullet_upgraded"),
-            tied: load("beehive"),
-            hanged: load("villager_hanging"),
-            crucified: load("denizen_tied"),
-            heads: load("denizen_heads"),
-            villager_crucified: load("villager_crucified"),
-            villager_heads: load("villager_heads"),
-            bubble: load("villager_bubble"),
-            promoted: load("promoted_bubble"),
+            upgraded_bullet: if any_people {
+                load("villager_bullet_upgraded")
+            } else {
+                Handle::default()
+            },
+            tied: if captives {
+                load("beehive")
+            } else {
+                Handle::default()
+            },
+            hanged: if captives {
+                load("villager_hanging")
+            } else {
+                Handle::default()
+            },
+            crucified: if captives {
+                load("denizen_tied")
+            } else {
+                Handle::default()
+            },
+            heads: if captives || city_and_hell {
+                load("denizen_heads")
+            } else {
+                Handle::default()
+            },
+            villager_crucified: if captives {
+                load("villager_crucified")
+            } else {
+                Handle::default()
+            },
+            villager_heads: if captives || city_and_hell {
+                load("villager_heads")
+            } else {
+                Handle::default()
+            },
+            bubble: if any_people || captives {
+                load("villager_bubble")
+            } else {
+                Handle::default()
+            },
+            promoted: if any_people || captives {
+                load("promoted_bubble")
+            } else {
+                Handle::default()
+            },
             stars: ["1", "2", "3"].map(|kind| load(&format!("stun_stars{kind}"))),
         }
     }

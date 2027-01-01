@@ -74,7 +74,37 @@ pub struct ExtractionSprites {
 }
 
 impl ExtractionSprites {
+    #[cfg(test)]
     pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+        Self::load_with_bodies(root, images, None)
+    }
+
+    /// Loads extraction sprites while reusing `mook_body` and `satan` handles
+    /// from [`DoodadSprites`] instead of duplicating 6 MB of GPU textures.
+    pub fn load_with_doodads(
+        root: &Path,
+        images: &mut Assets<Image>,
+        doodads: &crate::doodads::DoodadSprites,
+    ) -> Self {
+        Self::load_with_bodies(
+            root,
+            images,
+            Some((doodads.mook_body.clone(), doodads.satan.clone())),
+        )
+    }
+
+    /// Refreshes the shared `mook_body` and `satan_body` handles after
+    /// `DoodadSprites` is reloaded for a new level.
+    pub fn sync_from_doodads(&mut self, doodads: &crate::doodads::DoodadSprites) {
+        self.mook_body = doodads.mook_body.clone();
+        self.satan_body = doodads.satan.clone();
+    }
+
+    fn load_with_bodies(
+        root: &Path,
+        images: &mut Assets<Image>,
+        shared: Option<(Handle<Image>, Handle<Image>)>,
+    ) -> Self {
         let load = |rel: &str, images: &mut Assets<Image>| -> Handle<Image> {
             let path = root.join(rel);
             match read_rgba_file(&path) {
@@ -84,6 +114,13 @@ impl ExtractionSprites {
                     images.add(rgba_to_image(2, 2, [255, 0, 255, 255].repeat(4), false))
                 }
             }
+        };
+        let (mook_body, satan_body) = match shared {
+            Some(pair) => pair,
+            None => (
+                load("enemies/mook_body.rgba", images),
+                load("enemies/satan_body.rgba", images),
+            ),
         };
         Self {
             body: load("props/heli_spin_sheet.rgba", images),
@@ -98,8 +135,8 @@ impl ExtractionSprites {
             flag_bright: load("props/victory_flag_bright.rgba", images),
             flag_shadows: load("cutscenes/flag_shadows.rgba", images),
             pixel_flag: load("props/pixel_flag.rgba", images),
-            mook_body: load("enemies/mook_body.rgba", images),
-            satan_body: load("enemies/satan_body.rgba", images),
+            mook_body,
+            satan_body,
         }
     }
 }

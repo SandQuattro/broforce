@@ -322,6 +322,28 @@ impl DoodadSprites {
     }
 
     pub fn load(root: &std::path::Path, images: &mut Assets<Image>) -> Self {
+        Self::load_filtered(root, images, DoodadNeed::ALL, sheets())
+    }
+
+    /// Loads only the enemy, vehicle, hazard, villager, and decor sprite sheets
+    /// that `level` and `grid` can actually spawn.
+    pub fn load_for_level(
+        root: &std::path::Path,
+        level: &LevelData,
+        grid: &TerrainGrid,
+        images: &mut Assets<Image>,
+    ) -> Self {
+        let need = DoodadNeed::for_level(level, grid);
+        let decor_sheets = crate::decor::sheets_for_level(level, grid);
+        Self::load_filtered(root, images, need, decor_sheets)
+    }
+
+    fn load_filtered(
+        root: &std::path::Path,
+        images: &mut Assets<Image>,
+        need: DoodadNeed,
+        decor_sheets: std::collections::BTreeSet<&'static str>,
+    ) -> Self {
         let load = |rel: &str, images: &mut Assets<Image>| -> Handle<Image> {
             let path = root.join(rel);
             match read_rgba_file(&path) {
@@ -332,155 +354,576 @@ impl DoodadSprites {
                 }
             }
         };
-        let load_opt =
-            |rel: &str, images: &mut Assets<Image>, fallback: &Handle<Image>| -> Handle<Image> {
-                let path = root.join(rel);
-                match read_rgba_file(&path) {
-                    Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, false)),
-                    Err(_) => fallback.clone(),
-                }
-            };
+        let load_if = |cond: bool, rel: &str, images: &mut Assets<Image>| -> Handle<Image> {
+            if cond {
+                load(rel, images)
+            } else {
+                Handle::default()
+            }
+        };
+        let load_opt = |cond: bool,
+                        rel: &str,
+                        images: &mut Assets<Image>,
+                        fallback: &Handle<Image>|
+         -> Handle<Image> {
+            if !cond {
+                return Handle::default();
+            }
+            let path = root.join(rel);
+            match read_rgba_file(&path) {
+                Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, false)),
+                Err(_) => fallback.clone(),
+            }
+        };
         let mook_body = load("enemies/mook_body.rgba", images);
-        let mook_dog = load("props/mook_dog.rgba", images);
+        let mook_dog = load_if(need.dog, "props/mook_dog.rgba", images);
         let mook_gun = load("enemies/mook_gun.rgba", images);
+        let acid_mask = if need.acid {
+            [
+                true,
+                need.big_guy || need.hell,
+                need.grenadier,
+                need.dog || need.hell,
+                need.dog,
+                need.hell,
+            ]
+        } else {
+            [false; 6]
+        };
+        let headless_mask = [
+            true,
+            need.jetpack,
+            need.suicide,
+            need.big_guy || need.suicide_big,
+            need.hell,
+            need.grenadier,
+            need.hell,
+        ];
         Self {
-            satan: load("enemies/satan_body.rgba", images),
-            mook_general: load("props/mook_general.rgba", images),
-            mook_skinless: load_opt("biomes/enemies/mook_skinless.rgba", images, &mook_body),
-            mook_skinless_gun: load_opt("biomes/enemies/mook_skinless_gun.rgba", images, &mook_gun),
-            mook_undead: load("biomes/enemies/mook_undead.rgba", images),
-            mook_undead_gun: load("biomes/enemies/mook_undead_gun.rgba", images),
-            mega_dog: load("biomes/enemies/mega_dog.rgba", images),
-            hell_dog: load("biomes/enemies/hell_dog.rgba", images),
-            hell_dog_egg: load("biomes/enemies/hell_dog_egg.rgba", images),
-            undead_bomber: load("biomes/enemies/undead_bomber.rgba", images),
-            warlock: load("biomes/enemies/warlock.rgba", images),
-            warlock_spell: load("biomes/enemies/warlock_spell.rgba", images),
-            warlock_portal: load("biomes/enemies/warlock_portal.rgba", images),
-            hell_boomer: load("biomes/enemies/hell_boomer.rgba", images),
-            soul_catcher: load("biomes/enemies/soul_catcher.rgba", images),
-            hell_brute: load("biomes/enemies/hell_brute.rgba", images),
-            hell_brute_gun: load("biomes/enemies/hell_brute_gun.rgba", images),
-            lost_soul: load("biomes/enemies/hell_lost_soul.rgba", images),
-            flame_worm_head: load("biomes/enemies/flame_worm_head.rgba", images),
-            flame_worm: load("biomes/enemies/flame_worm.rgba", images),
-            bone_worm_head: load("biomes/enemies/bone_worm_head.rgba", images),
-            bone_worm: ["", "_1", "_2", "_3", "_destroyed"]
-                .map(|look| load(&format!("biomes/enemies/bone_worm{look}.rgba"), images)),
-            worm_fireball: load("biomes/enemies/worm_fireball.rgba", images),
-            fall_cross: load("biomes/interactive/bombardment_cross.rgba", images),
-            heavy_shell: load("biomes/interactive/heavy_shell.rgba", images),
-            vomit: load("biomes/enemies/vomit.rgba", images),
-            slime_drop: load("biomes/enemies/slime_drop.rgba", images),
-            egg: load("biomes/enemies/alien_egg.rgba", images),
-            acid_egg: load("biomes/enemies/alien_egg_explosive.rgba", images),
-            acid_egg_warning: load("biomes/enemies/alien_egg_warning.rgba", images),
-            maggot: load("biomes/enemies/maggot.rgba", images),
-            maggot_small: load("biomes/enemies/maggot_small.rgba", images),
-            worm: load("biomes/enemies/worm.rgba", images),
-            pig: load("biomes/enemies/pig.rgba", images),
-            bro_in_acid: load("biomes/enemies/bro_in_acid.rgba", images),
-            bro_melting: load("biomes/enemies/bro_melting.rgba", images),
-            alien_facehugger: load_opt("biomes/enemies/alien_facehugger.rgba", images, &mook_dog),
-            alien_xenomorph: load_opt("biomes/enemies/alien_xenomorph.rgba", images, &mook_body),
-            alien_brute: load_opt("biomes/enemies/alien_brute.rgba", images, &mook_body),
-            alien_melter: load_opt("biomes/enemies/alien_melter.rgba", images, &mook_body),
-            alien_mosquito: load_opt("biomes/enemies/alien_mosquito.rgba", images, &mook_body),
+            satan: load_if(need.satan, "enemies/satan_body.rgba", images),
+            mook_general: load_if(need.mook_general, "props/mook_general.rgba", images),
+            mook_skinless: load_opt(
+                need.skinless,
+                "biomes/enemies/mook_skinless.rgba",
+                images,
+                &mook_body,
+            ),
+            mook_skinless_gun: load_opt(
+                need.skinless,
+                "biomes/enemies/mook_skinless_gun.rgba",
+                images,
+                &mook_gun,
+            ),
+            mook_undead: load_if(need.hell, "biomes/enemies/mook_undead.rgba", images),
+            mook_undead_gun: load_if(need.hell, "biomes/enemies/mook_undead_gun.rgba", images),
+            mega_dog: load_if(need.dog, "biomes/enemies/mega_dog.rgba", images),
+            hell_dog: load_if(need.hell, "biomes/enemies/hell_dog.rgba", images),
+            hell_dog_egg: load_if(need.hell, "biomes/enemies/hell_dog_egg.rgba", images),
+            undead_bomber: load_if(need.hell, "biomes/enemies/undead_bomber.rgba", images),
+            warlock: load_if(need.hell, "biomes/enemies/warlock.rgba", images),
+            warlock_spell: load_if(need.hell, "biomes/enemies/warlock_spell.rgba", images),
+            warlock_portal: load_if(need.hell, "biomes/enemies/warlock_portal.rgba", images),
+            hell_boomer: load_if(need.hell, "biomes/enemies/hell_boomer.rgba", images),
+            soul_catcher: load_if(need.hell, "biomes/enemies/soul_catcher.rgba", images),
+            hell_brute: load_if(need.hell, "biomes/enemies/hell_brute.rgba", images),
+            hell_brute_gun: load_if(need.hell, "biomes/enemies/hell_brute_gun.rgba", images),
+            lost_soul: load_if(need.hell, "biomes/enemies/hell_lost_soul.rgba", images),
+            flame_worm_head: load_if(need.hell, "biomes/enemies/flame_worm_head.rgba", images),
+            flame_worm: load_if(need.hell, "biomes/enemies/flame_worm.rgba", images),
+            bone_worm_head: load_if(need.hell, "biomes/enemies/bone_worm_head.rgba", images),
+            bone_worm: ["", "_1", "_2", "_3", "_destroyed"].map(|look| {
+                load_if(
+                    need.hell,
+                    &format!("biomes/enemies/bone_worm{look}.rgba"),
+                    images,
+                )
+            }),
+            worm_fireball: load_if(need.hell, "biomes/enemies/worm_fireball.rgba", images),
+            fall_cross: load_if(
+                need.bombardment || need.hell || need.artillery,
+                "biomes/interactive/bombardment_cross.rgba",
+                images,
+            ),
+            heavy_shell: load_if(
+                need.bombardment || need.hell || need.artillery,
+                "biomes/interactive/heavy_shell.rgba",
+                images,
+            ),
+            vomit: load_if(need.alien || need.hell, "biomes/enemies/vomit.rgba", images),
+            slime_drop: load_if(
+                need.alien || need.acid,
+                "biomes/enemies/slime_drop.rgba",
+                images,
+            ),
+            egg: load_if(need.alien, "biomes/enemies/alien_egg.rgba", images),
+            acid_egg: load_if(
+                need.alien,
+                "biomes/enemies/alien_egg_explosive.rgba",
+                images,
+            ),
+            acid_egg_warning: load_if(need.alien, "biomes/enemies/alien_egg_warning.rgba", images),
+            maggot: load_if(
+                need.alien || need.hell,
+                "biomes/enemies/maggot.rgba",
+                images,
+            ),
+            maggot_small: load_if(
+                need.alien || need.hell,
+                "biomes/enemies/maggot_small.rgba",
+                images,
+            ),
+            worm: load_if(need.alien, "biomes/enemies/worm.rgba", images),
+            pig: load_if(need.pig, "biomes/enemies/pig.rgba", images),
+            bro_in_acid: load_if(need.acid, "biomes/enemies/bro_in_acid.rgba", images),
+            bro_melting: load_if(need.acid, "biomes/enemies/bro_melting.rgba", images),
+            alien_facehugger: load_opt(
+                need.alien,
+                "biomes/enemies/alien_facehugger.rgba",
+                images,
+                &mook_dog,
+            ),
+            alien_xenomorph: load_opt(
+                need.alien,
+                "biomes/enemies/alien_xenomorph.rgba",
+                images,
+                &mook_body,
+            ),
+            alien_brute: load_opt(
+                need.alien,
+                "biomes/enemies/alien_brute.rgba",
+                images,
+                &mook_body,
+            ),
+            alien_melter: load_opt(
+                need.alien,
+                "biomes/enemies/alien_melter.rgba",
+                images,
+                &mook_body,
+            ),
+            alien_mosquito: load_opt(
+                need.alien,
+                "biomes/enemies/alien_mosquito.rgba",
+                images,
+                &mook_body,
+            ),
             rope: load("hanging/rope.rgba", images),
             rope_end: load("hanging/rope_end.rgba", images),
             chain: load("hanging/chain.rgba", images),
-            corpse_cages: load("hanging/cages.rgba", images),
-            saw_blade: load("biomes/interactive/saw_blade.rgba", images),
-            saw_blade_hell: load("biomes/interactive/saw_blade_hell.rgba", images),
-            saw_blade_broken: load("biomes/interactive/saw_blade_broken.rgba", images),
-            beehive: load("biomes/interactive/beehive.rgba", images),
-            beehive_rope: load("biomes/interactive/beehive_rope.rgba", images),
+            corpse_cages: load_if(need.corpse_cages, "hanging/cages.rgba", images),
+            saw_blade: load_if(need.saw_blade, "biomes/interactive/saw_blade.rgba", images),
+            saw_blade_hell: load_if(
+                need.saw_blade && need.hell,
+                "biomes/interactive/saw_blade_hell.rgba",
+                images,
+            ),
+            saw_blade_broken: load_if(
+                need.saw_blade,
+                "biomes/interactive/saw_blade_broken.rgba",
+                images,
+            ),
+            beehive: load_if(need.beehive, "biomes/interactive/beehive.rgba", images),
+            beehive_rope: load_if(need.beehive, "biomes/interactive/beehive_rope.rgba", images),
             mouth_gibs: load("vfx/mouth_gibs.rgba", images),
             helicopter_gibs: load("vfx/helicopter_gibs.rgba", images),
             black_smoke: [1, 2].map(|i| load(&format!("vfx/black_smoke_{i}.rgba"), images)),
-            bone_trap: load("biomes/interactive/bone_trap.rgba", images),
+            bone_trap: load_if(need.hell, "biomes/interactive/bone_trap.rgba", images),
             bone_gibs: ["bone_gibs", "bone_gibs_red", "bone_gibs_green"]
-                .map(|name| load(&format!("vfx/{name}.rgba"), images)),
-            motorbike: load("biomes/interactive/motorbike.rgba", images),
-            artillery_truck: load("biomes/interactive/artillery_truck.rgba", images),
-            dump_truck: load("props/mook_dump_truck.rgba", images),
-            gun_placement: load("props/mook_gun_placement.rgba", images),
-            gun_placement_gun: load("props/mook_gun_placement_gun.rgba", images),
-            drill_carrier: load("biomes/interactive/drill_carrier.rgba", images),
-            drill_top: load("biomes/interactive/drill_top.rgba", images),
-            drill_top_bloody: load("biomes/interactive/drill_top_bloody.rgba", images),
-            blimp: load("biomes/interactive/blimp.rgba", images),
-            blimp_balloon: load("biomes/interactive/blimp_balloon.rgba", images),
-            soul_turret: load("biomes/interactive/soul_turret.rgba", images),
-            soul_turret_motor: load("biomes/interactive/soul_turret_motor.rgba", images),
-            soul_turret_wall: load("biomes/interactive/soul_turret_wall.rgba", images),
-            villagers: VillagerSprites::load(|path| load(path, images)),
+                .map(|name| load_if(need.hell, &format!("vfx/{name}.rgba"), images)),
+            motorbike: load_if(need.motorbike, "biomes/interactive/motorbike.rgba", images),
+            artillery_truck: load_if(
+                need.artillery,
+                "biomes/interactive/artillery_truck.rgba",
+                images,
+            ),
+            dump_truck: load_if(need.dump_truck, "props/mook_dump_truck.rgba", images),
+            gun_placement: load_if(need.gun_placement, "props/mook_gun_placement.rgba", images),
+            gun_placement_gun: load_if(
+                need.gun_placement,
+                "props/mook_gun_placement_gun.rgba",
+                images,
+            ),
+            drill_carrier: load_if(need.drill, "biomes/interactive/drill_carrier.rgba", images),
+            drill_top: load_if(need.drill, "biomes/interactive/drill_top.rgba", images),
+            drill_top_bloody: load_if(
+                need.drill,
+                "biomes/interactive/drill_top_bloody.rgba",
+                images,
+            ),
+            blimp: load_if(need.blimp, "biomes/interactive/blimp.rgba", images),
+            blimp_balloon: load_if(need.blimp, "biomes/interactive/blimp_balloon.rgba", images),
+            soul_turret: load_if(need.hell, "biomes/interactive/soul_turret.rgba", images),
+            soul_turret_motor: load_if(
+                need.hell,
+                "biomes/interactive/soul_turret_motor.rgba",
+                images,
+            ),
+            soul_turret_wall: load_if(
+                need.hell,
+                "biomes/interactive/soul_turret_wall.rgba",
+                images,
+            ),
+            villagers: VillagerSprites::load_filtered(
+                |path| load(path, images),
+                need.villagers_city_hell,
+                need.villagers_america,
+                need.captives,
+            ),
             ammo: crate::ammo_box::AmmoSprites::load(|path| load(path, images)),
-            headless: HeadlessSprites::load(|path| load(path, images)),
-            acid: AcidSprites::load(|path| load(path, images)),
-            hell_smoke: load("biomes/interactive/hell_smoke.rgba", images),
-            bone_torches: load("biomes/interactive/bone_torches.rgba", images),
-            blood_pool: load("biomes/interactive/blood_pool.rgba", images),
+            headless: HeadlessSprites::load_filtered(|path| load(path, images), headless_mask),
+            acid: AcidSprites::load_filtered(|path| load(path, images), acid_mask),
+            hell_smoke: load_if(need.hell, "biomes/interactive/hell_smoke.rgba", images),
+            bone_torches: load_if(need.hell, "biomes/interactive/bone_torches.rgba", images),
+            blood_pool: load_if(need.hell, "biomes/interactive/blood_pool.rgba", images),
             water_pool: load("vfx/water_pool.rgba", images),
-            torture_devices: load("biomes/interactive/torture_devices.rgba", images),
+            torture_devices: load_if(
+                need.hell || need.captives,
+                "biomes/interactive/torture_devices.rgba",
+                images,
+            ),
             seagull: load("biomes/interactive/seagull.rgba", images),
-            crushing_wall: load("biomes/interactive/crushing_wall.rgba", images),
-            blood_altar_base: load("biomes/interactive/blood_altar_base.rgba", images),
-            blood_altar_skull: load("biomes/interactive/blood_altar_skull.rgba", images),
-            blood_altar_progress: load("biomes/interactive/blood_altar_progress.rgba", images),
-            blood_altar_anim: load("biomes/interactive/blood_altar_anim.rgba", images),
-            oval_office_props: load("biomes/interactive/oval_office_props.rgba", images),
-            america_tv_screen: load("biomes/interactive/america_tv_screen.rgba", images),
-            decor: sheets()
+            crushing_wall: load_if(need.hell, "biomes/interactive/crushing_wall.rgba", images),
+            blood_altar_base: load_if(
+                need.hell,
+                "biomes/interactive/blood_altar_base.rgba",
+                images,
+            ),
+            blood_altar_skull: load_if(
+                need.hell,
+                "biomes/interactive/blood_altar_skull.rgba",
+                images,
+            ),
+            blood_altar_progress: load_if(
+                need.hell,
+                "biomes/interactive/blood_altar_progress.rgba",
+                images,
+            ),
+            blood_altar_anim: load_if(
+                need.hell,
+                "biomes/interactive/blood_altar_anim.rgba",
+                images,
+            ),
+            oval_office_props: load_if(
+                need.america,
+                "biomes/interactive/oval_office_props.rgba",
+                images,
+            ),
+            america_tv_screen: load_if(
+                need.america,
+                "biomes/interactive/america_tv_screen.rgba",
+                images,
+            ),
+            decor: decor_sheets
                 .into_iter()
                 .map(|sheet| (sheet, load(sheet, images)))
                 .collect(),
             mook_body,
             mook_gun,
-            mook_suicide: load("props/mook_suicide.rgba", images),
-            mook_suicide_big: load("props/mook_suicide_big.rgba", images),
-            mook_big: load("props/mook_big.rgba", images),
-            mook_big_gun: load("props/mook_big_gun.rgba", images),
+            mook_suicide: load_if(need.suicide, "props/mook_suicide.rgba", images),
+            mook_suicide_big: load_if(need.suicide_big, "props/mook_suicide_big.rgba", images),
+            mook_big: load_if(need.big_guy, "props/mook_big.rgba", images),
+            mook_big_gun: load_if(need.big_guy, "props/mook_big_gun.rgba", images),
             mook_dog,
-            mook_shield: load("props/mook_shield.rgba", images),
-            mook_scout: load("props/mook_scout.rgba", images),
-            mook_scout_disarmed: load("props/mook_scout_disarmed.rgba", images),
+            mook_shield: load_if(need.shield, "props/mook_shield.rgba", images),
+            mook_scout: load_if(need.scout, "props/mook_scout.rgba", images),
+            mook_scout_disarmed: load_if(need.scout, "props/mook_scout_disarmed.rgba", images),
             rambro_face: load("props/rambro_face.rgba", images),
             alarm_bubble: load("biomes/interactive/alarm_bubble.rgba", images),
-            mook_grenadier: load("props/mook_grenadier.rgba", images),
+            mook_grenadier: load_if(need.grenadier, "props/mook_grenadier.rgba", images),
             evil_grenade: ["", "_glow"]
                 .map(|look| load(&format!("vfx/evil_grenade{look}.rgba"), images)),
-            mook_bazooka: load("props/mook_bazooka.rgba", images),
-            mook_bazooka_gun: load("props/mook_bazooka_gun.rgba", images),
-            mook_jetpack: load("props/mook_jetpack.rgba", images),
-            mook_jetpack_bazooka: load("enemies/mook_jetpack_bazooka.rgba", images),
-            snake: load("enemies/snake.rgba", images),
-            agent: load("enemies/agent.rgba", images),
+            mook_bazooka: load_if(need.bazooka, "props/mook_bazooka.rgba", images),
+            mook_bazooka_gun: load_if(
+                need.bazooka || need.jetpack_bazooka,
+                "props/mook_bazooka_gun.rgba",
+                images,
+            ),
+            mook_jetpack: load_if(need.jetpack, "props/mook_jetpack.rgba", images),
+            mook_jetpack_bazooka: load_if(
+                need.jetpack_bazooka,
+                "enemies/mook_jetpack_bazooka.rgba",
+                images,
+            ),
+            snake: load_if(need.snake, "enemies/snake.rgba", images),
+            agent: load_if(need.agent, "enemies/agent.rgba", images),
             enemy_rocket: load("props/enemy_rocket.rgba", images),
-            mook_tank_chassis: load("props/mook_tank_chassis.rgba", images),
-            mook_tank_rocket_hole: load("props/mook_tank_rocket_hole.rgba", images),
+            mook_tank_chassis: load_if(need.tank, "props/mook_tank_chassis.rgba", images),
+            mook_tank_rocket_hole: load_if(need.tank, "props/mook_tank_rocket_hole.rgba", images),
             mook_tank_turrets: [
-                load("props/mook_tank_rocket_turret.rgba", images),
-                load("props/mook_tank_launcher_turret.rgba", images),
-                load("enemies/mook_tank_rhinocannon.rgba", images),
+                load_if(need.tank, "props/mook_tank_rocket_turret.rgba", images),
+                load_if(need.tank, "props/mook_tank_launcher_turret.rgba", images),
+                load_if(need.tank, "enemies/mook_tank_rhinocannon.rgba", images),
             ],
-            mook_truck: load("props/mook_truck.rgba", images),
-            mook_kopter: load("props/mook_kopter_chassis.rgba", images),
-            land_mine: load("props/land_mine.rgba", images),
-            mine_sign: load("props/mine_sign.rgba", images),
-            spikes: load("props/spikes.rgba", images),
-            spikes_front: load("props/spikes_front.rgba", images),
-            hell_spikes: load("props/hell_spikes.rgba", images),
-            hell_spikes_front: load("props/hell_spikes_front.rgba", images),
-            rolling_boulder: load("props/rolling_boulder.rgba", images),
+            mook_truck: load_if(need.truck, "props/mook_truck.rgba", images),
+            mook_kopter: load_if(need.kopter, "props/mook_kopter_chassis.rgba", images),
+            land_mine: load_if(need.mines, "props/land_mine.rgba", images),
+            mine_sign: load_if(need.mines, "props/mine_sign.rgba", images),
+            spikes: load_if(need.spikes, "props/spikes.rgba", images),
+            spikes_front: load_if(need.spikes, "props/spikes_front.rgba", images),
+            hell_spikes: load_if(need.hell_spikes, "props/hell_spikes.rgba", images),
+            hell_spikes_front: load_if(need.hell_spikes, "props/hell_spikes_front.rgba", images),
+            rolling_boulder: load_if(need.boulder, "props/rolling_boulder.rgba", images),
             doors: ["jungle", "desert", "urban"]
-                .map(|theme| load(&format!("props/door_{theme}.rgba"), images)),
+                .map(|theme| load_if(need.doors, &format!("props/door_{theme}.rgba"), images)),
             mook_parachute: load("props/mook_parachute.rgba", images),
             propane_barrel: load("props/propane_barrel.rgba", images),
             bullet: load("bros/rambro_bullet.rgba", images),
             saveme_sheet: load("env/l1/cage_saveme_sheet.rgba", images),
             hobro_sheet: load("props/hobro_sheet.rgba", images),
         }
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+struct DoodadNeed {
+    satan: bool,
+    mook_general: bool,
+    suicide: bool,
+    suicide_big: bool,
+    big_guy: bool,
+    dog: bool,
+    shield: bool,
+    scout: bool,
+    grenadier: bool,
+    bazooka: bool,
+    jetpack: bool,
+    jetpack_bazooka: bool,
+    snake: bool,
+    agent: bool,
+    skinless: bool,
+    tank: bool,
+    truck: bool,
+    kopter: bool,
+    artillery: bool,
+    dump_truck: bool,
+    gun_placement: bool,
+    drill: bool,
+    blimp: bool,
+    motorbike: bool,
+    mines: bool,
+    spikes: bool,
+    hell_spikes: bool,
+    boulder: bool,
+    doors: bool,
+    saw_blade: bool,
+    corpse_cages: bool,
+    beehive: bool,
+    bombardment: bool,
+    pig: bool,
+    america: bool,
+    hell: bool,
+    alien: bool,
+    acid: bool,
+    villagers_city_hell: bool,
+    villagers_america: bool,
+    captives: bool,
+}
+
+impl DoodadNeed {
+    const ALL: Self = Self {
+        satan: true,
+        mook_general: true,
+        suicide: true,
+        suicide_big: true,
+        big_guy: true,
+        dog: true,
+        shield: true,
+        scout: true,
+        grenadier: true,
+        bazooka: true,
+        jetpack: true,
+        jetpack_bazooka: true,
+        snake: true,
+        agent: true,
+        skinless: true,
+        tank: true,
+        truck: true,
+        kopter: true,
+        artillery: true,
+        dump_truck: true,
+        gun_placement: true,
+        drill: true,
+        blimp: true,
+        motorbike: true,
+        mines: true,
+        spikes: true,
+        hell_spikes: true,
+        boulder: true,
+        doors: true,
+        saw_blade: true,
+        corpse_cages: true,
+        beehive: true,
+        bombardment: true,
+        pig: true,
+        america: true,
+        hell: true,
+        alien: true,
+        acid: true,
+        villagers_city_hell: true,
+        villagers_america: true,
+        captives: true,
+    };
+
+    fn for_level(level: &LevelData, grid: &TerrainGrid) -> Self {
+        let mut need = Self::default();
+        let theme = level.biome_theme();
+        if grid.is_hell {
+            need.hell = true;
+            need.hell_spikes = true;
+            need.corpse_cages = true;
+            need.captives = true;
+            need.villagers_city_hell = true;
+        }
+        if theme == crate::level::BiomeTheme::America {
+            need.america = true;
+        }
+        if level.meta.acid_barrel_prob > 0.0 {
+            need.acid = true;
+        }
+        for row in &level.raw_terrain {
+            for &raw in row {
+                if raw == crate::eggs::EGG
+                    || raw == crate::eggs::ACID_EGG
+                    || raw == crate::alien_flesh::ALIEN_FLESH
+                {
+                    need.alien = true;
+                }
+            }
+        }
+        for d in &level.doodads {
+            match d.dtype {
+                4 if d.variation == 2 => need.mook_general = true,
+                4 => need.satan = true,
+                5 => match d.variation {
+                    1 => need.suicide = true,
+                    2 => need.shield = true,
+                    3 => need.big_guy = true,
+                    4 => need.scout = true,
+                    5 => need.dog = true,
+                    7 => need.grenadier = true,
+                    8 => need.bazooka = true,
+                    9 => need.jetpack = true,
+                    12 => need.skinless = true,
+                    13 => need.gun_placement = true,
+                    14 => need.jetpack_bazooka = true,
+                    15 => need.snake = true,
+                    23 => need.suicide_big = true,
+                    _ => {
+                        if level.meta.suicide_mook_prob > 0.0 {
+                            need.suicide = true;
+                        }
+                        if level.meta.big_mook_prob > 0.0 {
+                            need.big_guy = true;
+                        }
+                    }
+                },
+                6 | 65 | 66 | 67 | 68 | 70 | NEST => need.alien = true,
+                7 => match d.variation {
+                    0 | 1 | 8 => {
+                        need.tank = true;
+                        need.suicide = true;
+                    }
+                    4 => need.drill = true,
+                    5 => need.artillery = true,
+                    7 => need.blimp = true,
+                    9 => {
+                        need.motorbike = true;
+                        need.suicide = true;
+                    }
+                    11 => need.dump_truck = true,
+                    _ => need.truck = true,
+                },
+                8 if d.variation == 0 => need.pig = true,
+                9 if d.variation == 1 || d.variation == 3 => need.kopter = true,
+                9 if d.variation == 2 => need.big_guy = true,
+                10 => need.suicide = true,
+                21 => match d.variation {
+                    0 => need.spikes = true,
+                    4 | 5 => {
+                        need.spikes = true;
+                        need.hell_spikes = true;
+                    }
+                    2 | 3 => need.saw_blade = true,
+                    13 | 14 => need.boulder = true,
+                    v if v <= 1 => need.mines = true,
+                    _ => {}
+                },
+                26 => need.doors = true,
+                29 => {
+                    if is_beehive(level, d) {
+                        need.beehive = true;
+                    } else {
+                        need.corpse_cages = true;
+                    }
+                }
+                42 => {
+                    if theme == crate::level::BiomeTheme::America {
+                        need.villagers_america = true;
+                    } else {
+                        need.villagers_city_hell = true;
+                    }
+                }
+                44 if d.variation == 5 => need.suicide = true,
+                57 => {
+                    need.captives = true;
+                    need.beehive = true;
+                    need.villagers_city_hell = true;
+                }
+                73 => {
+                    need.satan = true;
+                    need.hell = true;
+                }
+                74 | 80 | 84 | BONE_TRAP => need.hell = true,
+                99 => need.agent = true,
+                _ => {}
+            }
+        }
+        for tr in &level.triggers {
+            for act in &tr.actions {
+                match act {
+                    crate::level::TriggerActionDef::SpawnMooks {
+                        mooks,
+                        suicide_mooks,
+                        truck,
+                        undead,
+                        satan,
+                        ..
+                    } => {
+                        if *suicide_mooks > 0 {
+                            need.suicide = true;
+                        }
+                        if *truck {
+                            need.truck = true;
+                        }
+                        if *undead {
+                            need.hell = true;
+                        }
+                        if *satan {
+                            need.satan = true;
+                            if *mooks > 0 {
+                                need.big_guy = true;
+                            }
+                        } else if *mooks >= 200 {
+                            need.agent = true;
+                        }
+                    }
+                    crate::level::TriggerActionDef::SpawnAlien { .. }
+                    | crate::level::TriggerActionDef::Ambush(_) => {
+                        need.alien = true;
+                    }
+                    crate::level::TriggerActionDef::SpawnBossTank { .. } => {
+                        need.suicide = true;
+                    }
+                    crate::level::TriggerActionDef::Bombardment { .. } => {
+                        need.bombardment = true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if need.alien || need.hell {
+            need.acid = true;
+        }
+        need
     }
 }
 

@@ -339,6 +339,7 @@ pub(super) fn play_music(
 pub(super) fn close(
     mut commands: Commands,
     globe: Res<Globe>,
+    mut shelf: ResMut<super::art::Shelf>,
     things: Query<Entity, With<OnMap>>,
     mut cameras: Query<&mut Camera>,
 ) {
@@ -350,5 +351,8 @@ pub(super) fn close(
             camera.is_active = true;
         }
     }
+    // Release the 3D globe textures, meshes, materials, and shadow/SSAO render
+    // targets when returning to 2D gameplay so they do not stay resident in GPU RAM.
+    *shelf = super::art::Shelf::default();
     commands.remove_resource::<Globe>();
 }

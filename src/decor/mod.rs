@@ -16,7 +16,7 @@ use crate::terrain::{OneWayPlatform, TerrainGrid, Z_BACKWALL, Z_FOREGROUND_DOODA
 
 #[cfg(test)]
 pub use catalog::prefabs;
-pub use catalog::{is_wire, sheets, windows};
+pub use catalog::{is_wire, sheets, sheets_for_level, windows};
 pub use spawn::{perch_gulls, raise_towers, spawn_decor};
 pub use systems::{crumble, drop_piece, drop_pieces, lay_ledges, slide_impaled, strike_decor};
 

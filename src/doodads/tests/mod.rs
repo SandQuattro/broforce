@@ -121,6 +121,103 @@ fn real_level1a_spawns_all_gameplay_doodads() {
     assert_eq!(count::<MookGun>(&mut app), 4, "four mook guns");
 }
 
+#[test]
+fn level_scoped_loaders_cover_every_campaign_level_without_missing_sprites() {
+    let root = local_assets_dir();
+    if !root.join("levels/level1a.full").exists() {
+        return;
+    }
+    let total = crate::level::CampaignKind::WorldMap.mission_count();
+    let mut full_images = Assets::<Image>::default();
+    let _full_doodads = DoodadSprites::load(&root, &mut full_images);
+    let full_count = full_images.len();
+
+    let mut failures = Vec::new();
+    for idx in 0..total {
+        let level =
+            crate::level::load_campaign_level(&root, crate::level::CampaignKind::WorldMap, idx);
+        let grid = TerrainGrid::from_level(&level);
+        let mut images = Assets::<Image>::default();
+        let terrain = L1TerrainSprites::load_for_level(&root, &level, &mut images);
+        let before_doodads = images.len();
+        let doodads = DoodadSprites::load_for_level(&root, &level, &grid, &mut images);
+        let doodad_count = images.len() - before_doodads;
+        if idx == 0 {
+            assert!(
+                doodad_count < full_count / 4,
+                "level 1a should load far fewer doodad textures than full DoodadSprites ({doodad_count} vs {full_count})"
+            );
+        }
+        let before_bosses = images.len();
+        let interactive =
+            crate::bosses::InteractiveSprites::load_for_level(&root, &level, &grid, &mut images);
+        let final_boss =
+            crate::final_bosses::FinalBossSprites::load_for_level(&root, &level, &mut images);
+        if idx == 0 {
+            assert_eq!(
+                images.len() - before_bosses,
+                0,
+                "level 1a should load 0 interactive/final-boss textures"
+            );
+        }
+        let extraction =
+            crate::extraction::ExtractionSprites::load_with_doodads(&root, &mut images, &doodads);
+
+        let mut app = App::new();
+        app.insert_resource(images);
+        let spawn_grid = grid.clone();
+        app.add_systems(Startup, move |mut commands: Commands| {
+            spawn_doodads(&mut commands, &doodads, &terrain, &spawn_grid, &level);
+            crate::enemies::spawn_world_hazards_and_bosses(
+                &mut commands,
+                &doodads,
+                Some(&extraction),
+                &spawn_grid,
+                &level,
+            );
+            crate::bosses::spawn_interactive_and_bosses(
+                &mut commands,
+                &interactive,
+                &spawn_grid,
+                &level,
+            );
+            crate::final_bosses::spawn_final_bosses(
+                &mut commands,
+                &final_boss,
+                &doodads,
+                Some(&extraction),
+                &spawn_grid,
+                &level,
+            );
+        });
+        app.update();
+
+        let default_handle = Handle::<Image>::default();
+        let mut missing = Vec::new();
+        for (sprite, tf) in app
+            .world_mut()
+            .query::<(&Sprite, &Transform)>()
+            .iter(app.world())
+        {
+            if sprite.image == default_handle && sprite.rect.is_some() {
+                missing.push((sprite.rect, sprite.custom_size, tf.translation));
+            }
+        }
+        if !missing.is_empty() {
+            failures.push(format!(
+                "mission {idx}: {} missing, sample={:?}",
+                missing.len(),
+                &missing[..missing.len().min(3)]
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "missing textures across campaign:\n{}",
+        failures.join("\n")
+    );
+}
+
 /// One enemy that runs over a long floor (top at y = 8).
 fn enemy_on_floor(
     kind: MookKind,

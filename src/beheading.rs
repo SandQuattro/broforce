@@ -57,16 +57,24 @@ pub struct HeadlessSprites {
 }
 
 impl HeadlessSprites {
-    pub fn load(mut load: impl FnMut(&str) -> Handle<Image>) -> Self {
-        let mut load = |name: &str| load(&format!("biomes/enemies/headless_{name}.rgba"));
+    /// Loads only the decapitated sheets for enemy kinds present in the level:
+    /// `[trooper, jetpack, bomber, big_guy, hell_brute, grenadier, undead]`.
+    pub fn load_filtered(mut load: impl FnMut(&str) -> Handle<Image>, mask: [bool; 7]) -> Self {
+        let mut opt = |cond: bool, name: &str| -> Handle<Image> {
+            if cond {
+                load(&format!("biomes/enemies/headless_{name}.rgba"))
+            } else {
+                Handle::default()
+            }
+        };
         Self {
-            trooper: load("trooper"),
-            jetpack: load("jetpack"),
-            bomber: load("bomber"),
-            big_guy: load("big_guy"),
-            hell_brute: load("hell_brute"),
-            grenadier: load("grenadier"),
-            undead: load("undead"),
+            trooper: opt(mask[0], "trooper"),
+            jetpack: opt(mask[1], "jetpack"),
+            bomber: opt(mask[2], "bomber"),
+            big_guy: opt(mask[3], "big_guy"),
+            hell_brute: opt(mask[4], "hell_brute"),
+            grenadier: opt(mask[5], "grenadier"),
+            undead: opt(mask[6], "undead"),
         }
     }
 

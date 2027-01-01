@@ -76,6 +76,149 @@ pub fn prefabs(dtype: u16, grid: &TerrainGrid) -> Option<(&'static [DecorDef], u
     Some((list, list.len()))
 }
 
+fn push_def_sheets(def: &'static DecorDef, out: &mut BTreeSet<&'static str>) {
+    out.insert(def.sheet);
+    if let Some(tough) = &def.toughness {
+        if let Some(s) = tough.damaged {
+            out.insert(s);
+        }
+        if let Some(s) = tough.skeleton {
+            out.insert(s);
+        }
+    }
+    for piece in def.pieces {
+        out.insert(piece.sheet);
+    }
+    for layer in def.layers {
+        out.insert(layer.sheet);
+    }
+    if let Some(grass) = &def.grass {
+        for s in grass.bloody {
+            out.insert(s);
+        }
+    }
+    if def.body.is_some() {
+        out.insert(OUTDOOR[0].sheet);
+    }
+}
+
+/// Only the decoration sheets that `level` and `grid` can actually reference.
+pub fn sheets_for_level(
+    level: &crate::level::LevelData,
+    grid: &TerrainGrid,
+) -> BTreeSet<&'static str> {
+    let mut out = BTreeSet::new();
+    let theme = level.biome_theme();
+    let is_city_non_america = grid.is_city && grid.theme != BiomeTheme::America;
+    let mut has_tower = false;
+    let mut has_mook_door = false;
+    let mut has_alien_door = false;
+    let mut has_zipline = false;
+    let mut has_sewage = false;
+    let mut has_wire = false;
+
+    for d in &level.doodads {
+        if let Some(def) = prefab(d, grid) {
+            push_def_sheets(def, &mut out);
+        }
+        if is_wire(d, is_city_non_america) {
+            has_wire = true;
+        }
+        match d.dtype {
+            super::TOWER => has_tower = true,
+            10 => has_mook_door = true,
+            68 => has_alien_door = true,
+            crate::ziplines::ZIPLINE => has_zipline = true,
+            crate::doodads::ALIEN_CAGE => {
+                out.insert(ALIEN_CAGE.sheet);
+            }
+            super::TREE if grid.is_hell => {
+                out.insert(HELL_GULL);
+            }
+            GRASS if grid.is_city && d.variation >= 2 => has_sewage = true,
+            GRASS if grid.is_hell && d.variation == 3 => {
+                out.insert(SKULL_PILE);
+            }
+            STONE_WINDOW if grid.is_hell => {
+                out.insert(BLOOD_FALL.sheet);
+            }
+            _ => {}
+        }
+    }
+
+    if grid.is_city {
+        out.insert(ASHES_CAR.sheet);
+    }
+    if has_wire {
+        out.insert(BLOODY_WIRE);
+        if let Some(fence) = CITY_FENCES.get(1) {
+            push_def_sheets(fence, &mut out);
+        }
+    }
+    if has_tower {
+        let idx = match theme {
+            BiomeTheme::City => 1,
+            BiomeTheme::BurningJungle => 2,
+            _ => 0,
+        };
+        for def in TOWERS[idx] {
+            push_def_sheets(def, &mut out);
+        }
+    }
+    if has_mook_door {
+        for def in MOOK_DOORS {
+            out.insert(def.front.sheet);
+            out.insert(def.behind.sheet);
+            if let Some(part) = def.leaf {
+                out.insert(part.sheet);
+            }
+            for s in def.ruins {
+                out.insert(s);
+            }
+        }
+    }
+    if has_alien_door {
+        for def in ALIEN_DOORS {
+            out.insert(def.front.sheet);
+            out.insert(def.behind.sheet);
+            if let Some(part) = def.middle {
+                out.insert(part.sheet);
+            }
+            if let Some(part) = def.middle_collapsed {
+                out.insert(part.sheet);
+            }
+        }
+    }
+    if has_zipline {
+        let posts = if grid.is_hell {
+            HELL_ZIPLINE_POSTS
+        } else {
+            ZIPLINE_POSTS
+        };
+        for def in posts {
+            push_def_sheets(def, &mut out);
+        }
+        let lines = if grid.is_hell {
+            HELL_ZIPLINES
+        } else {
+            ZIPLINES
+        };
+        for def in lines {
+            out.insert(def.cable.sheet);
+            for part in def.pole.iter().flatten().chain(def.cable.clothes) {
+                out.insert(part.sheet);
+            }
+        }
+    }
+    if has_sewage {
+        out.insert(SEWAGE);
+        for item in FLOTSAM {
+            out.insert(item.sheet);
+        }
+    }
+    out
+}
+
 /// Every sheet that the decorations need.
 pub fn sheets() -> BTreeSet<&'static str> {
     let lists = [

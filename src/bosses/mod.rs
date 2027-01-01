@@ -131,87 +131,322 @@ pub struct InteractiveSprites {
 }
 
 impl InteractiveSprites {
+    #[cfg(test)]
     pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
-        let opt = |rel: &str, images: &mut Assets<Image>| -> Handle<Image> {
+        Self::load_filtered(root, images, InteractiveNeed::ALL)
+    }
+
+    /// Loads only the interactive gadget and boss sprite sheets referenced by
+    /// `level` and `grid`, leaving unused slots as `Handle::default()`.
+    pub fn load_for_level(
+        root: &Path,
+        level: &LevelData,
+        grid: &TerrainGrid,
+        images: &mut Assets<Image>,
+    ) -> Self {
+        Self::load_filtered(root, images, InteractiveNeed::for_level(level, grid))
+    }
+
+    fn load_filtered(root: &Path, images: &mut Assets<Image>, need: InteractiveNeed) -> Self {
+        let opt = |cond: bool, rel: &str, images: &mut Assets<Image>| -> Handle<Image> {
+            if !cond {
+                return Handle::default();
+            }
             match read_rgba_file(&root.join(rel)) {
                 Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, false)),
                 Err(_) => images.add(rgba_to_image(2, 2, [180, 140, 100, 255].repeat(4), false)),
             }
         };
         Self {
-            mook_armoured: opt("biomes/interactive/mook_armoured.rgba", images),
-            city_elevator: opt("biomes/interactive/city_elevator.rgba", images),
-            giant_elevator: opt("biomes/interactive/giant_elevator.rgba", images),
-            elevator_wires: opt("biomes/interactive/elevator_wires.rgba", images),
-            up_bubble: opt("biomes/interactive/up_bubble.rgba", images),
-            down_bubble: opt("biomes/interactive/down_bubble.rgba", images),
-            wall_of_guns: opt("biomes/interactive/wall_of_guns.rgba", images),
-            wall_of_guns_destroyed: opt("biomes/interactive/wall_of_guns_destroyed.rgba", images),
-            sandworm_face: opt("biomes/interactive/sandworm_face.rgba", images),
-            sandworm_body: opt("biomes/interactive/sandworm_body.rgba", images),
-            brood_worm_head: opt("biomes/interactive/brood_worm_head.rgba", images),
-            brood_worm_body: opt("biomes/interactive/brood_worm_body.rgba", images),
-            brood_worm_destroyed: opt("biomes/interactive/brood_worm_destroyed.rgba", images),
-            sandworm_body_destroyed: opt("biomes/interactive/sandworm_body_destroyed.rgba", images),
-            mammoth_tank: opt("biomes/interactive/mammoth_tank.rgba", images),
-            dolf_body: opt("biomes/interactive/dolf_body.rgba", images),
-            dolf_gun: opt("biomes/interactive/dolf_gun.rgba", images),
-            dolf_glow: opt("biomes/interactive/dolf_glow.rgba", images),
-            alien_heart_elevator: opt("biomes/interactive/alien_heart_elevator.rgba", images),
+            mook_armoured: opt(need.mech, "biomes/interactive/mook_armoured.rgba", images),
+            city_elevator: opt(
+                need.city_elevator,
+                "biomes/interactive/city_elevator.rgba",
+                images,
+            ),
+            giant_elevator: opt(
+                need.giant_elevator,
+                "biomes/interactive/giant_elevator.rgba",
+                images,
+            ),
+            elevator_wires: opt(
+                need.city_elevator || need.giant_elevator,
+                "biomes/interactive/elevator_wires.rgba",
+                images,
+            ),
+            up_bubble: opt(
+                need.city_elevator || need.giant_elevator,
+                "biomes/interactive/up_bubble.rgba",
+                images,
+            ),
+            down_bubble: opt(
+                need.city_elevator || need.giant_elevator,
+                "biomes/interactive/down_bubble.rgba",
+                images,
+            ),
+            wall_of_guns: opt(
+                need.wall_of_guns,
+                "biomes/interactive/wall_of_guns.rgba",
+                images,
+            ),
+            wall_of_guns_destroyed: opt(
+                need.wall_of_guns,
+                "biomes/interactive/wall_of_guns_destroyed.rgba",
+                images,
+            ),
+            sandworm_face: opt(
+                need.sandworm,
+                "biomes/interactive/sandworm_face.rgba",
+                images,
+            ),
+            sandworm_body: opt(
+                need.sandworm,
+                "biomes/interactive/sandworm_body.rgba",
+                images,
+            ),
+            brood_worm_head: opt(
+                need.brood_worm,
+                "biomes/interactive/brood_worm_head.rgba",
+                images,
+            ),
+            brood_worm_body: opt(
+                need.brood_worm,
+                "biomes/interactive/brood_worm_body.rgba",
+                images,
+            ),
+            brood_worm_destroyed: opt(
+                need.brood_worm,
+                "biomes/interactive/brood_worm_destroyed.rgba",
+                images,
+            ),
+            sandworm_body_destroyed: opt(
+                need.sandworm,
+                "biomes/interactive/sandworm_body_destroyed.rgba",
+                images,
+            ),
+            mammoth_tank: opt(need.mammoth, "biomes/interactive/mammoth_tank.rgba", images),
+            dolf_body: opt(need.dolf, "biomes/interactive/dolf_body.rgba", images),
+            dolf_gun: opt(need.dolf, "biomes/interactive/dolf_gun.rgba", images),
+            dolf_glow: opt(need.dolf, "biomes/interactive/dolf_glow.rgba", images),
+            alien_heart_elevator: opt(
+                need.alien_heart,
+                "biomes/interactive/alien_heart_elevator.rgba",
+                images,
+            ),
             alien_heart_elevator_damaged: opt(
+                need.alien_heart,
                 "biomes/interactive/alien_heart_elevator_damaged.rgba",
                 images,
             ),
-            alien_heart_bottom: opt("biomes/interactive/alien_heart_bottom.rgba", images),
+            alien_heart_bottom: opt(
+                need.alien_heart,
+                "biomes/interactive/alien_heart_bottom.rgba",
+                images,
+            ),
             alien_heart_bottom_death: opt(
+                need.alien_heart,
                 "biomes/interactive/alien_heart_bottom_death.rgba",
                 images,
             ),
-            alien_heart_pipes: opt("biomes/interactive/alien_heart_pipes.rgba", images),
-            alien_hive_top: opt("biomes/interactive/alien_hive_top.rgba", images),
-            alien_hive_extra: opt("biomes/interactive/alien_hive_extra.rgba", images),
-            alien_hive_downward: opt("biomes/interactive/alien_hive_downward.rgba", images),
+            alien_heart_pipes: opt(
+                need.alien_heart,
+                "biomes/interactive/alien_heart_pipes.rgba",
+                images,
+            ),
+            alien_hive_top: opt(
+                need.alien_turrets,
+                "biomes/interactive/alien_hive_top.rgba",
+                images,
+            ),
+            alien_hive_extra: opt(
+                need.alien_turrets,
+                "biomes/interactive/alien_hive_extra.rgba",
+                images,
+            ),
+            alien_hive_downward: opt(
+                need.alien_turrets,
+                "biomes/interactive/alien_hive_downward.rgba",
+                images,
+            ),
             alien_hive_extra_downward: opt(
+                need.alien_turrets,
                 "biomes/interactive/alien_hive_extra_downward.rgba",
                 images,
             ),
-            alien_mouth_large: opt("biomes/interactive/alien_mouth_large.rgba", images),
+            alien_mouth_large: opt(
+                need.alien_turrets,
+                "biomes/interactive/alien_mouth_large.rgba",
+                images,
+            ),
             alien_mouth_large_damaged: opt(
+                need.alien_turrets,
                 "biomes/interactive/alien_mouth_large_damaged.rgba",
                 images,
             ),
-            alien_mouth_small: opt("biomes/interactive/alien_mouth_small.rgba", images),
+            alien_mouth_small: opt(
+                need.alien_turrets,
+                "biomes/interactive/alien_mouth_small.rgba",
+                images,
+            ),
             alien_mouth_small_damaged: opt(
+                need.alien_turrets,
                 "biomes/interactive/alien_mouth_small_damaged.rgba",
                 images,
             ),
-            boss_tank_center: opt("biomes/interactive/boss_tank_center.rgba", images),
-            boss_tank_left_side: opt("biomes/interactive/boss_tank_left_side.rgba", images),
-            boss_tank_right_side: opt("biomes/interactive/boss_tank_right_side.rgba", images),
-            boss_tank_left_cannon: opt("biomes/interactive/boss_tank_left_cannon.rgba", images),
-            boss_tank_right_cannon: opt("biomes/interactive/boss_tank_right_cannon.rgba", images),
-            boss_tank_tread_left: opt("biomes/interactive/boss_tank_tread_left.rgba", images),
-            boss_tank_tread_right: opt("biomes/interactive/boss_tank_tread_right.rgba", images),
-            boss_rail_vertical: opt("biomes/interactive/boss_rail_vertical.rgba", images),
-            boss_rail_circles: opt("biomes/interactive/boss_rail_circles.rgba", images),
-            rail_boss_blocks: opt("biomes/interactive/rail_boss_blocks.rgba", images),
+            boss_tank_center: opt(
+                need.boss_tank,
+                "biomes/interactive/boss_tank_center.rgba",
+                images,
+            ),
+            boss_tank_left_side: opt(
+                need.boss_tank,
+                "biomes/interactive/boss_tank_left_side.rgba",
+                images,
+            ),
+            boss_tank_right_side: opt(
+                need.boss_tank,
+                "biomes/interactive/boss_tank_right_side.rgba",
+                images,
+            ),
+            boss_tank_left_cannon: opt(
+                need.boss_tank,
+                "biomes/interactive/boss_tank_left_cannon.rgba",
+                images,
+            ),
+            boss_tank_right_cannon: opt(
+                need.boss_tank,
+                "biomes/interactive/boss_tank_right_cannon.rgba",
+                images,
+            ),
+            boss_tank_tread_left: opt(
+                need.boss_tank,
+                "biomes/interactive/boss_tank_tread_left.rgba",
+                images,
+            ),
+            boss_tank_tread_right: opt(
+                need.boss_tank,
+                "biomes/interactive/boss_tank_tread_right.rgba",
+                images,
+            ),
+            boss_rail_vertical: opt(
+                need.rail_boss,
+                "biomes/interactive/boss_rail_vertical.rgba",
+                images,
+            ),
+            boss_rail_circles: opt(
+                need.rail_boss,
+                "biomes/interactive/boss_rail_circles.rgba",
+                images,
+            ),
+            rail_boss_blocks: opt(
+                need.rail_boss,
+                "biomes/interactive/rail_boss_blocks.rgba",
+                images,
+            ),
             rail_boss_blocks_destroyed: opt(
+                need.rail_boss,
                 "biomes/interactive/rail_boss_blocks_destroyed.rgba",
                 images,
             ),
-            rail_boss_sheathed: opt("biomes/interactive/rail_boss_sheathed.rgba", images),
+            rail_boss_sheathed: opt(
+                need.rail_boss,
+                "biomes/interactive/rail_boss_sheathed.rgba",
+                images,
+            ),
             rail_boss_sheathed_destroyed: opt(
+                need.rail_boss,
                 "biomes/interactive/rail_boss_sheathed_destroyed.rgba",
                 images,
             ),
             rail_boss_rocket_battery: opt(
+                need.rail_boss || need.sandworm,
                 "biomes/interactive/rail_boss_rocket_battery.rgba",
                 images,
             ),
-            rail_boss_brovil_tv: opt("biomes/interactive/rail_boss_brovil_tv.rgba", images),
-            rail_boss_screen: opt("biomes/interactive/rail_boss_screen.rgba", images),
-            saw_blade: opt("biomes/interactive/saw_blade.rgba", images),
+            rail_boss_brovil_tv: opt(
+                need.rail_boss,
+                "biomes/interactive/rail_boss_brovil_tv.rgba",
+                images,
+            ),
+            rail_boss_screen: opt(
+                need.rail_boss,
+                "biomes/interactive/rail_boss_screen.rgba",
+                images,
+            ),
+            saw_blade: opt(need.rail_boss, "biomes/interactive/saw_blade.rgba", images),
         }
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+struct InteractiveNeed {
+    mech: bool,
+    city_elevator: bool,
+    giant_elevator: bool,
+    wall_of_guns: bool,
+    sandworm: bool,
+    brood_worm: bool,
+    mammoth: bool,
+    dolf: bool,
+    alien_heart: bool,
+    alien_turrets: bool,
+    boss_tank: bool,
+    rail_boss: bool,
+}
+
+impl InteractiveNeed {
+    #[cfg(test)]
+    const ALL: Self = Self {
+        mech: true,
+        city_elevator: true,
+        giant_elevator: true,
+        wall_of_guns: true,
+        sandworm: true,
+        brood_worm: true,
+        mammoth: true,
+        dolf: true,
+        alien_heart: true,
+        alien_turrets: true,
+        boss_tank: true,
+        rail_boss: true,
+    };
+
+    fn for_level(level: &LevelData, grid: &TerrainGrid) -> Self {
+        let mut need = Self::default();
+        let mech_variant = crate::ammo_box::SupplyDrop::MechDrop.crate_variant();
+        if grid.rolled.values().any(|r| r.variant == mech_variant) {
+            need.mech = true;
+        }
+        for d in &level.doodads {
+            match d.dtype {
+                5 if d.variation == 6 || d.variation == 22 => need.mech = true,
+                46 if d.variation == 4 => need.mech = true,
+                75 => need.mech = true,
+                48 if d.variation == 1 => need.giant_elevator = true,
+                48 => need.city_elevator = true,
+                47 => need.wall_of_guns = true,
+                44 if matches!(d.variation, 0 | 3 | 4 | 5) => need.sandworm = true,
+                44 if matches!(d.variation, 1 | 2) => need.brood_worm = true,
+                9 if d.variation == 0 => need.mammoth = true,
+                9 if d.variation == 2 => need.dolf = true,
+                65 => need.alien_turrets = true,
+                67 if d.variation != 0 => need.alien_heart = true,
+                49 if d.variation == 4 => need.rail_boss = true,
+                54 if d.variation == 0 => need.rail_boss = true,
+                _ => {}
+            }
+        }
+        for tr in &level.triggers {
+            for act in &tr.actions {
+                match act {
+                    crate::level::TriggerActionDef::SpawnBossTank { .. } => need.boss_tank = true,
+                    crate::level::TriggerActionDef::CallSandworm { .. } => need.sandworm = true,
+                    crate::level::TriggerActionDef::AmmoCrate { .. } => need.mech = true,
+                    _ => {}
+                }
+            }
+        }
+        need
     }
 }
 
