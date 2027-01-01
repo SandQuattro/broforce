@@ -1,4 +1,4 @@
-.PHONY: run dev build test check fmt clean extract-assets extract-all pack-assets upload-assets-r2 decompile verify-level compare help
+.PHONY: run dev build test check fmt clean dist-macos extract-assets extract-all pack-assets upload-assets-r2 decompile verify-level compare help
 
 .DEFAULT_GOAL := run
 
@@ -46,6 +46,9 @@ dev: ## Run the game in debug mode
 
 build: ## Build release binary
 	cargo build --locked --release
+
+dist-macos: build ## Package dist/Broforce.app and dist/Broforce-macOS-arm64.dmg (thin online bundle; pass --offline to embed assets)
+	bash scripts/package_macos.sh
 
 test: ## Run all unit and simulation tests
 	cargo test --workspace --locked
