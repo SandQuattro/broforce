@@ -109,6 +109,8 @@ pub fn play_ambience(
                 | GameScreen::HeroSelect
                 | GameScreen::Online
                 | GameScreen::ExtraModes
+                | GameScreen::CustomCampaigns
+                | GameScreen::Editor
         )
     });
     let wanted = weather.ambience.filter(|_| !on_menu);

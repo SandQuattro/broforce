@@ -51,6 +51,7 @@ use crate::doodads::{
 };
 use crate::doors::run_doors;
 use crate::drips::drip_from_ceilings;
+use crate::editor::{update_custom_campaigns_menu, update_level_editor};
 use crate::eggs::update_eggs;
 use crate::enemies::{hit_missiles, update_rockets, update_vehicles_and_bosses};
 use crate::enter_portal::draw_enter_portal;
@@ -177,6 +178,11 @@ pub(super) fn register_update_systems(app: &mut App) {
                 update_menu_and_pause,
                 update_online_menu,
                 update_extra_modes_menu,
+                update_custom_campaigns_menu,
+                update_level_editor,
+                update_parallax_layers.run_if(|s: Option<Res<crate::menu::GameScreen>>| {
+                    s.is_some_and(|g| *g == crate::menu::GameScreen::Editor)
+                }),
                 update_join_screen,
                 update_hero_select,
                 update_versus_score_screen,

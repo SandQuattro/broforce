@@ -42,6 +42,10 @@ pub enum GameScreen {
     Online,
     /// Extra modes launcher (Explosion Run, Suicide Horde, Film Mode).
     ExtraModes,
+    /// Custom Campaigns & ProcGen browser (`MainMenu.TransitionToCustomCampaign`).
+    CustomCampaigns,
+    /// Built-in visual Level Editor (`LevelEditorGUI.cs`).
+    Editor,
     /// Local 1–4 player co-op / versus join lobby (`JoinScreen.cs`).
     Join,
     /// Local 2–4 player Versus bro selection (`HeroSelectController.cs`).
@@ -69,6 +73,12 @@ pub fn initial_game_screen() -> GameScreen {
     if std::env::var_os("BF_EXTRA_MODES").is_some() {
         return GameScreen::ExtraModes;
     }
+    if std::env::var_os("BF_CUSTOM").is_some() {
+        return GameScreen::CustomCampaigns;
+    }
+    if std::env::var_os("BF_EDITOR").is_some() {
+        return GameScreen::Editor;
+    }
     if std::env::var_os("BF_JOIN").is_some() {
         return GameScreen::Join;
     }
@@ -92,6 +102,7 @@ pub fn initial_game_screen() -> GameScreen {
         "BF_EXPLOSION_RUN",
         "BF_SUICIDE_HORDE",
         "BF_FILM",
+        "BF_PROCGEN",
         "BF_NET_HOST",
         "BF_CAM",
         "BF_BLAST",

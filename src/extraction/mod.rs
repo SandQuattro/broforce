@@ -300,12 +300,55 @@ pub struct ExtractionMenu<'w> {
     pub credits: Option<ResMut<'w, crate::credits::Credits>>,
     pub journey: Option<ResMut<'w, Journey>>,
     pub extra: Option<ResMut<'w, crate::extra_modes::ExtraModeState>>,
+    pub editor: Option<ResMut<'w, crate::editor::EditorState>>,
 }
 
 impl ExtractionMenu<'_> {
     /// The next mission with the same bro, after a flight if it is elsewhere.
     /// The missions from the map lead back to it from a liberated territory.
     pub(super) fn go_on(&mut self, fail: &mut MissionFail) {
+        if let Some(editor) = self.editor.as_deref_mut()
+            && editor.is_custom_play()
+        {
+            match editor.play_mode {
+                crate::editor::CustomPlayMode::EditorPlaytest => {
+                    editor.stop_custom_play();
+                    editor.stage_dirty = true;
+                    editor.status_msg = "PLAYTEST CLEARED! [S] TO SAVE".to_string();
+                    if let Some(screen) = self.screen.as_deref_mut() {
+                        *screen = GameScreen::Editor;
+                    }
+                    return;
+                }
+                crate::editor::CustomPlayMode::ProcGen => {
+                    editor.procgen_stage += 1;
+                    editor.procgen_seed = editor.procgen_seed.wrapping_add(1);
+                    editor.procgen_biome = (editor.procgen_biome + 1) % 7;
+                    if let Some(ms) = self.menu_state.as_deref_mut() {
+                        ms.keep_bro_on_restart = true;
+                    }
+                    fail.restart = true;
+                    return;
+                }
+                crate::editor::CustomPlayMode::CustomCampaign => {
+                    if editor.custom_index + 1 < editor.custom_levels.len() {
+                        editor.custom_index += 1;
+                        if let Some(ms) = self.menu_state.as_deref_mut() {
+                            ms.keep_bro_on_restart = true;
+                        }
+                        fail.restart = true;
+                    } else {
+                        editor.stop_custom_play();
+                        editor.status_msg = "CUSTOM CAMPAIGN COMPLETE!".to_string();
+                        if let Some(screen) = self.screen.as_deref_mut() {
+                            *screen = GameScreen::CustomCampaigns;
+                        }
+                    }
+                    return;
+                }
+                crate::editor::CustomPlayMode::Off => {}
+            }
+        }
         if let Some(extra) = self.extra.as_deref_mut()
             && extra.is_explosion_run()
         {

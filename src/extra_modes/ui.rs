@@ -91,13 +91,13 @@ fn spawn_extra_modes_overlay(commands: &mut Commands, cam: Entity, assets: &Menu
             ExtraModesOverlay,
         ));
         p.spawn((
-            Text2d::new("EXPLOSION RUN  |  SUICIDE HORDE  |  FILM MODE"),
+            Text2d::new("EXPLOSION RUN | SUICIDE HORDE | FILM MODE | LEVEL EDITOR"),
             TextFont {
-                font_size: FontSize::Px(16.0),
+                font_size: FontSize::Px(15.0),
                 ..default()
             },
             TextColor(Color::srgb(0.75, 0.86, 0.98)),
-            Transform::from_xyz(0.0, 76.0, 710.0).with_scale(Vec3::splat(0.42)),
+            Transform::from_xyz(0.0, 76.0, 710.0).with_scale(Vec3::splat(0.40)),
             ExtraModesOverlay,
         ));
         p.spawn((
@@ -178,10 +178,10 @@ pub fn update_extra_modes_menu(
         return;
     }
     if up {
-        extra.menu_selected = (extra.menu_selected + 3) % 4;
+        extra.menu_selected = (extra.menu_selected + 4) % 5;
         emit_sfx(&mut sfx, Sfx::TargetBeep);
     } else if down {
-        extra.menu_selected = (extra.menu_selected + 1) % 4;
+        extra.menu_selected = (extra.menu_selected + 1) % 5;
         emit_sfx(&mut sfx, Sfx::TargetBeep);
     }
     if extra.menu_selected == 0 && (left || right) {
@@ -248,6 +248,10 @@ pub fn update_extra_modes_menu(
                 *screen = GameScreen::Playing;
                 return;
             }
+            3 => {
+                *screen = GameScreen::CustomCampaigns;
+                return;
+            }
             _ => {
                 *screen = GameScreen::MainMenu;
                 return;
@@ -267,9 +271,10 @@ pub fn update_extra_modes_menu(
             VERSUS_ARENAS.len().max(1)
         ),
         "FILM MODE  (CINEMA CAMERA / F9 ANYTIME)".to_string(),
+        "LEVEL EDITOR / CUSTOM CAMPAIGNS / PROCGEN".to_string(),
         "BACK".to_string(),
     ];
-    let mut lines = Vec::with_capacity(7);
+    let mut lines = Vec::with_capacity(8);
     for (i, label) in rows.iter().enumerate() {
         if i == extra.menu_selected {
             lines.push(format!(">  {label}  <"));
@@ -282,6 +287,7 @@ pub fn update_extra_modes_menu(
         0 => "OUTRUN THE TRAILING BLAST WALL TO THE HELICOPTER!",
         1 => "SURVIVE ESCALATING WAVES OF SUICIDE BOMBERS!",
         2 => "[C] FREE CAM  [ / ] ZOOM  [0-3] SPEED  [H] HUD  [L] BARS",
+        3 => "BUILD LEVELS, PLAY CUSTOM .FULL MAPS, OR RUN PROCGEN!",
         _ => "RETURN TO MAIN MENU",
     };
     lines.push(desc.to_string());

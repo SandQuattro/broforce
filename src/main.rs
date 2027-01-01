@@ -43,6 +43,7 @@ mod dogs;
 mod doodads;
 mod doors;
 mod drips;
+mod editor;
 mod eggs;
 mod enemies;
 mod enter_portal;
