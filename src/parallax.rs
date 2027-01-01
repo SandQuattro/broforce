@@ -7,6 +7,10 @@
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
+use platformer_core::parallax::interpolate_depth;
+pub use platformer_core::parallax::{
+    Lcg, ParallaxCamera, ParallaxLayer, ParallaxXOffset, update_parallax_layers,
+};
 
 use crate::assets::{L1Background, L1Piece};
 use crate::hell_sky::{self, RainingDenizen};
@@ -56,10 +60,7 @@ pub fn backdrop_z(depth: f32) -> f32 {
         (79.5, Z_PARALLAX3),
         (95.0, Z_CLOUD_SCATTER),
     ];
-    let next = LAYERS.partition_point(|&(layer, _)| layer <= depth);
-    let next = next.clamp(1, LAYERS.len() - 1);
-    let ((near, z), (far, last)) = (LAYERS[next - 1], LAYERS[next]);
-    z.lerp(last, (depth - near) / (far - near))
+    interpolate_depth(&LAYERS, depth)
 }
 
 /// The portal behind the last boss, between the sky and the clouds.
@@ -71,45 +72,6 @@ const Z_UNIQUE_STEP: f32 = 1e-4;
 
 /// `ParallaxFollow.Start` moves what stands higher farther back.
 pub const DEPTH_PER_PX: f32 = 0.0003;
-
-/// `ParallaxController.parallaxXOffset` (negative drifts layers like wind).
-#[derive(Resource, Default)]
-pub struct ParallaxXOffset(pub f32);
-
-/// Marks the follow-camera transform (the original `SortOfFollow` target).
-#[derive(Component)]
-pub struct ParallaxCamera;
-
-/// A background object that reproduces `ParallaxFollow`.
-///
-/// `SetFollow` stores `originalPos = P + (C0 - P) * factor`; every update
-/// computes `pos = originalPos + (C - C0) * factor + offset / factor.x`, which
-/// simplifies to `P * (1 - factor) + C * factor + offset / factor.x`.
-#[derive(Component)]
-pub struct ParallaxLayer {
-    /// Prefab placement position `P` (`col * 16, row * 16`).
-    pub base: Vec2,
-    /// `ParallaxFollow` factors `(parallaxXM, parallaxYM)`.
-    pub factor: Vec2,
-    /// Sprite centre relative to the prefab placement origin.
-    pub center: Vec2,
-    /// Bevy depth for this layer.
-    pub z: f32,
-}
-
-impl ParallaxLayer {
-    fn sprite_position(&self, camera: Vec2, offset_x: f32) -> Vec2 {
-        let drift = if self.factor.x.abs() > f32::EPSILON {
-            offset_x / self.factor.x
-        } else {
-            0.0
-        };
-        self.base * (Vec2::ONE - self.factor)
-            + camera * self.factor
-            + self.center
-            + Vec2::new(drift, 0.0)
-    }
-}
 
 /// A picture with a `ParallaxFollow`.
 pub fn spawn_layer(
@@ -301,28 +263,6 @@ fn spawn_scatter_clouds(
 }
 
 /// Small LCG used for the original's `UnityEngine.Random` scatter calls.
-pub struct Lcg(pub u64);
-
-impl Lcg {
-    /// Another sequence at every start, as in the original.
-    pub fn from_clock() -> Self {
-        Self(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos() as u64)
-                .unwrap_or(0x4252_4F46_4F52_4345),
-        )
-    }
-
-    pub fn unit(&mut self) -> f32 {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        ((self.0 >> 40) as f32) / ((1u32 << 24) as f32)
-    }
-}
-
 pub fn spawn_background(
     commands: &mut Commands,
     bg: &L1Background,
@@ -422,24 +362,6 @@ pub fn spawn_background(
         spawn_piece(commands, piece, base, z, camera, true, &mut seq);
     }
     spawn_background_chains(commands, bg, &level.doodads, camera, &mut seq);
-}
-
-/// Reproduces `ParallaxFollow.LateUpdate` for every following background layer.
-pub fn update_parallax_layers(
-    camera: Query<&Transform, (With<ParallaxCamera>, Without<ParallaxLayer>)>,
-    offset: Res<ParallaxXOffset>,
-    mut layers: Query<(&ParallaxLayer, &mut Transform)>,
-) {
-    let Ok(cam) = camera.single() else {
-        return;
-    };
-    let camera_pos = cam.translation.truncate();
-    for (layer, mut transform) in &mut layers {
-        let pos = layer.sprite_position(camera_pos, offset.0);
-        transform.translation.x = pos.x;
-        transform.translation.y = pos.y;
-        transform.translation.z = layer.z;
-    }
 }
 
 /// The other pictures of a backdrop.

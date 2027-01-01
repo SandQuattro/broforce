@@ -105,9 +105,11 @@ impl Climber {
         }
         match &mut self.mind {
             Mind::Calm | Mind::Comes(..) => {
-                self.mind = Mind::Wonders(Doubts::of_alien(sound, feet, seed), None);
+                self.mind = Mind::Wonders(crate::hearing::alien_doubts(sound, feet, seed), None);
             }
-            Mind::Wonders(doubts, _) if mook.grounded => doubts.follow(sound, seed),
+            Mind::Wonders(doubts, _) if mook.grounded => {
+                doubts.follow(crate::pathing::cell_at(sound), seed);
+            }
             Mind::Wonders(..) => {}
             _ if kind == MookKind::AlienFaceHugger => {}
             mind => {
@@ -118,7 +120,7 @@ impl Climber {
                     _ => false,
                 };
                 if !is_busy && is_behind(sound, feet, mook.facing) {
-                    *mind = Mind::Turns(Doubts::turning(sound, feet, seed));
+                    *mind = Mind::Turns(crate::hearing::turning_doubts(sound, feet, seed));
                 }
             }
         }

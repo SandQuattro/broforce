@@ -1,14 +1,11 @@
 //! The force field of Satan (`SatanForceField`): it grows, eats the ground, and
 //! kills those inside. Its look is the shader `Custom/SatanForcefield`.
 
-use bevy::asset::RenderAssetUsages;
-use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
-use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, TextureFormat};
-use bevy::shader::ShaderRef;
-use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dPlugin};
-
+pub use platformer_core::force_field::{
+    ForceFieldMaterial as FieldMaterial, ForceFieldRenderPlugin, decode_uv2_mesh as read_mesh,
+    raw_repeating_image as raw_tiles,
+};
 use platformer_core::remote_assets::AssetState;
 
 use crate::assets::{LoadGameArt, bro_audio, local_assets_dir, read_rgba_file, rgba_to_image};
@@ -443,75 +440,12 @@ pub fn draw_fields(
     }
 }
 
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-pub struct FieldMaterial {
-    #[uniform(0)]
-    look: Vec4,
-    #[texture(1)]
-    #[sampler(5)]
-    pattern: Handle<Image>,
-    #[texture(2)]
-    bumps: Handle<Image>,
-    #[texture(3)]
-    mask: Handle<Image>,
-    #[texture(4)]
-    fresnel: Handle<Image>,
-}
-
-impl Material2d for FieldMaterial {
-    fn fragment_shader() -> ShaderRef {
-        "shaders/force_field.wgsl".into()
-    }
-
-    fn alpha_mode(&self) -> AlphaMode2d {
-        AlphaMode2d::Blend
-    }
-}
-
 #[derive(Resource)]
 pub struct FieldArt {
     mesh: Handle<Mesh>,
     material: Handle<FieldMaterial>,
     glow: Handle<Image>,
     lightning: Handle<Image>,
-}
-
-/// `extract_biome_assets.extract_force_field`: the numbers of the vertices and
-/// the indices, 9 numbers a vertex, and the indices.
-pub fn read_mesh(bytes: &[u8]) -> Option<Mesh> {
-    let words = bytes.as_chunks::<4>().0;
-    let (head, body) = words.split_at_checked(2)?;
-    let [vertices, indices] = [head[0], head[1]].map(|n| u32::from_le_bytes(n) as usize);
-    let (vertices, faces) = body.split_at_checked(vertices * 9)?;
-    let vertices = vertices.as_chunks::<9>().0.iter();
-    let vertices: Vec<[f32; 9]> = vertices.map(|v| v.map(f32::from_le_bytes)).collect();
-    let faces: Vec<u32> = faces.iter().copied().map(u32::from_le_bytes).collect();
-    if faces.len() != indices {
-        return None;
-    }
-    let all = |pick: fn(&[f32; 9]) -> [f32; 3]| vertices.iter().map(pick).collect::<Vec<_>>();
-    let uv: Vec<[f32; 2]> = vertices.iter().map(|v| [v[5], v[6]]).collect();
-    // The second coordinates of the texture take the place of a colour.
-    let band: Vec<[f32; 4]> = vertices.iter().map(|v| [v[7], v[8], 0.0, 1.0]).collect();
-    let usage = RenderAssetUsages::RENDER_WORLD;
-    let mesh = Mesh::new(PrimitiveTopology::TriangleList, usage)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, all(|v| [v[0], v[1], 0.0]))
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, all(|v| [v[2], v[3], v[4]]))
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, band)
-        .with_inserted_indices(Indices::U32(faces));
-    Some(mesh)
-}
-
-/// A texture that repeats, with the numbers of the file as they are.
-pub fn raw_tiles(mut image: Image) -> Image {
-    image.texture_descriptor.format = TextureFormat::Rgba8Unorm;
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::Repeat,
-        address_mode_v: ImageAddressMode::Repeat,
-        ..ImageSamplerDescriptor::linear()
-    });
-    image
 }
 
 fn load_field(
@@ -543,13 +477,12 @@ fn load_field(
         error!("the textures of the force field are missing");
         return;
     };
-    let material = FieldMaterial {
-        look: Vec4::ZERO,
-        pattern: images.add(pattern),
-        bumps: images.add(bumps),
-        mask: images.add(mask),
-        fresnel: images.add(fresnel),
-    };
+    let material = FieldMaterial::new(
+        images.add(pattern),
+        images.add(bumps),
+        images.add(mask),
+        images.add(fresnel),
+    );
     commands.insert_resource(FieldArt {
         mesh: meshes.add(mesh),
         material: materials.add(material),
@@ -562,7 +495,7 @@ pub struct ForceFieldPlugin;
 
 impl Plugin for ForceFieldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(Material2dPlugin::<FieldMaterial>::default())
+        app.add_plugins(ForceFieldRenderPlugin)
             .add_systems(OnEnter(AssetState::Ready), load_field.in_set(LoadGameArt));
     }
 }
