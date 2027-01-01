@@ -6,6 +6,8 @@ set -euo pipefail
 # Usage:
 #   bash scripts/package_macos.sh                 # thin online bundle (~15 MB .dmg; downloads assets on first run)
 #   bash scripts/package_macos.sh --offline       # self-contained offline bundle (embeds runtime assets from assets/local/)
+#   bash scripts/package_macos.sh --assets-url <url> --assets-token <token>
+#                                                 # pre-configure LSEnvironment in Info.plist (never commit dist/)
 #   bash scripts/package_macos.sh --sign "<id>"   # sign with a specific codesigning identity (default: ad-hoc "-")
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,12 +17,22 @@ APP_DIR="$DIST_DIR/$APP_NAME"
 BIN_PATH="$ROOT/target/release/broforce-rs"
 OFFLINE=0
 SIGN_ID="-"
+ASSETS_URL="${BROFORCE_ASSETS_URL:-}"
+ASSETS_TOKEN="${BROFORCE_ASSETS_TOKEN:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --offline)
       OFFLINE=1
       shift
+      ;;
+    --assets-url)
+      ASSETS_URL="$2"
+      shift 2
+      ;;
+    --assets-token)
+      ASSETS_TOKEN="$2"
+      shift 2
       ;;
     --sign)
       SIGN_ID="$2"
@@ -78,6 +90,15 @@ if [[ "$OFFLINE" -eq 1 ]]; then
   done
 fi
 
+LS_ENV_PLIST=""
+if [[ -n "$ASSETS_URL" ]]; then
+  LS_ENV_PLIST=$'  <key>LSEnvironment</key>\n  <dict>\n    <key>BROFORCE_ASSETS_URL</key>\n    <string>'"$ASSETS_URL"$'</string>'
+  if [[ -n "$ASSETS_TOKEN" ]]; then
+    LS_ENV_PLIST+=$'\n    <key>BROFORCE_ASSETS_TOKEN</key>\n    <string>'"$ASSETS_TOKEN"$'</string>'
+  fi
+  LS_ENV_PLIST+=$'\n  </dict>'
+fi
+
 cat > "$APP_DIR/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -102,6 +123,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
   <key>CFBundleVersion</key>
   <string>${VERSION}</string>
 ${ICON_PLIST}
+${LS_ENV_PLIST}
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.action-games</string>
   <key>LSMinimumSystemVersion</key>
@@ -123,6 +145,13 @@ STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "$STAGE_DIR"' EXIT
 cp -R "$APP_DIR" "$STAGE_DIR/$APP_NAME"
 ln -s /Applications "$STAGE_DIR/Applications"
+if [[ -f "$DIST_DIR/README.txt" ]]; then
+  cp "$DIST_DIR/README.txt" "$STAGE_DIR/README.txt"
+fi
+if [[ -f "$DIST_DIR/Install.command" ]]; then
+  cp "$DIST_DIR/Install.command" "$STAGE_DIR/Install.command"
+  chmod +x "$STAGE_DIR/Install.command"
+fi
 
 hdiutil create \
   -volname "Broforce" \
