@@ -412,6 +412,16 @@ pub fn update_online_menu(
             }
         }
         OnlineView::Hosting => {
+            if let Some(res) = net.poll_funnel_status() {
+                emit_sfx(
+                    &mut sfx,
+                    if res.is_ok() {
+                        Sfx::TargetLock
+                    } else {
+                        Sfx::TargetBeep
+                    },
+                );
+            }
             if esc {
                 net.stop();
                 net.view = OnlineView::Root;
@@ -425,13 +435,13 @@ pub fn update_online_menu(
                 };
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
             } else if allow_input && keys.just_pressed(KeyCode::KeyF) {
-                if net.funnel_url.is_some() {
+                if net.funnel_url.is_some() || net.funnel_pending.is_some() {
                     net.disable_public_funnel();
                     net.status_msg = "PUBLIC FUNNEL DISABLED".to_string();
                     emit_sfx(&mut sfx, Sfx::TargetBeep);
                 } else {
                     match net.enable_public_funnel() {
-                        Ok(_) => emit_sfx(&mut sfx, Sfx::TargetLock),
+                        Ok(()) => emit_sfx(&mut sfx, Sfx::TargetBeep),
                         Err(err) => {
                             net.status_msg = err;
                             emit_sfx(&mut sfx, Sfx::TargetBeep);
