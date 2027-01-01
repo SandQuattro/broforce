@@ -183,10 +183,11 @@ make run             # build release and launch ./target/release/broforce-rs
 
 ## Shared `platformer-core` Library
 
-`broforce-rs` builds on the external shared `platformer-core` crate (`v0.24.0`, pinned by git tag in `Cargo.toml`), a reusable Bevy 2D platformer engine library with no Broforce dependencies (351 tests of its own). It provides:
+`broforce-rs` builds on the external shared [`platformer-core`](https://github.com/SandQuattro/platform-core) crate (`v0.28.2`, pinned by git tag in `Cargo.toml`), a reusable Bevy 2D platformer engine library with no Broforce dependencies (361 tests of its own). It provides:
 
 - deterministic 60 Hz tile collision, movement helpers, ladders, one-way decks, and jump/coyote mechanics;
-- shared `CoopRoster` (`PlayerSlot`, FIFO revival queue, corner anchors, colors), `CoopInputs`, multi-target `coop_camera_focus`, and `CoopLeashConfig`;
+- shared `CoopRoster` (`PlayerSlot`, FIFO revival queue, corner anchors, colors), `LocalInputSlots`, multi-target `coop_camera_focus`, and `CoopLeashConfig`;
+- LAN, Direct-IP, Tailscale, WebSocket Funnel (`wss://`), and VPS Relay UDP multiplayer primitives (`net::*`);
 - smooth-follow / trauma-shake camera, distance-attenuated audio mixing, persistent JSON saves, and input action buffering;
 - embedded fullscreen WGSL post-FX pipelines (shockwave distortion, heat haze, LUT color grading, bloom/glow);
 - optional `remote_assets` `AssetBootstrapPlugin` for downloading & SHA-256-verifying gzipped asset packs (`make pack-assets` + `BROFORCE_ASSETS_URL`).
