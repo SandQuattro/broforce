@@ -292,6 +292,7 @@ pub struct RestartState<'w> {
     pub menu: ResMut<'w, crate::menu::MenuState>,
     pub versus: Option<ResMut<'w, crate::versus::VersusState>>,
     pub extra: Option<ResMut<'w, crate::extra_modes::ExtraModeState>>,
+    pub editor: Option<ResMut<'w, crate::editor::EditorState>>,
     pub distortion: ResMut<'w, crate::vfx::DistortionWaves>,
     pub explosions: ResMut<'w, Messages<crate::player::Explosion>>,
     pub enemy_explosions: Option<ResMut<'w, Messages<crate::player::EnemyExplosion>>>,
@@ -373,34 +374,42 @@ pub fn restart_level(
         }
         ex.reset_level_runtime();
     }
-    let mut level = match versus_kind {
-        crate::versus::VersusKind::Deathmatch => {
-            let idx = state.versus.as_deref().map_or(0, |v| v.arena_index);
-            load_versus_arena(&root, idx)
-        }
-        crate::versus::VersusKind::BroDown => load_brodown_arena(&root),
-        crate::versus::VersusKind::Race => {
-            let idx = state.versus.as_deref().map_or(0, |v| v.arena_index);
-            load_race_course(&root, idx)
-        }
-        crate::versus::VersusKind::Off => match extra_kind {
-            crate::extra_modes::ExtraModeKind::ExplosionRun => {
-                let idx = state.extra.as_deref().map_or(0, |e| e.course_index);
-                load_race_course(&root, idx)
-            }
-            crate::extra_modes::ExtraModeKind::SuicideHorde => {
-                let idx = state.extra.as_deref().map_or(0, |e| e.course_index);
+    let mut level = if let Some(custom) = state
+        .editor
+        .as_deref()
+        .and_then(crate::editor::EditorState::active_level)
+    {
+        custom
+    } else {
+        match versus_kind {
+            crate::versus::VersusKind::Deathmatch => {
+                let idx = state.versus.as_deref().map_or(0, |v| v.arena_index);
                 load_versus_arena(&root, idx)
             }
-            crate::extra_modes::ExtraModeKind::Off => {
-                let kind = assets
-                    .campaign_kind
-                    .as_deref()
-                    .copied()
-                    .unwrap_or(CampaignKind::WorldMap);
-                load_campaign_level(&root, kind, assets.campaign.index)
+            crate::versus::VersusKind::BroDown => load_brodown_arena(&root),
+            crate::versus::VersusKind::Race => {
+                let idx = state.versus.as_deref().map_or(0, |v| v.arena_index);
+                load_race_course(&root, idx)
             }
-        },
+            crate::versus::VersusKind::Off => match extra_kind {
+                crate::extra_modes::ExtraModeKind::ExplosionRun => {
+                    let idx = state.extra.as_deref().map_or(0, |e| e.course_index);
+                    load_race_course(&root, idx)
+                }
+                crate::extra_modes::ExtraModeKind::SuicideHorde => {
+                    let idx = state.extra.as_deref().map_or(0, |e| e.course_index);
+                    load_versus_arena(&root, idx)
+                }
+                crate::extra_modes::ExtraModeKind::Off => {
+                    let kind = assets
+                        .campaign_kind
+                        .as_deref()
+                        .copied()
+                        .unwrap_or(CampaignKind::WorldMap);
+                    load_campaign_level(&root, kind, assets.campaign.index)
+                }
+            },
+        }
     };
     let again = died && level.triggers == assets.level.triggers;
     // `Map.ClearSuperCheckpointStatus`, and a new count of failures.

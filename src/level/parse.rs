@@ -562,3 +562,108 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
         first_col: 0,
     })
 }
+
+/// Lossless serializer back to the `.full` level format accepted by [`parse_level`].
+pub fn serialize_level(level: &LevelData) -> String {
+    use std::fmt::Write;
+    let w = level.width;
+    let h = level.height;
+    let mut out = String::with_capacity(w * h * 6 + 1024);
+    let _ = writeln!(out, "{w} {h}");
+    let _ = writeln!(out, "SPAWN {} {}", level.spawn_tile.0, level.spawn_tile.1);
+
+    // ASCII foreground grid (top-to-bottom).
+    for row in (0..h).rev() {
+        for col in 0..w {
+            let v = level
+                .raw_terrain
+                .get(row)
+                .and_then(|r| r.get(col))
+                .copied()
+                .unwrap_or(0);
+            let ch = match v {
+                0 => '.',
+                4 | 5 | 40 | 61 | 62 | 74 => '=',
+                6 | 39 | 63 | 64 | 65 => 'H',
+                13 | 85 => 'S',
+                16 | 17 | 79 => 'B',
+                _ => '#',
+            };
+            out.push(ch);
+        }
+        out.push('\n');
+    }
+    // ASCII background grid (top-to-bottom).
+    for row in (0..h).rev() {
+        for col in 0..w {
+            let v = level
+                .raw_back
+                .get(row)
+                .and_then(|r| r.get(col))
+                .copied()
+                .unwrap_or(0);
+            out.push(if v == 0 { '.' } else { ':' });
+        }
+        out.push('\n');
+    }
+
+    // RAWFG hex grid (top-to-bottom).
+    out.push_str("RAWFG\n");
+    for row in (0..h).rev() {
+        for col in 0..w {
+            let v = level
+                .raw_terrain
+                .get(row)
+                .and_then(|r| r.get(col))
+                .copied()
+                .unwrap_or(0);
+            let _ = write!(out, "{v:02x}");
+        }
+        out.push('\n');
+    }
+    // RAWBG hex grid (top-to-bottom).
+    out.push_str("RAWBG\n");
+    for row in (0..h).rev() {
+        for col in 0..w {
+            let v = level
+                .raw_back
+                .get(row)
+                .and_then(|r| r.get(col))
+                .copied()
+                .unwrap_or(0);
+            let _ = write!(out, "{v:02x}");
+        }
+        out.push('\n');
+    }
+
+    let m = &level.meta;
+    let _ = write!(
+        out,
+        "META theme={} spawn_mode={} suicide_mook={} big_mook={} oil={} propane={} acid={} ammo_crates={} weather={} ambience={} music={} only_triggers_win={}",
+        m.theme,
+        m.spawn_mode,
+        m.suicide_mook_prob,
+        m.big_mook_prob,
+        m.oil_barrel_prob,
+        m.propane_prob,
+        m.acid_barrel_prob,
+        u8::from(m.ammo_crates),
+        m.weather,
+        m.ambience,
+        m.music,
+        u8::from(m.only_triggers_win),
+    );
+    if let Some((i, t)) = m.bloom {
+        let _ = write!(out, " bloom={i},{t}");
+    }
+    if !m.forced_bros().is_empty() {
+        let list: Vec<String> = m.forced_bros().iter().map(u8::to_string).collect();
+        let _ = write!(out, " forced_bros={}", list.join(","));
+    }
+    out.push('\n');
+
+    for d in &level.doodads {
+        let _ = writeln!(out, "DOODAD {} {} {} {}", d.x, d.y, d.dtype, d.variation);
+    }
+    out
+}

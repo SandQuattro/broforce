@@ -23,6 +23,7 @@ use crate::coop::{
 use crate::countdown::Countdown;
 use crate::credits::Credits;
 use crate::doodads::BlindPulse;
+use crate::editor::initial_editor_state;
 use crate::exit_portal::PortalPlugin;
 use crate::extra_modes::{initial_extra_mode, initial_film_mode};
 use crate::flight::Flight;
@@ -125,6 +126,7 @@ pub fn run() {
     .insert_resource(initial_versus_state())
     .insert_resource(initial_extra_mode())
     .insert_resource(initial_film_mode())
+    .insert_resource(initial_editor_state())
     .insert_resource(initial_net_session())
     .init_resource::<MissionStats>()
     .init_resource::<TriggerRuntime>()

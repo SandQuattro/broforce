@@ -54,6 +54,8 @@ pub(super) fn encode_screen(s: GameScreen) -> u8 {
         GameScreen::Credits => 7,
         GameScreen::Online => 8,
         GameScreen::ExtraModes => 9,
+        GameScreen::CustomCampaigns => 10,
+        GameScreen::Editor => 11,
     }
 }
 
@@ -67,6 +69,8 @@ fn decode_screen(v: u8) -> GameScreen {
         7 => GameScreen::Credits,
         8 => GameScreen::Online,
         9 => GameScreen::ExtraModes,
+        10 => GameScreen::CustomCampaigns,
+        11 => GameScreen::Editor,
         _ => GameScreen::MainMenu,
     }
 }

@@ -16,7 +16,7 @@ pub use catalog::{
     RACE_COURSES, Territory, VERSUS_ARENAS, arcade_has_flight_before, arcade_level_file,
     arcade_territory,
 };
-pub use parse::parse_level;
+pub use parse::{parse_level, serialize_level};
 
 use std::path::Path;
 

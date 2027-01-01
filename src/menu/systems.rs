@@ -41,6 +41,7 @@ pub struct MenuGameRefs<'w> {
     lobby: Option<ResMut<'w, JoinLobbyState>>,
     versus: Option<ResMut<'w, crate::versus::VersusState>>,
     extra: Option<ResMut<'w, crate::extra_modes::ExtraModeState>>,
+    editor: Option<ResMut<'w, crate::editor::EditorState>>,
     net: Option<ResMut<'w, crate::net::NetSession>>,
     sfx: Option<ResMut<'w, Messages<Sfx>>>,
 }
@@ -192,6 +193,8 @@ pub fn update_menu_and_pause(
         match *screen {
             GameScreen::Online
             | GameScreen::ExtraModes
+            | GameScreen::CustomCampaigns
+            | GameScreen::Editor
             | GameScreen::Join
             | GameScreen::HeroSelect
             | GameScreen::Flight
@@ -243,6 +246,9 @@ pub fn update_menu_and_pause(
                             if let Some(ex) = refs.extra.as_deref_mut() {
                                 ex.stop();
                             }
+                            if let Some(ed) = refs.editor.as_deref_mut() {
+                                ed.stop_custom_play();
+                            }
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::WorldMap;
                             }
@@ -261,6 +267,9 @@ pub fn update_menu_and_pause(
                             }
                             if let Some(ex) = refs.extra.as_deref_mut() {
                                 ex.stop();
+                            }
+                            if let Some(ed) = refs.editor.as_deref_mut() {
+                                ed.stop_custom_play();
                             }
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::Arcade;
@@ -291,6 +300,9 @@ pub fn update_menu_and_pause(
                             if let Some(ex) = refs.extra.as_deref_mut() {
                                 ex.stop();
                             }
+                            if let Some(ed) = refs.editor.as_deref_mut() {
+                                ed.stop_custom_play();
+                            }
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::BossRush;
                             }
@@ -313,6 +325,9 @@ pub fn update_menu_and_pause(
                             if let Some(ex) = refs.extra.as_deref_mut() {
                                 ex.stop();
                             }
+                            if let Some(ed) = refs.editor.as_deref_mut() {
+                                ed.stop_custom_play();
+                            }
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::WorldMap;
                             }
@@ -329,6 +344,9 @@ pub fn update_menu_and_pause(
                             if let Some(ex) = refs.extra.as_deref_mut() {
                                 ex.stop();
                             }
+                            if let Some(ed) = refs.editor.as_deref_mut() {
+                                ed.stop_custom_play();
+                            }
                             if let Some(ck) = refs.campaign_kind.as_deref_mut() {
                                 *ck = crate::level::CampaignKind::WorldMap;
                             }
@@ -344,6 +362,9 @@ pub fn update_menu_and_pause(
                             emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                             if let Some(ex) = refs.extra.as_deref_mut() {
                                 ex.stop();
+                            }
+                            if let Some(ed) = refs.editor.as_deref_mut() {
+                                ed.stop_custom_play();
                             }
                             if let Some(n) = refs.net.as_deref_mut() {
                                 n.view = crate::net::OnlineView::Root;
@@ -437,6 +458,9 @@ pub fn update_menu_and_pause(
                                 if let Some(ex) = refs.extra.as_deref_mut() {
                                     ex.stop();
                                 }
+                                if let Some(ed) = refs.editor.as_deref_mut() {
+                                    ed.stop_custom_play();
+                                }
                                 if let Some(n) = refs.net.as_deref_mut() {
                                     n.stop();
                                 }
@@ -462,6 +486,8 @@ pub fn update_menu_and_pause(
         (
             GameScreen::Online
             | GameScreen::ExtraModes
+            | GameScreen::CustomCampaigns
+            | GameScreen::Editor
             | GameScreen::Join
             | GameScreen::HeroSelect
             | GameScreen::Playing
