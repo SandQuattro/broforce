@@ -21,6 +21,7 @@ pub mod world;
 mod tests;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::{Arc, Mutex};
 
 use crate::coop::MAX_LOCAL_PLAYERS;
 use bevy::prelude::*;
@@ -32,6 +33,9 @@ use platformer_core::net::{
 };
 
 const FUNNEL_PATH: &str = "/broforce";
+
+/// Shared slot populated by the background Tailscale Funnel launcher thread.
+pub type PendingFunnel = Arc<Mutex<Option<Result<String, String>>>>;
 
 /// RAII guard that automatically disables the published Tailscale Funnel path
 /// when dropped (including on app exit).
@@ -119,6 +123,7 @@ pub struct NetSession {
     pub ws_client_bridge: Option<WsClientBridge>,
     pub funnel_url: Option<String>,
     pub funnel_guard: Option<FunnelGuard>,
+    pub funnel_pending: Option<PendingFunnel>,
     pub tailscale: TailscaleInfo,
     pub tailscale_probed: bool,
     pub lobby: NetLobbyState,
@@ -184,6 +189,7 @@ impl Default for NetSession {
             ws_client_bridge: None,
             funnel_url: None,
             funnel_guard: None,
+            funnel_pending: None,
             tailscale: TailscaleInfo::default(),
             tailscale_probed: false,
             lobby: NetLobbyState::default(),
@@ -295,11 +301,15 @@ impl NetSession {
         Ok(addr)
     }
 
-    /// Starts a local RFC 6455 WebSocket bridge and exposes it publicly over
-    /// `tailscale funnel` so friends **without Tailscale** can join via `wss://`.
-    pub fn enable_public_funnel(&mut self) -> Result<String, String> {
+    /// Starts a local RFC 6455 WebSocket bridge and publishes it over
+    /// `tailscale funnel` in a background thread so the UI never freezes.
+    /// Poll completion with [`Self::poll_funnel_status`].
+    pub fn enable_public_funnel(&mut self) -> Result<(), String> {
         if self.role != NetRole::Host {
             return Err("HOST A ROOM FIRST".to_string());
+        }
+        if self.funnel_pending.is_some() {
+            return Ok(());
         }
         let game_port = self
             .peer
@@ -316,23 +326,52 @@ impl NetSession {
             .or_else(|_| WsHostBridge::start(0, target_udp))
             .map_err(|e| format!("WS BRIDGE START FAILED: {e}"))?;
         let ws_port = bridge.local_addr().port();
-        let url = start_tailscale_funnel(ws_port, FUNNEL_PATH, &self.tailscale.self_dns)?;
+        let dns = self.tailscale.self_dns.clone();
         self.ws_host_bridge = Some(bridge);
-        self.funnel_url = Some(url.clone());
-        self.funnel_guard = Some(FunnelGuard(FUNNEL_PATH.to_string()));
-        let copied = copy_to_clipboard(&url);
-        self.status_msg = if copied {
-            format!("FUNNEL LIVE (COPIED): {url}")
-        } else {
-            format!("FUNNEL LIVE: {url}")
-        };
-        self.chat
-            .push(None, "SYSTEM", format!("PUBLIC FUNNEL LIVE: {url}"));
-        Ok(url)
+        let slot = Arc::new(Mutex::new(None));
+        let slot_bg = Arc::clone(&slot);
+        std::thread::spawn(move || {
+            let res = start_tailscale_funnel(ws_port, FUNNEL_PATH, &dns);
+            if let Ok(mut guard) = slot_bg.lock() {
+                *guard = Some(res);
+            }
+        });
+        self.funnel_pending = Some(slot);
+        self.status_msg = "STARTING PUBLIC FUNNEL...".to_string();
+        Ok(())
+    }
+
+    /// Polls the background Tailscale Funnel startup task without blocking.
+    pub fn poll_funnel_status(&mut self) -> Option<Result<String, String>> {
+        let res = self
+            .funnel_pending
+            .as_ref()
+            .and_then(|slot| slot.lock().ok().and_then(|mut g| g.take()))?;
+        self.funnel_pending = None;
+        match &res {
+            Ok(url) => {
+                self.funnel_url = Some(url.clone());
+                self.funnel_guard = Some(FunnelGuard(FUNNEL_PATH.to_string()));
+                let copied = copy_to_clipboard(url);
+                self.status_msg = if copied {
+                    format!("FUNNEL LIVE (COPIED): {url}")
+                } else {
+                    format!("FUNNEL LIVE: {url}")
+                };
+                self.chat
+                    .push(None, "SYSTEM", format!("PUBLIC FUNNEL LIVE: {url}"));
+            }
+            Err(err) => {
+                self.ws_host_bridge = None;
+                self.status_msg = err.clone();
+            }
+        }
+        Some(res)
     }
 
     /// Stops the Tailscale Funnel public endpoint and closes the local WS bridge.
     pub fn disable_public_funnel(&mut self) {
+        self.funnel_pending = None;
         if self.funnel_url.take().is_some() {
             self.funnel_guard = None;
             self.chat
