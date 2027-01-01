@@ -20,14 +20,28 @@ pub mod world;
 #[cfg(test)]
 mod tests;
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use crate::coop::MAX_LOCAL_PLAYERS;
 use bevy::prelude::*;
 use platformer_core::net::{
-    DEFAULT_DISCOVERY_PORT, DEFAULT_GAME_PORT, InputHistory, InterpBuffer, NetChatLog,
-    NetLobbyState, NetRole, PeerId, TailscaleInfo, UdpNetPeer, resolve_connect_addr,
+    DEFAULT_DISCOVERY_PORT, DEFAULT_GAME_PORT, DEFAULT_WS_BRIDGE_PORT, InputHistory, InterpBuffer,
+    NetChatLog, NetLobbyState, NetRole, PeerId, TailscaleInfo, UdpNetPeer, WsClientBridge,
+    WsHostBridge, copy_to_clipboard, is_ws_url, resolve_connect_addr, start_tailscale_funnel,
+    stop_tailscale_funnel,
 };
+
+const FUNNEL_PATH: &str = "/broforce";
+
+/// RAII guard that automatically disables the published Tailscale Funnel path
+/// when dropped (including on app exit).
+pub struct FunnelGuard(String);
+
+impl Drop for FunnelGuard {
+    fn drop(&mut self) {
+        stop_tailscale_funnel(&self.0);
+    }
+}
 
 use crate::input::PlayerInput;
 use predict::PredictedState;
@@ -101,6 +115,10 @@ pub enum OnlineView {
 pub struct NetSession {
     pub role: NetRole,
     pub peer: Option<UdpNetPeer>,
+    pub ws_host_bridge: Option<WsHostBridge>,
+    pub ws_client_bridge: Option<WsClientBridge>,
+    pub funnel_url: Option<String>,
+    pub funnel_guard: Option<FunnelGuard>,
     pub tailscale: TailscaleInfo,
     pub tailscale_probed: bool,
     pub lobby: NetLobbyState,
@@ -162,6 +180,10 @@ impl Default for NetSession {
         Self {
             role: NetRole::Offline,
             peer: None,
+            ws_host_bridge: None,
+            ws_client_bridge: None,
+            funnel_url: None,
+            funnel_guard: None,
             tailscale: TailscaleInfo::default(),
             tailscale_probed: false,
             lobby: NetLobbyState::default(),
@@ -273,19 +295,77 @@ impl NetSession {
         Ok(addr)
     }
 
-    /// Connects as a Client to `addr_str` (Room Code, `ip:port`, `ip`, or MagicDNS hostname).
+    /// Starts a local RFC 6455 WebSocket bridge and exposes it publicly over
+    /// `tailscale funnel` so friends **without Tailscale** can join via `wss://`.
+    pub fn enable_public_funnel(&mut self) -> Result<String, String> {
+        if self.role != NetRole::Host {
+            return Err("HOST A ROOM FIRST".to_string());
+        }
+        let game_port = self
+            .peer
+            .as_ref()
+            .map_or(DEFAULT_GAME_PORT, |p| p.local_addr().port());
+        if !self.tailscale_probed || !self.tailscale.running {
+            self.refresh_tailscale();
+        }
+        if !self.tailscale.running || self.tailscale.self_dns.is_empty() {
+            return Err("TAILSCALE NOT RUNNING OR MAGICDNS OFF".to_string());
+        }
+        let target_udp = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), game_port);
+        let bridge = WsHostBridge::start(DEFAULT_WS_BRIDGE_PORT, target_udp)
+            .or_else(|_| WsHostBridge::start(0, target_udp))
+            .map_err(|e| format!("WS BRIDGE START FAILED: {e}"))?;
+        let ws_port = bridge.local_addr().port();
+        let url = start_tailscale_funnel(ws_port, FUNNEL_PATH, &self.tailscale.self_dns)?;
+        self.ws_host_bridge = Some(bridge);
+        self.funnel_url = Some(url.clone());
+        self.funnel_guard = Some(FunnelGuard(FUNNEL_PATH.to_string()));
+        let copied = copy_to_clipboard(&url);
+        self.status_msg = if copied {
+            format!("FUNNEL LIVE (COPIED): {url}")
+        } else {
+            format!("FUNNEL LIVE: {url}")
+        };
+        self.chat
+            .push(None, "SYSTEM", format!("PUBLIC FUNNEL LIVE: {url}"));
+        Ok(url)
+    }
+
+    /// Stops the Tailscale Funnel public endpoint and closes the local WS bridge.
+    pub fn disable_public_funnel(&mut self) {
+        if self.funnel_url.take().is_some() {
+            self.funnel_guard = None;
+            self.chat
+                .push(None, "SYSTEM", "PUBLIC FUNNEL STOPPED".to_string());
+        } else {
+            self.funnel_guard = None;
+        }
+        self.ws_host_bridge = None;
+    }
+
+    /// Connects as a Client to `addr_str` (`wss://` / `ws://` Funnel/bridge URL,
+    /// Room Code, `ip:port`, `ip`, or MagicDNS hostname).
     pub fn start_client(&mut self, addr_str: &str) -> Result<SocketAddr, String> {
         self.stop();
-        let target = resolve_connect_addr(addr_str, DEFAULT_GAME_PORT)?;
+        let trimmed = addr_str.trim();
+        let (target, display_label, bridge) = if is_ws_url(trimmed) {
+            let b = WsClientBridge::connect(trimmed)?;
+            let local = b.local_addr();
+            (local, trimmed.to_string(), Some(b))
+        } else {
+            let addr = resolve_connect_addr(trimmed, DEFAULT_GAME_PORT)?;
+            (addr, addr.to_string(), None)
+        };
         let peer = UdpNetPeer::connect(target, &self.local_name)
             .map_err(|e| format!("CLIENT SOCKET FAILED: {e}"))?;
         self.role = NetRole::Client;
         self.local_slot = 1;
+        self.ws_client_bridge = bridge;
         self.peer = Some(peer);
         self.view = OnlineView::ConnectedClient;
-        self.status_msg = format!("CONNECTING TO {target}...");
+        self.status_msg = format!("CONNECTING TO {display_label}...");
         self.chat
-            .push(None, "SYSTEM", format!("CONNECTING TO {target}..."));
+            .push(None, "SYSTEM", format!("CONNECTING TO {display_label}..."));
         Ok(target)
     }
 
@@ -320,6 +400,8 @@ impl NetSession {
             peer.disconnect();
         }
         self.peer = None;
+        self.disable_public_funnel();
+        self.ws_client_bridge = None;
         self.role = NetRole::Offline;
         self.local_slot = 0;
         self.remote_inputs = [PlayerInput::default(); MAX_LOCAL_PLAYERS];
@@ -377,12 +459,15 @@ pub fn not_net_client(net: Option<Res<NetSession>>) -> bool {
     !net.is_some_and(|n| n.is_client())
 }
 
-/// Startup [`NetSession`] supporting `BF_NET_HOST=<port>` and `BF_NET_JOIN=<ip:port>`.
+/// Startup [`NetSession`] supporting `BF_NET_HOST=<port>`, `BF_NET_FUNNEL=1`,
+/// and `BF_NET_JOIN=<code|ip:port|dns|wss://...>`.
 pub fn initial_net_session() -> NetSession {
     let mut session = NetSession::default();
     if let Ok(port_str) = std::env::var("BF_NET_HOST") {
         let port = port_str.trim().parse::<u16>().unwrap_or(DEFAULT_GAME_PORT);
-        let _ = session.start_host(port);
+        if session.start_host(port).is_ok() && std::env::var_os("BF_NET_FUNNEL").is_some() {
+            let _ = session.enable_public_funnel();
+        }
     } else if let Ok(addr) = std::env::var("BF_NET_JOIN") {
         let _ = session.start_client(&addr);
     }
