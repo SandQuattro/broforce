@@ -10,6 +10,7 @@ use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 use bevy::text::FontSize;
 use bevy::window::PrimaryWindow;
+use platformer_core::editor::flood_fill_u8;
 
 use crate::assets::{L1Background, L1TerrainSprites, local_assets_dir};
 use crate::audio::{Sfx, emit_sfx};
@@ -53,6 +54,7 @@ pub fn apply_editor_action(editor: &mut EditorState, cell: (i32, i32), erase: bo
     }
     let col = cell.0 as usize;
     let row = cell.1 as usize;
+    let prev = editor.draft.clone();
     let changed = match editor.tool {
         EditorTool::Terrain => {
             let val = if erase { 0 } else { editor.current_fg().raw };
@@ -101,6 +103,7 @@ pub fn apply_editor_action(editor: &mut EditorState, cell: (i32, i32), erase: bo
         }
     };
     if changed {
+        editor.history.push(prev);
         // Keep ASCII grids & derived metadata synced via lossless round-trip.
         if let Ok(rebuilt) = parse_level(&serialize_level(&editor.draft)) {
             editor.draft = rebuilt;
@@ -108,6 +111,38 @@ pub fn apply_editor_action(editor: &mut EditorState, cell: (i32, i32), erase: bo
         editor.stage_dirty = true;
     }
     changed
+}
+
+/// Applies a 4-connected flood fill at `cell` on the active terrain/backwall layer.
+pub fn apply_editor_flood_fill(editor: &mut EditorState, cell: (i32, i32)) -> usize {
+    if cell.0 < 0
+        || cell.1 < 0
+        || cell.0 >= editor.draft.width as i32
+        || cell.1 >= editor.draft.height as i32
+    {
+        return 0;
+    }
+    let start = (cell.0 as usize, cell.1 as usize);
+    let prev = editor.draft.clone();
+    let count = match editor.tool {
+        EditorTool::Terrain => {
+            let val = editor.current_fg().raw;
+            flood_fill_u8(&mut editor.draft.raw_terrain, start, val)
+        }
+        EditorTool::Backwall => {
+            let val = editor.current_bg().raw;
+            flood_fill_u8(&mut editor.draft.raw_back, start, val)
+        }
+        _ => 0,
+    };
+    if count > 0 {
+        editor.history.push(prev);
+        if let Ok(rebuilt) = parse_level(&serialize_level(&editor.draft)) {
+            editor.draft = rebuilt;
+        }
+        editor.stage_dirty = true;
+    }
+    count
 }
 
 fn spawn_editor_hud(commands: &mut Commands, cam: Entity, assets: &MenuAssets) {
@@ -431,6 +466,27 @@ pub fn update_level_editor(
     if keys.just_pressed(KeyCode::KeyH) {
         editor.show_help = !editor.show_help;
     }
+    if keys.just_pressed(KeyCode::KeyZ) {
+        if editor.undo() {
+            editor.status_msg = "UNDO".to_string();
+            emit_sfx(&mut sfx, Sfx::TargetBeep);
+            return;
+        }
+    } else if keys.just_pressed(KeyCode::KeyY) {
+        if editor.redo() {
+            editor.status_msg = "REDO".to_string();
+            emit_sfx(&mut sfx, Sfx::TargetBeep);
+            return;
+        }
+    } else if keys.just_pressed(KeyCode::KeyF) {
+        let cell = editor.cursor_cell;
+        let filled = apply_editor_flood_fill(&mut editor, cell);
+        if filled > 0 {
+            editor.status_msg = format!("FLOOD FILLED {filled} CELLS");
+            emit_sfx(&mut sfx, Sfx::TargetLock);
+            return;
+        }
+    }
 
     // 3. Camera panning (WASD / Arrows) and mouse-to-grid cursor tracking.
     let mut pan = Vec2::ZERO;
@@ -525,7 +581,7 @@ pub fn update_level_editor(
     );
     let bottom_line = if editor.show_help {
         format!(
-            "[1-4/TAB] MODE  [Q/E] BRUSH  [T] BIOME  [G] PROCGEN  [N] BLANK  [S] SAVE  [F5] PLAY  |  {}",
+            "[1-4] MODE [Q/E] BRUSH [F] FILL [Z/Y] UNDO [T] BIOME [G] GEN [S] SAVE [F5] PLAY | {}",
             editor.status_msg
         )
     } else {

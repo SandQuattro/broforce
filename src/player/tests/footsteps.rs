@@ -9,7 +9,7 @@ use super::*;
 use crate::assets::bro_audio::*;
 use crate::audio::{ClipSfx, play_clips, tests::silent_bank};
 use crate::doodads::MookKind;
-use crate::footsteps::{Floor, Move, Scrape, Tread, Walker, scrape_walls, sound_treads};
+use crate::footsteps::{Floor, Move, Scrape, Tread, Walker, floor_of, scrape_walls, sound_treads};
 use crate::player::bros::tank_bro_tank::TankBroTank;
 use crate::terrain::OneWayPlatform;
 use crate::vfx::DustKind;
@@ -526,16 +526,16 @@ fn every_block_has_its_kind_of_floor() {
     for (floor, raws) in floors {
         for raw in raws {
             grid.cells[1][1] = raw;
-            assert_eq!(Floor::of(&grid, (1, 1)), floor, "block {raw}");
+            assert_eq!(floor_of(&grid, (1, 1)), floor, "block {raw}");
         }
     }
     grid.cells[1][1] = 1;
     grid.cells[2][1] = 1;
-    assert_eq!(Floor::of(&grid, (1, 1)), Dirt, "earth below earth");
+    assert_eq!(floor_of(&grid, (1, 1)), Dirt, "earth below earth");
     for (raw, theme) in [(4, BiomeTheme::City), (5, BiomeTheme::Forest)] {
         grid.cells[1][1] = raw;
         grid.theme = theme;
-        assert_eq!(Floor::of(&grid, (1, 1)), Metal, "{theme:?}");
+        assert_eq!(floor_of(&grid, (1, 1)), Metal, "{theme:?}");
     }
 }
 
