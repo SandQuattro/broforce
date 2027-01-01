@@ -115,3 +115,32 @@ pub(super) fn auto_screenshot(
             .observe(exit_after_screenshot);
     }
 }
+
+/// Debug hook: `BF_BOOTSTRAP_SHOT=<png>` captures the active asset-setup or
+/// download-progress UI frame from the primary window and exits.
+pub(super) fn bootstrap_screenshot(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut elapsed: Local<f32>,
+    mut shot_taken: Local<bool>,
+) {
+    if *shot_taken {
+        return;
+    }
+    let Ok(path) = std::env::var("BF_BOOTSTRAP_SHOT") else {
+        return;
+    };
+    let delay = std::env::var("BF_SHOT_DELAY")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(2.0);
+    *elapsed += time.delta_secs();
+    if *elapsed < delay {
+        return;
+    }
+    *shot_taken = true;
+    commands
+        .spawn(Screenshot::primary_window())
+        .observe(save_to_disk(path))
+        .observe(exit_after_screenshot);
+}
