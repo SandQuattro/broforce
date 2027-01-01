@@ -329,6 +329,11 @@ pub fn update_level_editor(
 
     let dt = time.delta_secs().clamp(0.0, 0.05);
 
+    // Ignore the confirm/Esc press that just transitioned onto this screen in the same frame.
+    if screen.is_changed() {
+        return;
+    }
+
     // 2. Editor hotkeys.
     if keys.just_pressed(KeyCode::Escape) {
         emit_sfx(&mut sfx, Sfx::TargetBeep);

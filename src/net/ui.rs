@@ -345,14 +345,21 @@ pub fn update_online_menu(
     let dt = time.delta_secs().clamp(0.0, 0.05);
     net.anim_time += dt;
 
-    let up = keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW);
-    let down = keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::KeyS);
-    let left = keys.just_pressed(KeyCode::ArrowLeft) || keys.just_pressed(KeyCode::KeyA);
-    let right = keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyD);
-    let confirm = keys.just_pressed(KeyCode::Enter)
-        || keys.just_pressed(KeyCode::KeyZ)
-        || keys.just_pressed(KeyCode::Space);
-    let esc = keys.just_pressed(KeyCode::Escape);
+    // Ignore the key press that just transitioned onto this screen in the same frame.
+    let allow_input = !screen.is_changed();
+    let up =
+        allow_input && (keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW));
+    let down =
+        allow_input && (keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::KeyS));
+    let left =
+        allow_input && (keys.just_pressed(KeyCode::ArrowLeft) || keys.just_pressed(KeyCode::KeyA));
+    let right =
+        allow_input && (keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyD));
+    let confirm = allow_input
+        && (keys.just_pressed(KeyCode::Enter)
+            || keys.just_pressed(KeyCode::KeyZ)
+            || keys.just_pressed(KeyCode::Space));
+    let esc = allow_input && keys.just_pressed(KeyCode::Escape);
 
     match net.view {
         OnlineView::Root => {
@@ -417,7 +424,7 @@ pub fn update_online_menu(
                     net.host_mode.prev()
                 };
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
-            } else if keys.just_pressed(KeyCode::KeyF) {
+            } else if allow_input && keys.just_pressed(KeyCode::KeyF) {
                 if net.funnel_url.is_some() {
                     net.disable_public_funnel();
                     net.status_msg = "PUBLIC FUNNEL DISABLED".to_string();
@@ -431,7 +438,7 @@ pub fn update_online_menu(
                         }
                     }
                 }
-            } else if keys.just_pressed(KeyCode::KeyC) {
+            } else if allow_input && keys.just_pressed(KeyCode::KeyC) {
                 let port = net
                     .peer
                     .as_ref()
@@ -517,7 +524,7 @@ pub fn update_online_menu(
                 net.view = OnlineView::Root;
                 net.status_msg.clear();
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
-            } else if keys.just_pressed(KeyCode::KeyR) {
+            } else if allow_input && keys.just_pressed(KeyCode::KeyR) {
                 net.refresh_tailscale();
                 let ts_peers = net.tailscale.online_peer_count();
                 net.status_msg = if net.tailscale.running {

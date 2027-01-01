@@ -163,14 +163,21 @@ pub fn update_extra_modes_menu(
     let dt = time.delta_secs().clamp(0.0, 0.05);
     extra.menu_anim_time += dt;
 
-    let up = keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW);
-    let down = keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::KeyS);
-    let left = keys.just_pressed(KeyCode::ArrowLeft) || keys.just_pressed(KeyCode::KeyA);
-    let right = keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyD);
-    let confirm = keys.just_pressed(KeyCode::Enter)
-        || keys.just_pressed(KeyCode::KeyZ)
-        || keys.just_pressed(KeyCode::Space);
-    let esc = keys.just_pressed(KeyCode::Escape);
+    // Ignore the key press that just transitioned onto this screen in the same frame.
+    let allow_input = !screen.is_changed();
+    let up =
+        allow_input && (keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW));
+    let down =
+        allow_input && (keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::KeyS));
+    let left =
+        allow_input && (keys.just_pressed(KeyCode::ArrowLeft) || keys.just_pressed(KeyCode::KeyA));
+    let right =
+        allow_input && (keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyD));
+    let confirm = allow_input
+        && (keys.just_pressed(KeyCode::Enter)
+            || keys.just_pressed(KeyCode::KeyZ)
+            || keys.just_pressed(KeyCode::Space));
+    let esc = allow_input && keys.just_pressed(KeyCode::Escape);
 
     if esc {
         emit_sfx(&mut sfx, Sfx::TargetBeep);
