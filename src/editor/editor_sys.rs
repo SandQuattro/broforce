@@ -581,7 +581,7 @@ pub fn update_level_editor(
     );
     let bottom_line = if editor.show_help {
         format!(
-            "[1-4/TAB] MODE  [Q/E] BRUSH  [F] FILL  [Z/Y] UNDO/REDO  [T] BIOME  [G] PROCGEN  [S] SAVE  [F5] PLAY  |  {}",
+            "[1-4] MODE [Q/E] BRUSH [F] FILL [Z/Y] UNDO [T] BIOME [G] GEN [S] SAVE [F5] PLAY | {}",
             editor.status_msg
         )
     } else {

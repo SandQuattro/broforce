@@ -308,7 +308,7 @@ impl Default for EditorState {
             cursor_cell: (10, 8),
             stage_dirty: true,
             show_help: true,
-            status_msg: "LMB: PAINT  |  RMB: ERASE  |  [F5] PLAYTEST  |  [S] SAVE".to_string(),
+            status_msg: "LMB: PAINT  |  RMB: ERASE".to_string(),
             procgen_seed: 1984,
             procgen_biome: 0,
             procgen_stage: 1,
