@@ -9,8 +9,13 @@
 //! - `disappateTime = 0.4` s (fade-out & despawn)
 //! - `beamWidth = 20.0`, `damageBeamWidth = 10.0`, `maxLength = 1000.0`
 
+use std::ops::{Deref, DerefMut};
+
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
+#[cfg(test)]
+pub use platformer_core::combat::LaserPhase;
+use platformer_core::combat::{BeamConfig, BeamState, point_to_segment_dist, raycast_stepped};
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, feet_of};
@@ -37,28 +42,35 @@ const HELI_AIM_OFFSET_Y: f32 = 16.0;
 const HELI_HIT_OFFSET_Y: f32 = 20.0;
 const HELI_HIT_RADIUS: f32 = 24.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LaserPhase {
-    Charging,
-    Firing,
-    Dissipating,
-}
+const BEAM_CFG: BeamConfig = BeamConfig {
+    startup_delay: STARTUP_DELAY,
+    dissipate_time: DISSIPATE_TIME,
+    beam_width: BEAM_WIDTH,
+    damage_rate: DAMAGE_RATE,
+    shake_rate: 0.1,
+    max_length: MAX_LENGTH,
+};
 
 #[derive(Component, Debug)]
 #[require(Transform, Visibility)]
 pub struct LaserBeam {
-    pub origin: Vec2,
-    pub direction: Vec2,
+    pub state: BeamState,
     pub target_heli: bool,
-    pub length: f32,
-    pub startup: f32,
-    pub life: f32,
-    pub dissipate: f32,
-    pub phase: LaserPhase,
-    damage_counter: f32,
-    shake_counter: f32,
     sound_started: bool,
-    dissipate_sound: bool,
+}
+
+impl Deref for LaserBeam {
+    type Target = BeamState;
+
+    fn deref(&self) -> &Self::Target {
+        &self.state
+    }
+}
+
+impl DerefMut for LaserBeam {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.state
+    }
 }
 
 #[derive(Component)]
@@ -67,27 +79,6 @@ pub enum BeamPart {
     Mid,
     Core,
     OriginFlare,
-}
-
-impl LaserBeam {
-    pub fn end_point(&self) -> Vec2 {
-        self.origin + self.direction * self.length
-    }
-
-    fn visual_width(&self) -> (f32, f32) {
-        match self.phase {
-            LaserPhase::Charging => {
-                let t = (self.startup / STARTUP_DELAY).clamp(0.0, 1.0);
-                // Thin crimson-orange charge-up beam building toward ignition.
-                (BEAM_WIDTH * (0.12 + 0.38 * t), 0.35 + 0.45 * t)
-            }
-            LaserPhase::Firing => (BEAM_WIDTH, 1.0),
-            LaserPhase::Dissipating => {
-                let t = (self.dissipate / DISSIPATE_TIME).clamp(0.0, 1.0);
-                (BEAM_WIDTH * t, t)
-            }
-        }
-    }
 }
 
 /// Spawns a `BossLaserBeam` at `origin` either tracking the active extraction
@@ -99,23 +90,14 @@ pub fn spawn_laser_beam(
     target_heli: bool,
     duration: f32,
 ) -> Entity {
-    let dir = (aim_point - origin).normalize_or(Vec2::NEG_X);
-    let angle = dir.y.atan2(dir.x);
+    let state = BeamState::new(origin, aim_point, duration, &BEAM_CFG);
+    let angle = state.direction.y.atan2(state.direction.x);
     let tf = Transform::from_translation(origin.extend(Z_BEAM))
         .with_rotation(Quat::from_rotation_z(angle));
     let beam = LaserBeam {
-        origin,
-        direction: dir,
+        state,
         target_heli,
-        length: MAX_LENGTH,
-        startup: 0.0,
-        life: duration.max(0.05),
-        dissipate: DISSIPATE_TIME,
-        phase: LaserPhase::Charging,
-        damage_counter: 0.0,
-        shake_counter: 0.0,
         sound_started: false,
-        dissipate_sound: false,
     };
     commands
         .spawn((beam, tf))
@@ -166,29 +148,11 @@ pub fn spawn_laser_beam(
 /// Raycasts `TerrainGrid` up to `MAX_LENGTH` along `dir` to match
 /// `LaserBeam.RunLength` (`Physics.Raycast(..., 1000f, Map.groundLayerStrict)`).
 fn raycast_terrain(grid: &TerrainGrid, origin: Vec2, dir: Vec2) -> (f32, bool) {
-    const STEP: f32 = 4.0;
-    let mut dist = 0.0;
-    while dist < MAX_LENGTH {
-        let p = origin + dir * dist;
+    raycast_stepped(origin, dir, MAX_LENGTH, 4.0, |p| {
         let col = ((p.x + TILE * 0.5) / TILE).floor() as i32;
         let row = ((p.y + TILE * 0.5) / TILE).floor() as i32;
-        if grid.is_solid(col, row) {
-            return (dist.max(4.0), true);
-        }
-        dist += STEP;
-    }
-    (MAX_LENGTH, false)
-}
-
-/// Shortest distance from `point` to line segment `a..=b`.
-fn point_to_segment_dist(point: Vec2, a: Vec2, b: Vec2) -> f32 {
-    let ab = b - a;
-    let len_sq = ab.length_squared();
-    if len_sq <= f32::EPSILON {
-        return point.distance(a);
-    }
-    let t = ((point - a).dot(ab) / len_sq).clamp(0.0, 1.0);
-    point.distance(a + ab * t)
+        grid.is_solid(col, row)
+    })
 }
 
 /// `LaserBeam.Update` + `LaserBeamVisuals.LateUpdate`: tracks target helicopter,
@@ -234,114 +198,86 @@ pub fn update_laser_beams(
                 .or_else(|| helicopters.iter().next())
         {
             let target = heli_tf.translation.truncate() + Vec2::Y * HELI_AIM_OFFSET_Y;
-            let delta = target - beam.origin;
-            if delta.length_squared() > f32::EPSILON {
-                beam.direction = delta.normalize();
-            }
+            beam.aim_at(target);
         }
 
         let (length, hit_ground) = raycast_terrain(&grid, beam.origin, beam.direction);
         beam.length = length;
 
-        match beam.phase {
-            LaserPhase::Charging => {
-                beam.startup += dt;
-                if beam.startup >= STARTUP_DELAY {
-                    beam.phase = LaserPhase::Firing;
-                    emit_sfx(&mut fb.sfx, Sfx::LaserBeam);
-                    if let Some(shake) = fb.shake.as_deref_mut() {
-                        shake.add(0.25);
-                    }
-                }
+        let tick = beam.step(dt, &BEAM_CFG);
+        if tick.ignited {
+            emit_sfx(&mut fb.sfx, Sfx::LaserBeam);
+            if let Some(shake) = fb.shake.as_deref_mut() {
+                shake.add(0.25);
             }
-            LaserPhase::Firing => {
-                beam.life -= dt;
-                beam.shake_counter += dt;
-                if beam.shake_counter >= 0.1 {
-                    beam.shake_counter -= 0.1;
-                    if let Some(shake) = fb.shake.as_deref_mut() {
-                        shake.add(0.2);
-                    }
-                }
-                beam.damage_counter += dt;
-                if beam.damage_counter >= DAMAGE_RATE {
-                    beam.damage_counter -= DAMAGE_RATE;
-                    let start = beam.origin;
-                    let end = beam.end_point();
-                    let reach = DAMAGE_WIDTH * 0.5;
+        }
+        if tick.shake
+            && let Some(shake) = fb.shake.as_deref_mut()
+        {
+            shake.add(0.2);
+        }
+        if tick.damage_tick {
+            let start = beam.origin;
+            let end = beam.end_point();
+            let reach = DAMAGE_WIDTH * 0.5;
 
-                    // Destroy any helicopter intersected by the beam (`Helicopter.Damage`).
-                    for (mut heli, heli_tf) in &mut helicopters {
-                        if heli.is_crashing() {
-                            continue;
-                        }
-                        let center = heli_tf.translation.truncate() + Vec2::Y * HELI_HIT_OFFSET_Y;
-                        if point_to_segment_dist(center, start, end) <= HELI_HIT_RADIUS + reach {
-                            heli.health -= DAMAGE;
-                            emit_sfx(&mut fb.sfx, Sfx::Explosion);
-                            emit_vfx(
-                                &mut fb.vfx,
-                                VfxEvent::Explosion {
-                                    pos: center,
-                                    radius: 32.0,
-                                },
-                            );
-                        }
-                    }
-
-                    // `Map.HitUnits` along the beam.
-                    strike_all(
-                        &mut commands,
-                        &mut fb,
-                        &mut enemy_booms,
-                        sprites.as_deref(),
-                        &mut mooks,
-                        hero_feet,
-                        (UNIT_DAMAGE, beam.direction * 120.0),
-                        |kind: MookKind, feet: Vec2| {
-                            let mid = feet + Vec2::new(0.0, kind.unit_size().y * 0.5);
-                            point_to_segment_dist(mid, start, end) <= reach + 6.0
-                        },
-                    );
-
-                    // Damage terrain at the impact tip when blocked by solid ground.
-                    if hit_ground {
-                        damage_ground(&mut grid, &mut fb, end, DAMAGE_WIDTH, DAMAGE);
-                        emit_vfx(
-                            &mut fb.vfx,
-                            VfxEvent::Explosion {
-                                pos: end,
-                                radius: 12.0,
-                            },
-                        );
-                    }
-                }
-                if beam.life <= 0.0 {
-                    beam.phase = LaserPhase::Dissipating;
-                }
-            }
-            LaserPhase::Dissipating => {
-                if !beam.dissipate_sound {
-                    beam.dissipate_sound = true;
-                }
-                beam.dissipate -= dt;
-                if beam.dissipate <= 0.0 {
-                    commands.entity(entity).try_despawn();
+            // Destroy any helicopter intersected by the beam (`Helicopter.Damage`).
+            for (mut heli, heli_tf) in &mut helicopters {
+                if heli.is_crashing() {
                     continue;
                 }
+                let center = heli_tf.translation.truncate() + Vec2::Y * HELI_HIT_OFFSET_Y;
+                if point_to_segment_dist(center, start, end) <= HELI_HIT_RADIUS + reach {
+                    heli.health -= DAMAGE;
+                    emit_sfx(&mut fb.sfx, Sfx::Explosion);
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::Explosion {
+                            pos: center,
+                            radius: 32.0,
+                        },
+                    );
+                }
             }
+
+            // `Map.HitUnits` along the beam.
+            strike_all(
+                &mut commands,
+                &mut fb,
+                &mut enemy_booms,
+                sprites.as_deref(),
+                &mut mooks,
+                hero_feet,
+                (UNIT_DAMAGE, beam.direction * 120.0),
+                |kind: MookKind, feet: Vec2| {
+                    let mid = feet + Vec2::new(0.0, kind.unit_size().y * 0.5);
+                    point_to_segment_dist(mid, start, end) <= reach + 6.0
+                },
+            );
+
+            // Damage terrain at the impact tip when blocked by solid ground.
+            if hit_ground {
+                damage_ground(&mut grid, &mut fb, end, DAMAGE_WIDTH, DAMAGE);
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::Explosion {
+                        pos: end,
+                        radius: 12.0,
+                    },
+                );
+            }
+        }
+        if tick.finished {
+            commands.entity(entity).try_despawn();
+            continue;
         }
 
         // Update beam transform & visual child sizes/alphas.
         let angle = beam.direction.y.atan2(beam.direction.x);
         tf.translation = beam.origin.extend(Z_BEAM);
         tf.rotation = Quat::from_rotation_z(angle);
-        let (width, alpha) = beam.visual_width();
-        let flicker = if beam.phase == LaserPhase::Firing {
-            0.9 + 0.2 * ((beam.life * 60.0).sin().abs())
-        } else {
-            1.0
-        };
+        let (width, alpha) = beam.visual_width(&BEAM_CFG);
+        let flicker = beam.flicker();
         if let Some(children) = children {
             for &child in children {
                 let Ok((part, mut sprite)) = parts.get_mut(child) else {

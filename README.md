@@ -183,14 +183,14 @@ make run             # build release and launch ./target/release/broforce-rs
 
 ## Shared `platformer-core` Library
 
-`broforce-rs` builds on the external shared [`platformer-core`](https://github.com/SandQuattro/platform-core) crate (`v0.30.0`, pinned by git tag in `Cargo.toml`), a reusable Bevy 2D platformer engine library with no Broforce dependencies (377 tests of its own). It provides:
+`broforce-rs` builds on the external shared [`platformer-core`](https://github.com/SandQuattro/platform-core) crate (`v0.31.0`, pinned by git tag in `Cargo.toml`), a reusable Bevy 2D platformer engine library with no Broforce dependencies (382 tests of its own). It provides:
 
 - deterministic 60 Hz tile collision, movement helpers, ladders, one-way decks, and jump/coyote mechanics;
 - shared `CoopRoster` (`PlayerSlot`, FIFO revival queue, corner anchors, colors), `LocalInputSlots`, multi-target `coop_camera_focus`, and `CoopLeashConfig`;
 - LAN, Direct-IP, Tailscale, WebSocket Funnel (`wss://`), and VPS Relay UDP multiplayer primitives (`net::*`);
 - smooth-follow / trauma-shake camera, distance-attenuated audio mixing, persistent JSON saves, and input action buffering;
 - embedded fullscreen & material WGSL pipelines (shockwave distortion, heat haze, LUT color grading, bloom/glow, GPU foliage sway, and animated fresnel force field);
-- multi-camera Z-band layer routing (`LayersPlugin`), camera-following `ParallaxLayer`s, suspicious AI hearing state machine (`Doubts`), hanging chain physics (`Bouncy`), zipline cables/riders (`ZiplineCable`), tile fire propagation (`FireGrid`), weather/storm transitions (`LightningStorm`, `ScreenFlash`), and 8-neighbor autotiling (`surrounds_mask`);
+- multi-camera Z-band layer routing (`LayersPlugin`), camera-following `ParallaxLayer`s, suspicious AI hearing state machine (`Doubts`), hanging chain physics (`Bouncy`), zipline cables/riders (`ZiplineCable`), tile fire propagation (`FireGrid`), weather/storm transitions (`LightningStorm`, `ScreenFlash`), 8-neighbor autotiling (`surrounds_mask`), combat `Shell`/beam primitives (`BeamState`), hazard helpers (`step_mine_fuse`), and delayed collapse queues (`BrokenBlock`);
 - optional `remote_assets` `AssetBootstrapPlugin` for downloading & SHA-256-verifying gzipped asset packs (`make pack-assets` + `BROFORCE_ASSETS_URL`).
 
 ## Why This 2D Platformer Core Shines
