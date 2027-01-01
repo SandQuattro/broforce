@@ -2,11 +2,13 @@
 //! colours, the glow, and the flashes of a level, and their changes.
 
 use bevy::prelude::*;
+use platformer_core::weather::{
+    LightningStorm, ScreenFlash, Shift, TimeSlowBlend, hot_flash_strength, step_glow,
+};
 
 use crate::cutscene::CutsceneState;
 use crate::glow::Glow;
 use crate::grade::{Grade, Lut};
-use crate::hanging::chance;
 use crate::layers::WorldCamera;
 use crate::level::{BiomeTheme, Doodad, LevelData, LevelMeta, PORTAL, TriggerActionDef};
 use crate::parallax::ParallaxCamera;
@@ -23,10 +25,6 @@ const FIRST_THRESHOLD: f32 = 0.4;
 /// `minRange` and `maxRange` of a hot flash.
 const HOT_NEAR: f32 = 100.0;
 const HOT_FAR: f32 = 256.0;
-/// The shortest time between two lightnings, if they are no pair.
-const STRIKE_SECONDS: f32 = 2.0;
-/// `LightningObject.Flash`.
-const LIT_SECONDS: f32 = 1.0 / 14.0;
 
 /// `WeatherType` without the values that change nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -211,36 +209,6 @@ impl Ambience {
     }
 }
 
-/// A value on its way from one to another.
-#[derive(Clone, Copy, Debug)]
-struct Shift<T> {
-    from: T,
-    to: T,
-}
-
-impl Shift<f32> {
-    fn at(self, done: f32) -> f32 {
-        self.from.lerp(self.to, done)
-    }
-}
-
-/// `FullScreenFlashEffect`: the whole picture in other colours for a moment.
-#[derive(Clone, Copy, Debug)]
-struct Flash {
-    table: Lut,
-    strength: f32,
-    /// `fadeTime`: seconds for a strength of 1.
-    seconds: f32,
-}
-
-/// `LightningFlashController`.
-#[derive(Clone, Copy, Default, Debug)]
-struct Storm {
-    /// `lightningCounter`: a lightning strikes beyond [`STRIKE_SECONDS`].
-    counter: f32,
-    strikes: u16,
-}
-
 #[derive(Resource, Debug)]
 pub struct Weather {
     pub theme: BiomeTheme,
@@ -256,14 +224,11 @@ pub struct Weather {
     pub glow: Option<Glow>,
     /// `bloomEffectM` and `bloomThresholdM`.
     glow_share: (f32, f32),
-    flash: Option<Flash>,
+    flash: Option<ScreenFlash<Lut>>,
     /// `ColorShiftController.slowTimeEffectCounter` and current blend for `Preset_TimeSlow`.
-    slow_elapsed: f32,
-    slow_blend: f32,
+    slow: TimeSlowBlend,
     pub ambience: Option<Ambience>,
-    storm: Option<Storm>,
-    /// Seconds that the clouds are lit by a lightning.
-    lit: f32,
+    storm: Option<LightningStorm>,
 }
 
 impl Weather {
@@ -271,21 +236,14 @@ impl Weather {
     pub fn new(theme: BiomeTheme, meta: &LevelMeta) -> Self {
         let sky = Sky::at_start(theme, meta.weather);
         let table = sky.map_or(Lut::Blank, |sky| table_of(theme, sky));
-        let still = |value| Shift {
-            from: value,
-            to: value,
-        };
         Self {
             theme,
             sky,
-            table: Shift {
-                from: table,
-                to: table,
-            },
-            light: still(night_light(theme, sky)),
+            table: Shift::still(table),
+            light: Shift::still(night_light(theme, sky)),
             sky_age: SKY_SECONDS,
             rain: Rain::Dry,
-            rain_amount: still(0.0),
+            rain_amount: Shift::still(0.0),
             rain_age: RAIN_SECONDS,
             glow: meta.bloom.map(|(intensity, _)| Glow {
                 intensity,
@@ -293,11 +251,9 @@ impl Weather {
             }),
             glow_share: meta.bloom.unwrap_or((1.0, 1.0)),
             flash: None,
-            slow_elapsed: 0.0,
-            slow_blend: 0.0,
+            slow: TimeSlowBlend::default(),
             ambience: Ambience::from_raw(meta.ambience).flatten(),
-            storm: Sky::storms(theme, sky).then(Storm::default),
-            lit: 0.0,
+            storm: Sky::storms(theme, sky).then(LightningStorm::default),
         }
     }
 
@@ -370,24 +326,15 @@ impl Weather {
 
     /// `FullScreenFlashEffect.FlashHot`, `away` from the middle of the picture.
     fn flash_hot(&mut self, strength: f32, away: Vec2) {
-        let beyond = (away.abs().max_element() - HOT_NEAR).max(0.0);
-        let strength = strength * (1.0 - beyond / (HOT_FAR - HOT_NEAR));
+        let strength = hot_flash_strength(strength, away, HOT_NEAR, HOT_FAR);
         if strength > 0.0 {
-            self.flash = Some(Flash {
-                table: Lut::Hot,
-                strength,
-                seconds: 0.2,
-            });
+            self.flash = Some(ScreenFlash::new(Lut::Hot, strength, 0.2));
         }
     }
 
     /// `FullScreenFlashEffect.FlashLightning`.
     fn flash_lightning(&mut self, strength: f32) {
-        self.flash = Some(Flash {
-            table: Lut::Lightning,
-            strength,
-            seconds: 0.1,
-        });
+        self.flash = Some(ScreenFlash::new(Lut::Lightning, strength, 0.1));
     }
 
     pub fn advance(&mut self, dt: f32) {
@@ -397,40 +344,22 @@ impl Weather {
         if let Some(glow) = &mut self.glow {
             let (intensity, threshold) = Sky::glow(self.sky);
             let share = self.glow_share;
-            glow.intensity = step(glow.intensity, intensity * share.0, dt);
-            glow.threshold = step(glow.threshold, threshold * share.1, dt * 0.2);
+            step_glow(glow, intensity * share.0, threshold * share.1, dt);
         }
-        if let Some(flash) = &mut self.flash {
-            flash.strength -= dt / flash.seconds;
-            if flash.strength <= 0.0 {
-                self.flash = None;
-            }
+        if let Some(flash) = &mut self.flash
+            && !flash.step(dt)
+        {
+            self.flash = None;
         }
     }
 
     /// `LightningFlashController.Update`: whether a lightning strikes now.
     pub fn lightning(&mut self, dt: f32) -> bool {
-        self.lit -= dt;
-        let Some(storm) = &mut self.storm else {
-            return false;
-        };
-        storm.counter += dt;
-        if storm.counter <= STRIKE_SECONDS {
-            return false;
-        }
-        storm.strikes = storm.strikes.wrapping_add(1);
-        let seed = f32::from(storm.strikes) + storm.counter;
-        storm.counter -= match chance(seed + 0.5) {
-            // Two in a row.
-            luck if luck < 0.2 => 0.4 + chance(seed),
-            _ => 2.0 + chance(seed) * 6.0,
-        };
-        self.lit = LIT_SECONDS;
-        true
+        self.storm.as_mut().is_some_and(|storm| storm.step(dt))
     }
 
     pub fn lit(&self) -> bool {
-        self.lit > 0.0
+        self.storm.is_some_and(|storm| storm.is_lit())
     }
 
     fn sky_done(&self) -> f32 {
@@ -453,22 +382,16 @@ impl Weather {
 
     /// `ColorShiftController.Update` (`slowTimeEffectTime` / `timeSlowColorMap`).
     pub fn step_time_slow(&mut self, remaining: f32, dt: f32) {
+        self.slow.step(remaining, dt);
         if remaining > 0.0 {
-            self.slow_elapsed += dt;
-            let fade_in = (self.slow_elapsed * 8.0).clamp(0.0, 1.0);
-            let fade_out = 1.0 - (remaining * 4.0).clamp(0.0, 1.0);
-            self.slow_blend = (fade_in - fade_out).clamp(0.0, 1.0);
             self.flash = None;
-        } else {
-            self.slow_elapsed = 0.0;
-            self.slow_blend = 0.0;
         }
     }
 
     /// The colours of the whole picture during slow-mo or a flash.
     fn flash_look(&self) -> Option<Grade> {
-        if self.slow_blend > 0.0 {
-            return Some(Grade::of_picture(Lut::TimeSlow, self.slow_blend));
+        if self.slow.blend > 0.0 {
+            return Some(Grade::of_picture(Lut::TimeSlow, self.slow.blend));
         }
         let flash = self.flash?;
         Some(Grade::of_picture(flash.table, flash.strength.min(1.0)))
@@ -482,11 +405,6 @@ fn night_light(theme: BiomeTheme, sky: Option<Sky>) -> f32 {
         (BiomeTheme::Hell, Some(Sky::Night)) => 1.0,
         _ => 0.0,
     }
-}
-
-/// `value` nearer to `goal` by at most `by`.
-fn step(value: f32, goal: f32, by: f32) -> f32 {
-    value + (goal - value).clamp(-by, by)
 }
 
 /// `WeatherController.Update`, `ColorShiftController.Update`, and

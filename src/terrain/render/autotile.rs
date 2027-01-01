@@ -265,8 +265,8 @@ pub(in crate::terrain) fn pick_background_mask<'a>(
     if let Some(piece) = rng.pick(background_piece(set, mask)) {
         return Some(piece);
     }
-    let cardinal = mask | 0xf0;
-    if cardinal == 0xff {
+    let cardinal = platformer_core::autotile::cardinal_fallback(mask);
+    if cardinal == platformer_core::autotile::FULL_MASK {
         return pick_solid(rng);
     }
     rng.pick(background_piece(set, cardinal))
@@ -279,19 +279,7 @@ pub(in crate::terrain) fn surrounds(
     y: usize,
     is_of_kind: impl Fn(i32, i32) -> bool,
 ) -> u8 {
-    const AROUND: [(i32, i32); 8] = [
-        (0, 1),
-        (0, -1),
-        (-1, 0),
-        (1, 0),
-        (-1, 1),
-        (-1, -1),
-        (1, 1),
-        (1, -1),
-    ];
-    let bits = AROUND.iter().enumerate();
-    bits.filter(|(_, (dx, dy))| is_of_kind(x as i32 + dx, y as i32 + dy))
-        .fold(0, |mask, (bit, _)| mask | 1 << bit)
+    platformer_core::autotile::surrounds_mask(x, y, is_of_kind)
 }
 
 /// The edges on the sides that are not in the `mask`.
@@ -309,8 +297,11 @@ pub(super) fn spawn_edges(
         &set.left_edges,
         &set.right_edges,
     ];
-    for (bit, edges) in sides.into_iter().enumerate() {
-        if mask & 1 << bit == 0 {
+    for (open, edges) in platformer_core::autotile::open_sides(mask)
+        .into_iter()
+        .zip(sides)
+    {
+        if open {
             spawn_random(commands, edges, cell, z, rng, seq);
         }
     }

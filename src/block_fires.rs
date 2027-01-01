@@ -1,11 +1,14 @@
 //! Burning blocks (`Block.SetAlight_Local`, `Block.Burn`, `Block.ForceBurn`, and
-//! `Block.RunBurnLogic`). Wood, roofs, tyres, and fuel catch fire and pass it on. Earth and
-//! stone burn only by force, which does them no harm.
+//! `Block.RunBurnLogic`) backed by [`platformer_core::fire`]. Wood, roofs, tyres,
+//! and fuel catch fire and pass it on. Earth and stone burn only by force, which
+//! does them no harm.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::f32::consts::TAU;
+use std::collections::BTreeSet;
 
 use bevy::prelude::*;
+use platformer_core::fire::{
+    BlockFire, FireCell as Cell, FireConfig, FireGrid, cardinal_blocks_beside, radial_ray_blocks,
+};
 
 use crate::doodads::{GROUND_FIRE, GROUND_FIRE_RATE};
 use crate::eggs::ACID_EGG;
@@ -20,43 +23,19 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
 
-/// `burnTime` of a block that a blast sets alight, and of one that burning blocks do.
-const LIT_TIME: f32 = 4.0;
-const CAUGHT_TIME: f32 = 8.0;
-/// `burnCounter`: when the flames reach the blocks around for the first time, and how
-/// long until the next one.
-const SPREAD_AT: f32 = 1.0;
-const SPREAD_PAUSE: f32 = 3.0;
-const FLAME_RATE: f32 = 0.05;
+const FIRE_CFG: FireConfig = FireConfig {
+    lit_time: 4.0,
+    caught_time: 8.0,
+    spread_at: 1.0,
+    spread_pause: 3.0,
+    flame_rate: 0.05,
+    units_rate: GROUND_FIRE_RATE,
+};
 /// From the middle of a cell to the blocks at its sides.
 const BESIDE: f32 = 9.0;
-const SIDES: [Vec2; 4] = [Vec2::Y, Vec2::NEG_Y, Vec2::NEG_X, Vec2::X];
-
-type Cell = (usize, usize);
 
 /// The blocks that burn, and those that have burned.
-#[derive(Debug, Clone, Default)]
-pub struct BlockFires(BTreeMap<Cell, Fire>);
-
-impl BlockFires {
-    pub fn is_burning(&self, cell: (usize, usize)) -> bool {
-        self.0.get(&cell).is_some_and(|f| f.left > 0.0)
-    }
-}
-
-#[derive(Debug, Clone, Default)]
-struct Fire {
-    /// The block that burns: another one may fall into its cell.
-    raw: u8,
-    /// `burnTime`.
-    left: f32,
-    /// `burnDamage`.
-    damage: i32,
-    /// `burnUnitsCounter`, `burnCounter`, and `flameCounter`.
-    units_clock: f32,
-    spread_clock: f32,
-    flame_clock: f32,
-}
+pub type BlockFires = FireGrid;
 
 /// What sets blocks alight, once, besides a [`crate::doodads::Blaze`].
 #[derive(Component, Clone, Copy, Debug)]
@@ -77,17 +56,6 @@ impl Ignition {
     }
 }
 
-impl Fire {
-    /// The end of the block and of its fire once that is too strong: the damage to be done.
-    fn bursts_past(&mut self, burn_point: i32) -> i32 {
-        if self.damage <= burn_point {
-            return 0;
-        }
-        self.left = 0.0;
-        self.damage
-    }
-}
-
 /// `flamable` of the prefabs in the theme.
 fn is_flammable(grid: &TerrainGrid, (x, y): Cell) -> bool {
     match grid.cells[y][x] {
@@ -100,12 +68,9 @@ fn is_flammable(grid: &TerrainGrid, (x, y): Cell) -> bool {
 }
 
 /// The fire of a block.
-fn fire_in(grid: &mut TerrainGrid, (x, y): Cell) -> &mut Fire {
+fn fire_in(grid: &mut TerrainGrid, (x, y): Cell) -> &mut BlockFire {
     let raw = grid.cells[y][x];
-    let fires = &mut grid.fires.0;
-    fires
-        .entry((x, y))
-        .or_insert_with(|| Fire { raw, ..default() })
+    grid.fires.fire_in((x, y), raw)
 }
 
 /// `setGroundAlight` of `Map.BurnUnitsAround_Local`, and `SetAlight_Local`.
@@ -125,10 +90,8 @@ pub fn light_blocks(grid: &mut TerrainGrid, at: Vec2, radius: f32) {
         if !is_flammable(grid, block) {
             continue;
         }
-        let fire = fire_in(grid, block);
-        if fire.damage == 0 {
-            (fire.left, fire.damage) = (LIT_TIME, 1);
-        }
+        let raw = grid.cells[block.1][block.0];
+        grid.fires.light_initial(block, raw, FIRE_CFG.lit_time);
     }
 }
 
@@ -152,7 +115,7 @@ pub fn burn_blocks(
     new: Query<(Entity, &Ignition, &Transform)>,
     mut rng: Local<u32>,
 ) {
-    if grid.fires.0.is_empty() && new.is_empty() {
+    if grid.fires.is_empty() && new.is_empty() {
         return;
     }
     let Some(dt) = enemy_step(&fb, &time) else {
@@ -164,49 +127,32 @@ pub fn burn_blocks(
         ignite(&mut grid, &mut fb, ignition, at, &mut rng);
     }
     let TerrainGrid { fires, cells, .. } = &mut *grid;
-    fires.0.retain(|&(x, y), fire| cells[y][x] == fire.raw);
-    let burning = fires.0.iter().filter(|(_, fire)| fire.left > 0.0);
-    let burning: Vec<Cell> = burning.map(|(&cell, _)| cell).collect();
-    for block in burning {
+    fires.retain_matching(|(x, y)| cells[y][x]);
+    for block in fires.active_cells() {
         let fire = fire_in(&mut grid, block);
         // The blocks around may have broken it in this frame.
         if fire.left <= 0.0 {
             continue;
         }
-        fire.left -= dt;
-        if fire.left <= 0.0 {
+        let tick = fire.tick(dt, &FIRE_CFG);
+        if tick.extinguished {
             if is_flammable(&grid, block) {
                 singe(&mut grid, &mut fb, block);
             }
             continue;
         }
-        fire.units_clock += dt;
-        fire.spread_clock += dt;
-        fire.flame_clock += dt;
-        let burns_units = fire.units_clock > GROUND_FIRE_RATE;
-        if burns_units {
-            fire.units_clock -= GROUND_FIRE_RATE;
-        }
-        let shows_flame = fire.flame_clock > FLAME_RATE;
-        if shows_flame {
-            fire.flame_clock -= FLAME_RATE;
-        }
-        let spreads = fire.spread_clock > SPREAD_AT;
-        if spreads {
-            fire.spread_clock -= SPREAD_PAUSE;
-        }
         let top = |(x, y): Cell| Vec2::new(x as f32, y as f32 + 0.5) * TILE;
-        if burns_units {
+        if tick.burns_units {
             commands.spawn(GROUND_FIRE.at(top(block)));
         }
-        if shows_flame {
+        if tick.shows_flame {
             for cell in cells_of(&grid, block) {
                 let mut any = |reach: f32| (next_unit(&mut rng) * 2.0 - 1.0) * reach;
                 let pos = top(cell) + Vec2::new(any(6.0), any(9.0));
                 emit_vfx(&mut fb.vfx, VfxEvent::FlamePuff { pos });
             }
         }
-        if spreads {
+        if tick.spreads {
             pass_on(&mut grid, &mut fb, block);
             let health = fb.terrain_hp.as_deref();
             let point = health.map_or(0, |health| burn_point(&grid, health, block));
@@ -245,6 +191,12 @@ fn cells_of(grid: &TerrainGrid, (x, y): Cell) -> Vec<Cell> {
     }
 }
 
+fn block_at(grid: &TerrainGrid, at: Vec2) -> Option<Cell> {
+    let (x, y) = (cell_of(at.x), cell_of(at.y));
+    grid.is_solid(x, y)
+        .then(|| grid.whole_block((x as usize, y as usize)))
+}
+
 /// `BurnSurroundingBlocks` + `Map.DamageDoodads` for adjacent static decorations.
 fn pass_on(grid: &mut TerrainGrid, fb: &mut PlayerFeedback, block: Cell) {
     for (x, y) in cells_of(grid, block) {
@@ -272,9 +224,7 @@ fn ignite(
     match ignition {
         Ignition::Rays(range) => {
             let middle = (at / TILE).round() * TILE;
-            let ways = (0..24).map(|ray| Vec2::from_angle(ray as f32 * TAU / 24.0));
-            let struck = ways.filter_map(|way| first_block(grid, middle, way, range));
-            for block in struck.collect::<BTreeSet<_>>() {
+            for block in radial_ray_blocks(middle, range, 24, |p| block_at(grid, p)) {
                 force_burn(grid, fb, block, rng);
             }
         }
@@ -301,22 +251,8 @@ fn ignite(
     }
 }
 
-/// The first block that a ray meets, except the one that it begins in.
-fn first_block(grid: &TerrainGrid, from: Vec2, way: Vec2, range: f32) -> Option<Cell> {
-    let block_at = |at: Vec2| {
-        let (x, y) = (cell_of(at.x), cell_of(at.y));
-        let is_solid = grid.is_solid(x, y);
-        is_solid.then(|| grid.whole_block((x as usize, y as usize)))
-    };
-    let own = block_at(from);
-    let path = (0..range as i32).map(|far| from + way * (far as f32 + 0.5));
-    path.filter_map(block_at).find(|&block| Some(block) != own)
-}
-
 fn blocks_beside(grid: &TerrainGrid, middle: Vec2) -> BTreeSet<Cell> {
-    let ways = SIDES.into_iter();
-    ways.filter_map(|way| first_block(grid, middle, way, BESIDE))
-        .collect()
+    cardinal_blocks_beside(middle, BESIDE, |p| block_at(grid, p))
 }
 
 fn blocks_around(grid: &TerrainGrid, at: Vec2, reach: f32) -> BTreeSet<Cell> {
@@ -351,10 +287,9 @@ fn burn(grid: &mut TerrainGrid, health: &TerrainHealth, block: Cell, damage: i32
         return 0;
     }
     let point = burn_point(grid, health, block);
-    let fire = fire_in(grid, block);
-    fire.left = CAUGHT_TIME;
-    fire.damage += damage;
-    fire.bursts_past(point)
+    let raw = grid.cells[block.1][block.0];
+    grid.fires
+        .apply_burn(block, raw, damage, FIRE_CFG.caught_time, point)
 }
 
 /// `Block.ForceBurn` and `BarrelBlock.ForceBurn`.
@@ -366,10 +301,10 @@ fn force_burn(grid: &mut TerrainGrid, fb: &mut PlayerFeedback, block: Cell, rng:
         return;
     }
     let point = burn_point(grid, health, block);
-    let fire = fire_in(grid, block);
-    fire.left = fire.left.max(0.0) + 6.0 + next_unit(rng) * 4.0;
-    fire.damage += 1;
-    let left = fire.bursts_past(point);
+    let raw = grid.cells[block.1][block.0];
+    let left = grid
+        .fires
+        .apply_force_burn(block, raw, 6.0 + next_unit(rng) * 4.0, point);
     wear(grid, fb, block, left);
 }
 
