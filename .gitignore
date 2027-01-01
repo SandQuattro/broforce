@@ -1,6 +1,7 @@
 /target
 /assets/local
 .DS_Store
+.cloudflare/
 
 __pycache__/
 *.pyc

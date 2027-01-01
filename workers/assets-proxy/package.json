@@ -1,0 +1,17 @@
+{
+	"name": "broforce-assets",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "cf dev",
+		"build": "cf build",
+		"deploy": "cf deploy",
+		"typecheck": "cf workers types && tsc"
+	},
+	"devDependencies": {
+		"@cloudflare/vite-plugin": "^2.2.3",
+		"cf": "^1.4.0",
+		"typescript": "^7.0.2",
+		"vite": "^8.3.0"
+	}
+}

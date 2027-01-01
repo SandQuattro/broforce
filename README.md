@@ -170,16 +170,19 @@ All P1 keyboard bindings are rebindable in-game via **Main Menu / Pause → `CON
 ## Commands
 
 ```bash
-make extract-assets  # extract sprites, audio WAVs, and campaign missions from Broforce.app
-make pack-assets     # package assets/local/ into 5 tar.gz packs + manifest.json for remote bootstrap
-make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into assets/local/all/
-make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
-make verify-level    # byte-for-byte check of Level1a against the original TextAsset
-make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 2,496 unit/e2e tests
-make build           # release build
-make run             # build release and launch ./target/release/broforce-rs
+make extract-assets    # extract sprites, audio WAVs, and campaign missions from Broforce.app
+make pack-assets       # package assets/local/ into 8 sub-200 MB tar.gz packs + manifest.json
+make upload-assets-r2  # upload assets/local/packs/* to private Cloudflare R2 bucket via cf CLI
+make extract-all       # dump the full Texture2D/AudioClip/TextAsset catalog into assets/local/all/
+make decompile         # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
+make verify-level      # byte-for-byte check of Level1a against the original TextAsset
+make compare           # pixel-compare our Level1a start frame against the live original via MCP
+make check             # cargo fmt --check + clippy -D warnings + 2,533 unit/e2e tests
+make build             # release build
+make run               # build release and launch ./target/release/broforce-rs
 ```
+
+To host your own private asset pack server on Cloudflare R2 behind a Bearer-authenticated Cloudflare Worker (zero egress fees, private bucket), see [`workers/assets-proxy/README.md`](workers/assets-proxy/README.md) and launch with `BROFORCE_ASSETS_URL` + `BROFORCE_ASSETS_TOKEN`.
 
 ## Shared `platformer-core` Library
 

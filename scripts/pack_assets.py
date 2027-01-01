@@ -21,8 +21,11 @@ DEFAULT_SRC = ROOT / "assets" / "local"
 DEFAULT_OUT = ROOT / "assets" / "local" / "packs"
 EXCLUDED_TOP_LEVEL = {"all", "decompiled", "packs"}
 
-# (pack_id, required, list of relative paths or globs under assets/local)
-PACK_SPECS: list[tuple[str, bool, list[str]]] = [
+# (pack_id, required, include_globs, exclude_prefixes)
+# Keep every pack well below Cloudflare R2's 300 MB single-PUT API limit so
+# `cf r2 objects put` can upload all packs directly and client downloads resume
+# per-pack cleanly.
+PACK_SPECS: list[tuple[str, bool, list[str], list[str]]] = [
     (
         "base",
         True,
@@ -38,6 +41,7 @@ PACK_SPECS: list[tuple[str, bool, list[str]]] = [
             "special",
             "vfx",
         ],
+        [],
     ),
     (
         "biomes_weather",
@@ -46,6 +50,7 @@ PACK_SPECS: list[tuple[str, bool, list[str]]] = [
             "biomes",
             "weather",
         ],
+        [],
     ),
     (
         "world_map",
@@ -53,6 +58,7 @@ PACK_SPECS: list[tuple[str, bool, list[str]]] = [
         [
             "map",
         ],
+        [],
     ),
     (
         "cutscenes_credits",
@@ -61,13 +67,39 @@ PACK_SPECS: list[tuple[str, bool, list[str]]] = [
             "cutscenes",
             "credits",
         ],
+        [],
     ),
     (
-        "audio",
+        "audio_music_1",
         True,
         [
-            "audio",
+            "audio/music_[a-k]*",
         ],
+        [],
+    ),
+    (
+        "audio_music_2",
+        True,
+        [
+            "audio/music_[l-z]*",
+        ],
+        [],
+    ),
+    (
+        "audio_sfx",
+        True,
+        [
+            "audio/*",
+        ],
+        ["audio/music_", "audio/bank"],
+    ),
+    (
+        "audio_bank",
+        True,
+        [
+            "audio/bank",
+        ],
+        [],
     ),
 ]
 
@@ -76,33 +108,68 @@ def _is_hidden(path: Path, src: Path) -> bool:
     return any(part.startswith(".") for part in path.relative_to(src).parts)
 
 
-def collect_files(src: Path, patterns: list[str]) -> list[Path]:
+def _is_excluded(path: Path, src: Path, exclude_prefixes: list[str]) -> bool:
+    rel = path.relative_to(src).as_posix()
+    return any(rel == prefix or rel.startswith(prefix) for prefix in exclude_prefixes)
+
+
+def collect_files(
+    src: Path, patterns: list[str], exclude_prefixes: list[str]
+) -> list[Path]:
     found: set[Path] = set()
     for pattern in patterns:
         matches = sorted(src.glob(pattern))
         for match in matches:
-            if match.is_file() and not _is_hidden(match, src):
+            if _is_hidden(match, src) or _is_excluded(match, src, exclude_prefixes):
+                continue
+            if match.is_file():
                 found.add(match)
             elif match.is_dir():
                 for path in match.rglob("*"):
-                    if path.is_file() and not _is_hidden(path, src):
+                    if (
+                        path.is_file()
+                        and not _is_hidden(path, src)
+                        and not _is_excluded(path, src, exclude_prefixes)
+                    ):
                         found.add(path)
     return sorted(found)
 
 
-def check_coverage(src: Path) -> None:
-    covered = {pattern.split("/")[0] for _, _, patterns in PACK_SPECS for pattern in patterns}
-    uncovered = sorted(
-        entry.name
-        for entry in src.iterdir()
-        if not entry.name.startswith(".")
-        and entry.name not in EXCLUDED_TOP_LEVEL
-        and entry.name not in covered
-    )
-    if uncovered:
+def collect_all_runtime_files(src: Path) -> set[Path]:
+    all_files: set[Path] = set()
+    for entry in src.iterdir():
+        if entry.name.startswith(".") or entry.name in EXCLUDED_TOP_LEVEL:
+            continue
+        if entry.is_file():
+            all_files.add(entry)
+        elif entry.is_dir():
+            for path in entry.rglob("*"):
+                if path.is_file() and not _is_hidden(path, src):
+                    all_files.add(path)
+    return all_files
+
+
+def check_coverage(src: Path, packed_by_id: dict[str, list[Path]]) -> None:
+    seen: dict[Path, str] = {}
+    duplicates: list[str] = []
+    for pack_id, files in packed_by_id.items():
+        for path in files:
+            prev = seen.get(path)
+            if prev is not None:
+                duplicates.append(f"{path.relative_to(src)} ({prev}, {pack_id})")
+            else:
+                seen[path] = pack_id
+    if duplicates:
+        sample = ", ".join(duplicates[:10])
+        raise SystemExit(f"Duplicate files across packs: {sample}")
+
+    expected = collect_all_runtime_files(src)
+    missing = sorted(p.relative_to(src).as_posix() for p in expected - set(seen))
+    if missing:
+        sample = ", ".join(missing[:10])
         raise SystemExit(
-            f"Uncovered runtime entries in {src}: {', '.join(uncovered)}. "
-            "Add them to PACK_SPECS or EXCLUDED_TOP_LEVEL in scripts/pack_assets.py."
+            f"Uncovered runtime files in {src} ({len(missing)} total, e.g. {sample}). "
+            "Update PACK_SPECS or EXCLUDED_TOP_LEVEL in scripts/pack_assets.py."
         )
 
 
@@ -130,15 +197,24 @@ def pack_all(src: Path, out: Path) -> None:
         raise SystemExit(
             f"Missing extracted assets in {src}. Run `make extract-assets` first."
         )
-    check_coverage(src)
-    out.mkdir(parents=True, exist_ok=True)
-    packs_meta: list[dict[str, object]] = []
+    packed_by_id: dict[str, list[Path]] = {}
+    for pack_id, required, patterns, exclude_prefixes in PACK_SPECS:
+        files = collect_files(src, patterns, exclude_prefixes)
+        if not files and required:
+            raise SystemExit(f"Required pack `{pack_id}` matched 0 files in {src}")
+        packed_by_id[pack_id] = files
+    check_coverage(src, packed_by_id)
 
-    for pack_id, required, patterns in PACK_SPECS:
-        files = collect_files(src, patterns)
+    out.mkdir(parents=True, exist_ok=True)
+    expected_archives = {f"{pack_id}.tar.gz" for pack_id, _, _, _ in PACK_SPECS}
+    for stale in out.glob("*.tar.gz"):
+        if stale.name not in expected_archives:
+            stale.unlink()
+
+    packs_meta: list[dict[str, object]] = []
+    for pack_id, required, _, _ in PACK_SPECS:
+        files = packed_by_id[pack_id]
         if not files:
-            if required:
-                raise SystemExit(f"Required pack `{pack_id}` matched 0 files in {src}")
             print(f"Skipping optional pack `{pack_id}` (no files found)")
             continue
         archive_name = f"{pack_id}.tar.gz"
