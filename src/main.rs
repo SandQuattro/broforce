@@ -124,6 +124,20 @@ use bosses::InteractiveSprites;
 #[cfg(test)]
 use doodads::DoodadSprites;
 
-fn main() {
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn start_game() {
+    console_error_panic_hook::set_once();
     app::run();
+}
+
+fn main() {
+    #[cfg(target_arch = "wasm32")]
+    {
+        console_error_panic_hook::set_once();
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        app::run();
+    }
 }

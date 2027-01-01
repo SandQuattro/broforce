@@ -2,9 +2,15 @@ mod debug;
 mod schedule;
 mod setup;
 
-use bevy::{asset::io::AssetSourceBuilder, prelude::*, sprite_render::Material2dPlugin};
+use bevy::{
+    asset::{AssetMetaCheck, io::AssetSourceBuilder},
+    prelude::*,
+    sprite_render::Material2dPlugin,
+};
 use platformer_core::remote_assets::{AssetBootstrapPlugin, AssetState};
-use platformer_core::window::{WindowControlsPlugin, initial_window_mode};
+use platformer_core::window::WindowControlsPlugin;
+#[cfg(not(target_arch = "wasm32"))]
+use platformer_core::window::initial_window_mode;
 
 use crate::alarm_wave::AlarmWavePlugin;
 use crate::alarms::Alert;
@@ -52,18 +58,23 @@ use crate::world_map::WorldMapPlugin;
 
 pub fn run() {
     let spec = asset_spec();
-    let (resolved_root, _) = spec.resolve_dir();
-    let abs_root = if resolved_root.is_absolute() {
-        resolved_root
-    } else if let Ok(cwd) = std::env::current_dir() {
-        cwd.join(resolved_root)
-    } else {
-        resolved_root
+    #[cfg(target_arch = "wasm32")]
+    let local_audio_root = "web-assets".to_owned();
+    #[cfg(not(target_arch = "wasm32"))]
+    let local_audio_root = {
+        let (resolved_root, _) = spec.resolve_dir();
+        let abs_root = if resolved_root.is_absolute() {
+            resolved_root
+        } else if let Ok(cwd) = std::env::current_dir() {
+            cwd.join(resolved_root)
+        } else {
+            resolved_root
+        };
+        std::fs::canonicalize(&abs_root)
+            .unwrap_or(abs_root)
+            .to_string_lossy()
+            .into_owned()
     };
-    let local_audio_root = std::fs::canonicalize(&abs_root)
-        .unwrap_or(abs_root)
-        .to_string_lossy()
-        .into_owned();
 
     let mut app = App::new();
     app.register_asset_source(
@@ -71,21 +82,32 @@ pub fn run() {
         AssetSourceBuilder::platform_default(&local_audio_root, None),
     );
     mark_local_audio_source_registered();
+    #[cfg(target_arch = "wasm32")]
+    let primary_window = Window {
+        title: "Broforce".into(),
+        canvas: Some("#broforce-canvas".into()),
+        fit_canvas_to_parent: true,
+        prevent_default_event_handling: true,
+        ..default()
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let primary_window = Window {
+        title: "Broforce".into(),
+        resolution: (1280, 720).into(),
+        mode: initial_window_mode("BF_FULLSCREEN", Some("BF_SCREENSHOT")),
+        ..default()
+    };
     app.add_plugins(
         DefaultPlugins
             .set(bevy::asset::AssetPlugin {
                 // Keep `shaders/*.wgsl` resolvable even when launching from `target/`
                 // or a portable bundle, while game audio uses the `"local://"` source.
                 file_path: shaders_assets_dir(),
+                meta_check: AssetMetaCheck::Never,
                 ..default()
             })
             .set(WindowPlugin {
-                primary_window: Some(Window {
-                    title: "Broforce".into(),
-                    resolution: (1280, 720).into(),
-                    mode: initial_window_mode("BF_FULLSCREEN", Some("BF_SCREENSHOT")),
-                    ..default()
-                }),
+                primary_window: Some(primary_window),
                 ..default()
             })
             .set(ImagePlugin::default_nearest()),

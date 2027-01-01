@@ -173,6 +173,9 @@ fn spawn_cameras(
             clear_color,
             ..default()
         };
+        #[cfg(target_arch = "wasm32")]
+        let space = CompositingSpace::Linear;
+        #[cfg(not(target_arch = "wasm32"))]
         let space = CompositingSpace::Srgb;
         let layer = RenderLayers::layer(layer);
         (Camera2d, camera, space, Msaa::Off, layer, OnMap)

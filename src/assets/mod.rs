@@ -23,11 +23,11 @@ pub mod terrain_compat;
 pub mod terrain_mask;
 pub mod terrain_prefabs;
 pub mod terrain_sets;
+pub mod vfs;
 #[allow(clippy::approx_constant)]
 pub mod world_map;
 
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -142,27 +142,34 @@ pub fn asset_spec() -> AssetSpec {
 
 /// Resolves the directory containing `shaders/` for Bevy's default `AssetPlugin`.
 pub(crate) fn shaders_assets_dir() -> String {
-    let mut candidates = Vec::new();
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(exe_dir) = exe.parent()
+    #[cfg(target_arch = "wasm32")]
     {
-        candidates.push(exe_dir.join("../Resources/assets"));
-        candidates.push(exe_dir.join("assets"));
+        "assets".into()
     }
-    if let Ok(cwd) = std::env::current_dir() {
-        candidates.push(cwd.join("assets"));
-    }
-    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets"));
-
-    for dir in candidates {
-        if dir.join("shaders").is_dir() {
-            return std::fs::canonicalize(&dir)
-                .unwrap_or(dir)
-                .to_string_lossy()
-                .into_owned();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut candidates = Vec::new();
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(exe_dir) = exe.parent()
+        {
+            candidates.push(exe_dir.join("../Resources/assets"));
+            candidates.push(exe_dir.join("assets"));
         }
+        if let Ok(cwd) = std::env::current_dir() {
+            candidates.push(cwd.join("assets"));
+        }
+        candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets"));
+
+        for dir in candidates {
+            if dir.join("shaders").is_dir() {
+                return std::fs::canonicalize(&dir)
+                    .unwrap_or(dir)
+                    .to_string_lossy()
+                    .into_owned();
+            }
+        }
+        "assets".into()
     }
-    "assets".into()
 }
 
 /// Loads an audio clip relative to the resolved asset root (`local_assets_dir()`).
@@ -170,8 +177,17 @@ pub(crate) fn shaders_assets_dir() -> String {
 /// Uses the `"local://"` Bevy asset source registered at startup (which points to
 /// either the local extracted assets or the user cache populated by
 /// `AssetBootstrapPlugin`), falling back to `"local/<rel>"` in headless unit tests.
+/// On `wasm32`, `.wav` paths are rewritten to `.ogg` for 10x smaller web audio streaming.
 pub fn load_local_audio(server: &AssetServer, rel: &str) -> Handle<AudioSource> {
     let trimmed = rel.strip_prefix("local/").unwrap_or(rel);
+    #[cfg(target_arch = "wasm32")]
+    let owned: String = if let Some(stem) = trimmed.strip_suffix(".wav") {
+        format!("{stem}.ogg")
+    } else {
+        trimmed.to_owned()
+    };
+    #[cfg(target_arch = "wasm32")]
+    let trimmed = owned.as_str();
     if LOCAL_AUDIO_SOURCE.load(Ordering::Relaxed) {
         server.load(format!("local://{trimmed}"))
     } else {
@@ -180,19 +196,26 @@ pub fn load_local_audio(server: &AssetServer, rel: &str) -> Handle<AudioSource> 
 }
 
 pub fn local_assets_dir() -> PathBuf {
-    if let Some(root) = ASSET_ROOT.read().ok().and_then(|guard| guard.clone()) {
-        return root;
+    #[cfg(target_arch = "wasm32")]
+    {
+        PathBuf::from("vfs")
     }
-    let cwd_dir = PathBuf::from("assets/local");
-    if cwd_dir.exists() {
-        return cwd_dir;
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if let Some(root) = ASSET_ROOT.read().ok().and_then(|guard| guard.clone()) {
+            return root;
+        }
+        let cwd_dir = PathBuf::from("assets/local");
+        if cwd_dir.exists() {
+            return cwd_dir;
+        }
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/local")
     }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/local")
 }
 
 /// Reads a `BRGA` file into `(width, height, rgba_pixels)`.
 pub fn read_rgba_file(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
-    let bytes = fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let bytes = vfs::read_bytes(path)?;
     if bytes.len() < 12 || &bytes[..4] != BRGA_MAGIC {
         return Err(format!("{} is not a BRGA file", path.display()));
     }
@@ -265,7 +288,7 @@ fn load_piece(root: &Path, def: PieceDef, images: &mut Assets<Image>, linear: bo
 fn load_tree(root: &Path, def: PieceDef, images: &mut Assets<Image>) -> L1Piece {
     let mut tree = load_piece(root, def, images, false);
     let file = def.file.replace("env/l1", "weather/jungle/overcast");
-    if root.join(&file).exists() {
+    if vfs::exists(&root.join(&file)) {
         let picture = images.add(load_image(root, &file, false));
         tree.later.push((Sky::Overcast, picture));
     }
@@ -300,7 +323,7 @@ impl Backdrops<'_> {
     fn in_look(&mut self, file: &str, look: &str) -> Option<Handle<Image>> {
         let name = file.rsplit('/').next()?;
         let file = format!("weather/{}/{look}/{name}", self.theme.slug());
-        let exists = self.root.join(&file).exists();
+        let exists = vfs::exists(&self.root.join(&file));
         exists.then(|| self.load(&file))
     }
 
@@ -336,7 +359,7 @@ impl Backdrops<'_> {
     /// The pieces of `biomes/<place>` with their tags.
     fn manifest(&mut self, place: &str) -> Vec<(String, L1Piece)> {
         let file = self.root.join(format!("biomes/{place}/bg/manifest.txt"));
-        let text = fs::read_to_string(file).unwrap_or_default();
+        let text = vfs::read_string(&file).unwrap_or_default();
         let lines = text.lines().filter_map(|line| {
             let parts: Vec<&str> = line.split_whitespace().collect();
             let &[tag, file, ref numbers @ ..] = parts.as_slice() else {
@@ -625,7 +648,7 @@ impl L1TerrainSprites {
         ladders.extend(load_list(root, level1_prefabs::LADDER_1, images, false));
         let load_biome_trees = |slug: &str, images: &mut Assets<Image>| -> Vec<L1Piece> {
             let path = root.join("biomes").join(slug).join("bg/manifest.txt");
-            let Ok(text) = fs::read_to_string(&path) else {
+            let Ok(text) = vfs::read_string(&path) else {
                 return Vec::new();
             };
             text.lines()

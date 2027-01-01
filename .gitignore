@@ -1,5 +1,6 @@
 /target
 /dist
+/web/dist
 /assets/local
 .DS_Store
 .cloudflare/

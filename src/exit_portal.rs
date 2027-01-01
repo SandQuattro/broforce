@@ -866,7 +866,7 @@ fn load_portal(
         Ok::<_, String>(rgba_to_image(w, h, pixels, false))
     };
     let mut read = || -> Result<PortalArt, String> {
-        let bytes = std::fs::read(root.join("exit_tendrils.mesh")).map_err(|e| e.to_string())?;
+        let bytes = crate::assets::vfs::read_bytes(&root.join("exit_tendrils.mesh"))?;
         let mesh = read_mesh(&bytes).ok_or("exit_tendrils.mesh is broken")?;
         let material = TendrilsMaterial {
             state: Vec4::ZERO,

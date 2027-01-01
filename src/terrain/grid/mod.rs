@@ -255,9 +255,7 @@ impl TerrainGrid {
     /// `Map.barrelBlockCount` begin anywhere.
     pub fn load(level: &LevelData) -> Self {
         let mut grid = Self::from_level(level);
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.subsec_nanos());
+        let nanos = seed_nanos();
         // `Random.Range(0, 145)` and `Random.Range(0, 100)`.
         grid.hide_ammo(level, nanos % 145);
         grid.roll_barrels(level, nanos as usize / 1000 % 100);
@@ -273,14 +271,25 @@ impl TerrainGrid {
         in_campaign: bool,
     ) -> Self {
         let mut grid = Self::from_level(level);
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.subsec_nanos());
+        let nanos = seed_nanos();
         let pool = unlocked_supply_pool(level, progress, mode, in_campaign);
         grid.hide_ammo_with_pool(level, nanos % 145, &pool);
         let flex_pool = crate::player::flex::unlocked_flex_powers(progress);
         grid.hide_flex_prize(level, nanos, &flex_pool);
         grid.roll_barrels(level, nanos as usize / 1000 % 100);
         grid
+    }
+}
+
+fn seed_nanos() -> u32 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        (js_sys::Date::now() * 1000.0) as u32
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos())
     }
 }

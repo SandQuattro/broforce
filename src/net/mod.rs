@@ -25,11 +25,12 @@ use std::sync::{Arc, Mutex};
 
 use crate::coop::MAX_LOCAL_PLAYERS;
 use bevy::prelude::*;
+#[cfg(not(target_arch = "wasm32"))]
+use platformer_core::net::start_tailscale_funnel;
 use platformer_core::net::{
     DEFAULT_DISCOVERY_PORT, DEFAULT_GAME_PORT, DEFAULT_WS_BRIDGE_PORT, InputHistory, InterpBuffer,
     NetChatLog, NetLobbyState, NetRole, PeerId, TailscaleInfo, UdpNetPeer, WsClientBridge,
-    WsHostBridge, copy_to_clipboard, is_ws_url, resolve_connect_addr, start_tailscale_funnel,
-    stop_tailscale_funnel,
+    WsHostBridge, copy_to_clipboard, is_ws_url, resolve_connect_addr, stop_tailscale_funnel,
 };
 
 const FUNNEL_PATH: &str = "/broforce";
@@ -328,17 +329,26 @@ impl NetSession {
         let ws_port = bridge.local_addr().port();
         let dns = self.tailscale.self_dns.clone();
         self.ws_host_bridge = Some(bridge);
-        let slot = Arc::new(Mutex::new(None));
-        let slot_bg = Arc::clone(&slot);
-        std::thread::spawn(move || {
-            let res = start_tailscale_funnel(ws_port, FUNNEL_PATH, &dns);
-            if let Ok(mut guard) = slot_bg.lock() {
-                *guard = Some(res);
-            }
-        });
-        self.funnel_pending = Some(slot);
-        self.status_msg = "STARTING PUBLIC FUNNEL...".to_string();
-        Ok(())
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (ws_port, dns);
+            self.ws_host_bridge = None;
+            Err("PUBLIC FUNNEL REQUIRES DESKTOP BUILD".to_string())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let slot = Arc::new(Mutex::new(None));
+            let slot_bg = Arc::clone(&slot);
+            std::thread::spawn(move || {
+                let res = start_tailscale_funnel(ws_port, FUNNEL_PATH, &dns);
+                if let Ok(mut guard) = slot_bg.lock() {
+                    *guard = Some(res);
+                }
+            });
+            self.funnel_pending = Some(slot);
+            self.status_msg = "STARTING PUBLIC FUNNEL...".to_string();
+            Ok(())
+        }
     }
 
     /// Polls the background Tailscale Funnel startup task without blocking.

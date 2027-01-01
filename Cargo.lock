@@ -2051,7 +2051,10 @@ name = "broforce-rs"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "console_error_panic_hook",
+ "js-sys",
  "platformer-core",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -3448,6 +3451,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
+name = "lewton"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "777b48df9aaab155475a83a7df3070395ea1ac6902f5cd062b8f2b028075c030"
+dependencies = [
+ "byteorder",
+ "ogg",
+ "tinyvec",
+]
+
+[[package]]
 name = "lexical"
 version = "7.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4272,6 +4286,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ogg"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6951b4e8bf21c8193da321bcce9c9dd2e13c858fe078bf9054a288b419ae5d6e"
+dependencies = [
+ "byteorder",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4453,16 +4476,18 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platformer-core"
-version = "0.33.0"
-source = "git+https://github.com/SandQuattro/platform-core?tag=v0.33.0#3780a8aaba4157ceb4a548c1bf6323d106dc7e5f"
+version = "0.34.3"
+source = "git+https://github.com/SandQuattro/platform-core?tag=v0.34.3#605fd041aa9cc618543f8e0de805b9ebc9ba18aa"
 dependencies = [
  "bevy",
  "flate2",
+ "js-sys",
  "rustls",
  "rustls-pki-types",
  "sha2",
  "tar",
  "ureq",
+ "web-sys",
  "webpki-roots",
 ]
 
@@ -4745,6 +4770,7 @@ dependencies = [
  "cpal",
  "dasp_sample",
  "hound",
+ "lewton",
  "num-rational",
  "thiserror 2.0.21",
  "tracing",

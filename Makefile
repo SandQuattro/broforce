@@ -1,4 +1,4 @@
-.PHONY: run dev build test check fmt clean dist-macos extract-assets extract-all pack-assets upload-assets-r2 decompile verify-level compare help
+.PHONY: run dev build test check fmt clean dist-macos build-wasm pack-web-assets serve-wasm extract-assets extract-all pack-assets upload-assets-r2 decompile verify-level compare help
 
 .DEFAULT_GOAL := run
 
@@ -49,6 +49,15 @@ build: ## Build release binary
 
 dist-macos: build ## Package dist/Broforce.app and dist/Broforce-macOS-arm64.dmg (thin online bundle; pass --offline to embed assets)
 	bash scripts/package_macos.sh
+
+build-wasm: ## Build optimized browser WASM bundle into web/dist/
+	bash scripts/build_wasm.sh
+
+pack-web-assets: ## Copy web packs and transcode WAV -> OGG Vorbis into web/dist/
+	python3 scripts/pack_web_assets.py
+
+serve-wasm: ## Serve web/dist/ locally on http://127.0.0.1:8080
+	python3 -m http.server 8080 --directory web/dist
 
 test: ## Run all unit and simulation tests
 	cargo test --workspace --locked

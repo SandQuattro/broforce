@@ -460,7 +460,7 @@ fn load_field(
         Ok::<_, String>(rgba_to_image(w, h, pixels, true))
     };
     let read = || -> Result<_, String> {
-        let bytes = std::fs::read(root.join("force_field.mesh")).map_err(|e| e.to_string())?;
+        let bytes = crate::assets::vfs::read_bytes(&root.join("force_field.mesh"))?;
         let mesh = read_mesh(&bytes).ok_or("force_field.mesh is broken")?;
         let maps = ["field_pattern", "heat_noise", "field_mask", "field_fresnel"];
         let maps = maps.map(|name| load(name).map(raw_tiles));

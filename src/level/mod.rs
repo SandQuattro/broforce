@@ -127,7 +127,7 @@ pub struct RestartPoint(pub Option<(i32, i32)>);
 pub fn load_mission_level(root: &Path, index: usize) -> LevelData {
     let mission = CAMPAIGN_MISSIONS[index % CAMPAIGN_MISSIONS.len()];
     let path = root.join(mission.file);
-    let text = std::fs::read_to_string(&path)
+    let text = crate::assets::vfs::read_string(&path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
     parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
 }
@@ -135,14 +135,14 @@ pub fn load_mission_level(root: &Path, index: usize) -> LevelData {
 pub fn load_versus_arena(root: &Path, index: usize) -> LevelData {
     let arena = VERSUS_ARENAS[index % VERSUS_ARENAS.len()];
     let path = root.join(arena.file);
-    let text = std::fs::read_to_string(&path)
+    let text = crate::assets::vfs::read_string(&path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
     parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
 }
 
 pub fn load_brodown_arena(root: &Path) -> LevelData {
     let path = root.join(BRODOWN_ARENA.file);
-    let text = std::fs::read_to_string(&path)
+    let text = crate::assets::vfs::read_string(&path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
     parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
 }
@@ -150,7 +150,7 @@ pub fn load_brodown_arena(root: &Path) -> LevelData {
 pub fn load_race_course(root: &Path, index: usize) -> LevelData {
     let course = RACE_COURSES[index % RACE_COURSES.len()];
     let path = root.join(course.file);
-    let text = std::fs::read_to_string(&path)
+    let text = crate::assets::vfs::read_string(&path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
     parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
 }
@@ -158,14 +158,14 @@ pub fn load_race_course(root: &Path, index: usize) -> LevelData {
 pub fn load_boss_rush_level(root: &Path, index: usize) -> LevelData {
     let stage = BOSS_RUSH_MISSIONS[index % BOSS_RUSH_MISSIONS.len()];
     let path = root.join(stage.file);
-    let text = std::fs::read_to_string(&path)
+    let text = crate::assets::vfs::read_string(&path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
     parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
 }
 
 pub fn load_arcade_level(root: &Path, index: usize) -> LevelData {
     let path = root.join(arcade_level_file(index));
-    let text = std::fs::read_to_string(&path)
+    let text = crate::assets::vfs::read_string(&path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
     parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
 }

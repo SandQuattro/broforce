@@ -11,6 +11,7 @@ struct FullscreenVertexOutput {
 struct Swirl {
     into_quad: mat3x3<f32>,
     strength: f32,
+    _pad: vec3<f32>,
 }
 
 @group(0) @binding(0) var picture: texture_2d<f32>;

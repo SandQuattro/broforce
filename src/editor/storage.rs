@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::level::{LevelData, parse_level, serialize_level};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::save::default_save_path;
 
 use super::procgen::generate_procgen_level;
@@ -17,7 +18,14 @@ pub struct CustomLevelEntry {
 
 /// Directory storing user custom levels (`~/Library/Application Support/broforce-rs/custom_levels`).
 pub fn custom_levels_dir() -> Option<PathBuf> {
-    default_save_path().and_then(|p| p.parent().map(|d| d.join("custom_levels")))
+    #[cfg(target_arch = "wasm32")]
+    {
+        None
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        default_save_path().and_then(|p| p.parent().map(|d| d.join("custom_levels")))
+    }
 }
 
 /// Ensures at least two starter custom levels exist when `custom_levels/` is empty

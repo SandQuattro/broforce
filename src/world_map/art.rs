@@ -318,7 +318,7 @@ fn map_dir() -> PathBuf {
 
 fn read(file: &str) -> Result<Vec<u8>, String> {
     let path = map_dir().join(file);
-    std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))
+    crate::assets::vfs::read_bytes(&path)
 }
 
 fn load_mesh(name: &str) -> Result<Mesh, String> {

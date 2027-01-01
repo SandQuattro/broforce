@@ -261,7 +261,7 @@ fn load_sky_portal(
         Ok::<_, String>(rgba_to_image(w, h, pixels, false))
     };
     let mut read = || -> Result<SkyPortalArt, String> {
-        let bytes = std::fs::read(root.join("sky_spiral.mesh")).map_err(|e| e.to_string())?;
+        let bytes = crate::assets::vfs::read_bytes(&root.join("sky_spiral.mesh"))?;
         let material = SpiralMaterial {
             state: SpiralState::default(),
             clouds: images.add(pixel_tiles(load("sky_spiral")?)),

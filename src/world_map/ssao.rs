@@ -155,6 +155,9 @@ fn init_pipeline(
             shader,
             entry_point: Some("fragment".into()),
             targets: vec![Some(ColorTargetState {
+                #[cfg(target_arch = "wasm32")]
+                format: TextureFormat::Rgba8UnormSrgb,
+                #[cfg(not(target_arch = "wasm32"))]
                 format: TextureFormat::Rgba8Unorm,
                 blend: None,
                 write_mask: ColorWrites::ALL,

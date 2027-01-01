@@ -164,6 +164,7 @@ pub struct Swirl {
     /// From the picture (-1 to 1) into the quad, whose edges are at 1.
     pub into_quad: Mat3,
     strength: f32,
+    _pad: Vec3,
 }
 
 impl FullscreenMaterial for Swirl {
@@ -212,6 +213,7 @@ pub fn bend_picture(
     commands.entity(eye).insert(Swirl {
         into_quad: Mat3::from_cols(x, y, middle).inverse(),
         strength: strength(portal.age),
+        _pad: Vec3::ZERO,
     });
 }
 
