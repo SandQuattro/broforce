@@ -391,11 +391,11 @@ pub fn update_rolling_boulders(
                     }
                     emit_sfx(&mut blows.fb.sfx, Sfx::SlabHit);
                     if b.has_launched {
-                        if b.vel.y < BOUNCE_THRESHOLD {
-                            b.vel.y *= -BOUNCINESS;
-                        } else {
-                            b.vel.y = 0.0;
-                        }
+                        platformer_core::hazards::apply_vertical_bounce(
+                            &mut b.vel.y,
+                            BOUNCE_THRESHOLD,
+                            BOUNCINESS,
+                        );
                     } else {
                         b.vel.y = 0.0;
                         b.settled = true;

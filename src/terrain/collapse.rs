@@ -4,6 +4,9 @@ use std::collections::BTreeMap;
 
 use bevy::ecs::entity::EntityHashSet;
 use bevy::prelude::*;
+pub(super) use platformer_core::collapse::{
+    BrokenBlock as Broken, CollapseFollows as Follows, step_shaking_timers as shaken,
+};
 
 use super::crates::loose_sprite;
 use super::*;
@@ -31,16 +34,6 @@ pub(super) const PUSH_WIDE: f32 = 0.1;
 pub(super) const PUSH_KEPT: f32 = 0.8;
 /// `waistHeight` and `toeHeight`: where a hero touches a wall.
 const GRIPS: [f32; 2] = [10.0, 4.0];
-
-/// A block that is gone and has yet to bring down the ones around it.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Broken {
-    pub(super) cell: (usize, usize),
-    pub(super) raw: u8,
-    /// `collapseChance`: how surely the next one follows.
-    pub(super) chance: f32,
-    pub(super) delay: f32,
-}
 
 /// What comes down with the destroyed blocks.
 #[derive(Debug, Clone, Default)]
@@ -77,15 +70,6 @@ pub fn is_loose(raw: u8) -> bool {
     matches!(raw, 12 | 16..=TYRE | HEAVY | SANDBAG | SMALL_CAGE) || is_roof(raw)
 }
 
-/// What a loss of the block `below` does to the one `above`, by the rules of
-/// `Block.DelayedCollapseAbove`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Follows {
-    Never,
-    ByChance,
-    Always,
-}
-
 pub(super) fn follows(below: u8, above: u8) -> Follows {
     // The same `groundType` of the prefabs.
     let kind = |raw| match raw {
@@ -106,19 +90,6 @@ pub(super) fn follows(below: u8, above: u8) -> Follows {
         _ if kind(below) == kind(above) => Follows::ByChance,
         _ => Follows::Never,
     }
-}
-
-/// Takes out the blocks that have shaken long enough.
-fn shaken(shaking: &mut BTreeMap<(usize, usize), f32>, dt: f32) -> Vec<(usize, usize)> {
-    let mut done = Vec::new();
-    shaking.retain(|&cell, left| {
-        *left -= dt;
-        if *left <= 0.0 {
-            done.push(cell);
-        }
-        *left > 0.0
-    });
-    done
 }
 
 /// The blocks around the destroyed ones give way, and the loose ones shake and

@@ -4,6 +4,8 @@
 use bevy::ecs::message::MessageCursor;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+pub use platformer_core::combat::Shell;
+use platformer_core::combat::{first_shell_hit, swept_samples};
 
 use crate::doodads::EnemyBullet;
 use crate::flame_worm::enemy_step;
@@ -13,23 +15,6 @@ use crate::player::{
 
 /// Half the size of a shot of an enemy that meets a block.
 const ENEMY_SHOT_HALF: Vec2 = Vec2::splat(3.0);
-
-/// The collider of a thing: a box with round corners. Without a `half` it is a
-/// circle.
-#[derive(Clone, Copy)]
-pub struct Shell {
-    pub center: Vec2,
-    pub half: Vec2,
-    pub round: f32,
-}
-
-impl Shell {
-    /// Whether it touches a box around a point.
-    pub fn touches(&self, point: Vec2, reach: Vec2) -> bool {
-        let gap = (self.center - point).abs() - self.half - reach;
-        gap.max(Vec2::ZERO).length() <= self.round
-    }
-}
 
 /// `Map.DamageDoodads` of a melee around this point, whatever else it strikes.
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
@@ -86,8 +71,7 @@ enum Layer {
 
 /// Places on the way of a shot that are near enough to each other to miss nothing.
 fn along(from: Vec2, way: Vec2) -> impl Iterator<Item = Vec2> {
-    let steps = (way.length() / 4.0).ceil().max(1.0);
-    (0..=steps as usize).map(move |i| from + way * (i as f32 / steps))
+    swept_samples(from, way, 4.0)
 }
 
 fn without_places(struck: Vec<(usize, i32, Vec2)>) -> Vec<(usize, i32)> {
@@ -199,12 +183,8 @@ impl Blows<'_, '_> {
             return vec![];
         };
         let mut struck = vec![];
-        let first = |from: Vec2, way: Vec2, reach: Vec2| {
-            along(from, way).find_map(|at| {
-                let hit = |shell: &Shell| shell.touches(at, reach);
-                shells.iter().position(hit).map(|i| (i, at))
-            })
-        };
+        let first =
+            |from: Vec2, way: Vec2, reach: Vec2| first_shell_hit(shells, from, way, reach, 4.0);
         for (shot, bullet, tf, strike) in &self.shots {
             if layer == Layer::Doodad && spares_doodads(&bullet.def, strike) {
                 continue;

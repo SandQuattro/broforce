@@ -3,6 +3,9 @@
 use std::collections::HashSet;
 
 use bevy::prelude::*;
+use platformer_core::hazards::{
+    MineOutcome, find_mine_candidates, is_feet_over_mine, step_mine_fuse,
+};
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::decor::layer;
@@ -60,8 +63,7 @@ impl LandMine {
 
     /// `TestVanDammeAnim.CheckForTraps`.
     fn is_under(&self, feet: Vec2) -> bool {
-        (-1.0..STEP_HEIGHT).contains(&(feet.y - self.top()))
-            && RAYS.iter().any(|ray| cell_of(feet.x + ray) == self.cell.0)
+        is_feet_over_mine(feet, self.top(), self.cell.0, STEP_HEIGHT, &RAYS, cell_of)
     }
 
     /// `Grenade.Bounce`: whether it lands on the block in this step.
@@ -129,13 +131,13 @@ pub fn lay_mine(
         z_sign,
     ));
 
-    let is_open = |x: &i32| grid.is_solid(*x, row - 1) && !grid.is_solid(*x, row);
-    let aside = |side: i32| (1..=2).map(move |far| col + side * far).take_while(is_open);
-    let cells = std::iter::once(col).chain(aside(-1)).chain(aside(1));
-    let cells = cells.map(|x| (x, row - 1));
-    let free: Vec<Cell> = cells
-        .filter(|cell| holds_mines(grid, *cell) && !mined.contains(cell))
-        .collect();
+    let free = find_mine_candidates(
+        col,
+        row,
+        2,
+        |x| grid.is_solid(x, row - 1) && !grid.is_solid(x, row),
+        |cell| holds_mines(grid, cell) && !mined.contains(&cell),
+    );
     let Some(&cell) = free.get((luck * free.len() as f32) as usize) else {
         return;
     };
@@ -179,41 +181,41 @@ pub fn update_land_mines(
         .collect();
     for (entity, mut mine, mut tf, mut sprite) in &mut mines {
         let is_buried = grid.is_solid(mine.cell.0, mine.cell.1);
-        let is_touched = || {
-            feet.iter().any(|&feet| mine.is_under(feet))
+        let is_touched = mine.fuse.is_none()
+            && is_buried
+            && (feet.iter().any(|&feet| mine.is_under(feet))
                 || grenades
                     .iter()
-                    .any(|(tf, grenade)| mine.is_hit_by(grenade, tf.translation.truncate(), dt))
-        };
-        if mine.fuse.is_none() && (!is_buried || is_touched()) {
-            mine.fuse = Some(BEEP_TIME);
-            sprite.rect = Some(frame_rect(1, 0, TILE));
-            tf.translation.z = Z_BEEPING;
-            emit_sfx(&mut sfx, Sfx::TargetBeep);
+                    .any(|(tf, grenade)| mine.is_hit_by(grenade, tf.translation.truncate(), dt)));
+        match step_mine_fuse(&mut mine.fuse, is_buried, is_touched, dt, BEEP_TIME) {
+            MineOutcome::Idle | MineOutcome::Ticking => {}
+            MineOutcome::Armed => {
+                sprite.rect = Some(frame_rect(1, 0, TILE));
+                tf.translation.z = Z_BEEPING;
+                emit_sfx(&mut sfx, Sfx::TargetBeep);
+            }
+            MineOutcome::Detonate { was_buried } => {
+                if !was_buried && mine.fuse.is_some() {
+                    emit_sfx(&mut sfx, Sfx::TargetBeep);
+                }
+                commands.entity(entity).try_despawn();
+                let pos = tf.translation.truncate();
+                booms.write(Explosion {
+                    pos,
+                    radius: RADIUS,
+                    damage: DAMAGE,
+                    units: UNITS,
+                    ..default()
+                });
+                if was_buried {
+                    enemy_booms.write(EnemyExplosion {
+                        pos: pos + Vec2::Y * UNITS.rise,
+                        radius: UNITS.kill,
+                        damage: DAMAGE,
+                    });
+                }
+                emit_sfx(&mut sfx, Sfx::Explosion);
+            }
         }
-        let Some(left) = &mut mine.fuse else {
-            continue;
-        };
-        *left -= dt;
-        if *left > 0.0 && is_buried {
-            continue;
-        }
-        commands.entity(entity).try_despawn();
-        let pos = tf.translation.truncate();
-        booms.write(Explosion {
-            pos,
-            radius: RADIUS,
-            damage: DAMAGE,
-            units: UNITS,
-            ..default()
-        });
-        if is_buried {
-            enemy_booms.write(EnemyExplosion {
-                pos: pos + Vec2::Y * UNITS.rise,
-                radius: UNITS.kill,
-                damage: DAMAGE,
-            });
-        }
-        emit_sfx(&mut sfx, Sfx::Explosion);
     }
 }
