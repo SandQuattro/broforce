@@ -135,7 +135,7 @@ pub fn run_return_zones(
     }
     let volume = Volume::Linear(VOLUME * scale);
     let mut play = |clip: &[u16]| {
-        let clip = bank.as_deref()?.bank[usize::from(clip[0])].clone();
+        let clip = bank.as_deref()?.clip(usize::from(clip[0]))?;
         let settings = PlaybackSettings::DESPAWN.with_volume(volume);
         Some(commands.spawn((AudioPlayer::new(clip), settings)).id())
     };

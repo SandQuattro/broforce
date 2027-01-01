@@ -64,9 +64,9 @@ pub fn flap_flags(
         if let Some(mut sink) = sink {
             sink.set_volume(volume);
         } else if !is_playing {
-            let clip = bank.bank.get(bro_audio::WORLD_FLAG_FLAP[0] as usize);
+            let clip = bank.clip(bro_audio::WORLD_FLAG_FLAP[0] as usize);
             commands.entity(entity).insert((
-                AudioPlayer::new(clip.cloned().unwrap_or_default()),
+                AudioPlayer::new(clip.unwrap_or_default()),
                 PlaybackSettings::LOOP.with_volume(volume),
             ));
         }
@@ -142,8 +142,8 @@ pub fn play_ambience(
         return;
     };
     let clip = |index: usize| {
-        let clip = bank.bank.get(clips(kind)[index] as usize);
-        AudioPlayer::new(clip.cloned().unwrap_or_default())
+        let clip = bank.clip(clips(kind)[index] as usize);
+        AudioPlayer::new(clip.unwrap_or_default())
     };
     if !plays {
         let volume = Volume::Linear(first_volume * scale);

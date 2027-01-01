@@ -108,7 +108,7 @@ pub fn run_countdown(
     let mut say = |clip: u16| {
         if let Some(bank) = bank.as_deref() {
             commands.spawn((
-                AudioPlayer::new(bank.bank[clip as usize].clone()),
+                AudioPlayer::new(bank.clip(clip as usize).unwrap_or_default()),
                 PlaybackSettings::DESPAWN.with_volume(Volume::Linear(volume)),
             ));
         }

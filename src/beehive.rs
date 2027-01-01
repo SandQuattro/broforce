@@ -605,7 +605,9 @@ pub fn buzz(
         if let Some(mut sink) = sink {
             sink.set_volume(volume);
         } else if !sounds {
-            let clip = bank.bank[usize::from(bro_audio::WORLD_BEES[0])].clone();
+            let clip = bank
+                .clip(usize::from(bro_audio::WORLD_BEES[0]))
+                .unwrap_or_default();
             let settings = PlaybackSettings::LOOP.with_volume(volume);
             commands
                 .entity(entity)

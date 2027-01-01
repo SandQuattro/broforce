@@ -80,7 +80,7 @@ pub(super) fn setup(
     menu_state.selected_mission = campaign.index;
     trigger_rt.reset(&level.triggers, false);
     let bg = L1Background::load_for_level(&root, &level, &mut images);
-    let terrain_art = L1TerrainSprites::load(&root, &mut images);
+    let terrain_art = L1TerrainSprites::load_for_level(&root, &level, &mut images);
     let bro_id = std::env::var("BF_BRO")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())

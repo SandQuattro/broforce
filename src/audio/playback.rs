@@ -125,11 +125,11 @@ pub fn play_sfx(
         }
         let variants = variant_slice(sfx, bro_id);
         let handle = if sfx == Sfx::HeartBeat {
-            Some(bank.heart_beat.clone())
+            Some(bank.named_clip("heart_beat"))
         } else if !variants.is_empty() {
             let pick = (state.next_u32() as usize) % variants.len();
             let clip_idx = variants[pick] as usize;
-            bank.bank.get(clip_idx).cloned()
+            bank.clip(clip_idx)
         } else if idx < BASE_SFX_COUNT {
             Some(bank.sfx[idx].clone())
         } else {
@@ -205,9 +205,9 @@ pub fn play_clips(
         let playback = PlaybackSettings::DESPAWN
             .with_volume(Volume::Linear(sound.volume * scale * falloff))
             .with_speed(sound.pitch);
-        commands.spawn((
-            AudioPlayer::new(bank.bank[usize::from(clip)].clone()),
-            playback,
-        ));
+        let Some(handle) = bank.clip(usize::from(clip)) else {
+            continue;
+        };
+        commands.spawn((AudioPlayer::new(handle), playback));
     }
 }

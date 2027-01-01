@@ -252,8 +252,8 @@ pub fn update_level_editor(
         Option<ResMut<LocalInputSlots>>,
         Option<ResMut<Assets<Image>>>,
     ),
-    (terrain_art, doodads_art, menu_assets, mut sfx): (
-        Option<Res<L1TerrainSprites>>,
+    (mut terrain_art, doodads_art, menu_assets, mut sfx): (
+        Option<ResMut<L1TerrainSprites>>,
         Option<Res<DoodadSprites>>,
         Option<Res<MenuAssets>>,
         Option<ResMut<Messages<Sfx>>>,
@@ -320,11 +320,17 @@ pub fn update_level_editor(
         let hp = TerrainHealth::from_grid(&grid);
         if let (Some(imgs), Some(t_art), Some(d_art), Ok((cam_e, _, _, mut cam_tf))) = (
             images.as_deref_mut(),
-            terrain_art.as_deref(),
+            terrain_art.as_deref_mut(),
             doodads_art.as_deref(),
             cam_q.single_mut(),
         ) {
             let root = local_assets_dir();
+            if t_art.sets.city_brick.body.solid_deeps.is_empty()
+                || t_art.sets.desert_earth.solid_deeps.is_empty()
+            {
+                *t_art = L1TerrainSprites::load(&root, imgs);
+            }
+            let t_art = &*t_art;
             let bg = L1Background::load_for_level(&root, &draft, imgs);
             let max_x = (draft.width as f32 * TILE - 180.0).max(160.0);
             if cam_tf.translation.x < 80.0

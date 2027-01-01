@@ -269,6 +269,7 @@ impl BackgroundSet {
 
 /// The bricks of the city, of the sewers, of the vaults and of Hell, and the pipes of the
 /// aliens.
+#[derive(Default)]
 pub struct BrickSet {
     pub body: BackgroundSet,
     pub edges: ForegroundSet,
@@ -276,6 +277,7 @@ pub struct BrickSet {
 }
 
 /// `PipeBlock`.
+#[derive(Default)]
 pub struct PipeSet {
     pub body: BackgroundSet,
     pub broken: BackgroundSet,
@@ -285,6 +287,7 @@ pub struct PipeSet {
 }
 
 /// All terrain prefab sets.
+#[derive(Default)]
 pub struct TerrainSets {
     pub earth_fg: ForegroundSet,
     pub brick_surf: ForegroundSet,
@@ -352,261 +355,522 @@ pub struct TerrainSets {
 
 impl TerrainSets {
     pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+        Self::load_filtered(root, images, None)
+    }
+
+    /// Loads only the terrain prefab sets actually referenced by `level` (its
+    /// foreground/background block IDs and biome theme), avoiding thousands of
+    /// unused Metal textures from the other 6 biomes.
+    pub fn load_for_level(
+        root: &Path,
+        images: &mut Assets<Image>,
+        level: &crate::level::LevelData,
+    ) -> Self {
+        Self::load_filtered(root, images, Some(level))
+    }
+
+    fn load_filtered(
+        root: &Path,
+        images: &mut Assets<Image>,
+        level: Option<&crate::level::LevelData>,
+    ) -> Self {
+        let mut fg = [false; 256];
+        let mut bg = [false; 256];
+        let all = level.is_none();
+        let theme = level.map(crate::level::LevelData::biome_theme);
+        if let Some(level) = level {
+            for row in &level.raw_terrain {
+                for &cell in row {
+                    fg[cell as usize] = true;
+                }
+            }
+            for row in &level.raw_back {
+                for &cell in row {
+                    bg[cell as usize] = true;
+                }
+            }
+        }
+        let is_city = matches!(
+            theme,
+            Some(crate::level::BiomeTheme::City | crate::level::BiomeTheme::America)
+        );
+        let is_hell = theme == Some(crate::level::BiomeTheme::Hell);
+        let is_america = theme == Some(crate::level::BiomeTheme::America);
+
+        let need_earth_fg = all || (!is_city && fg[1]) || fg[27] || fg[52];
+        let need_brick_default = all
+            || (!is_city && !is_hell && (fg[2] || bg[9] || bg[29]))
+            || fg[crate::big_blocks::BIG_BRICK as usize]
+            || fg[crate::big_blocks::STATUE as usize];
+        let need_cave_rock = all || (!is_city && fg[21]);
+        let need_cave_earth = all || (!is_hell && fg[43]);
+        let need_big_body = all
+            || fg[crate::big_blocks::BIG_BRICK as usize]
+            || fg[crate::big_blocks::STATUE as usize];
+        let need_earth_back = all
+            || bg[7]
+            || (!is_city && (fg[1] || fg[27] || fg[21] || fg[43]))
+            || fg[56]
+            || fg[75]
+            || fg[76];
+        let need_city_earth = all || is_city || fg[57];
+        let need_city_road = all || (is_city && fg[21]) || fg[78];
+        let need_america_road = all || (is_america && fg[21]);
+        let need_city_brick = all || (is_city && fg[2]) || fg[59] || bg[0x80 | 59];
+        let need_sewer = all || fg[3] || bg[11] || bg[69] || (is_city && (bg[9] || bg[29]));
+        let need_vault = all || fg[50] || bg[51];
+        let need_hell_earth = all || is_hell || fg[45] || fg[46] || fg[47];
+        let need_hell_rock = all || fg[48];
+        let need_skulls = all || fg[crate::skulls::SKULLS as usize];
+        let need_hell_brick = all || (is_hell && (fg[2] || bg[9] || bg[29]));
+        let need_alien_earth = all || fg[crate::alien_earth::ALIEN_EARTH as usize] || bg[41];
+        let need_alien_flesh = all || fg[crate::alien_flesh::ALIEN_FLESH as usize];
+        let need_pipe = all || fg[crate::terrain::PIPE as usize];
+        let need_mouth_pipe = all || fg[crate::mouth_pipes::MOUTH_PIPE as usize];
+        let need_factory_back = all || bg[10];
+        let need_desert_earth_back = all || bg[66];
+        let need_desert_brick_back = all || bg[68];
+        let need_desert_earth = all || fg[56];
+        let need_desert_sand = all || fg[75];
+        let need_quicksand = all || fg[76];
+        let need_sacred_temple = all || fg[58] || fg[crate::big_blocks::SACRED_BIG as usize];
+        let need_sacred_gold = all || fg[84];
+        let need_desert_brick = all || fg[60];
+        let need_sacred_big = all || fg[crate::big_blocks::SACRED_BIG as usize];
+        let need_metal = all || fg[85];
+        let need_oil_pipe = all || fg[77];
+
         Self {
-            earth_fg: ForegroundSet {
-                blood: EdgeBlood::load(
-                    root,
-                    images,
-                    [
-                        terrain_prefabs::EARTH_TOPEDGESOPEN_BLOOD,
-                        terrain_prefabs::EARTH_TOPEDGES_BLOOD,
-                        terrain_prefabs::EARTH_BOTTOMEDGES_BLOOD,
-                        terrain_prefabs::EARTH_LEFTEDGES_BLOOD,
-                        terrain_prefabs::EARTH_RIGHTEDGES_BLOOD,
-                        terrain_prefabs::EARTH_BOTTOMDECORATIONS_BLOOD,
-                    ],
-                ),
-                ..ForegroundSet::load(root, images, terrain_prefabs::EARTH_SET)
+            earth_fg: if need_earth_fg {
+                ForegroundSet {
+                    blood: EdgeBlood::load(
+                        root,
+                        images,
+                        [
+                            terrain_prefabs::EARTH_TOPEDGESOPEN_BLOOD,
+                            terrain_prefabs::EARTH_TOPEDGES_BLOOD,
+                            terrain_prefabs::EARTH_BOTTOMEDGES_BLOOD,
+                            terrain_prefabs::EARTH_LEFTEDGES_BLOOD,
+                            terrain_prefabs::EARTH_RIGHTEDGES_BLOOD,
+                            terrain_prefabs::EARTH_BOTTOMDECORATIONS_BLOOD,
+                        ],
+                    ),
+                    ..ForegroundSet::load(root, images, terrain_prefabs::EARTH_SET)
+                }
+            } else {
+                ForegroundSet::default()
             },
-            brick_surf: ForegroundSet::load(root, images, terrain_prefabs::BRICK_SURF_SET),
-            cave_rock_fg: ForegroundSet {
-                blood: EdgeBlood::load(
-                    root,
-                    images,
-                    [
-                        terrain_prefabs::CAVE_ROCK_TOPEDGESOPEN_BLOOD,
-                        terrain_prefabs::CAVE_ROCK_TOPEDGES_BLOOD,
-                        terrain_prefabs::CAVE_ROCK_BOTTOMEDGES_BLOOD,
-                        terrain_prefabs::CAVE_ROCK_LEFTEDGES_BLOOD,
-                        terrain_prefabs::CAVE_ROCK_RIGHTEDGES_BLOOD,
-                        terrain_prefabs::CAVE_ROCK_BOTTOMDECORATIONS_BLOOD,
-                    ],
-                ),
-                ..ForegroundSet::load(root, images, terrain_prefabs::CAVE_ROCK_SET)
+            brick_surf: if need_brick_default {
+                ForegroundSet::load(root, images, terrain_prefabs::BRICK_SURF_SET)
+            } else {
+                ForegroundSet::default()
             },
-            cave_earth_fg: ForegroundSet {
-                blood: EdgeBlood::load(
-                    root,
-                    images,
-                    [
-                        terrain_prefabs::CAVE_EARTH_TOPEDGESOPEN_BLOOD,
-                        terrain_prefabs::CAVE_EARTH_TOPEDGES_BLOOD,
-                        terrain_prefabs::CAVE_EARTH_BOTTOMEDGES_BLOOD,
-                        terrain_prefabs::CAVE_EARTH_LEFTEDGES_BLOOD,
-                        terrain_prefabs::CAVE_EARTH_RIGHTEDGES_BLOOD,
-                        terrain_prefabs::CAVE_EARTH_BOTTOMDECORATIONS_BLOOD,
-                    ],
-                ),
-                ..ForegroundSet::load(root, images, terrain_prefabs::CAVE_EARTH_SET)
+            cave_rock_fg: if need_cave_rock {
+                ForegroundSet {
+                    blood: EdgeBlood::load(
+                        root,
+                        images,
+                        [
+                            terrain_prefabs::CAVE_ROCK_TOPEDGESOPEN_BLOOD,
+                            terrain_prefabs::CAVE_ROCK_TOPEDGES_BLOOD,
+                            terrain_prefabs::CAVE_ROCK_BOTTOMEDGES_BLOOD,
+                            terrain_prefabs::CAVE_ROCK_LEFTEDGES_BLOOD,
+                            terrain_prefabs::CAVE_ROCK_RIGHTEDGES_BLOOD,
+                            terrain_prefabs::CAVE_ROCK_BOTTOMDECORATIONS_BLOOD,
+                        ],
+                    ),
+                    ..ForegroundSet::load(root, images, terrain_prefabs::CAVE_ROCK_SET)
+                }
+            } else {
+                ForegroundSet::default()
             },
-            brick_body: BackgroundSet::load(root, images, terrain_prefabs::BRICK_FG_SET),
-            big_body: BackgroundSet::load(root, images, terrain_prefabs::BIG_FG_SET),
-            earth_back: BackgroundSet::load(root, images, terrain_prefabs::EARTH_BG_SET),
-            brick_back: BackgroundSet::load(root, images, terrain_prefabs::BRICK_BEHIND_BG_SET),
-            city_earth: ForegroundSet {
-                blood: EdgeBlood::load(
-                    root,
-                    images,
-                    [
-                        terrain_prefabs::CITY_TOPEDGESOPEN_BLOOD,
-                        terrain_prefabs::CITY_TOPEDGES_BLOOD,
-                        terrain_prefabs::CITY_BOTTOMEDGES_BLOOD,
-                        terrain_prefabs::CITY_LEFTEDGES_BLOOD,
-                        terrain_prefabs::CITY_RIGHTEDGES_BLOOD,
-                        terrain_prefabs::CITY_BOTTOMDECORATIONS_BLOOD,
-                    ],
-                ),
-                ..ForegroundSet::load(root, images, terrain_prefabs::CITY_SET)
+            cave_earth_fg: if need_cave_earth {
+                ForegroundSet {
+                    blood: EdgeBlood::load(
+                        root,
+                        images,
+                        [
+                            terrain_prefabs::CAVE_EARTH_TOPEDGESOPEN_BLOOD,
+                            terrain_prefabs::CAVE_EARTH_TOPEDGES_BLOOD,
+                            terrain_prefabs::CAVE_EARTH_BOTTOMEDGES_BLOOD,
+                            terrain_prefabs::CAVE_EARTH_LEFTEDGES_BLOOD,
+                            terrain_prefabs::CAVE_EARTH_RIGHTEDGES_BLOOD,
+                            terrain_prefabs::CAVE_EARTH_BOTTOMDECORATIONS_BLOOD,
+                        ],
+                    ),
+                    ..ForegroundSet::load(root, images, terrain_prefabs::CAVE_EARTH_SET)
+                }
+            } else {
+                ForegroundSet::default()
             },
-            city_road: ForegroundSet {
-                blood: EdgeBlood::load(
-                    root,
-                    images,
-                    [
-                        terrain_prefabs::CITY_ROAD_TOPEDGESOPEN_BLOOD,
-                        terrain_prefabs::CITY_ROAD_TOPEDGES_BLOOD,
-                        terrain_prefabs::CITY_ROAD_BOTTOMEDGES_BLOOD,
-                        terrain_prefabs::CITY_ROAD_LEFTEDGES_BLOOD,
-                        terrain_prefabs::CITY_ROAD_RIGHTEDGES_BLOOD,
-                        terrain_prefabs::CITY_ROAD_BOTTOMDECORATIONS_BLOOD,
-                    ],
-                ),
-                ..ForegroundSet::load(root, images, terrain_prefabs::CITY_ROAD_SET)
+            brick_body: if need_brick_default {
+                BackgroundSet::load(root, images, terrain_prefabs::BRICK_FG_SET)
+            } else {
+                BackgroundSet::default()
             },
-            america_road: ForegroundSet {
-                blood: EdgeBlood::load(
-                    root,
-                    images,
-                    [
-                        terrain_prefabs::AMERICA_ROAD_TOPEDGESOPEN_BLOOD,
-                        terrain_prefabs::AMERICA_ROAD_TOPEDGES_BLOOD,
-                        terrain_prefabs::AMERICA_ROAD_BOTTOMEDGES_BLOOD,
-                        terrain_prefabs::AMERICA_ROAD_LEFTEDGES_BLOOD,
-                        terrain_prefabs::AMERICA_ROAD_RIGHTEDGES_BLOOD,
-                        terrain_prefabs::AMERICA_ROAD_BOTTOMDECORATIONS_BLOOD,
-                    ],
-                ),
-                ..ForegroundSet::load(root, images, terrain_prefabs::AMERICA_ROAD_SET)
+            big_body: if need_big_body {
+                BackgroundSet::load(root, images, terrain_prefabs::BIG_FG_SET)
+            } else {
+                BackgroundSet::default()
             },
-            city_earth_back: BackgroundSet::load(root, images, terrain_prefabs::CITY_BG_SET),
-            city_brick: BrickSet {
-                body: BackgroundSet::load(root, images, terrain_prefabs::CITY_BRICK_FG_SET),
-                edges: ForegroundSet::load(root, images, terrain_prefabs::CITY_BRICK_SURF_SET),
-                broken: BackgroundSet::load(root, images, terrain_prefabs::CITY_BRICK_BROKEN_SET),
+            earth_back: if need_earth_back {
+                BackgroundSet::load(root, images, terrain_prefabs::EARTH_BG_SET)
+            } else {
+                BackgroundSet::default()
             },
-            sewer: BrickSet {
-                body: BackgroundSet::load(root, images, terrain_prefabs::SEWER_FG_SET),
-                edges: ForegroundSet::load(root, images, terrain_prefabs::SEWER_SURF_SET),
-                broken: BackgroundSet::load(root, images, terrain_prefabs::SEWER_BROKEN_SET),
+            brick_back: if need_brick_default {
+                BackgroundSet::load(root, images, terrain_prefabs::BRICK_BEHIND_BG_SET)
+            } else {
+                BackgroundSet::default()
             },
-            vault: BrickSet {
-                body: BackgroundSet::load(root, images, terrain_prefabs::VAULT_FG_SET),
-                edges: ForegroundSet::load(root, images, terrain_prefabs::VAULT_SURF_SET),
-                broken: BackgroundSet::load(root, images, terrain_prefabs::VAULT_BROKEN_SET),
+            city_earth: if need_city_earth {
+                ForegroundSet {
+                    blood: EdgeBlood::load(
+                        root,
+                        images,
+                        [
+                            terrain_prefabs::CITY_TOPEDGESOPEN_BLOOD,
+                            terrain_prefabs::CITY_TOPEDGES_BLOOD,
+                            terrain_prefabs::CITY_BOTTOMEDGES_BLOOD,
+                            terrain_prefabs::CITY_LEFTEDGES_BLOOD,
+                            terrain_prefabs::CITY_RIGHTEDGES_BLOOD,
+                            terrain_prefabs::CITY_BOTTOMDECORATIONS_BLOOD,
+                        ],
+                    ),
+                    ..ForegroundSet::load(root, images, terrain_prefabs::CITY_SET)
+                }
+            } else {
+                ForegroundSet::default()
             },
-            hell_earth: ForegroundSet {
-                blood: EdgeBlood::load(
-                    root,
-                    images,
-                    [
-                        terrain_prefabs::HELL_TOPEDGESOPEN_BLOOD,
-                        terrain_prefabs::HELL_TOPEDGES_BLOOD,
-                        terrain_prefabs::HELL_BOTTOMEDGES_BLOOD,
-                        terrain_prefabs::HELL_LEFTEDGES_BLOOD,
-                        terrain_prefabs::HELL_RIGHTEDGES_BLOOD,
-                        terrain_prefabs::HELL_BOTTOMDECORATIONS_BLOOD,
-                    ],
-                ),
-                ..ForegroundSet::load(root, images, terrain_prefabs::HELL_SET)
+            city_road: if need_city_road {
+                ForegroundSet {
+                    blood: EdgeBlood::load(
+                        root,
+                        images,
+                        [
+                            terrain_prefabs::CITY_ROAD_TOPEDGESOPEN_BLOOD,
+                            terrain_prefabs::CITY_ROAD_TOPEDGES_BLOOD,
+                            terrain_prefabs::CITY_ROAD_BOTTOMEDGES_BLOOD,
+                            terrain_prefabs::CITY_ROAD_LEFTEDGES_BLOOD,
+                            terrain_prefabs::CITY_ROAD_RIGHTEDGES_BLOOD,
+                            terrain_prefabs::CITY_ROAD_BOTTOMDECORATIONS_BLOOD,
+                        ],
+                    ),
+                    ..ForegroundSet::load(root, images, terrain_prefabs::CITY_ROAD_SET)
+                }
+            } else {
+                ForegroundSet::default()
             },
-            hell_rock: ForegroundSet {
-                blood: EdgeBlood::load(
-                    root,
-                    images,
-                    [
-                        terrain_prefabs::HELL_ROCK_TOPEDGESOPEN_BLOOD,
-                        terrain_prefabs::HELL_ROCK_TOPEDGES_BLOOD,
-                        terrain_prefabs::HELL_ROCK_BOTTOMEDGES_BLOOD,
-                        terrain_prefabs::HELL_ROCK_LEFTEDGES_BLOOD,
-                        terrain_prefabs::HELL_ROCK_RIGHTEDGES_BLOOD,
-                        terrain_prefabs::HELL_ROCK_BOTTOMDECORATIONS_BLOOD,
-                    ],
-                ),
-                ..ForegroundSet::load(root, images, terrain_prefabs::HELL_ROCK_SET)
+            america_road: if need_america_road {
+                ForegroundSet {
+                    blood: EdgeBlood::load(
+                        root,
+                        images,
+                        [
+                            terrain_prefabs::AMERICA_ROAD_TOPEDGESOPEN_BLOOD,
+                            terrain_prefabs::AMERICA_ROAD_TOPEDGES_BLOOD,
+                            terrain_prefabs::AMERICA_ROAD_BOTTOMEDGES_BLOOD,
+                            terrain_prefabs::AMERICA_ROAD_LEFTEDGES_BLOOD,
+                            terrain_prefabs::AMERICA_ROAD_RIGHTEDGES_BLOOD,
+                            terrain_prefabs::AMERICA_ROAD_BOTTOMDECORATIONS_BLOOD,
+                        ],
+                    ),
+                    ..ForegroundSet::load(root, images, terrain_prefabs::AMERICA_ROAD_SET)
+                }
+            } else {
+                ForegroundSet::default()
             },
-            skulls: ForegroundSet::load(root, images, terrain_prefabs::SKULLS_SET),
-            hell_brick: BrickSet {
-                body: BackgroundSet::load(root, images, terrain_prefabs::HELL_BRICK_FG_SET),
-                edges: ForegroundSet::load(root, images, terrain_prefabs::HELL_BRICK_SURF_SET),
-                broken: BackgroundSet::load(root, images, terrain_prefabs::HELL_BRICK_BROKEN_SET),
+            city_earth_back: if need_city_earth {
+                BackgroundSet::load(root, images, terrain_prefabs::CITY_BG_SET)
+            } else {
+                BackgroundSet::default()
             },
-            hell_brick_dark: ForegroundSet::load(
-                root,
-                images,
-                terrain_prefabs::HELL_BRICK_DARK_SET,
-            ),
-            hell_earth_back: BackgroundSet::load(root, images, terrain_prefabs::HELL_BG_SET),
-            hell_brick_back: BackgroundSet::load(
-                root,
-                images,
-                terrain_prefabs::HELL_BRICK_BEHIND_SET,
-            ),
-            alien_earth: BackgroundSet::load(root, images, terrain_prefabs::ALIEN_FG_SET),
-            alien_earth_back: BackgroundSet::load(root, images, terrain_prefabs::ALIEN_BG_SET),
-            alien_flesh: ForegroundSet {
-                blood: EdgeBlood::load(
-                    root,
-                    images,
-                    [
-                        terrain_prefabs::FLESH_TOPEDGESOPEN_BLOOD,
-                        terrain_prefabs::FLESH_TOPEDGES_BLOOD,
-                        terrain_prefabs::FLESH_BOTTOMEDGES_BLOOD,
-                        terrain_prefabs::FLESH_LEFTEDGES_BLOOD,
-                        terrain_prefabs::FLESH_RIGHTEDGES_BLOOD,
-                        terrain_prefabs::FLESH_BOTTOMDECORATIONS_BLOOD,
-                    ],
-                ),
-                ..ForegroundSet::load(root, images, terrain_prefabs::FLESH_SET)
+            city_brick: if need_city_brick {
+                BrickSet {
+                    body: BackgroundSet::load(root, images, terrain_prefabs::CITY_BRICK_FG_SET),
+                    edges: ForegroundSet::load(root, images, terrain_prefabs::CITY_BRICK_SURF_SET),
+                    broken: BackgroundSet::load(
+                        root,
+                        images,
+                        terrain_prefabs::CITY_BRICK_BROKEN_SET,
+                    ),
+                }
+            } else {
+                BrickSet::default()
             },
-            pipe: PipeSet {
-                body: BackgroundSet::load(root, images, terrain_prefabs::PIPE_FG_SET),
-                broken: BackgroundSet::load(root, images, terrain_prefabs::PIPE_BROKEN_SET),
-                machines: load_list(root, terrain_prefabs::PIPE_MACHINES, images, false),
-                tops: load_list(root, terrain_prefabs::PIPE_TOPS, images, false),
+            sewer: if need_sewer {
+                BrickSet {
+                    body: BackgroundSet::load(root, images, terrain_prefabs::SEWER_FG_SET),
+                    edges: ForegroundSet::load(root, images, terrain_prefabs::SEWER_SURF_SET),
+                    broken: BackgroundSet::load(root, images, terrain_prefabs::SEWER_BROKEN_SET),
+                }
+            } else {
+                BrickSet::default()
             },
-            mouth_pipe: BrickSet {
-                body: BackgroundSet::load(root, images, terrain_prefabs::MOUTH_PIPE_FG_SET),
-                edges: ForegroundSet::load(root, images, terrain_prefabs::MOUTH_PIPE_SURF_SET),
-                broken: BackgroundSet::load(root, images, terrain_prefabs::MOUTH_PIPE_BROKEN_SET),
+            vault: if need_vault {
+                BrickSet {
+                    body: BackgroundSet::load(root, images, terrain_prefabs::VAULT_FG_SET),
+                    edges: ForegroundSet::load(root, images, terrain_prefabs::VAULT_SURF_SET),
+                    broken: BackgroundSet::load(root, images, terrain_prefabs::VAULT_BROKEN_SET),
+                }
+            } else {
+                BrickSet::default()
             },
-            sewer_back: BackgroundSet::load(root, images, terrain_prefabs::SEWER_BEHIND_SET),
-            vault_back: BackgroundSet::load(root, images, terrain_prefabs::VAULT_BEHIND_SET),
-            factory_back: BackgroundSet::load(root, images, terrain_prefabs::FACTORY_BEHIND_SET),
-            desert_earth_back: BackgroundSet::load(
-                root,
-                images,
-                terrain_prefabs::DESERT_EARTH_BG_SET,
-            ),
-            desert_brick_back: BackgroundSet::load(
-                root,
-                images,
-                terrain_prefabs::DESERT_BRICK_BG_SET,
-            ),
-            desert_earth: ForegroundSet {
-                blood: EdgeBlood::load(
-                    root,
-                    images,
-                    [
-                        terrain_prefabs::DESERT_EARTH_TOPEDGESOPEN_BLOOD,
-                        terrain_prefabs::DESERT_EARTH_TOPEDGES_BLOOD,
-                        terrain_prefabs::DESERT_EARTH_BOTTOMEDGES_BLOOD,
-                        terrain_prefabs::DESERT_EARTH_LEFTEDGES_BLOOD,
-                        terrain_prefabs::DESERT_EARTH_RIGHTEDGES_BLOOD,
-                        terrain_prefabs::DESERT_EARTH_BOTTOMDECORATIONS_BLOOD,
-                    ],
-                ),
-                ..ForegroundSet::load(root, images, terrain_prefabs::DESERT_EARTH_SET)
+            hell_earth: if need_hell_earth {
+                ForegroundSet {
+                    blood: EdgeBlood::load(
+                        root,
+                        images,
+                        [
+                            terrain_prefabs::HELL_TOPEDGESOPEN_BLOOD,
+                            terrain_prefabs::HELL_TOPEDGES_BLOOD,
+                            terrain_prefabs::HELL_BOTTOMEDGES_BLOOD,
+                            terrain_prefabs::HELL_LEFTEDGES_BLOOD,
+                            terrain_prefabs::HELL_RIGHTEDGES_BLOOD,
+                            terrain_prefabs::HELL_BOTTOMDECORATIONS_BLOOD,
+                        ],
+                    ),
+                    ..ForegroundSet::load(root, images, terrain_prefabs::HELL_SET)
+                }
+            } else {
+                ForegroundSet::default()
             },
-            desert_sand: ForegroundSet::load(root, images, terrain_prefabs::DESERT_SAND_SET),
-            quicksand: ForegroundSet::load(root, images, terrain_prefabs::QUICKSAND_SET),
-            sacred_temple: BrickSet {
-                body: BackgroundSet::load(root, images, terrain_prefabs::SACRED_TEMPLE_FG_SET),
-                edges: ForegroundSet::load(root, images, terrain_prefabs::SACRED_TEMPLE_SURF_SET),
-                broken: BackgroundSet::load(
-                    root,
-                    images,
-                    terrain_prefabs::SACRED_TEMPLE_BROKEN_SET,
-                ),
+            hell_rock: if need_hell_rock {
+                ForegroundSet {
+                    blood: EdgeBlood::load(
+                        root,
+                        images,
+                        [
+                            terrain_prefabs::HELL_ROCK_TOPEDGESOPEN_BLOOD,
+                            terrain_prefabs::HELL_ROCK_TOPEDGES_BLOOD,
+                            terrain_prefabs::HELL_ROCK_BOTTOMEDGES_BLOOD,
+                            terrain_prefabs::HELL_ROCK_LEFTEDGES_BLOOD,
+                            terrain_prefabs::HELL_ROCK_RIGHTEDGES_BLOOD,
+                            terrain_prefabs::HELL_ROCK_BOTTOMDECORATIONS_BLOOD,
+                        ],
+                    ),
+                    ..ForegroundSet::load(root, images, terrain_prefabs::HELL_ROCK_SET)
+                }
+            } else {
+                ForegroundSet::default()
             },
-            sacred_temple_gold: BrickSet {
-                body: BackgroundSet::load(root, images, terrain_prefabs::SACRED_TEMPLE_GOLD_FG_SET),
-                edges: ForegroundSet::load(
-                    root,
-                    images,
-                    terrain_prefabs::SACRED_TEMPLE_GOLD_SURF_SET,
-                ),
-                broken: BackgroundSet::load(
-                    root,
-                    images,
-                    terrain_prefabs::SACRED_TEMPLE_GOLD_BROKEN_SET,
-                ),
+            skulls: if need_skulls {
+                ForegroundSet::load(root, images, terrain_prefabs::SKULLS_SET)
+            } else {
+                ForegroundSet::default()
             },
-            desert_brick: BrickSet {
-                body: BackgroundSet::load(root, images, terrain_prefabs::DESERT_BRICK_FG_SET),
-                edges: ForegroundSet::load(root, images, terrain_prefabs::DESERT_BRICK_SURF_SET),
-                broken: BackgroundSet::load(root, images, terrain_prefabs::DESERT_BRICK_BROKEN_SET),
+            hell_brick: if need_hell_brick {
+                BrickSet {
+                    body: BackgroundSet::load(root, images, terrain_prefabs::HELL_BRICK_FG_SET),
+                    edges: ForegroundSet::load(root, images, terrain_prefabs::HELL_BRICK_SURF_SET),
+                    broken: BackgroundSet::load(
+                        root,
+                        images,
+                        terrain_prefabs::HELL_BRICK_BROKEN_SET,
+                    ),
+                }
+            } else {
+                BrickSet::default()
             },
-            sacred_big_body: BackgroundSet::load(root, images, terrain_prefabs::SACRED_BIG_FG_SET),
-            metal: BrickSet {
-                body: BackgroundSet::load(root, images, terrain_prefabs::METAL_FG_SET),
-                edges: ForegroundSet::load(root, images, terrain_prefabs::METAL_SURF_SET),
-                broken: BackgroundSet::load(root, images, terrain_prefabs::METAL_BROKEN_SET),
+            hell_brick_dark: if need_hell_brick {
+                ForegroundSet::load(root, images, terrain_prefabs::HELL_BRICK_DARK_SET)
+            } else {
+                ForegroundSet::default()
             },
-            oil_pipe: PipeSet {
-                body: BackgroundSet::load(root, images, terrain_prefabs::OIL_PIPE_FG_SET),
-                broken: BackgroundSet::load(root, images, terrain_prefabs::OIL_PIPE_BROKEN_SET),
-                machines: Vec::new(),
-                tops: Vec::new(),
+            hell_earth_back: if need_hell_earth {
+                BackgroundSet::load(root, images, terrain_prefabs::HELL_BG_SET)
+            } else {
+                BackgroundSet::default()
+            },
+            hell_brick_back: if need_hell_brick {
+                BackgroundSet::load(root, images, terrain_prefabs::HELL_BRICK_BEHIND_SET)
+            } else {
+                BackgroundSet::default()
+            },
+            alien_earth: if need_alien_earth {
+                BackgroundSet::load(root, images, terrain_prefabs::ALIEN_FG_SET)
+            } else {
+                BackgroundSet::default()
+            },
+            alien_earth_back: if need_alien_earth {
+                BackgroundSet::load(root, images, terrain_prefabs::ALIEN_BG_SET)
+            } else {
+                BackgroundSet::default()
+            },
+            alien_flesh: if need_alien_flesh {
+                ForegroundSet {
+                    blood: EdgeBlood::load(
+                        root,
+                        images,
+                        [
+                            terrain_prefabs::FLESH_TOPEDGESOPEN_BLOOD,
+                            terrain_prefabs::FLESH_TOPEDGES_BLOOD,
+                            terrain_prefabs::FLESH_BOTTOMEDGES_BLOOD,
+                            terrain_prefabs::FLESH_LEFTEDGES_BLOOD,
+                            terrain_prefabs::FLESH_RIGHTEDGES_BLOOD,
+                            terrain_prefabs::FLESH_BOTTOMDECORATIONS_BLOOD,
+                        ],
+                    ),
+                    ..ForegroundSet::load(root, images, terrain_prefabs::FLESH_SET)
+                }
+            } else {
+                ForegroundSet::default()
+            },
+            pipe: if need_pipe {
+                PipeSet {
+                    body: BackgroundSet::load(root, images, terrain_prefabs::PIPE_FG_SET),
+                    broken: BackgroundSet::load(root, images, terrain_prefabs::PIPE_BROKEN_SET),
+                    machines: load_list(root, terrain_prefabs::PIPE_MACHINES, images, false),
+                    tops: load_list(root, terrain_prefabs::PIPE_TOPS, images, false),
+                }
+            } else {
+                PipeSet::default()
+            },
+            mouth_pipe: if need_mouth_pipe {
+                BrickSet {
+                    body: BackgroundSet::load(root, images, terrain_prefabs::MOUTH_PIPE_FG_SET),
+                    edges: ForegroundSet::load(root, images, terrain_prefabs::MOUTH_PIPE_SURF_SET),
+                    broken: BackgroundSet::load(
+                        root,
+                        images,
+                        terrain_prefabs::MOUTH_PIPE_BROKEN_SET,
+                    ),
+                }
+            } else {
+                BrickSet::default()
+            },
+            sewer_back: if need_sewer {
+                BackgroundSet::load(root, images, terrain_prefabs::SEWER_BEHIND_SET)
+            } else {
+                BackgroundSet::default()
+            },
+            vault_back: if need_vault {
+                BackgroundSet::load(root, images, terrain_prefabs::VAULT_BEHIND_SET)
+            } else {
+                BackgroundSet::default()
+            },
+            factory_back: if need_factory_back {
+                BackgroundSet::load(root, images, terrain_prefabs::FACTORY_BEHIND_SET)
+            } else {
+                BackgroundSet::default()
+            },
+            desert_earth_back: if need_desert_earth_back {
+                BackgroundSet::load(root, images, terrain_prefabs::DESERT_EARTH_BG_SET)
+            } else {
+                BackgroundSet::default()
+            },
+            desert_brick_back: if need_desert_brick_back {
+                BackgroundSet::load(root, images, terrain_prefabs::DESERT_BRICK_BG_SET)
+            } else {
+                BackgroundSet::default()
+            },
+            desert_earth: if need_desert_earth {
+                ForegroundSet {
+                    blood: EdgeBlood::load(
+                        root,
+                        images,
+                        [
+                            terrain_prefabs::DESERT_EARTH_TOPEDGESOPEN_BLOOD,
+                            terrain_prefabs::DESERT_EARTH_TOPEDGES_BLOOD,
+                            terrain_prefabs::DESERT_EARTH_BOTTOMEDGES_BLOOD,
+                            terrain_prefabs::DESERT_EARTH_LEFTEDGES_BLOOD,
+                            terrain_prefabs::DESERT_EARTH_RIGHTEDGES_BLOOD,
+                            terrain_prefabs::DESERT_EARTH_BOTTOMDECORATIONS_BLOOD,
+                        ],
+                    ),
+                    ..ForegroundSet::load(root, images, terrain_prefabs::DESERT_EARTH_SET)
+                }
+            } else {
+                ForegroundSet::default()
+            },
+            desert_sand: if need_desert_sand {
+                ForegroundSet::load(root, images, terrain_prefabs::DESERT_SAND_SET)
+            } else {
+                ForegroundSet::default()
+            },
+            quicksand: if need_quicksand {
+                ForegroundSet::load(root, images, terrain_prefabs::QUICKSAND_SET)
+            } else {
+                ForegroundSet::default()
+            },
+            sacred_temple: if need_sacred_temple {
+                BrickSet {
+                    body: BackgroundSet::load(root, images, terrain_prefabs::SACRED_TEMPLE_FG_SET),
+                    edges: ForegroundSet::load(
+                        root,
+                        images,
+                        terrain_prefabs::SACRED_TEMPLE_SURF_SET,
+                    ),
+                    broken: BackgroundSet::load(
+                        root,
+                        images,
+                        terrain_prefabs::SACRED_TEMPLE_BROKEN_SET,
+                    ),
+                }
+            } else {
+                BrickSet::default()
+            },
+            sacred_temple_gold: if need_sacred_gold {
+                BrickSet {
+                    body: BackgroundSet::load(
+                        root,
+                        images,
+                        terrain_prefabs::SACRED_TEMPLE_GOLD_FG_SET,
+                    ),
+                    edges: ForegroundSet::load(
+                        root,
+                        images,
+                        terrain_prefabs::SACRED_TEMPLE_GOLD_SURF_SET,
+                    ),
+                    broken: BackgroundSet::load(
+                        root,
+                        images,
+                        terrain_prefabs::SACRED_TEMPLE_GOLD_BROKEN_SET,
+                    ),
+                }
+            } else {
+                BrickSet::default()
+            },
+            desert_brick: if need_desert_brick {
+                BrickSet {
+                    body: BackgroundSet::load(root, images, terrain_prefabs::DESERT_BRICK_FG_SET),
+                    edges: ForegroundSet::load(
+                        root,
+                        images,
+                        terrain_prefabs::DESERT_BRICK_SURF_SET,
+                    ),
+                    broken: BackgroundSet::load(
+                        root,
+                        images,
+                        terrain_prefabs::DESERT_BRICK_BROKEN_SET,
+                    ),
+                }
+            } else {
+                BrickSet::default()
+            },
+            sacred_big_body: if need_sacred_big {
+                BackgroundSet::load(root, images, terrain_prefabs::SACRED_BIG_FG_SET)
+            } else {
+                BackgroundSet::default()
+            },
+            metal: if need_metal {
+                BrickSet {
+                    body: BackgroundSet::load(root, images, terrain_prefabs::METAL_FG_SET),
+                    edges: ForegroundSet::load(root, images, terrain_prefabs::METAL_SURF_SET),
+                    broken: BackgroundSet::load(root, images, terrain_prefabs::METAL_BROKEN_SET),
+                }
+            } else {
+                BrickSet::default()
+            },
+            oil_pipe: if need_oil_pipe {
+                PipeSet {
+                    body: BackgroundSet::load(root, images, terrain_prefabs::OIL_PIPE_FG_SET),
+                    broken: BackgroundSet::load(root, images, terrain_prefabs::OIL_PIPE_BROKEN_SET),
+                    machines: Vec::new(),
+                    tops: Vec::new(),
+                }
+            } else {
+                PipeSet::default()
             },
             hut: [
                 terrain_prefabs::HUT_TOPLEFTCORNERSINGLE,

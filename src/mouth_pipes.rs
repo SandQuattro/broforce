@@ -330,7 +330,7 @@ pub fn blow_up_pipes(
         if let Some(bank) = bank.as_deref() {
             let clips = bro_audio::WORLD_MOUTH_PIPE_BREAK;
             let clip = clips[(next_unit(&mut rng) * clips.len() as f32) as usize];
-            let clip = bank.bank[usize::from(clip)].clone();
+            let clip = bank.clip(usize::from(clip)).unwrap_or_default();
             let settings = PlaybackSettings::DESPAWN
                 .with_volume(Volume::Linear(scale))
                 .with_speed(pitch);

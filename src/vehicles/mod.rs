@@ -495,7 +495,7 @@ pub fn sound_engines(
             sink.set_volume(volume);
             sink.set_speed(engine.pitch);
         } else if !sounds {
-            let clip = bank.bank[usize::from(engine.clip)].clone();
+            let clip = bank.clip(usize::from(engine.clip)).unwrap_or_default();
             let settings = PlaybackSettings::LOOP.with_volume(volume);
             commands
                 .entity(entity)

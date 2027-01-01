@@ -263,32 +263,33 @@ pub fn update_music(
     let volume = track_base_vol(desired) * vol_scale * state.fade.gain();
     if desired != state.current {
         state.current = desired;
-        let clip = match desired {
-            MusicTrack::Menu => Some(&bank.music_menu),
-            MusicTrack::Action => Some(&bank.music_action),
-            MusicTrack::Boss => Some(&bank.music_boss),
-            MusicTrack::Victory => Some(&bank.music_victory),
-            MusicTrack::Satan => Some(&bank.music_satan),
-            MusicTrack::SatanChant => Some(&bank.music_satan_chant),
-            MusicTrack::HellPulse => Some(&bank.music_hell_pulse),
-            MusicTrack::HellChase => Some(&bank.music_hell_chase),
-            MusicTrack::MechPulse => Some(&bank.music_mech_pulse),
-            MusicTrack::SoldierPulse => Some(&bank.music_soldier_pulse),
-            MusicTrack::Alien => Some(&bank.music_alien),
-            MusicTrack::AlienCreepy => Some(&bank.music_alien_creepy),
-            MusicTrack::AlienPulse => Some(&bank.music_alien_pulse),
-            MusicTrack::AlienBoss => Some(&bank.music_alien_boss),
-            MusicTrack::SwissArmyPulse => Some(&bank.music_swiss_army_pulse),
-            MusicTrack::ForestBoss => Some(&bank.music_forest_boss),
-            MusicTrack::StarSpangledBanner => Some(&bank.music_star_spangled),
-            MusicTrack::WarPulse => Some(&bank.music_war_pulse),
-            MusicTrack::Desert => Some(&bank.music_desert),
-            MusicTrack::MuscleTemplePulse => Some(&bank.music_muscle_temple_pulse),
-            MusicTrack::DesertBoss => Some(&bank.music_desert_boss),
+        let clip_name = match desired {
+            MusicTrack::Menu => Some("music_menu"),
+            MusicTrack::Action => Some("music_action"),
+            MusicTrack::Boss => Some("music_boss"),
+            MusicTrack::Victory => Some("victory"),
+            MusicTrack::Satan => Some("music_satan"),
+            MusicTrack::SatanChant => Some("music_satan_chant"),
+            MusicTrack::HellPulse => Some("music_hell_pulse"),
+            MusicTrack::HellChase => Some("music_hell_chase"),
+            MusicTrack::MechPulse => Some("music_mech_pulse"),
+            MusicTrack::SoldierPulse => Some("music_soldier_pulse"),
+            MusicTrack::Alien => Some("music_alien"),
+            MusicTrack::AlienCreepy => Some("music_alien_creepy"),
+            MusicTrack::AlienPulse => Some("music_alien_pulse"),
+            MusicTrack::AlienBoss => Some("music_alien_boss"),
+            MusicTrack::SwissArmyPulse => Some("music_swiss_army_pulse"),
+            MusicTrack::ForestBoss => Some("music_forest_boss"),
+            MusicTrack::StarSpangledBanner => Some("music_star_spangled"),
+            MusicTrack::WarPulse => Some("music_war_pulse"),
+            MusicTrack::Desert => Some("music_desert"),
+            MusicTrack::MuscleTemplePulse => Some("music_muscle_temple_pulse"),
+            MusicTrack::DesertBoss => Some("music_desert_boss"),
             MusicTrack::Silent | MusicTrack::None => None,
         };
+        let clip = clip_name.map(|name| bank.named_clip(name));
         let looped = desired != MusicTrack::Victory;
-        replace_music_track::<MusicPlayer>(&mut commands, &music_q, clip.cloned(), looped, volume);
+        replace_music_track::<MusicPlayer>(&mut commands, &music_q, clip, looped, volume);
     } else if state.fade.is_active() || settings.as_ref().is_some_and(|s| s.is_changed()) {
         set_music_volume(&mut music_q, volume);
     }

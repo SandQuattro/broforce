@@ -612,6 +612,15 @@ pub struct L1TerrainSprites {
 
 impl L1TerrainSprites {
     pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+        Self::load_filtered(root, None, images)
+    }
+
+    /// Loads only the terrain sets and biome tree atlases needed for `level`.
+    pub fn load_for_level(root: &Path, level: &LevelData, images: &mut Assets<Image>) -> Self {
+        Self::load_filtered(root, Some(level), images)
+    }
+
+    fn load_filtered(root: &Path, level: Option<&LevelData>, images: &mut Assets<Image>) -> Self {
         let mut ladders = load_list(root, level1_prefabs::LADDER_0, images, false);
         ladders.extend(load_list(root, level1_prefabs::LADDER_1, images, false));
         let load_biome_trees = |slug: &str, images: &mut Assets<Image>| -> Vec<L1Piece> {
@@ -656,12 +665,29 @@ impl L1TerrainSprites {
                 hanging: load_list(root, hanging, images, false),
             }
         };
+        let theme = level.map(LevelData::biome_theme);
+        let sets = match level {
+            Some(lvl) => terrain_sets::TerrainSets::load_for_level(root, images, lvl),
+            None => terrain_sets::TerrainSets::load(root, images),
+        };
         Self {
-            sets: terrain_sets::TerrainSets::load(root, images),
+            sets,
             biome_tiles: BiomeTileSprites::load(root, images),
-            burning_trees: load_biome_trees("burning_jungle", images),
-            hell_trees: load_biome_trees("hell", images),
-            desert_trees: load_biome_trees("desert", images),
+            burning_trees: if theme.is_none() || theme == Some(BiomeTheme::BurningJungle) {
+                load_biome_trees("burning_jungle", images)
+            } else {
+                Vec::new()
+            },
+            hell_trees: if theme.is_none() || theme == Some(BiomeTheme::Hell) {
+                load_biome_trees("hell", images)
+            } else {
+                Vec::new()
+            },
+            desert_trees: if theme.is_none() || theme == Some(BiomeTheme::Desert) {
+                load_biome_trees("desert", images)
+            } else {
+                Vec::new()
+            },
             rope_bridge: bridge(
                 terrain_prefabs::ROPE_BRIDGE_SET,
                 level1_prefabs::BRIDGE_HANGING,

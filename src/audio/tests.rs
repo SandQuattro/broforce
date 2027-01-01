@@ -17,34 +17,7 @@ use super::catalog::sfx_volume;
 use super::*;
 
 pub(crate) fn silent_bank() -> SoundBank {
-    SoundBank {
-        sfx: std::array::from_fn(|_| Handle::default()),
-        bank: vec![Handle::default(); ALL_CLIPS.len()],
-        music_menu: Handle::default(),
-        music_action: Handle::default(),
-        music_boss: Handle::default(),
-        music_satan: Handle::default(),
-        music_satan_chant: Handle::default(),
-        music_hell_pulse: Handle::default(),
-        music_hell_chase: Handle::default(),
-        music_mech_pulse: Handle::default(),
-        music_soldier_pulse: Handle::default(),
-        music_alien: Handle::default(),
-        music_alien_creepy: Handle::default(),
-        music_alien_pulse: Handle::default(),
-        music_alien_boss: Handle::default(),
-        music_swiss_army_pulse: Handle::default(),
-        music_forest_boss: Handle::default(),
-        music_star_spangled: Handle::default(),
-        music_war_pulse: Handle::default(),
-        music_desert: Handle::default(),
-        music_muscle_temple_pulse: Handle::default(),
-        music_desert_boss: Handle::default(),
-        heart_beat: Handle::default(),
-        music_victory: Handle::default(),
-        music_flight: Handle::default(),
-        flight_engine: Handle::default(),
-    }
+    SoundBank::silent()
 }
 
 #[test]

@@ -121,7 +121,8 @@ pub fn fly(
     };
     if helicopter.age == 0.0 {
         let start_vol = ENGINE_VOLUME * flight_engine_rolloff(helicopter.place);
-        commands.spawn((sound(&bank.flight_engine, start_vol), HeliLoopAudio));
+        let engine_clip = bank.named_clip("flight_engine");
+        commands.spawn((sound(&engine_clip, start_vol), HeliLoopAudio));
     }
     let dt = time.delta_secs().min(LONGEST_STEP);
     let before = helicopter.age;
@@ -132,7 +133,8 @@ pub fn fly(
         sink.set_volume(engine_vol);
     }
     if (before..helicopter.age).contains(&MUSIC_AFTER) {
-        let (clip, settings) = sound(&bank.music_flight, MUSIC_VOLUME);
+        let flight_clip = bank.named_clip("music_flight");
+        let (clip, settings) = sound(&flight_clip, MUSIC_VOLUME);
         let settings = settings.with_start_position(MUSIC_FROM);
         commands.spawn((clip, settings, MusicPlayer));
     }

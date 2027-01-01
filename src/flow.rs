@@ -250,7 +250,8 @@ pub struct RestartAssets<'w> {
     pub coop_buffs: Option<ResMut<'w, crate::player::CoopBuffs>>,
     pub bg: ResMut<'w, L1Background>,
     pub weather: ResMut<'w, Weather>,
-    pub terrain_art: Res<'w, L1TerrainSprites>,
+    pub terrain_art: ResMut<'w, L1TerrainSprites>,
+    pub sound_bank: Option<Res<'w, crate::audio::SoundBank>>,
     pub sprites: ResMut<'w, PlayerSprites>,
     pub hud_sprites: ResMut<'w, HudSprites>,
     pub doodads_assets: Res<'w, DoodadSprites>,
@@ -425,6 +426,13 @@ pub fn restart_level(
     assets.triggers.reset(&level.triggers, again);
     *assets.level = level;
     *assets.bg = L1Background::load_for_level(&root, &assets.level, &mut assets.images);
+    if !again {
+        *assets.terrain_art =
+            L1TerrainSprites::load_for_level(&root, &assets.level, &mut assets.images);
+        if let Some(sb) = assets.sound_bank.as_deref() {
+            sb.clear_bank_cache();
+        }
+    }
     *assets.weather = Weather::new(assets.level.biome_theme(), &assets.level.meta);
     let init_cam = assets.level.initial_camera();
     cam_tf.translation.x = init_cam.x;

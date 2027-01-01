@@ -1,6 +1,8 @@
 //! Gameplay sound effect enum ([`Sfx`]), weapon-to-SFX mapping, and [`SoundBank`] loader.
 
 use bevy::audio::AudioSource;
+use std::sync::{Arc, Mutex};
+
 use bevy::prelude::*;
 
 use crate::assets::bro_audio::{ALL_CLIPS, BRO_AUDIO};
@@ -735,40 +737,13 @@ pub fn weapon_sfx(projectile_class: &str, bro_id: usize) -> Sfx {
 #[derive(Resource, Clone)]
 pub struct SoundBank {
     pub sfx: [Handle<AudioSource>; BASE_SFX_COUNT],
-    pub bank: Vec<Handle<AudioSource>>,
-    pub music_menu: Handle<AudioSource>,
-    pub music_action: Handle<AudioSource>,
-    pub music_boss: Handle<AudioSource>,
-    pub music_satan: Handle<AudioSource>,
-    pub music_satan_chant: Handle<AudioSource>,
-    pub music_hell_pulse: Handle<AudioSource>,
-    pub music_hell_chase: Handle<AudioSource>,
-    pub music_mech_pulse: Handle<AudioSource>,
-    pub music_soldier_pulse: Handle<AudioSource>,
-    pub music_alien: Handle<AudioSource>,
-    pub music_alien_creepy: Handle<AudioSource>,
-    pub music_alien_pulse: Handle<AudioSource>,
-    pub music_alien_boss: Handle<AudioSource>,
-    pub music_swiss_army_pulse: Handle<AudioSource>,
-    pub music_forest_boss: Handle<AudioSource>,
-    pub music_star_spangled: Handle<AudioSource>,
-    pub music_war_pulse: Handle<AudioSource>,
-    pub music_desert: Handle<AudioSource>,
-    pub music_muscle_temple_pulse: Handle<AudioSource>,
-    pub music_desert_boss: Handle<AudioSource>,
-    pub heart_beat: Handle<AudioSource>,
-    pub music_victory: Handle<AudioSource>,
-    pub music_flight: Handle<AudioSource>,
-    pub flight_engine: Handle<AudioSource>,
+    asset_server: Option<AssetServer>,
+    bank: Arc<Mutex<Vec<Option<Handle<AudioSource>>>>>,
 }
 
 impl SoundBank {
     pub fn load(asset_server: &AssetServer) -> Self {
         let clip = |name: &str| load_local_audio(asset_server, &format!("audio/{name}.wav"));
-        let bank = ALL_CLIPS
-            .iter()
-            .map(|&rel| load_local_audio(asset_server, rel))
-            .collect();
         Self {
             sfx: [
                 clip("rifle"),
@@ -806,31 +781,56 @@ impl SoundBank {
                 clip("checkpoint"),
                 clip("rescue"),
             ],
-            bank,
-            music_menu: clip("music_menu"),
-            music_action: clip("music_action"),
-            music_boss: clip("music_boss"),
-            music_satan: clip("music_satan"),
-            music_satan_chant: clip("music_satan_chant"),
-            music_hell_pulse: clip("music_hell_pulse"),
-            music_hell_chase: clip("music_hell_chase"),
-            music_mech_pulse: clip("music_mech_pulse"),
-            music_soldier_pulse: clip("music_soldier_pulse"),
-            music_alien: clip("music_alien"),
-            music_alien_creepy: clip("music_alien_creepy"),
-            music_alien_pulse: clip("music_alien_pulse"),
-            music_alien_boss: clip("music_alien_boss"),
-            music_swiss_army_pulse: clip("music_swiss_army_pulse"),
-            music_forest_boss: clip("music_forest_boss"),
-            music_star_spangled: clip("music_star_spangled"),
-            music_war_pulse: clip("music_war_pulse"),
-            music_desert: clip("music_desert"),
-            music_muscle_temple_pulse: clip("music_muscle_temple_pulse"),
-            music_desert_boss: clip("music_desert_boss"),
-            heart_beat: clip("heart_beat"),
-            music_victory: clip("victory"),
-            music_flight: clip("music_flight"),
-            flight_engine: clip("flight_engine"),
+            asset_server: Some(asset_server.clone()),
+            bank: Arc::new(Mutex::new(vec![None; ALL_CLIPS.len()])),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn silent() -> Self {
+        Self {
+            sfx: std::array::from_fn(|_| Handle::default()),
+            asset_server: None,
+            bank: Arc::new(Mutex::new(vec![None; ALL_CLIPS.len()])),
+        }
+    }
+
+    /// Lazily loads and caches one indexed clip from `ALL_CLIPS` so startup
+    /// avoids eagerly loading ~205 MB of unused WAV clips.
+    pub fn clip(&self, idx: usize) -> Option<Handle<AudioSource>> {
+        let rel = *ALL_CLIPS.get(idx)?;
+        let Some(server) = &self.asset_server else {
+            return Some(Handle::default());
+        };
+        if let Ok(mut guard) = self.bank.lock() {
+            if let Some(handle) = guard.get(idx).and_then(|slot| slot.as_ref()) {
+                return Some(handle.clone());
+            }
+            let handle = load_local_audio(server, rel);
+            if let Some(slot) = guard.get_mut(idx) {
+                *slot = Some(handle.clone());
+            }
+            return Some(handle);
+        }
+        Some(load_local_audio(server, rel))
+    }
+
+    /// Loads an uncached named clip (e.g. a 15-28 MB music track) on demand so
+    /// Bevy frees the WAV automatically once the playing entity despawns.
+    pub fn named_clip(&self, name: &str) -> Handle<AudioSource> {
+        let Some(server) = &self.asset_server else {
+            return Handle::default();
+        };
+        load_local_audio(server, &format!("audio/{name}.wav"))
+    }
+
+    /// Drops cached sound-bank handles on level transitions so unused voice
+    /// and boss clips from earlier missions are freed from RAM.
+    pub fn clear_bank_cache(&self) {
+        if let Ok(mut guard) = self.bank.lock() {
+            for slot in guard.iter_mut() {
+                *slot = None;
+            }
         }
     }
 
@@ -842,7 +842,7 @@ impl SoundBank {
             return None;
         }
         let idx = def.announcer[(seed as usize) % def.announcer.len()] as usize;
-        self.bank.get(idx).cloned()
+        self.clip(idx)
     }
 }
 

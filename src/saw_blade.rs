@@ -543,7 +543,10 @@ pub fn hum_saw_blades(
     }
     if hums.is_empty() {
         commands.spawn((
-            AudioPlayer::new(bank.bank[usize::from(bro_audio::WORLD_SAW_HUM[0])].clone()),
+            AudioPlayer::new(
+                bank.clip(usize::from(bro_audio::WORLD_SAW_HUM[0]))
+                    .unwrap_or_default(),
+            ),
             PlaybackSettings::LOOP.with_volume(Volume::SILENT),
             SawHum,
         ));

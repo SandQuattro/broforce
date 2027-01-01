@@ -327,7 +327,9 @@ pub fn scrape_walls(
         return;
     };
     if loops.is_empty() {
-        let clip = bank.bank[usize::from(FEET_WALL_DRAG[0])].clone();
+        let clip = bank
+            .clip(usize::from(FEET_WALL_DRAG[0]))
+            .unwrap_or_default();
         let playback = PlaybackSettings::LOOP
             .with_volume(Volume::SILENT)
             .with_speed(Scrape::QUIET.pitch);
