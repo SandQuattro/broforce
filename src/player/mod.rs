@@ -16,8 +16,9 @@ use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 #[cfg(test)]
 use crate::assets::local_assets_dir;
-use crate::audio::{Sfx, emit_sfx};
+use crate::audio::{Sfx, Voices, emit_sfx, emit_voice, next_sound};
 use crate::blows::DoodadBlow;
+use crate::coop::{Bros, Inputs, PlayerSlot, all_slots, slot_of};
 use crate::cutscene::CutsceneState;
 use crate::extraction::ExtractionState;
 use crate::footsteps::Tread;
@@ -187,7 +188,7 @@ pub use bros::toll_broad::DragonPellet;
 #[cfg(test)]
 pub use bros::xebro::ChakramState;
 pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits, spares_doodads};
-pub use buffs::{ActiveSpecialBuffs, CoopBuffs};
+pub use buffs::{ActiveSpecialBuffs, CoopBuffs, HeroBuffs};
 pub use camera::{follow_camera, update_player_bubble};
 pub use flex::{FlexPower, update_flex_teleport};
 pub use lifecycle::{
@@ -417,6 +418,7 @@ pub struct PlayerFeedback<'w> {
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
     pub coop_buffs: Option<ResMut<'w, CoopBuffs>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
+    pub voices: Option<ResMut<'w, Voices>>,
     pub treads: Option<ResMut<'w, Messages<Tread>>>,
     pub whispers: Option<ResMut<'w, Messages<Whisper>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
@@ -434,19 +436,31 @@ pub struct PlayerFeedback<'w> {
 }
 
 /// Shared system parameter bundle for dedicated per-bro entity update systems.
-#[allow(dead_code)]
+/// While [`BroEntityEnv::for_each_player`] runs a step, its getters without a
+/// slot give what belongs to the player of that step.
 #[derive(SystemParam)]
 pub struct BroEntityEnv<'w> {
-    pub active_bro: Option<Res<'w, ActiveBroDef>>,
-    pub coop_art: Option<Res<'w, crate::coop::CoopArt>>,
-    pub sprites: Option<Res<'w, PlayerSprites>>,
+    pub bros: Bros<'w>,
+    pub inputs: Inputs<'w>,
     pub vfx_sprites: Option<Res<'w, crate::vfx::VfxSprites>>,
-    pub input: Option<Res<'w, PlayerInput>>,
-    pub coop_inputs: Option<Res<'w, crate::coop::CoopInputs<PlayerInput>>>,
     pub fb: PlayerFeedback<'w>,
 }
 
 impl PlayerFeedback<'_> {
+    /// The player whose hero acts at the moment.
+    pub fn slot(&self) -> PlayerSlot {
+        self.buffs.as_deref().map_or(PlayerSlot::P1, |b| b.slot)
+    }
+
+    /// Those of all players.
+    pub fn all_buffs(&self) -> impl Iterator<Item = &ActiveSpecialBuffs> {
+        let coop = self
+            .coop_buffs
+            .as_deref()
+            .map_or(&[][..], |coop| &coop.slots);
+        self.buffs.as_deref().into_iter().chain(coop)
+    }
+
     /// Returns the [`ActiveSpecialBuffs`] belonging to player `slot` (`0..4`).
     pub fn buffs_for(&self, slot: u8) -> Option<&ActiveSpecialBuffs> {
         let p1 = self.buffs.as_deref()?;
@@ -459,8 +473,27 @@ impl PlayerFeedback<'_> {
         Some(CoopBuffs::get_mut(slot, p1, self.coop_buffs.as_deref_mut()))
     }
 
+    /// The hero of this player acts: until [`Self::end_turn`] `buffs` are his, and the
+    /// sounds take his clips. Gives the id of his first sound.
+    pub fn begin_turn(&mut self, hero: PlayerSlot) -> usize {
+        self.swap_slot_buffs(hero.0);
+        self.sfx.as_deref().map_or(0, next_sound)
+    }
+
+    pub fn end_turn(&mut self, hero: PlayerSlot, first_sound: usize) {
+        self.swap_slot_buffs(hero.0);
+        if let (Some(sounds), Some(voices)) = (self.sfx.as_deref(), self.voices.as_deref_mut()) {
+            voices.claim(sounds, first_sound, hero);
+        }
+    }
+
+    /// A sound of this player's hero outside his turn.
+    pub fn emit_voice(&mut self, hero: PlayerSlot, sfx: Sfx) {
+        emit_voice(&mut self.sfx, &mut self.voices, hero, sfx);
+    }
+
     /// Swaps `self.buffs` with `self.coop_buffs.slots[slot - 1]` for `slot >= 1`.
-    pub fn swap_slot_buffs(&mut self, slot: u8) {
+    fn swap_slot_buffs(&mut self, slot: u8) {
         if slot > 0
             && let (Some(p1), Some(coop)) =
                 (self.buffs.as_deref_mut(), self.coop_buffs.as_deref_mut())
@@ -470,47 +503,40 @@ impl PlayerFeedback<'_> {
     }
 }
 
-#[allow(dead_code)]
 impl BroEntityEnv<'_> {
     pub fn paused(&self) -> bool {
         self.fb.cutscene.as_deref().is_some_and(|c| c.active)
             || self.fb.fail.as_deref().is_some_and(|f| f.active)
     }
 
-    /// True if P1 or any joined co-op slot currently plays bro `id`.
-    pub fn owner_is(&self, id: usize) -> bool {
-        if self.active_bro.as_deref().is_some_and(|a| a.0.id == id) {
-            return true;
+    /// Runs `step` for one player after the other. Meanwhile `fb.buffs` are his.
+    pub fn for_each_player(&mut self, mut step: impl FnMut(&mut Self)) {
+        for slot in all_slots() {
+            let first_sound = self.fb.begin_turn(slot);
+            if self.slot() == slot {
+                step(self);
+            }
+            self.fb.end_turn(slot, first_sound);
         }
-        self.coop_art.as_deref().is_some_and(|art| {
-            art.slots
-                .iter()
-                .any(|s| s.as_ref().is_some_and(|a| a.def.id == id))
-        })
     }
 
-    /// Returns the first slot (`0..4`) currently playing bro `id`, if any.
-    pub fn owner_slot(&self, id: usize) -> Option<u8> {
-        if self.active_bro.as_deref().is_some_and(|a| a.0.id == id) {
-            return Some(0);
-        }
-        self.coop_art.as_deref().and_then(|art| {
-            art.slots
-                .iter()
-                .enumerate()
-                .find_map(|(i, s)| s.as_ref().filter(|a| a.def.id == id).map(|_| i as u8))
-        })
+    pub fn slot(&self) -> PlayerSlot {
+        self.fb.slot()
     }
 
-    /// Input state for player `slot` (`0..4`).
-    pub fn input_for(&self, slot: u8) -> PlayerInput {
-        if slot == 0 {
-            self.input.as_deref().copied().unwrap_or_default()
-        } else {
-            self.coop_inputs
-                .as_deref()
-                .map(|c| *c.get(slot))
-                .unwrap_or_default()
-        }
+    pub fn def(&self) -> Option<BroDef> {
+        self.bros.def(self.slot())
+    }
+
+    pub fn sprites(&self) -> Option<&PlayerSprites> {
+        self.bros.sprites(self.slot())
+    }
+
+    pub fn input(&self) -> PlayerInput {
+        self.inputs.of(self.slot())
+    }
+
+    pub fn plays(&self, id: usize) -> bool {
+        self.bros.plays(self.slot(), id)
     }
 }

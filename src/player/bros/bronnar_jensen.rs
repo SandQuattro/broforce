@@ -348,6 +348,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
     let car_entity = ctx
         .commands
         .spawn((
+            ctx.fb.slot(),
             RemoteControlCar {
                 vel: Vec2::new(CAR_LAUNCH_VX * dir, CAR_LAUNCH_VY),
                 dir,
@@ -404,6 +405,7 @@ pub(crate) fn spawn_pocketed_rc_car(
     let sdef = crate::assets::bro_defs::BROS[43].special;
     let car_entity = commands
         .spawn((
+            fb.slot(),
             RemoteControlCar {
                 vel: Vec2::new(CAR_LAUNCH_VX * dir, CAR_LAUNCH_VY),
                 dir,

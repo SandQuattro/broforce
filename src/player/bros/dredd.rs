@@ -9,6 +9,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{plasma_after, unit_in_reach};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
+use crate::player::bros::strikes::strike_for;
 use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -67,6 +68,8 @@ pub struct DreddSeekingState {
 /// Per-entity state for Bro Dredd's camera-guided `RemoteRocket`.
 #[derive(Component, Debug, Clone, Default)]
 pub struct RemoteRocketState {
+    /// Who steers it.
+    pub slot: PlayerSlot,
     pub elapsed: f32,
     pub double_speed: bool,
     pub smoke_timer: f32,
@@ -348,7 +351,10 @@ pub(crate) fn spawn_remote_rocket(
             pierce_left: 1,
             hit_cooldown: 0.0,
         },
-        RemoteRocketState::default(),
+        RemoteRocketState {
+            slot: fb.slot(),
+            ..default()
+        },
         Sprite {
             image: simage,
             rect: Some(Rect::new(0.0, 0.0, mdef.frame_w, mdef.frame_h)),
@@ -387,7 +393,8 @@ pub(crate) fn trigger_remote_rocket_retrigger(
 ) -> bool {
     let mut handled = false;
     for (e, mut bl, tf, state) in rockets.iter_mut() {
-        if bl.def.class != "RemoteRocket" {
+        let owner = state.as_deref().map_or(PlayerSlot::P1, |st| st.slot);
+        if bl.def.class != "RemoteRocket" || owner != b.slot {
             continue;
         }
         handled = true;
@@ -444,7 +451,8 @@ pub(crate) fn update_remote_rocket<F: bevy::ecs::query::QueryFilter>(
     let mut found = false;
     let mut detonated = false;
     for (e, mut bullet, mut tf, mut sprite, state) in rockets.iter_mut() {
-        if bullet.def.class != "RemoteRocket" {
+        let owner = state.as_deref().map_or(PlayerSlot::P1, |st| st.slot);
+        if bullet.def.class != "RemoteRocket" || owner != b.slot {
             continue;
         }
         let pos = tf.translation.truncate();
@@ -667,7 +675,8 @@ pub(crate) fn tick_tazer_melee(
             .dredd_tased
             .map_or(0, |(_, count)| plasma_after(count + 1));
         let damage = TAZER_DAMAGE + plasma;
-        spawn_strike(commands, TAZER, hit_pos, TAZER_REACH, damage, 1, Vec2::ZERO);
+        let strike = spawn_strike(commands, TAZER, hit_pos, TAZER_REACH, damage, 1, Vec2::ZERO);
+        strike_for(commands, fb.slot(), strike);
         blow_doodads(fb, new_pos + Vec2::X * sign * 4.0);
         emit_sfx(&mut fb.sfx, Sfx::Tazer);
 

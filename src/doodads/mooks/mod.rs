@@ -6,6 +6,7 @@ pub mod jetpack;
 mod movement;
 mod weapons;
 
+use ai::Mark;
 pub use jetpack::{
     JetpackSpiral, SPIRAL_DELAY_AIR, SPIRAL_DELAY_GROUND, SPIRAL_DELAY_HEADSHOT, explode_jetpack,
 };
@@ -20,13 +21,14 @@ use super::reflexes::Reflexes;
 use super::shocks::Shock;
 use super::tear_gas::Choke;
 use super::thrown_mooks::ThrownMook;
-use super::{DoodadSprites, EnemyClock, feet_of};
+use super::{DoodadSprites, EnemyClock, feet_of, means_one_of};
 use crate::acid::Acid;
 use crate::alien_war::Sides;
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::boomer;
 use crate::climbers::Dangling;
+use crate::coop::{PlayerSlot, slot_of};
 use crate::dogs::{Feast, Growing};
 use crate::face_hugger::Leap;
 use crate::footsteps::Tread;
@@ -38,7 +40,9 @@ use crate::lost_soul;
 use crate::lurker::Lurker;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::rider::OnBack;
-use crate::player::{BOMBER_BLAST, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, UnitBlast};
+use crate::player::{
+    ActiveSpecialBuffs, BOMBER_BLAST, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, UnitBlast,
+};
 use crate::scenes::Acting;
 use crate::scout::{Led, Scout};
 use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, move_and_collide};
@@ -340,7 +344,12 @@ pub fn update_mooks(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut player_q: Query<
-        (&Transform, Option<&PlayerIntro>, Option<&mut PlayerLife>),
+        (
+            Option<&PlayerSlot>,
+            &Transform,
+            Option<&PlayerIntro>,
+            Option<&mut PlayerLife>,
+        ),
         (With<Player>, Without<crate::player::TurkeyLure>),
     >,
     decoy_q: Query<
@@ -415,7 +424,7 @@ pub fn update_mooks(
         ),
     >,
     mut riders: Query<
-        (&mut OnBack, &Transform),
+        (Entity, &mut OnBack, &Transform),
         (
             Without<Mook>,
             Without<MookGun>,
@@ -454,14 +463,21 @@ pub fn update_mooks(
     let slabs: Vec<OneWayPlatform> = floors.iter().copied().filter(|p| p.is_floor).collect();
     let view = camera.single().ok();
     let boarded = clock.extraction.is_some_and(|e| e.is_boarded());
-    let stealthed = clock.buffs.as_ref().is_some_and(|b| b.hides_player());
-    let forget_player = clock
-        .buffs
-        .as_ref()
-        .is_some_and(|b| b.double_bro_seven.forget_mooks_pending || b.has_just_hid);
-    if forget_player {
+    let vanishes =
+        |b: &ActiveSpecialBuffs| b.double_bro_seven.forget_mooks_pending || b.has_just_hid;
+    let (lost, others): (Vec<_>, Vec<_>) = player_q
+        .iter()
+        .map(|(slot, tf, ..)| (slot_of(slot), feet_of(tf, SPRITE_OFFSET_Y)))
+        .partition(|(slot, _)| clock.buffs.is(*slot, vanishes));
+    if !lost.is_empty() {
+        let [lost, others] = [lost, others].map(|all| {
+            let feet = all.into_iter().map(|(_, feet)| feet);
+            feet.collect::<Vec<_>>()
+        });
         for (_, mut mook, mut extra, tf, _, _, _, scout, _) in &mut mook_q {
-            if !mook.alive {
+            let seen = extra.as_deref().and_then(|ex| ex.mind.seen_hero());
+            // `TryLooseSightOfPlayer` of those who have seen this very hero.
+            if !mook.alive || seen.is_some_and(|at| !means_one_of(&lost, &others, at)) {
                 continue;
             }
             mook.fire_timer = mook.fire_timer.max(1.2);
@@ -475,35 +491,25 @@ pub fn update_mooks(
             }
         }
     }
-    let mut targets: Vec<Vec2> = Vec::new();
-    let mut hero_feet: Option<Vec2> = None;
-    let piloted_tank = clock
-        .buffs
-        .as_deref()
-        .and_then(|b| b.tank_bro.piloting)
-        .is_some();
-    let hero_invuln = clock.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
-    let hero_metal = clock.buffs.as_deref().is_some_and(|b| b.metal_timer > 0.0);
-    let hero_deflecting = clock
-        .buffs
-        .as_deref()
-        .is_some_and(|b| b.deflect_timer > 0.0);
+    let mut marks: Vec<Mark> = Vec::new();
     let mut alive_hero_count = 0usize;
     let mut total_hero_count = 0usize;
-    for (tf, intro, life) in &player_q {
+    for (slot, tf, intro, life) in &player_q {
         total_hero_count += 1;
         if intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead) {
             continue;
         }
         alive_hero_count += 1;
-        if !boarded && !stealthed {
-            let hf = feet_of(tf, SPRITE_OFFSET_Y);
-            targets.push(hf);
-            if hero_feet.is_none() {
-                hero_feet = Some(hf);
-            }
+        let buffs = clock.buffs.of(slot_of(slot));
+        if !boarded && !buffs.is_some_and(|b| b.hides_player()) {
+            marks.push(Mark {
+                slot: slot_of(slot),
+                feet: feet_of(tf, SPRITE_OFFSET_Y),
+                buffs,
+            });
         }
     }
+    let mut targets: Vec<Vec2> = marks.iter().map(|mark| mark.feet).collect();
     let is_dead = total_hero_count > 0 && alive_hero_count == 0;
     if is_dead && !mourning.was_dead {
         for (_, mook, mut extra, tf, ..) in &mut mook_q {
@@ -520,12 +526,12 @@ pub fn update_mooks(
     }
     mourning.was_dead = is_dead;
     let is_hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
-    let mut melee_hit_positions: Vec<Vec2> = Vec::new();
-    let mut rider_melee_hit = None;
-    let rider_feet = riders
-        .single()
-        .ok()
-        .map(|(_, tf)| feet_of(tf, SPRITE_OFFSET_Y));
+    let mut bitten: Vec<PlayerSlot> = Vec::new();
+    let mut rider_melee_hits = Vec::new();
+    let rider_feet: Vec<(Entity, Vec2)> = riders
+        .iter()
+        .map(|(rider, _, tf)| (rider, feet_of(tf, SPRITE_OFFSET_Y)))
+        .collect();
     let mut heroes = targets.clone();
     let mut villagers = vec![];
     for (tf, villager) in &decoy_q {
@@ -554,12 +560,8 @@ pub fn update_mooks(
         heroes: &heroes,
         villagers: &villagers,
         turkeys: &turkeys,
-        hero_feet,
-        rider_feet,
-        piloted_tank,
-        hero_invuln,
-        hero_metal,
-        hero_deflecting,
+        marks: &marks,
+        riders: &rider_feet,
     };
 
     for (entity, mut mook, mut extra, mut tf, mut sprite, mut idle, mut led, scout, mut acting) in
@@ -625,16 +627,8 @@ pub fn update_mooks(
         ) else {
             continue;
         };
-        if decision.hero_melee_hit {
-            let off_y = extra
-                .as_deref()
-                .map_or(SPRITE_OFFSET_Y, |e| e.kind.frame_dims().2);
-            let mook_pos = feet_of(tf.as_ref(), off_y);
-            melee_hit_positions.push(mook_pos);
-        }
-        if let Some(force) = decision.rider_melee_hit {
-            rider_melee_hit = Some(force);
-        }
+        bitten.extend(decision.hero_melee_hit);
+        rider_melee_hits.extend(decision.rider_melee_hit);
 
         let Some(moved) = movement::step_movement(
             &grid,
@@ -688,7 +682,7 @@ pub fn update_mooks(
             elapsed,
             dt,
             is_hard,
-            hero_feet,
+            &marks,
             entity,
             moved.pos,
             status,
@@ -704,24 +698,17 @@ pub fn update_mooks(
         );
     }
 
-    if let Some(force) = rider_melee_hit
-        && let Ok((mut back, _)) = riders.single_mut()
-    {
-        back.kill(force);
+    for (rider, force) in rider_melee_hits {
+        if let Ok((_, mut back, _)) = riders.get_mut(rider) {
+            back.kill(force);
+        }
     }
-    for hit_pos in melee_hit_positions {
-        let victim = player_q
-            .iter_mut()
-            .filter(|(_, intro, life)| {
-                !intro.is_some_and(|i| i.pending)
-                    && life.as_deref().is_some_and(|l| !l.dead && l.invuln <= 0.0)
-            })
-            .min_by(|(a, ..), (b, ..)| {
-                let da = feet_of(a, SPRITE_OFFSET_Y).distance_squared(hit_pos);
-                let db = feet_of(b, SPRITE_OFFSET_Y).distance_squared(hit_pos);
-                da.total_cmp(&db)
-            });
-        if let Some((_, _, Some(mut life))) = victim {
+    for (slot, _, _, life) in &mut player_q {
+        if let Some(mut life) = life
+            && bitten.contains(&slot_of(slot))
+            && !life.dead
+            && life.invuln <= 0.0
+        {
             life.dead = true;
             life.timer = 1.8;
             life.hit_applied = false;

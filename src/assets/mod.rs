@@ -246,18 +246,17 @@ pub(crate) mod names {
 
     static FILES: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
 
+    /// The same picture may lie in several files: the first name stands for all of them.
     pub fn note(w: u32, h: u32, pixels: &[u8], path: &Path) {
-        let parts: Vec<_> = path
-            .iter()
-            .rev()
-            .take(2)
-            .map(|p| p.to_string_lossy())
-            .collect();
-        let name = parts.into_iter().rev().collect::<Vec<_>>().join("/");
+        let parts: Vec<_> = path.iter().rev().take(2).collect();
+        let parts = parts.iter().rev().map(|p| p.to_string_lossy());
+        let name = parts.collect::<Vec<_>>().join("/");
         let mut files = FILES.lock().unwrap();
-        files
-            .get_or_insert_default()
-            .insert(picture_hash(w, h, pixels), name);
+        let known = files.get_or_insert_default();
+        let known = known.entry(picture_hash(w, h, pixels));
+        known
+            .and_modify(|n| *n = name.clone().min(n.clone()))
+            .or_insert(name);
     }
 
     pub fn of(hash: u32) -> String {

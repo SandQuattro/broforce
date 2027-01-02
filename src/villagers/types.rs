@@ -2,6 +2,7 @@
 
 use bevy::prelude::*;
 
+use crate::coop::PlayerSlot;
 use crate::doodads::DoodadSprites;
 use crate::hanging::chance;
 use crate::pathing::{Cell, Keys, PathAgent, Place, VILLAGER, cell_at, find_path};
@@ -100,7 +101,7 @@ pub(super) fn roll(rolls: &mut f32) -> f32 {
 /// `FollowerMinion`.
 pub(super) struct Follower {
     pub(super) agent: PathAgent,
-    pub(super) has_leader: bool,
+    pub(super) leader: Option<PlayerSlot>,
     /// `waitingForBroToCatchUp`.
     pub(super) waits: bool,
     pub(super) path_delay: f32,
@@ -111,9 +112,10 @@ pub(super) struct Follower {
     pub(super) near: u32,
 }
 
-/// The hero as his followers see him.
+/// A hero as his followers see him.
 #[derive(Clone, Copy)]
 pub(super) struct Leader {
+    pub(super) slot: PlayerSlot,
     pub(super) feet: Vec2,
     pub(super) airborne: bool,
 }
@@ -123,7 +125,7 @@ impl Follower {
         let delay = roll();
         Self {
             agent: PathAgent::new(VILLAGER),
-            has_leader: false,
+            leader: None,
             waits: false,
             path_delay: delay,
             move_delay: delay,
@@ -138,7 +140,7 @@ impl Follower {
         &mut self,
         grid: &TerrainGrid,
         place: &Place,
-        leader: Option<Leader>,
+        leaders: &[Leader],
         goal: Option<Cell>,
         roll: &mut impl FnMut() -> f32,
         dt: f32,
@@ -146,14 +148,21 @@ impl Follower {
         /// `FindLeader`.
         const FINDS_LEADER: f32 = 128.0;
         let mut keys = Keys::default();
+        let own = leaders
+            .iter()
+            .find(|leader| self.leader == Some(leader.slot));
+        let near = || {
+            let gap = |leader: &Leader| (leader.feet - place.feet).abs();
+            let close = leaders
+                .iter()
+                .filter(|leader| gap(leader).max_element() < FINDS_LEADER);
+            close.min_by(|a, b| gap(a).length_squared().total_cmp(&gap(b).length_squared()))
+        };
+        let leader = own.or_else(near);
+        self.leader = leader.map(|leader| leader.slot);
         let Some(leader) = leader else {
-            self.has_leader = false;
             return keys;
         };
-        self.has_leader |= (leader.feet - place.feet).abs().max_element() < FINDS_LEADER;
-        if !self.has_leader {
-            return keys;
-        }
         let here = place.cell_on(grid);
         let hero = cell_at(leader.feet);
         let apart = here.0.abs_diff(hero.0) + here.1.abs_diff(hero.1);

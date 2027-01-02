@@ -394,7 +394,7 @@ pub fn run_saw_blades(
     }
 
     let sprites = sprites.as_deref();
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     let view = cameras.single().ok();
     let mut digs = vec![];
     for (entity, mut saw, mut tf, mut sprite) in &mut blades {
@@ -482,7 +482,7 @@ pub fn run_saw_blades(
                 &mut enemy_booms,
                 sprites,
                 &mut mooks,
-                hero,
+                &heroes,
                 (damage, force),
                 is_near,
             );

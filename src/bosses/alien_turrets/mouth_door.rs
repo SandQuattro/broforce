@@ -6,10 +6,9 @@ use bevy::prelude::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::Shell;
 use crate::bosses::InteractiveSprites;
-use crate::doodads::feet_of;
 use crate::hanging::cell_of;
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::{Player, PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
+use crate::player::{Player, PlayerFeedback, PlayerLife};
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -476,13 +475,8 @@ pub(super) fn update_mouth_doors(
     grid: &mut TerrainGrid,
     sprites: Option<&InteractiveSprites>,
     fb: &mut PlayerFeedback,
-    hero: &mut Option<(
-        Mut<'_, Player>,
-        Mut<'_, Transform>,
-        Option<&PlayerIntro>,
-        Option<Mut<'_, PlayerLife>>,
-    )>,
-    hero_feet: Option<Vec2>,
+    lives: &mut [(Vec2, Option<Mut<'_, PlayerLife>>)],
+    heroes: &[Vec2],
     is_visible: &impl Fn(Vec2, Vec2) -> bool,
     doors: &mut Query<&mut AlienMouthDoor>,
     visuals: &mut Query<(&mut Transform, &mut Sprite), (Without<Player>, Without<ParallaxCamera>)>,
@@ -507,7 +501,7 @@ pub(super) fn update_mouth_doors(
             let probe = door.root + look_off;
             if !door.opened {
                 let vis = is_visible(Vec2::new(door.root.x, probe.y), Vec2::new(10.0, 20.0));
-                let near = hero_feet.is_some_and(|hf| {
+                let near = heroes.iter().any(|&hf| {
                     let d = hf - probe;
                     d.x <= 8.0 && d.x >= -look_rng.x && d.y.abs() <= look_rng.y
                 });
@@ -531,7 +525,7 @@ pub(super) fn update_mouth_doors(
                 }
             } else if !door.retracting {
                 let vis = is_visible(Vec2::new(door.root.x, probe.y), Vec2::new(-96.0, -32.0));
-                let far = hero_feet.is_none_or(|hf| {
+                let far = heroes.iter().all(|&hf| {
                     let d = hf - Vec2::new(door.root.x + look_rng.x * 0.8, probe.y);
                     d.x.abs() > look_rng.x * 3.0 || d.y.abs() > look_rng.y
                 });
@@ -699,11 +693,11 @@ pub(super) fn update_mouth_doors(
                 .iter()
                 .skip(1)
                 .any(|s| s.opening && s.delay <= 0.0 && s.shake <= 0.0);
-        if closing
-            && (top_tip - bot_tip) <= 18.0
-            && let Some((_, tf, _, Some(life))) = hero
-        {
-            let hf = feet_of(tf, SPRITE_OFFSET_Y);
+        let crushes = closing && (top_tip - bot_tip) <= 18.0;
+        for (hf, life) in lives.iter_mut().filter(|_| crushes) {
+            let (hf, Some(life)) = (*hf, life) else {
+                continue;
+            };
             if (hf.x - door.box_center_x()).abs() <= door.box_half_w()
                 && hf.y >= bot_tip - 16.0
                 && hf.y <= top_tip + 8.0

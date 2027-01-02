@@ -315,7 +315,6 @@ pub fn update_crushing_walls(
         .filter(|(_, _, intro, life)| !intro.is_some_and(|i| i.pending) && !life.dead)
         .map(|(_, tf, ..)| feet_of(tf, SPRITE_OFFSET_Y))
         .collect();
-    let hero_feet = hero_positions.first().copied();
     let mut notify_cells: Vec<(i32, i32)> = Vec::new();
     let mut crush_zones: Vec<(Vec2, Vec2)> = Vec::new();
     let mut push_steps: Vec<(Vec2, Vec2, Vec2)> = Vec::new();
@@ -346,11 +345,9 @@ pub fn update_crushing_walls(
 
         if !wall.crushing {
             if wall.can_crush {
-                if let Some(feet) = hero_feet
-                    && wall.sees_hero(&grid, feet)
-                {
-                    wall.crushing = true;
-                }
+                wall.crushing = hero_positions
+                    .iter()
+                    .any(|&feet| wall.sees_hero(&grid, feet));
             } else if wall.reset_delay > 0.0 {
                 wall.reset_delay -= dt;
                 if wall.reset_delay <= 0.0 {

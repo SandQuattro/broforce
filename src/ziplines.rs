@@ -4,13 +4,13 @@
 use std::ops::Deref;
 
 use bevy::prelude::*;
-use platformer_core::zipline::{ZiplineCable, ZiplineRider, cable_y_at};
+use platformer_core::zipline::{ZiplineCable, ZiplineRider};
 
 use crate::assets::bro_audio::WORLD_ZIPLINE;
 use crate::assets::decor_prefabs::{
     DecorDef, HELL_ZIPLINE_POSTS, HELL_ZIPLINES, ZIPLINE_POSTS, ZIPLINES, ZiplineDef,
 };
-use crate::coop::PlayerSlot;
+use crate::coop::{MAX_LOCAL_PLAYERS, PlayerSlot};
 use crate::cross::perch_gull;
 use crate::decor::{center, layer, picture};
 use crate::doodads::{DoodadSprites, MookKind};
@@ -99,12 +99,13 @@ pub fn holders(post: &Doodad, is_hell: bool, is_ground: impl Fn(&Cell) -> bool) 
     }
 }
 
-/// One side of a cable: from its left end to the hand of the hero, or from there to
-/// its right end. The second one is empty while nobody hangs on.
+/// A piece of a cable between its left end, the hands of the heroes, and its right
+/// end. The pieces after the right end are empty.
 #[derive(Component)]
-pub struct CableHalf {
+pub struct CablePiece {
     line: usize,
-    is_right: bool,
+    /// How many hands are on the left of it.
+    hands: usize,
 }
 
 /// `WashingLineHangingItem`: a column of pixels of a piece of clothing.
@@ -199,15 +200,15 @@ fn raise_post(
 fn hang_cable(commands: &mut Commands, sprites: &DoodadSprites, n: usize, line: &Zipline) {
     let cable = &line.def.cable;
     let lift = n as f32 * 1e-4;
-    for is_right in [false, true] {
+    for hands in 0..=MAX_LOCAL_PLAYERS {
         let sprite = Sprite {
             image: sprites.decor(cable.sheet),
             custom_size: Some(Vec2::new(0.0, cable.width)),
             ..default()
         };
-        let z = layer(CABLE_DEPTH) + lift + if is_right { 5e-5 } else { 0.0 };
-        let half = CableHalf { line: n, is_right };
-        commands.spawn((half, sprite, Transform::from_xyz(0.0, 0.0, z)));
+        let z = layer(CABLE_DEPTH) + lift + hands as f32 * 1.5e-5;
+        let piece = CablePiece { line: n, hands };
+        commands.spawn((piece, sprite, Transform::from_xyz(0.0, 0.0, z)));
     }
     let voice = Engine {
         clip: WORLD_ZIPLINE[0],
@@ -409,6 +410,15 @@ pub fn spray(ride: &Ride, feet: Vec2, facing: f32) -> VfxEvent {
     }
 }
 
+/// `ZipLine.GetYPos`.
+fn cable_y_at(bends: &[Vec2], x: f32) -> f32 {
+    let next = bends.iter().position(|bend| x < bend.x);
+    let next = next.unwrap_or(bends.len() - 1).max(1);
+    let (a, b) = (bends[next - 1], bends[next]);
+    let t = (x - a.x) / (b.x - a.x).max(f32::EPSILON);
+    a.y.lerp(b.y, t)
+}
+
 /// `ZipLine.DrawLine`, the sound of `ZipLine.Update`, and
 /// `WashingLineHangingItem.Update`.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -418,10 +428,10 @@ pub fn draw_ziplines(
     buffs: Option<Res<ActiveSpecialBuffs>>,
     coop_buffs: Option<Res<CoopBuffs>>,
     heroes: Query<(Option<&PlayerSlot>, &Player, &Transform)>,
-    mut halves: Query<(&CableHalf, &mut Sprite, &mut Transform), Without<Player>>,
+    mut pieces: Query<(&CablePiece, &mut Sprite, &mut Transform), Without<Player>>,
     mut clothes: Query<
         (&Cloth, &mut Sprite, &mut Transform),
-        (Without<Player>, Without<CableHalf>),
+        (Without<Player>, Without<CablePiece>),
     >,
     mut voices: Query<(&Voice, &mut Engine)>,
 ) {
@@ -445,19 +455,27 @@ pub fn draw_ziplines(
             }
         }
     }
-    let bends: Vec<[Vec2; 3]> = lines
+    let bends: Vec<Vec<Vec2>> = lines
         .0
         .iter()
         .enumerate()
         .map(|(n, line)| {
-            let held = hands.iter().copied().find(|(index, _, _)| *index == n);
-            line.bend_points(held.map(|(_, hand, _)| hand))
+            let [left, _, right] = line.bend_points(None);
+            let held = hands.iter().filter(|(index, ..)| *index == n);
+            let mut bends: Vec<Vec2> = held.map(|&(_, hand, _)| hand).collect();
+            // `SortByProgress`.
+            bends.sort_by(|a, b| a.x.total_cmp(&b.x));
+            bends.insert(0, left);
+            bends.resize(MAX_LOCAL_PLAYERS + 2, right);
+            bends
         })
         .collect();
 
-    for (half, mut sprite, mut tf) in &mut halves {
-        let first = usize::from(half.is_right);
-        let (a, b) = (bends[half.line][first], bends[half.line][first + 1]);
+    for (piece, mut sprite, mut tf) in &mut pieces {
+        let (a, b) = (
+            bends[piece.line][piece.hands],
+            bends[piece.line][piece.hands + 1],
+        );
         let along = b - a;
         let width = sprite.custom_size.map_or(0.0, |size| size.y);
         sprite.custom_size = Some(Vec2::new(along.length(), width));
@@ -465,7 +483,7 @@ pub fn draw_ziplines(
         tf.rotation = Quat::from_rotation_z(along.to_angle());
     }
     for (cloth, mut sprite, mut tf) in &mut clothes {
-        let bends = bends[cloth.line];
+        let bends = &bends[cloth.line];
         let (top, bottom) = (
             cable_y_at(bends, tf.translation.x) + 1.0,
             cable_y_at(bends, cloth.middle) - 13.0,

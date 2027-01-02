@@ -7,7 +7,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::super::specials::TeleportFx;
 use super::super::super::{TERRAIN_HALF, Z_BULLET};
-use super::super::{BroCtx, spawn_strike};
+use super::super::BroCtx;
 use super::{
     EXTRA_TELEPORT_IN, OPEN_SPOT_BACK_STEPS, OPEN_SPOT_GROUND_SNAP, OPEN_SPOT_UP_STEPS,
     SethBrondleState, TELEFRAG_COOLDOWN, TELEFRAG_DAMAGE, TELEFRAG_FALLBACK_ENEMY_RANGE,
@@ -193,8 +193,7 @@ fn execute_telefrag(ctx: &mut BroCtx, st: &mut SethBrondleState) {
     // 3) Telefrag target kill (`BrondleFly.cs:310-322`): 500 force both ways, bloody sheet.
     if let Some((_, e_feet)) = target_enemy {
         target_pos = e_feet;
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "telefrag",
             e_feet + Vec2::new(0.0, 10.0),
             TELEFRAG_STRIKE_HALF,

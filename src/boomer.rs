@@ -8,9 +8,10 @@ use bevy::prelude::*;
 
 use crate::acid::{Acid, is_in_play};
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::{PlayerSlot, slot_of};
 use crate::doodads::{
     DoodadSprites, EnemyClock, Mook, MookExtra, MookKind, ThrownMook, Z_ENEMY_BULLET, feet_of,
-    frame_rect, show_debris, spawn_mook_corpse, spawn_mook_with_vel, unit_in_reach,
+    frame_rect, nearest, show_debris, spawn_mook_corpse, spawn_mook_with_vel, unit_in_reach,
 };
 use crate::gore;
 use crate::hanging::{cell_of, chance, is_frozen};
@@ -368,7 +369,7 @@ pub fn vomit_at_hero(
     }
     let dt = clock.step(&time);
     let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     for (entity, alerted, mut mook, mut ex, tf, mut sprite) in &mut boomers {
         if !ex.kind.is_boomer() || !mook.alive {
             continue;
@@ -376,7 +377,9 @@ pub fn vomit_at_hero(
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         let upset = mook.stun > 0.0 || ex.panic > 0.0 || ex.burning > 0.0 || ex.dance > 0.0;
         let Some(mut alerted) = alerted else {
-            let prey = hero.filter(|&hero| !upset && sees(&grid, feet, mook.facing, hero));
+            let seen = heroes.iter().copied();
+            let seen = seen.filter(|&hero| !upset && sees(&grid, feet, mook.facing, hero));
+            let prey = nearest(seen, feet);
             // `SoulCatcherAI.GetInput`: a flash alerts it, too.
             if ex.kind == MookKind::SoulCatcher && (prey.is_some() || ex.blind > 0.0) {
                 mook.alive = false;
@@ -443,7 +446,7 @@ pub fn vomit_at_hero(
                 continue;
             }
             None => {
-                let sees = hero.is_some_and(|hero| sees(&grid, feet, alerted.side, hero));
+                let sees = (heroes.iter()).any(|&hero| sees(&grid, feet, alerted.side, hero));
                 let seed = time.elapsed_secs() + feet.x;
                 alerted.think(&grid, feet, sees, hard, seed);
             }
@@ -545,6 +548,7 @@ pub fn fly_vomit(
         (
             Entity,
             &Transform,
+            Option<&PlayerSlot>,
             Option<&PlayerIntro>,
             Option<&PlayerLife>,
             Has<Acid>,
@@ -556,10 +560,9 @@ pub fn fly_vomit(
         return;
     }
     let dt = clock.step(&time);
-    let buffs = clock.buffs.as_deref();
     let active_heroes: Vec<_> = heroes
         .iter()
-        .filter(|(_, _, intro, life, _)| is_in_play(&clock, *intro, *life))
+        .filter(|(_, _, slot, intro, life, _)| is_in_play(&clock, slot_of(*slot), *intro, *life))
         .collect();
     for (entity, mut vomit, mut tf, mut sprite) in &mut drops {
         vomit.age += dt;
@@ -574,9 +577,9 @@ pub fn fly_vomit(
             .copied()
             .find(|(_, tf, ..)| unit_in_reach(to, VOMIT_REACH, feet_of(tf, SPRITE_OFFSET_Y), size));
         let ground = sweep_hit_solid_cell(&grid, from, to, Vec2::splat(1.5));
-        if let Some((hero, _, _, life, covered)) = struck {
+        if let Some((hero, _, slot, _, life, covered)) = struck {
             let safe = life.is_some_and(|life| life.invuln > 0.0)
-                || buffs.is_some_and(|b| b.is_invulnerable());
+                || clock.buffs.is(slot_of(slot), |b| b.is_invulnerable());
             if !safe && !covered {
                 let acid = Acid::new(time.elapsed_secs() + to.x);
                 commands.entity(hero).insert(acid);

@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::player::bros::{BodyLook, BroCtx, GunLook, damage_ground_range, rambro, spawn_strike};
+use crate::player::bros::{BodyLook, BroCtx, GunLook, damage_ground_range, rambro};
 use crate::player::movement::{
     apply_ground_friction, body_frame_with_flags, wall_climb_frame, wall_drag_frame,
 };
@@ -287,8 +287,7 @@ fn trigger_self_destruct(ctx: &mut BroCtx) {
         SELF_DESTRUCT_RADIUS,
         SELF_DESTRUCT_DAMAGE,
     );
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "brodator_self_destruct",
         pos,
         Vec2::new(SELF_DESTRUCT_UNIT_X, SELF_DESTRUCT_UNIT_Y),

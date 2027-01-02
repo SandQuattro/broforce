@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use super::ai::{BehaviorDecision, StatusTick};
+use super::ai::{BehaviorDecision, Mark, StatusTick};
 use super::animate::AnimResult;
 use super::{Mook, MookExtra, MookGun, MookParachute};
 use crate::audio::{Sfx, emit_sfx};
@@ -11,7 +11,7 @@ use crate::doodads::blindness::Stray;
 use crate::doodads::enemy_bullets::{ENEMY_BULLET_LIFE, ENEMY_BULLET_SPEED, EnemyBullet};
 use crate::doodads::evil_grenades;
 use crate::doodads::mook_kinds::MookKind;
-use crate::doodads::{DoodadSprites, Z_ENEMY_BULLET};
+use crate::doodads::{DoodadSprites, Z_ENEMY_BULLET, nearest};
 use crate::player::{Player, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
 use crate::vehicles::is_near;
@@ -26,7 +26,7 @@ pub(super) fn update_weapons(
     elapsed: f32,
     dt: f32,
     is_hard: bool,
-    hero_feet: Option<Vec2>,
+    marks: &[Mark],
     entity: Entity,
     pos: Vec2,
     status: StatusTick,
@@ -141,8 +141,9 @@ pub(super) fn update_weapons(
                 },
             );
         } else if kind == MookKind::Grenadier {
-            let knows = (extra.as_deref()).is_some_and(|ex| ex.mind.knows_hero());
-            let hero = hero_feet.filter(|_| knows);
+            let seen = extra.as_deref().and_then(|ex| ex.mind.seen_hero());
+            let heroes = marks.iter().map(|mark| mark.feet);
+            let hero = seen.and_then(|at| nearest(heroes, at));
             let luck = crate::hanging::chance(elapsed + pos.x);
             evil_grenades::throw(commands, grid, pos, mook.facing, hero, luck);
             emit_sfx(sfx, Sfx::GrenadierThrow);

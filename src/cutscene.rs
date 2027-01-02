@@ -18,7 +18,7 @@ use platformer_core::curve::sample_curve;
 use crate::assets::{
     HudSprites, bro_intros, load_local_audio, local_assets_dir, read_rgba_file, rgba_to_image,
 };
-use crate::input::PlayerInput;
+use crate::coop::{Inputs, all_slots};
 use crate::parallax::ParallaxCamera;
 
 pub const CUTSCENE_TIME: f32 = 3.55;
@@ -105,10 +105,11 @@ pub fn eval_cam_shake(t: f32) -> (f32, f32, f32) {
 }
 
 /// `InputReader.SkipPressed`.
-pub fn skip_pressed(input: Option<&PlayerInput>, keys: Option<&ButtonInput<KeyCode>>) -> bool {
-    input.is_some_and(|i| {
-        i.fire_just_pressed || i.jump_button_just_pressed || i.special_just_pressed
-    }) || keys.is_some_and(|k| k.just_pressed(KeyCode::Enter) || k.just_pressed(KeyCode::Escape))
+pub fn skip_pressed(inputs: &Inputs, keys: Option<&ButtonInput<KeyCode>>) -> bool {
+    all_slots()
+        .map(|slot| inputs.of(slot))
+        .any(|i| i.fire_just_pressed || i.jump_button_just_pressed || i.special_just_pressed)
+        || keys.is_some_and(|k| k.just_pressed(KeyCode::Enter) || k.just_pressed(KeyCode::Escape))
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -301,7 +302,7 @@ pub fn update_cutscene(
     time: Res<Time>,
     mut commands: Commands,
     mut state: ResMut<CutsceneState>,
-    input: Option<Res<PlayerInput>>,
+    inputs: Inputs,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     net: Option<Res<crate::net::NetSession>>,
     asset_server: Option<Res<AssetServer>>,
@@ -334,8 +335,7 @@ pub fn update_cutscene(
 
     // Allow player skip after a short 0.45 s lock so accidental taps never eat it.
     // Online Clients stay strictly synchronized to Host's `CutsceneSync`.
-    let skipped =
-        !is_client && t >= CUTSCENE_SKIP_LOCK && skip_pressed(input.as_deref(), keys.as_deref());
+    let skipped = !is_client && t >= CUTSCENE_SKIP_LOCK && skip_pressed(&inputs, keys.as_deref());
 
     if (!is_client && t >= CUTSCENE_TIME) || skipped {
         state.active = false;
@@ -441,7 +441,28 @@ pub fn update_cutscene(
 
 #[cfg(test)]
 mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+    use platformer_core::input::CoopInputs;
+
     use super::*;
+    use crate::coop::InputsMut;
+    use crate::input::PlayerInput;
+
+    #[test]
+    fn every_player_can_skip_a_card() {
+        let is_skipped = |inputs: Inputs| skip_pressed(&inputs, None);
+        for slot in all_slots() {
+            let mut world = World::new();
+            world.init_resource::<PlayerInput>();
+            world.init_resource::<CoopInputs<PlayerInput>>();
+            assert!(!world.run_system_once(is_skipped).unwrap());
+            let press = move |mut inputs: InputsMut| {
+                inputs.of(slot).unwrap().fire_just_pressed = true;
+            };
+            world.run_system_once(press).unwrap();
+            assert!(world.run_system_once(is_skipped).unwrap(), "{slot:?}");
+        }
+    }
 
     #[test]
     fn cutscene_keyframe_curves_match_original_timing_and_skip() {

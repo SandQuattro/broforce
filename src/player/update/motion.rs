@@ -73,6 +73,7 @@ pub(super) fn resolve_move_and_facing(
     pos: Vec2,
     t: f32,
 ) -> MoveFacing {
+    let who = Walker::Hero(fb.slot());
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
     let mut frame_changed = false;
@@ -83,7 +84,7 @@ pub(super) fn resolve_move_and_facing(
     }
     if let Some(b) = fb.buffs.as_deref_mut() {
         if b.acrobatics.tick(t) {
-            emit_tread(&mut fb.treads, Walker::Hero, Move::Roll, pos);
+            emit_tread(&mut fb.treads, who, Move::Roll, pos);
         }
         // `RunFiring` and `AnimateMeleeCommon` cancel a roll.
         if input.fire_held || ms.melee_active {
@@ -187,6 +188,7 @@ pub(super) fn step_movement(
     mf: &MoveFacing,
     t: f32,
 ) -> MovementOutcome {
+    let who = Walker::Hero(fb.slot());
     let run_speed = mf.run_speed;
     let move_x = mf.move_x;
 
@@ -369,7 +371,7 @@ pub(super) fn step_movement(
             player.vel.y = stats.jump_force * 0.92;
             player.vel.x = ladder_input.move_x * run_speed;
             player.jump_hold = stats.jump_time * 0.6;
-            emit_tread(&mut fb.treads, Walker::Hero, Move::Jump, new_pos);
+            emit_tread(&mut fb.treads, who, Move::Jump, new_pos);
         } else {
             let (moved, hit_x, hit_y) =
                 move_and_collide(grid, new_pos, TERRAIN_HALF, player.vel * t);
@@ -390,7 +392,7 @@ pub(super) fn step_movement(
                 // Up/Jump, pop upward (`jumpTime = 0.07` -> `yI = jumpForce`,
                 // matching `TestVanDammeAnim.IsOverLadder` + `CalculateMovement`).
                 player.on_ladder = false;
-                emit_tread(&mut fb.treads, Walker::Hero, Move::LeaveLadder, new_pos);
+                emit_tread(&mut fb.treads, who, Move::LeaveLadder, new_pos);
                 if ladder_input.move_y > 0.0 || ladder_input.jump_held {
                     player.vel.y = player.vel.y.max(stats.jump_force);
                 } else {
@@ -560,7 +562,7 @@ pub(super) fn step_movement(
             player.jump_buffer = 0.0;
             player.jump_hold = stats.jump_time;
             jumped = true;
-            emit_tread(&mut fb.treads, Walker::Hero, Move::Jump, new_pos);
+            emit_tread(&mut fb.treads, who, Move::Jump, new_pos);
             if stats.wire.is_some() {
                 player.vel.y = stats.jump_force * 0.8;
                 player.jump_hold = 0.0;
@@ -582,7 +584,7 @@ pub(super) fn step_movement(
             player.frame = 0;
             player.last_knife_stab_y = new_pos.y + stats.knife_stab_height;
             wall_jumped = true;
-            emit_tread(&mut fb.treads, Walker::Hero, Move::WallJump, new_pos);
+            emit_tread(&mut fb.treads, who, Move::WallJump, new_pos);
         }
         if let Some(b) = fb.buffs.as_deref_mut() {
             b.acrobatics.wall_jumped = wall_jumped;
@@ -754,7 +756,7 @@ pub(super) fn step_movement(
                 .acrobatics
                 .step_flip(grid, player, new_pos, input, step_y, t);
             if b.acrobatics.flipping && !mf.flipping {
-                emit_tread(&mut fb.treads, Walker::Hero, Move::Flip, new_pos);
+                emit_tread(&mut fb.treads, who, Move::Flip, new_pos);
                 emit_sfx(&mut fb.sfx, Sfx::BroDash);
             }
         }
@@ -792,7 +794,7 @@ pub(super) fn step_movement(
             // Head bonk on ceiling stops upward velocity and jump-hold boost immediately.
             let flips = fb.buffs.as_deref().is_some_and(|b| b.acrobatics.flipping);
             if player.vel.y > 100.0 && !flips {
-                emit_tread(&mut fb.treads, Walker::Hero, Move::Bump, new_pos);
+                emit_tread(&mut fb.treads, who, Move::Bump, new_pos);
             }
             player.vel.y = 0.0;
             player.jump_hold = 0.0;
@@ -837,10 +839,7 @@ pub(super) fn step_movement(
                 );
             }
             if fall_speed > HARD_LANDING {
-                let landing = VfxEvent::HardLanding {
-                    feet: new_pos,
-                    who: Walker::Hero,
-                };
+                let landing = VfxEvent::HardLanding { feet: new_pos, who };
                 emit_vfx(&mut fb.vfx, landing);
             }
             if fall_speed > LOUD_LANDING {

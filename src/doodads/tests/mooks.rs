@@ -1056,6 +1056,7 @@ fn riot_shield_mook_blocks_frontal_bullets_and_disarms_on_melee() {
             def: crate::assets::bro_defs::BROS[0].projectile,
         },
         crate::player::StrikeBox {
+            hero: default(),
             tag: "melee",
             half: Vec2::splat(10.0),
             force: Vec2::new(120.0, 0.0),

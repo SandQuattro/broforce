@@ -5,8 +5,10 @@ use bevy::prelude::*;
 use super::{BossIo, GRAVITY, InteractiveSprites, ground_top_at};
 use crate::audio::{Sfx, emit_sfx};
 use crate::boss_strikes::Bulk;
-use crate::doodads::{DoodadSprites, EnemyBullet, EnemyClock, Mook, Z_ENEMY, Z_ENEMY_BULLET};
-use crate::input::PlayerInput;
+use crate::coop::{Inputs, MAX_LOCAL_PLAYERS, PlayerSlot, all_slots, slot_of};
+use crate::doodads::{
+    DoodadSprites, EnemyBullet, EnemyClock, Mook, Z_ENEMY, Z_ENEMY_BULLET, feet_of, nearest,
+};
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
     UnitBlast, end_shot,
@@ -16,11 +18,20 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 pub(super) const Z_MECH: f32 = Z_ENEMY + 1.2;
 
-/// Tracks whether the player is currently inside a hijacked `MookMech`.
+/// The hijacked `MookMech` of each player.
 #[derive(Resource, Default, Debug, Clone)]
-pub struct PilotedMech {
-    pub entity: Option<Entity>,
-    pub cooldown: f32,
+pub struct PilotedMech([Pilot; MAX_LOCAL_PLAYERS]);
+
+#[derive(Default, Debug, Clone)]
+struct Pilot {
+    mech: Option<Entity>,
+    cooldown: f32,
+}
+
+impl PilotedMech {
+    pub fn of(&self, slot: PlayerSlot) -> Option<Entity> {
+        self.0[slot.index()].mech
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,13 +137,14 @@ pub fn update_pilotable_mechs(
     mut commands: Commands,
     time: Res<Time>,
     clock: EnemyClock,
-    input: Option<Res<PlayerInput>>,
+    inputs: Inputs,
     doodad_sprites: Option<Res<DoodadSprites>>,
     mut piloted: ResMut<PilotedMech>,
     mut io: BossIo,
     mut boom_cursor: Local<bevy::ecs::message::MessageCursor<Explosion>>,
     mut player_q: Query<
         (
+            Option<&PlayerSlot>,
             &mut Player,
             &mut Transform,
             &mut Visibility,
@@ -152,8 +164,8 @@ pub fn update_pilotable_mechs(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    if piloted.cooldown > 0.0 {
-        piloted.cooldown = (piloted.cooldown - dt).max(0.0);
+    for pilot in &mut piloted.0 {
+        pilot.cooldown = (pilot.cooldown - dt).max(0.0);
     }
     let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
 
@@ -202,23 +214,29 @@ pub fn update_pilotable_mechs(
         }
     }
 
-    let inp = input.as_deref().cloned().unwrap_or_default();
-    let Some((mut player, mut ptf, mut pvis, pintro, plife)) = player_q.iter_mut().next() else {
-        return;
-    };
-    let hero_alive =
-        !pintro.is_some_and(|i| i.pending) && !plife.as_deref().is_some_and(|l| l.dead);
-    let hero_feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-
-    // Hijack an `Empty` mech when pressing Melee nearby!
-    if hero_alive && piloted.entity.is_none() && piloted.cooldown <= 0.0 && inp.melee_just_pressed {
+    let mut heroes = Vec::new();
+    for (slot, _, ptf, mut pvis, pintro, plife) in &mut player_q {
+        if pintro.is_some_and(|i| i.pending) || plife.is_some_and(|l| l.dead) {
+            continue;
+        }
+        let slot = slot_of(slot);
+        let hero_feet = feet_of(&ptf, SPRITE_OFFSET_Y);
+        heroes.push((slot, hero_feet));
+        // Hijack an `Empty` mech when pressing Melee nearby!
+        let pilot = &mut piloted.0[slot.index()];
+        let presses = pilot.cooldown <= 0.0 && inputs.of(slot).melee_just_pressed;
+        if pilot.mech.is_some() || !presses {
+            continue;
+        }
         for (me, mut mech, mtf, _) in &mut mechs {
             if mech.state == MechState::Empty {
                 let mfeet = mtf.translation.truncate() - Vec2::new(0.0, 24.0);
                 if mfeet.distance(hero_feet) <= 34.0 {
                     mech.state = MechState::PlayerPiloted;
-                    piloted.entity = Some(me);
-                    piloted.cooldown = 0.25;
+                    *pilot = Pilot {
+                        mech: Some(me),
+                        cooldown: 0.25,
+                    };
                     *pvis = Visibility::Hidden;
                     emit_sfx(&mut io.sfx, Sfx::Checkpoint);
                     break;
@@ -232,8 +250,9 @@ pub fn update_pilotable_mechs(
         let mut feet = mtf.translation.truncate() - Vec2::new(0.0, 24.0);
         match mech.state {
             MechState::EnemyPiloted => {
-                let d = hero_feet - feet;
-                let alert = hero_alive && d.x.abs() <= 210.0 && d.y.abs() <= 110.0;
+                let hero = nearest(heroes.iter().map(|(_, feet)| *feet), feet);
+                let d = hero.map_or(Vec2::INFINITY, |hero| hero - feet);
+                let alert = d.x.abs() <= 210.0 && d.y.abs() <= 110.0;
                 let mut move_dir = 0.0;
                 if alert {
                     if d.x.abs() > 4.0 {
@@ -283,11 +302,18 @@ pub fn update_pilotable_mechs(
                 msp.color = Color::srgb(1.0, g, 0.65);
             }
             MechState::PlayerPiloted => {
-                if !hero_alive {
+                let slot = all_slots().find(|slot| piloted.of(*slot) == Some(me));
+                let slot = slot.unwrap_or_default();
+                let pilot = &mut piloted.0[slot.index()];
+                let hero = (player_q.iter_mut())
+                    .find(|(of, ..)| slot_of(*of) == slot)
+                    .filter(|_| heroes.iter().any(|(living, _)| *living == slot));
+                let Some((_, mut player, mut ptf, mut pvis, ..)) = hero else {
                     mech.state = MechState::Empty;
-                    piloted.entity = None;
+                    pilot.mech = None;
                     continue;
-                }
+                };
+                let inp = inputs.of(slot);
                 if inp.move_x.abs() > 0.1 {
                     mech.facing = inp.move_x.signum();
                 }
@@ -370,7 +396,7 @@ pub fn update_pilotable_mechs(
                     }
                 }
                 // Eject (`Melee`) or Kamikaze Self-Destruct (`Special`)!
-                if piloted.cooldown <= 0.0 && (inp.melee_just_pressed || inp.special_just_pressed) {
+                if pilot.cooldown <= 0.0 && (inp.melee_just_pressed || inp.special_just_pressed) {
                     let kamikaze = inp.special_just_pressed;
                     mech.state = if kamikaze {
                         mech.self_destruct_timer = 1.15;
@@ -378,8 +404,10 @@ pub fn update_pilotable_mechs(
                     } else {
                         MechState::Empty
                     };
-                    piloted.entity = None;
-                    piloted.cooldown = 0.30;
+                    *pilot = Pilot {
+                        mech: None,
+                        cooldown: 0.30,
+                    };
                     *pvis = Visibility::Inherited;
                     ptf.translation.x = feet.x;
                     ptf.translation.y = feet.y + 32.0 + SPRITE_OFFSET_Y;
@@ -482,6 +510,7 @@ pub fn update_pilotable_mechs(
 mod tests {
     use super::super::tests::{flat_grid, test_player};
     use super::*;
+    use crate::input::PlayerInput;
     use std::time::Duration;
 
     #[test]
@@ -531,7 +560,10 @@ mod tests {
             .resource_mut::<PlayerInput>()
             .melee_just_pressed = true;
         app.update();
-        assert_eq!(app.world().resource::<PilotedMech>().entity, Some(mech));
+        assert_eq!(
+            app.world().resource::<PilotedMech>().of(PlayerSlot::P1),
+            Some(mech)
+        );
         assert_eq!(
             app.world().entity(mech).get::<MookMech>().unwrap().state,
             MechState::PlayerPiloted
@@ -568,7 +600,10 @@ mod tests {
             inp.special_just_pressed = true;
         }
         app.update();
-        assert_eq!(app.world().resource::<PilotedMech>().entity, None);
+        assert_eq!(
+            app.world().resource::<PilotedMech>().of(PlayerSlot::P1),
+            None
+        );
         assert_eq!(
             *app.world().entity(player).get::<Visibility>().unwrap(),
             Visibility::Inherited

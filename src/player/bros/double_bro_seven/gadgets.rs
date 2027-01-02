@@ -121,6 +121,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                                 def: sdef,
                                 stuck: false,
                             },
+                            ctx.fb.slot(),
                             MartiniShard,
                             Sprite {
                                 image,
@@ -150,7 +151,13 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                         ctx.player.grounded = false;
                         let wall_pos =
                             ctx.pos + Vec2::new(JETPACK_WALL_OFFSET.x * dir, JETPACK_WALL_OFFSET.y);
-                        spawn_flame_wall(ctx.commands, &LIFTOFF_WALL_SMALL, wall_pos, WallDir::Any);
+                        spawn_flame_wall(
+                            ctx.commands,
+                            &LIFTOFF_WALL_SMALL,
+                            ctx.fb.slot(),
+                            wall_pos,
+                            WallDir::Any,
+                        );
                         ctx.player.special_ammo = ctx.player.special_ammo.saturating_sub(1);
                         emit_sfx(&mut ctx.fb.sfx, Sfx::Explosion);
                         emit_sfx(&mut ctx.fb.sfx, Sfx::Jetpack);
@@ -264,6 +271,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                                 def: tg_def,
                                 stuck: false,
                             },
+                            ctx.fb.slot(),
                             Sprite {
                                 image,
                                 rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),

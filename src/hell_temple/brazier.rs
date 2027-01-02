@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::chains::{Bouncy, Chain, ChainLink};
+use crate::coop::{Inputs, MAX_LOCAL_PLAYERS, PlayerSlot, slot_of};
 use crate::doodads::{
     Blaze, DoodadSprites, EnemyBullet, EnemyClock, Mook, MookExtra, MookKind, crush, feet_of,
     unit_in_reach,
@@ -12,7 +13,6 @@ use crate::doodads::{
 use crate::flame_worm::{CRUSH_DAMAGE, strike_hero};
 use crate::hanging::{cell_of, is_frozen};
 use crate::hell_air::Emitter;
-use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::player::{Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::{TerrainGrid, collides_solid_centered};
@@ -76,12 +76,13 @@ pub fn update_braziers(
     time: Res<Time>,
     clock: EnemyClock,
     sprites: Option<Res<DoodadSprites>>,
-    input: Option<Res<PlayerInput>>,
-    mut last_hero: Local<(bool, f32)>,
+    inputs: Inputs,
+    mut last: Local<[(bool, f32); MAX_LOCAL_PLAYERS]>,
     mut grid: ResMut<TerrainGrid>,
     mut hits: TempleHits,
     mut fb: TempleFeedback,
-    hero: Query<(
+    heroes: Query<(
+        Option<&PlayerSlot>,
         &Player,
         &Transform,
         Option<&PlayerIntro>,
@@ -134,17 +135,13 @@ pub fn update_braziers(
     let present = |intro: Option<&PlayerIntro>, life: Option<&PlayerLife>| {
         !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
     };
-    for (idx, (player, tf, intro, life)) in hero.iter().enumerate() {
-        let landed = if idx == 0 {
-            let (stood, speed) =
-                std::mem::replace(&mut *last_hero, (player.grounded, player.vel.y));
-            player.grounded && !stood && speed < -50.0
-        } else {
-            player.grounded && player.vel.y < -50.0
-        };
-        let holds_up = input
-            .as_deref()
-            .is_some_and(|i| i.jump_held || i.move_y > 0.0);
+    for (slot, player, tf, intro, life) in &heroes {
+        let slot = slot_of(slot);
+        let now = (player.grounded, player.vel.y);
+        let (stood, speed) = std::mem::replace(&mut last[slot.index()], now);
+        let landed = player.grounded && !stood && speed < -50.0;
+        let input = inputs.of(slot);
+        let holds_up = input.jump_held || input.move_y > 0.0;
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         if present(intro, life) {
             let mut link_sprites = links.p0();
@@ -229,9 +226,10 @@ pub fn update_braziers(
         .as_ref()
         .map(|s| s.chain.clone())
         .unwrap_or_default();
-    let hero_feet = hero.iter().find_map(|(_, tf, intro, life)| {
-        present(intro, life).then(|| feet_of(tf, SPRITE_OFFSET_Y))
-    });
+    let hero_feet: Vec<Vec2> = (heroes.iter())
+        .filter(|(.., intro, life)| present(*intro, *life))
+        .map(|(_, _, tf, ..)| feet_of(tf, SPRITE_OFFSET_Y))
+        .collect();
 
     let mut link_tfs = links.p1();
     for (entity, mut b, mut tf, mut vis) in &mut braziers {
@@ -269,15 +267,11 @@ pub fn update_braziers(
                 } else {
                     // Crush units directly underneath while falling.
                     let below = b.pos - Vec2::new(0.0, 10.0);
-                    if let Some(feet) = hero_feet
-                        && unit_in_reach(
-                            below,
-                            Vec2::splat(6.0),
-                            feet,
-                            MookKind::Regular.unit_size(),
-                        )
-                    {
-                        strike_hero(&mut fb.enemy_booms.p1(), feet, CRUSH_DAMAGE);
+                    for &feet in &hero_feet {
+                        let size = MookKind::Regular.unit_size();
+                        if unit_in_reach(below, Vec2::splat(6.0), feet, size) {
+                            strike_hero(&mut fb.enemy_booms.p1(), feet, CRUSH_DAMAGE);
+                        }
                     }
                     for (me, mut mook, extra, mtf) in &mut mooks {
                         if !mook.alive {
@@ -327,10 +321,10 @@ pub fn update_braziers(
                     }
                 }
             }
-            if let Some(feet) = hero_feet
-                && feet.distance(center) <= BRAZIER_BURN_RADIUS
-            {
-                strike_hero(&mut fb.enemy_booms.p1(), feet, BRAZIER_FIRE_DAMAGE);
+            for &feet in &hero_feet {
+                if feet.distance(center) <= BRAZIER_BURN_RADIUS {
+                    strike_hero(&mut fb.enemy_booms.p1(), feet, BRAZIER_FIRE_DAMAGE);
+                }
             }
             crate::block_fires::light_blocks(&mut grid, center, BRAZIER_BURN_RADIUS);
             emit_vfx(
@@ -363,12 +357,13 @@ pub fn update_chandelier_chains(
     time: Res<Time>,
     clock: EnemyClock,
     sprites: Option<Res<DoodadSprites>>,
-    input: Option<Res<PlayerInput>>,
-    mut last_hero: Local<(bool, f32)>,
+    inputs: Inputs,
+    mut last: Local<[(bool, f32); MAX_LOCAL_PLAYERS]>,
     mut grid: ResMut<TerrainGrid>,
     mut hits: TempleHits,
     mut fb: TempleFeedback,
-    hero: Query<(
+    heroes: Query<(
+        Option<&PlayerSlot>,
         &Player,
         &Transform,
         Option<&PlayerIntro>,
@@ -392,17 +387,13 @@ pub fn update_chandelier_chains(
     let present = |intro: Option<&PlayerIntro>, life: Option<&PlayerLife>| {
         !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
     };
-    for (idx, (player, tf, intro, life)) in hero.iter().enumerate() {
-        let landed = if idx == 0 {
-            let (stood, speed) =
-                std::mem::replace(&mut *last_hero, (player.grounded, player.vel.y));
-            player.grounded && !stood && speed < -50.0
-        } else {
-            player.grounded && player.vel.y < -50.0
-        };
-        let holds_up = input
-            .as_deref()
-            .is_some_and(|i| i.jump_held || i.move_y > 0.0);
+    for (slot, player, tf, intro, life) in &heroes {
+        let slot = slot_of(slot);
+        let now = (player.grounded, player.vel.y);
+        let (stood, speed) = std::mem::replace(&mut last[slot.index()], now);
+        let landed = player.grounded && !stood && speed < -50.0;
+        let input = inputs.of(slot);
+        let holds_up = input.jump_held || input.move_y > 0.0;
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         if present(intro, life) {
             let mut link_sprites = links.p0();

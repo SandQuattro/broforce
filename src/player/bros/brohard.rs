@@ -221,6 +221,7 @@ pub(crate) fn spawn_flashbang_grenade(
             def: sdef,
             stuck: false,
         },
+        fb.slot(),
         FlashBangGrenade::default(),
         Sprite {
             image: simage,

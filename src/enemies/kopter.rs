@@ -6,6 +6,7 @@ use bevy::text::FontSize;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::boss_strikes::Bulk;
+use crate::coop::{PlayerSlot, slot_of};
 use crate::doodads::{DoodadSprites, EnemyBullet, Z_ENEMY_BULLET};
 use crate::parallax::ParallaxCamera;
 use crate::player::{
@@ -112,7 +113,12 @@ pub fn update_vehicles_and_bosses(
     mut boom_cursor: Local<bevy::ecs::message::MessageCursor<Explosion>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     mut player_q: Query<
-        (&Transform, Option<&PlayerIntro>, Option<&mut PlayerLife>),
+        (
+            Option<&PlayerSlot>,
+            &Transform,
+            Option<&PlayerIntro>,
+            Option<&mut PlayerLife>,
+        ),
         (
             With<Player>,
             Without<MookTruck>,
@@ -214,18 +220,12 @@ pub fn update_vehicles_and_bosses(
     }
     let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
     let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
-    let piloted_tank = clock
-        .buffs
-        .as_deref()
-        .and_then(|b| b.tank_bro.piloting)
-        .is_some();
-    let hero_invuln = clock.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
     let hero_positions: Vec<Vec2> = player_q
         .iter()
-        .filter(|(_, intro, life)| {
+        .filter(|(_, _, intro, life)| {
             !intro.is_some_and(|i| i.pending) && !life.as_deref().is_some_and(|l| l.dead)
         })
-        .map(|(tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
+        .map(|(_, tf, ..)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
         .collect();
     let nearest_hero = |pos: Vec2| -> Option<Vec2> {
         hero_positions
@@ -438,11 +438,9 @@ pub fn update_vehicles_and_bosses(
         }
 
         // `RotorHitUnits`: overhead spinning blades kill any touched hero on contact.
-        if !piloted_tank && !hero_invuln {
-            for &hf in &hero_positions {
-                if (hf.x - pos.x).abs() <= 20.0 && (hf.y + 10.0 - (pos.y + 32.0)).abs() <= 10.0 {
-                    rotor_kill_positions.push(pos);
-                }
+        for &hf in &hero_positions {
+            if (hf.x - pos.x).abs() <= 20.0 && (hf.y + 10.0 - (pos.y + 32.0)).abs() <= 10.0 {
+                rotor_kill_positions.push(pos);
             }
         }
 
@@ -609,8 +607,9 @@ pub fn update_vehicles_and_bosses(
     }
 
     for rotor_pos in rotor_kill_positions {
-        for (tf, intro, life) in &mut player_q {
-            if intro.is_some_and(|i| i.pending) {
+        for (slot, tf, intro, life) in &mut player_q {
+            let is_safe = clock.buffs.is(slot_of(slot), |b| b.is_out_of_reach());
+            if is_safe || intro.is_some_and(|i| i.pending) {
                 continue;
             }
             let hf = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);

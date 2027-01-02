@@ -242,7 +242,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         // Nothing is spent while the last zone is alive.
         if player.special_ammo > 0 && b.return_zones.iter().all(|zone| zone.life <= 0.0) {
             player.special_ammo -= 1;
-            let zone = ReturnZone::new(ctx.pos, player.facing);
+            let zone = ReturnZone::new(b.slot, ctx.pos, player.facing);
             b.return_zones.push(zone);
             if let Some(life) = ctx.life.as_deref_mut() {
                 life.invuln = life.invuln.max(0.2);

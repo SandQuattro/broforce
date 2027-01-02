@@ -7,6 +7,7 @@ use super::{Mook, MookExtra, trigger_suicide_detonation, wall_ahead};
 use crate::alien_war::{DOG_JAWS, Fighter, XENOMORPH_JAWS};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
+use crate::coop::PlayerSlot;
 use crate::dogs::HOP;
 use crate::doodads::DoodadSprites;
 use crate::doodads::brutes::brute_strikes;
@@ -14,11 +15,13 @@ use crate::doodads::corpses::spawn_mook_corpse;
 use crate::doodads::fire::Blaze;
 use crate::doodads::mook_kinds::MookKind;
 use crate::doodads::mook_mind::{Foe, Nature, Senses, Word};
+use crate::doodads::nearest;
 use crate::doors::{HALF_WIDTH, door_on_way};
 use crate::gore;
 use crate::hearing::{Whisper, ask, emit_whisper};
 use crate::idle::Idle;
 use crate::melter;
+use crate::player::ActiveSpecialBuffs;
 use crate::scenes::{Acting, Deed, Stance};
 use crate::scout::{Led, Scout};
 use crate::terrain::{TerrainGrid, sweep_solid_centered};
@@ -33,6 +36,20 @@ const FIRE_SPREAD_RATE: f32 = 0.067;
 /// `Map.IsEnemyUnitNearby` of those who run at the hero.
 const TOUCHES: Vec2 = Vec2::splat(24.0);
 
+/// A hero whom the enemies can see.
+#[derive(Clone, Copy)]
+pub(super) struct Mark<'a> {
+    pub slot: PlayerSlot,
+    pub feet: Vec2,
+    pub buffs: Option<&'a ActiveSpecialBuffs>,
+}
+
+impl Mark<'_> {
+    fn is(&self, what: impl FnOnce(&ActiveSpecialBuffs) -> bool) -> bool {
+        self.buffs.is_some_and(what)
+    }
+}
+
 /// Frame-wide context shared across every enemy during `update_mooks`.
 pub(super) struct WorldContext<'a> {
     pub grid: &'a TerrainGrid,
@@ -44,12 +61,8 @@ pub(super) struct WorldContext<'a> {
     pub heroes: &'a [Vec2],
     pub villagers: &'a [(Foe, Vec2)],
     pub turkeys: &'a [Vec2],
-    pub hero_feet: Option<Vec2>,
-    pub rider_feet: Option<Vec2>,
-    pub piloted_tank: bool,
-    pub hero_invuln: bool,
-    pub hero_metal: bool,
-    pub hero_deflecting: bool,
+    pub marks: &'a [Mark<'a>],
+    pub riders: &'a [(Entity, Vec2)],
 }
 
 /// Active status flags after ticking burning, panic, dance, and stun.
@@ -80,8 +93,8 @@ pub(super) struct BehaviorDecision {
     pub hunting: bool,
     pub thinks: bool,
     pub is_pig: bool,
-    pub hero_melee_hit: bool,
-    pub rider_melee_hit: Option<Vec2>,
+    pub hero_melee_hit: Option<PlayerSlot>,
+    pub rider_melee_hit: Option<(Entity, Vec2)>,
 }
 
 /// Ticks burning, panic, dance, and stun timers. Returns `None` if the mook died
@@ -455,16 +468,25 @@ pub(super) fn decide_behavior(
     // `IsIncapacitated`: one who is stunned presses nothing.
     let mut detonate_suicide = is_fuse_out && !stunned;
     let mut is_ball = false;
-    let mut touches_hero = false;
-    let mut touches_rider = false;
+    let mut touches_hero = None;
+    let mut touches_rider = None;
     let mut at_rest = false;
     let hunting = extra.as_deref().is_some_and(|e| e.brute.on);
 
     // `Map.HitLivingUnits`: a blow hits one unit, so it hurts the mook on the
     // hero's back only where it does not reach the hero.
     let meets = |reaches: &dyn Fn(Vec2) -> bool| {
-        let hero = world.hero_feet.is_some_and(reaches);
-        (hero, !hero && world.rider_feet.is_some_and(reaches))
+        let hero = (world.marks.iter().copied())
+            .filter(|mark| reaches(mark.feet))
+            .min_by(|a, b| {
+                let [a, b] = [a, b].map(|mark| mark.feet.distance_squared(pos));
+                a.total_cmp(&b)
+            });
+        let rider = world.riders.iter().find(|(_, feet)| reaches(*feet));
+        (
+            hero,
+            rider.map(|(rider, _)| *rider).filter(|_| hero.is_none()),
+        )
     };
 
     if stunned || dancing {
@@ -529,13 +551,14 @@ pub(super) fn decide_behavior(
         }
     } else if kind == MookKind::AlienMelter
         && let Some(ex) = extra.as_deref_mut()
-        && (ex.suicide_armed || mook.grounded && (alert || ex.roused && world.hero_feet.is_some()))
+        && (ex.suicide_armed || mook.grounded && (alert || ex.roused && !world.marks.is_empty()))
     {
         // `AlienMelterAI.GetInput`.
         is_ball = true;
         if !ex.suicide_armed {
             ex.suicide_armed = true;
-            if let Some(hero) = world.hero_feet.filter(|_| ex.roused && !alert) {
+            let heroes = world.marks.iter().map(|mark| mark.feet);
+            if let Some(hero) = nearest(heroes, pos).filter(|_| ex.roused && !alert) {
                 mook.facing = (hero.x - pos.x).signum();
             }
             ex.suicide_timer = melter::FUSE_TIME;
@@ -666,31 +689,31 @@ pub(super) fn decide_behavior(
     if is_blind && kind != MookKind::AlienBrute {
         // Only the others feel the bites of a blind one (`firingPlayerNum`,
         // [`crate::alien_war::wage_war`]).
-        (touches_hero, touches_rider) = (false, false);
+        (touches_hero, touches_rider) = (None, None);
     }
-    let mut hero_melee_hit = false;
-    if touches_hero && !world.piloted_tank {
-        if world.hero_metal && kind.is_dog() {
+    let mut hero_melee_hit = None;
+    if let Some(hero) = touches_hero.filter(|hero| !hero.is(|b| b.tank_bro.piloting.is_some())) {
+        if hero.is(|b| b.metal_timer > 0.0) && kind.is_dog() {
             // `Brominator.Damage`: the bite scares the dog itself.
             if let Some(ex) = extra.as_deref_mut() {
                 ex.panic = 2.0;
                 ex.panic_dir = -mook.facing;
             }
             emit_sfx(sfx, kind.voice(Sfx::MookPanic));
-        } else if world.hero_deflecting {
+        } else if hero.is(|b| b.deflect_timer > 0.0) {
             mook.stun = mook.stun.max(0.6);
             mook.vel = Vec2::new(-mook.facing * 110.0, 120.0);
             mook.grounded = false;
             emit_sfx(sfx, Sfx::Melee);
-        } else if !world.hero_invuln {
-            hero_melee_hit = true;
+        } else if !hero.is(|b| b.is_invulnerable()) {
+            hero_melee_hit = Some(hero.slot);
             emit_sfx(sfx, kind.voice(Sfx::Melee));
         }
     }
 
     let mut rider_melee_hit = None;
-    if touches_rider {
-        rider_melee_hit = Some(mook.vel);
+    if let Some(rider) = touches_rider {
+        rider_melee_hit = Some((rider, mook.vel));
         emit_sfx(sfx, kind.voice(Sfx::Melee));
     }
 

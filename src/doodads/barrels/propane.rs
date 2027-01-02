@@ -116,7 +116,7 @@ pub fn update_propane_rockets(
                 &mut enemy_booms,
                 sprites.as_deref(),
                 &mut mooks,
-                hero.feet(),
+                &hero.all_feet(),
                 (CRUSH_DAMAGE, Vec2::ZERO),
                 |kind, feet| {
                     let size = (kind.unit_size(), kind.head_height());

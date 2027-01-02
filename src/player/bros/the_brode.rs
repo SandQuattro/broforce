@@ -57,7 +57,7 @@ use super::broc_snipes::{
     AttackDir, BROC_COMBO, BrocCombo, ComboParams, GUN_X_OFFSET, combo_cell, combo_movement,
     consume_combo_hits, run_combo,
 };
-use super::{BodyLook, BroCtx, GunLook, Motion, spawn_strike};
+use super::{BodyLook, BroCtx, GunLook, Motion};
 
 /// Five-Point Palm Exploding Heart Technique execution phase (`TheBrode.cs:20-97`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -359,8 +359,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
     if spawn_palm_strike {
         spawn_palm_fader(ctx, 3);
         let dir = ctx.player.facing;
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "brode_palm",
             ctx.pos + Vec2::new(PALM_OFFSET.x * dir, PALM_OFFSET.y),
             PALM_HALF,

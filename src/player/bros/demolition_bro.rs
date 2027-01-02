@@ -41,6 +41,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::PlayerSlot;
 use crate::parallax::VIEW_HALF_WIDTH;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -208,6 +209,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
                 hit_cooldown: 1.0,
             },
             DemolitionBomb,
+            ctx.fb.slot(),
             Sprite {
                 image: ctx
                     .sprites
@@ -304,6 +306,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn step_bomb(
     commands: &mut Commands,
+    owner: PlayerSlot,
     bullet: &mut Bullet,
     transform: &mut Transform,
     grid: &TerrainGrid,
@@ -323,7 +326,7 @@ pub(crate) fn step_bomb(
     let prev = transform.translation.truncate();
 
     if detonate_now {
-        detonate_bomb(commands, prev, def, booms, sfx);
+        detonate_bomb(commands, owner, prev, def, booms, sfx);
         return ShotOutcome::Despawn;
     }
 
@@ -377,7 +380,7 @@ pub(crate) fn step_bomb(
         || next.y > world_size.y + 64.0;
     if bullet.life <= 0.0 || out {
         if bullet.life <= 0.0 && !out {
-            detonate_bomb(commands, next, def, booms, sfx);
+            detonate_bomb(commands, owner, next, def, booms, sfx);
         }
         return ShotOutcome::Despawn;
     }
@@ -405,6 +408,7 @@ fn emit_bounce_fx(
 
 fn detonate_bomb(
     commands: &mut Commands,
+    owner: PlayerSlot,
     pos: Vec2,
     def: crate::assets::bro_defs::ProjectileDef,
     booms: &mut MessageWriter<Explosion>,
@@ -423,6 +427,7 @@ fn detonate_bomb(
     spawn_flame_wall(
         commands,
         &BOMBERMAN_CROSS,
+        owner,
         pos + Vec2::new(0.0, 1.0),
         WallDir::Any,
     );

@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use super::{BossIo, InteractiveSprites};
 use crate::audio::{Sfx, emit_sfx};
 use crate::boss_strikes::Bulk;
-use crate::doodads::{DoodadSprites, EnemyBullet, EnemyClock, HeroPlace, Z_ENEMY_BULLET};
+use crate::doodads::{DoodadSprites, EnemyBullet, EnemyClock, HeroPlace, Z_ENEMY_BULLET, nearest};
 use crate::pathing::Cell;
 use crate::player::{Bullet, Explosion, Player, StrikeBox, end_shot};
 use crate::saw_blade::spawn_dropped_blade;
@@ -148,12 +148,13 @@ pub fn update_walls_of_guns(
         }
     }
 
-    let hero_feet = hero.feet();
+    let heroes = hero.all_feet();
     for (mut tur, mut ttf, _) in &mut turrets {
         if tur.destroyed {
             continue;
         }
         let pos = ttf.translation.truncate();
+        let hero_feet = nearest(heroes.iter().copied(), pos);
         if let Some(hf) = hero_feet {
             let d = hf - pos;
             if !tur.opened && !tur.opening && d.x.abs() <= 190.0 && d.y.abs() <= 130.0 {

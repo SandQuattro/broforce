@@ -151,13 +151,10 @@ fn spawn_broken_battery_blocks(
 fn can_see_hero(
     origin: Vec2,
     facing: f32,
-    hero_feet: Option<Vec2>,
+    heroes: &[Vec2],
     cam_pos: Option<Vec2>,
     cam_half: Vec2,
 ) -> bool {
-    let Some(hero) = hero_feet else {
-        return false;
-    };
     if let Some(cam) = cam_pos {
         let away = (origin - cam).abs();
         let limit = cam_half + Vec2::splat(BATTERY_SIGHT_SCREEN_OFF);
@@ -166,9 +163,11 @@ fn can_see_hero(
         }
     }
     let sight_origin = origin + Vec2::new(facing * 24.0, 0.0);
-    let dx = (hero.x - sight_origin.x) * facing;
-    let dy = (hero.y + 8.0 - sight_origin.y).abs();
-    (-16.0..=BATTERY_SIGHT_X).contains(&dx) && dy <= BATTERY_SIGHT_Y
+    heroes.iter().any(|hero| {
+        let dx = (hero.x - sight_origin.x) * facing;
+        let dy = (hero.y + 8.0 - sight_origin.y).abs();
+        (-16.0..=BATTERY_SIGHT_X).contains(&dx) && dy <= BATTERY_SIGHT_Y
+    })
 }
 
 /// Updates `RailBoss` (`BossBlocksMover`, piece deaths & `connectedPieces` chains,
@@ -241,11 +240,10 @@ pub fn update_rail_boss(
     let cam_pos = cam_tf.map(|t| t.translation.truncate());
     let cam_half = cam_tf.map_or(Vec2::new(220.0, 128.0), view_half);
 
-    let hero_feet = player_q.iter().find_map(|(tf, intro, life)| {
-        let waiting = intro.is_some_and(|i| i.pending);
-        (!waiting && !life.dead)
-            .then(|| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
-    });
+    let heroes: Vec<Vec2> = (player_q.iter())
+        .filter(|(_, intro, life)| !intro.is_some_and(|i| i.pending) && !life.dead)
+        .map(|(tf, ..)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
+        .collect();
 
     for (root_entity, mut boss, mut root_tf) in &mut bosses {
         let mut cells_dirty = std::mem::take(&mut boss.cells_dirty);
@@ -257,9 +255,10 @@ pub fn update_rail_boss(
             if boss.think_counter > MOVER_THINK_RATE {
                 boss.think_counter -= MOVER_THINK_RATE;
                 if !boss.moving
-                    && let Some(hf) = hero_feet
-                    && (hf.x - boss.pos.x).abs() < MOVER_X_SENSITIVITY
-                    && hf.y > boss.pos.y - boss.stay_out_y
+                    && heroes.iter().any(|hero| {
+                        (hero.x - boss.pos.x).abs() < MOVER_X_SENSITIVITY
+                            && hero.y > boss.pos.y - boss.stay_out_y
+                    })
                     && (boss.pos.y - boss.start_pos.y) < MOVER_MAX_DISTANCE
                 {
                     boss.target_y += MOVER_STEP_Y;
@@ -578,7 +577,7 @@ pub fn update_rail_boss(
                 b.think_counter -= dt;
                 if b.think_counter <= 0.0 {
                     b.think_counter += BATTERY_THINK_RATE;
-                    if can_see_hero(world_base, spec.facing, hero_feet, cam_pos, cam_half) {
+                    if can_see_hero(world_base, spec.facing, &heroes, cam_pos, cam_half) {
                         b.revealing = true;
                         b.revealed = true;
                         b.frame = 0;
@@ -598,7 +597,7 @@ pub fn update_rail_boss(
                 b.think_counter -= dt;
                 if b.think_counter <= 0.0 {
                     b.think_counter += 0.25;
-                    if can_see_hero(world_base, spec.facing, hero_feet, cam_pos, cam_half) {
+                    if can_see_hero(world_base, spec.facing, &heroes, cam_pos, cam_half) {
                         b.firing = true;
                         b.frame = 0;
                         b.frame_counter = 0.0;

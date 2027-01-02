@@ -12,7 +12,8 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::climbers::Dangling;
 use crate::cross::Noises;
 use crate::doodads::{
-    HeroPlace, Mook, MookExtra, MookKind, Nature, ThrownMook, feet_of, scare, unit_in_reach,
+    HeroPlace, Mook, MookExtra, MookKind, Nature, ThrownMook, feet_of, nearest, scare,
+    unit_in_reach,
 };
 use crate::flame_worm::enemy_step;
 use crate::hanging::Strung;
@@ -121,7 +122,7 @@ pub fn hear_sounds(
     )>,
 ) {
     let noises = noises.listen(&fb);
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     let whispers = fb.whispers.as_deref().map(|all| heard.read(all));
     let is_quiet = |whisper: &&Whisper| !matches!(whisper, Whisper::Cry { .. });
     let whispers = whispers.into_iter().flatten().filter(is_quiet);
@@ -203,6 +204,7 @@ pub fn hear_sounds(
                     scare(unit, -side, time, &mut fb.sfx, &mut fb.vfx);
                 } else {
                     let place = (feet, mook.facing);
+                    let hero = nearest(heroes.iter().copied(), feet);
                     ex.mind.hear(nature, sound, place, hero, seed);
                 }
             } else if kind == MookKind::AlienMelter && ex.suicide_armed {

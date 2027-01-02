@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::player::bros::{BroCtx, blow_doodads, damage_ground_range, spawn_strike, strike_wall};
+use crate::player::bros::{BroCtx, blow_doodads, damage_ground_range, strike_wall};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const GROUND_SWORD_DAMAGE: i32 = 10;
@@ -205,8 +205,7 @@ fn start_firing_armed(ctx: &mut BroCtx) {
             8.0,
             4,
         );
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "broheart_sword",
             ctx.pos + Vec2::new(5.0 * dir, 0.0),
             Vec2::new(20.0, 20.0),
@@ -221,8 +220,7 @@ fn start_firing_armed(ctx: &mut BroCtx) {
         // `SwingSwordEnemies` (`BroveHeart.cs:212-225`):
         // single StrikeBox spanning the union of radius 21 at `(X + 5*dir, Y + 6)`
         // and `(X + 8*dir, Y + 12)` so each target is struck once for 8 damage.
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "broheart_sword",
             ctx.pos + Vec2::new(6.5 * dir, 9.0),
             Vec2::new(22.5, 24.0),
@@ -266,8 +264,7 @@ fn start_firing_disarmed(ctx: &mut BroCtx) {
             },
         );
         // `SwingFistGround`: damage 2, radius 12 at (X, Y), force (200*dir, 160).
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "broheart_fist",
             ctx.pos,
             Vec2::new(12.0, 12.0),
@@ -280,8 +277,7 @@ fn start_firing_disarmed(ctx: &mut BroCtx) {
             b.broheart.has_hit_with_wall = false;
         }
         // `SwingFistEnemies`: damage 5, radius 12 at (X, Y + 6), force (200*dir, 160).
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "broheart_fist",
             ctx.pos + Vec2::new(0.0, 6.0),
             Vec2::new(12.0, 12.0),

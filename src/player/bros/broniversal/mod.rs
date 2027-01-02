@@ -350,7 +350,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                 st.frenzy_kills = 0;
             }
             let blast_origin = ctx.pos + Vec2::new(0.0, 8.0);
-            revive::spawn_revive_blast(ctx.commands, blast_origin);
+            revive::spawn_revive_blast(ctx.commands, ctx.fb.slot(), blast_origin);
             emit_sfx(&mut ctx.fb.sfx, Sfx::Electric);
             emit_vfx(
                 &mut ctx.fb.vfx,

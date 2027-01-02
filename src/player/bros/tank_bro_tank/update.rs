@@ -2,7 +2,8 @@
 
 use bevy::prelude::*;
 
-use crate::audio::{Sfx, emit_sfx};
+use crate::audio::{Sfx, Turns, emit_sfx};
+use crate::coop::{PlayerSlot, all_slots, slot_of};
 use crate::doodads::{DoodadSprites, Mook, MookExtra};
 use crate::parallax::TILE;
 use crate::player::bros::bronan::SmashState;
@@ -16,7 +17,7 @@ use crate::player::movement::apply_ground_friction;
 use crate::player::parachute::{Parachute, knock_hero};
 use crate::player::specials::{Explosion, UnitBlast};
 use crate::player::{
-    BroEntityEnv, GRAVITY, GunVisual, MAX_DT, Player, PlayerLife, SPRITE_OFFSET_Y,
+    ActiveBroDef, BroEntityEnv, GRAVITY, GunVisual, MAX_DT, Player, PlayerLife, SPRITE_OFFSET_Y,
 };
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -28,6 +29,19 @@ use super::{
     TANK_HURT_THRESHOLD, TANK_JUMP_FORCE, TANK_MAX_FALL, TANK_OFFSET_Y, TANK_PILOT_LEAVE_DELAY,
     TANK_RUN_FRAME_RATE, TANK_SPEED, TankBroTank, TankTurret, cell_rect,
 };
+
+/// A hero as the tanks see him.
+struct Crew {
+    slot: PlayerSlot,
+    feet: Vec2,
+    alive: bool,
+    /// The tank that he pilots, and for how long he has done so.
+    tank: Option<Entity>,
+    pilot_time: f32,
+    just_entered: bool,
+    drive: TankInput,
+    eject: Option<f32>,
+}
 
 /// Dedicated per-frame system for Tank Bro's [`BazookaBlast`] shockwaves and
 /// pilotable [`TankBroTank`] + [`TankTurret`] entities.
@@ -46,6 +60,7 @@ pub fn update_tankbro_tank(
                 &mut Transform,
                 &mut Sprite,
                 &Children,
+                Option<&PlayerSlot>,
             ),
             (
                 Without<TankTurret>,
@@ -73,6 +88,7 @@ pub fn update_tankbro_tank(
                 Option<&mut Visibility>,
                 Option<&mut PlayerLife>,
                 &mut Parachute,
+                Option<&PlayerSlot>,
             ),
             (
                 Without<TankBroTank>,
@@ -83,7 +99,7 @@ pub fn update_tankbro_tank(
             ),
         >,
         Query<
-            &mut Visibility,
+            (&mut Visibility, Option<&PlayerSlot>),
             (
                 With<GunVisual>,
                 Without<Player>,
@@ -116,35 +132,46 @@ pub fn update_tankbro_tank(
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
 
-    // Always despawn Tank Bro's tanks when another bro is active (note: tank
-    // stays alive when Tank Bro dies while still the active bro!).
-    if !env.owner_is(33) {
-        let tank_entities: Vec<Entity> = set.p0().iter().map(|(e, ..)| e).collect();
-        for te in tank_entities {
-            commands.entity(te).try_despawn();
+    // The tank of a player goes when he plays another bro (but it stays when he dies).
+    let gone: Vec<Entity> = (set.p0().iter())
+        .filter(|(.., owner)| !env.bros.plays(slot_of(*owner), 33))
+        .map(|(tank, ..)| tank)
+        .collect();
+    for &tank in &gone {
+        commands.entity(tank).try_despawn();
+    }
+    env.for_each_player(|env| {
+        let (me, is_tank_bro) = (env.slot(), env.plays(33));
+        let Some(b) = env.fb.buffs.as_deref_mut() else {
+            return;
+        };
+        let Some(tank) = b.tank_bro.piloting else {
+            return;
+        };
+        if is_tank_bro && !gone.contains(&tank) {
+            return;
         }
-        let blast_entities: Vec<Entity> = set.p4().iter().map(|(e, ..)| e).collect();
-        for be in blast_entities {
-            commands.entity(be).try_despawn();
+        b.tank_bro.leave_tank();
+        for (_, _, mut body, vis, .., slot) in &mut set.p2() {
+            if slot_of(slot) != me {
+                continue;
+            }
+            if let Some(mut v) = vis {
+                *v = Visibility::Inherited;
+            }
+            if body.color == Color::NONE {
+                body.color = Color::WHITE;
+            }
         }
-        if let Some(b) = env.fb.buffs.as_deref_mut()
-            && b.tank_bro.piloting.is_some()
-        {
-            b.tank_bro.piloting = None;
-            b.tank_bro.pilot_time = 0.0;
-            b.tank_bro.drive = TankInput::default();
-            b.tank_bro.eject = None;
-            if let Ok((_, _, mut body, vis, ..)) = set.p2().single_mut() {
-                if let Some(mut v) = vis {
-                    *v = Visibility::Inherited;
-                }
-                if body.color == Color::NONE {
-                    body.color = Color::WHITE;
-                }
+        for (mut gun, slot) in &mut set.p3() {
+            if slot_of(slot) == me {
+                *gun = Visibility::Inherited;
             }
-            for mut gv in &mut set.p3() {
-                *gv = Visibility::Inherited;
-            }
+        }
+    });
+    if !all_slots().any(|slot| env.bros.plays(slot, 33)) {
+        for (blast, ..) in &set.p4() {
+            commands.entity(blast).try_despawn();
         }
         return;
     }
@@ -190,21 +217,24 @@ pub fn update_tankbro_tank(
             for (be, pos, size, mut hit_list, finish) in active_blasts {
                 let half = Vec2::new(size, size * 0.55);
                 damage_ground_range(&mut grid, &mut env.fb, pos, size, BLAST_GROUND_DAMAGE);
-                let is_piloting =
-                    (env.fb.buffs.as_deref()).is_some_and(|b| b.tank_bro.piloting.is_some());
-                if let Some((mut hero, tf, .., mut life, mut chute)) = set.p2().iter_mut().next()
-                    && !is_piloting
-                    && !life.as_deref().is_some_and(|l| l.dead || l.invuln > 0.0)
-                {
+                for (mut hero, tf, .., mut life, mut chute, slot) in &mut set.p2() {
+                    let slot = slot_of(slot);
+                    let bro = env.bros.def(slot).map(ActiveBroDef);
+                    let buffs = env.fb.buffs_for_mut(slot.0);
+                    if (buffs.as_deref()).is_some_and(|b| b.tank_bro.piloting.is_some())
+                        || life.as_deref().is_some_and(|l| l.dead || l.invuln > 0.0)
+                    {
+                        continue;
+                    }
                     let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
                     // Nobody has fired the first one yet: both `ExplodeUnits` throw him.
                     let times = if size == BLAST_MIN_SIZE { 2.0 } else { 1.0 };
                     let reach = size.min(50.0);
                     let blast = UnitBlast::new(reach, reach, BLAST_FORCE.x, BLAST_FORCE.y);
                     if let Some(force) = blast.force_on_hero(pos, feet) {
-                        let (fb, life) = (&mut env.fb, life.as_deref_mut());
-                        let (bro, buffs) = (env.active_bro.as_deref(), fb.buffs.as_deref_mut());
-                        knock_hero(&mut hero, &mut chute, bro, buffs, life, force * times);
+                        let bro = bro.as_ref();
+                        let (life, force) = (life.as_deref_mut(), force * times);
+                        knock_hero(&mut hero, &mut chute, bro, buffs, life, force);
                     }
                 }
                 {
@@ -262,45 +292,43 @@ pub fn update_tankbro_tank(
         }
     }
 
-    // 2) Snapshot hero state (feet, alive) & TankBroState.
-    let hero_info: Option<(Vec2, bool)> = set.p2().iter().next().map(|(_, tf, _, _, life, _)| {
-        (
-            tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
-            life.is_none_or(|l| !l.dead),
-        )
-    });
-    let real_melee_pressed = env.input.as_deref().is_some_and(|i| i.melee_just_pressed);
-
-    let (mut piloting, pilot_time, drive, mut pending_eject) = env
-        .fb
-        .buffs
-        .as_deref_mut()
-        .map(|b| {
-            (
-                b.tank_bro.piloting,
-                b.tank_bro.pilot_time,
-                b.tank_bro.drive,
-                b.tank_bro.eject.take(),
-            )
-        })
-        .unwrap_or((None, 0.0, TankInput::default(), None));
-
-    // If the hero died, drop piloting without harming the tank.
-    if hero_info.is_some_and(|(_, alive)| !alive) {
-        piloting = None;
-        pending_eject = None;
+    // 2) The heroes, and what their players do in the tanks.
+    let mut crews: Vec<Crew> = Vec::new();
+    for (_, tf, _, _, life, _, slot) in &set.p2() {
+        let slot = slot_of(slot);
+        let Some(b) = env.fb.buffs_for_mut(slot.0) else {
+            continue;
+        };
+        let (st, alive) = (&mut b.tank_bro, life.is_none_or(|l| !l.dead));
+        let eject = st.eject.take();
+        crews.push(Crew {
+            slot,
+            feet: tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+            alive,
+            // If the hero died, drop piloting without harming the tank.
+            tank: st.piloting.filter(|_| alive),
+            pilot_time: st.pilot_time,
+            just_entered: false,
+            drive: st.drive,
+            eject: eject.filter(|_| alive),
+        });
     }
 
     // 3) Check entering a nearby pilotless tank on Melee press.
-    let mut just_entered = false;
-    if piloting.is_none()
-        && real_melee_pressed
-        && let Some((hero_feet, true)) = hero_info
-    {
+    for at in 0..crews.len() {
+        let crew = &crews[at];
+        let (slot, hero_feet) = (crew.slot, crew.feet);
+        if crew.tank.is_some()
+            || !crew.alive
+            || !env.bros.plays(slot, 33)
+            || !env.inputs.of(slot).melee_just_pressed
+        {
+            continue;
+        }
         let hero_center = hero_feet + Vec2::new(0.0, SPRITE_OFFSET_Y);
         let mut candidate: Option<(Entity, Vec2, f32)> = None;
-        for (te, tank, tf, _, _) in &set.p0() {
-            if tank.hp <= 0 {
+        for (te, tank, tf, ..) in &set.p0() {
+            if tank.hp <= 0 || gone.contains(&te) || crews.iter().any(|c| c.tank == Some(te)) {
                 continue;
             }
             let tank_feet = tf.translation.truncate() - Vec2::new(0.0, TANK_OFFSET_Y);
@@ -313,33 +341,38 @@ pub fn update_tankbro_tank(
                 break;
             }
         }
-        if let Some((te, tank_feet, tank_facing)) = candidate {
-            piloting = Some(te);
-            just_entered = true;
-            if let Some(b) = env.fb.buffs.as_deref_mut() {
-                b.ride = None;
-                b.tank_bro.piloting = Some(te);
-                b.tank_bro.pilot_time = 0.0;
-                b.tank_bro.smash = SmashState::default();
-            }
-            if let Some((mut player, mut ptf, mut body, vis, ..)) = set.p2().iter_mut().next() {
-                player.vel = Vec2::ZERO;
-                player.facing = tank_facing;
-                player.grounded = true;
-                player.using_special = false;
-                player.special_thrown = false;
-                ptf.translation.x = tank_feet.x;
-                ptf.translation.y = tank_feet.y + 3.0 + SPRITE_OFFSET_Y;
-                if let Some(mut v) = vis {
-                    *v = Visibility::Hidden;
-                }
-                body.color = Color::NONE;
-            }
-            for mut gv in &mut set.p3() {
-                *gv = Visibility::Hidden;
-            }
-            emit_sfx(&mut env.fb.sfx, Sfx::TileBreakWood);
+        let Some((te, tank_feet, tank_facing)) = candidate else {
+            continue;
+        };
+        (crews[at].tank, crews[at].just_entered) = (Some(te), true);
+        if let Some(b) = env.fb.buffs_for_mut(slot.0) {
+            b.ride = None;
+            b.tank_bro.piloting = Some(te);
+            b.tank_bro.pilot_time = 0.0;
+            b.tank_bro.smash = SmashState::default();
         }
+        for (mut player, mut ptf, mut body, vis, .., hero) in &mut set.p2() {
+            if slot_of(hero) != slot {
+                continue;
+            }
+            player.vel = Vec2::ZERO;
+            player.facing = tank_facing;
+            player.grounded = true;
+            player.using_special = false;
+            player.special_thrown = false;
+            ptf.translation.x = tank_feet.x;
+            ptf.translation.y = tank_feet.y + 3.0 + SPRITE_OFFSET_Y;
+            if let Some(mut v) = vis {
+                *v = Visibility::Hidden;
+            }
+            body.color = Color::NONE;
+        }
+        for (mut gun, owner) in &mut set.p3() {
+            if slot_of(owner) == slot {
+                *gun = Visibility::Hidden;
+            }
+        }
+        emit_sfx(&mut env.fb.sfx, Sfx::TileBreakWood);
     }
 
     // 4) Step each TankBroTank and collect turret / crush / eject / destruction actions.
@@ -355,31 +388,41 @@ pub fn update_tankbro_tank(
     let mut crush_work: Vec<CrushWork> = Vec::new();
     let mut landed_waves: Vec<Vec2> = Vec::new();
     let mut destroyed_tanks: Vec<(Entity, Vec2, bool)> = Vec::new();
-    let mut sync_hero: Option<(Vec2, f32)> = None;
-    let mut do_eject: Option<(Vec2, Vec2)> = None; // (feet, vel)
+    let mut synced: Vec<(PlayerSlot, Vec2, f32)> = Vec::new();
+    let mut ejected: Vec<(PlayerSlot, Vec2, Vec2)> = Vec::new(); // (feet, vel)
 
-    for (te, mut tank, mut tf, mut sprite, children) in &mut set.p0() {
-        let is_piloted = piloting == Some(te);
+    let mut turns = Turns::start(&env.fb.sfx);
+    for (te, mut tank, mut tf, mut sprite, children, owner) in &mut set.p0() {
+        if gone.contains(&te) {
+            continue;
+        }
+        let owner = slot_of(owner);
+        turns.pass(&env.fb.sfx, &mut env.fb.voices, owner);
+        let mut pilot = crews.iter().position(|crew| crew.tank == Some(te));
         let mut feet = tf.translation.truncate() - Vec2::new(0.0, TANK_OFFSET_Y);
 
         // Handle forced eject or voluntary leave (`pilot_time >= 0.2 s`).
-        if is_piloted {
-            let leave_vy = if let Some(evy) = pending_eject {
+        if let Some(at) = pilot {
+            let crew = &mut crews[at];
+            let leave_vy = if let Some(evy) = crew.eject {
                 Some(evy)
             } else if tank.hp <= 0 {
                 Some(150.0)
-            } else if !just_entered && drive.leave && pilot_time >= TANK_PILOT_LEAVE_DELAY {
+            } else if !crew.just_entered
+                && crew.drive.leave
+                && crew.pilot_time >= TANK_PILOT_LEAVE_DELAY
+            {
                 Some(130.0)
             } else {
                 None
             };
             if let Some(vy) = leave_vy {
-                do_eject = Some((
+                ejected.push((
+                    crew.slot,
                     Vec2::new(feet.x, (feet.y + 32.0).max(-6.0)),
                     Vec2::new(tank.vel.x, vy),
                 ));
-                piloting = None;
-                pending_eject = None;
+                (crew.tank, pilot) = (None, None);
                 if tank.hp <= 0 {
                     destroyed_tanks.push((te, feet, true));
                     continue;
@@ -390,21 +433,19 @@ pub fn update_tankbro_tank(
             continue;
         }
 
-        let piloted_now = piloting == Some(te);
-        let t_input = if piloted_now && !just_entered {
-            drive
-        } else {
-            TankInput::default()
-        };
+        let piloted_now = pilot.is_some();
+        let t_input = pilot
+            .map(|at| &crews[at])
+            .filter(|crew| !crew.just_entered)
+            .map_or_else(TankInput::default, |crew| crew.drive);
 
         // Hatch proximity check (`TankBroTank.cs:548-558`).
         tank.hatch_open = piloted_now
-            || hero_info.is_some_and(|(hfeet, alive)| {
-                if !alive {
-                    return false;
-                }
-                let hcenter = hfeet + Vec2::new(0.0, SPRITE_OFFSET_Y);
-                (hcenter.x - feet.x).abs() < 24.0 && (hcenter.y - (feet.y + 22.0)).abs() < 16.0
+            || crews.iter().any(|crew| {
+                let hcenter = crew.feet + Vec2::new(0.0, SPRITE_OFFSET_Y);
+                crew.alive
+                    && (hcenter.x - feet.x).abs() < 24.0
+                    && (hcenter.y - (feet.y + 22.0)).abs() < 16.0
             });
 
         // Double-tap dash detection while piloting (`TankBroTank.StartDashing`).
@@ -670,9 +711,11 @@ pub fn update_tankbro_tank(
         // Threshold `-TILE * 2.5` (-40 px) sits above player chasm death
         // (`-TILE * 3.0`, -48 px) so a piloting Tank Bro ejects cleanly.
         if feet.y < -TILE * 2.5 {
-            if piloted_now {
-                do_eject = Some((Vec2::new(feet.x, -6.0), Vec2::new(0.0, 150.0)));
-                piloting = None;
+            if let Some(at) = pilot {
+                let crew = &mut crews[at];
+                crew.tank = None;
+                let (feet, vel) = (Vec2::new(feet.x, -6.0), Vec2::new(0.0, 150.0));
+                ejected.push((crew.slot, feet, vel));
             }
             destroyed_tanks.push((te, feet, false));
             continue;
@@ -719,13 +762,14 @@ pub fn update_tankbro_tank(
         };
         sprite.rect = Some(cell_rect(col, row));
 
-        if piloted_now {
-            sync_hero = Some((feet, tank.facing));
+        if let Some(at) = pilot {
+            synced.push((crews[at].slot, feet, tank.facing));
         }
 
         for child in children.iter() {
             turret_work.push(TurretWork {
                 turret_e: child,
+                owner,
                 tank_feet: feet,
                 facing: tank.facing,
                 offset: turret_offset,
@@ -736,28 +780,30 @@ pub fn update_tankbro_tank(
         }
     }
 
+    turns.pass(&env.fb.sfx, &mut env.fb.voices, PlayerSlot::P1);
+
     // 5) Step child TankTurrets (`TankBroTankTurret.cs:57-360`).
     let (spawn_shells, spawn_cannons) = {
         let mut tq = set.p1();
         step_tank_turrets(dt, turret_work, &mut tq, &mut env.fb.sfx)
     };
 
-    for (pos, dir) in spawn_shells {
+    for (owner, pos, dir) in spawn_shells {
         spawn_tank_shell(
             &mut commands,
             pos,
             dir,
-            env.sprites.as_deref(),
+            env.bros.sprites(owner),
             &mut env.fb.sfx,
             &mut env.fb.vfx,
         );
     }
-    for (pos, dir) in spawn_cannons {
+    for (owner, pos, dir) in spawn_cannons {
         spawn_tank_cannon(
             &mut commands,
             pos,
             dir,
-            env.sprites.as_deref(),
+            env.bros.sprites(owner),
             &mut env.fb.sfx,
             &mut env.fb.vfx,
         );
@@ -797,14 +843,14 @@ pub fn update_tankbro_tank(
     }
 
     // 7) Sync hero position while piloting OR eject on leave / destruction.
-    if let Some((eject_feet, eject_vel)) = do_eject {
-        if let Some(b) = env.fb.buffs.as_deref_mut() {
-            b.tank_bro.piloting = None;
-            b.tank_bro.pilot_time = 0.0;
-            b.tank_bro.drive = TankInput::default();
-            b.tank_bro.eject = None;
+    for (slot, eject_feet, eject_vel) in ejected {
+        if let Some(b) = env.fb.buffs_for_mut(slot.0) {
+            b.tank_bro.leave_tank();
         }
-        if let Some((mut player, mut ptf, mut body, vis, life, _)) = set.p2().iter_mut().next() {
+        for (mut player, mut ptf, mut body, vis, life, _, hero) in &mut set.p2() {
+            if slot_of(hero) != slot {
+                continue;
+            }
             player.vel = eject_vel;
             player.grounded = false;
             ptf.translation.x = eject_feet.x;
@@ -817,20 +863,26 @@ pub fn update_tankbro_tank(
                 l.invuln = l.invuln.max(0.15);
             }
         }
-        for mut gv in &mut set.p3() {
-            *gv = Visibility::Inherited;
+        for (mut gun, owner) in &mut set.p3() {
+            if slot_of(owner) == slot {
+                *gun = Visibility::Inherited;
+            }
         }
-    } else if let Some((tfeet, tfacing)) = sync_hero
-        && let Some((mut player, mut ptf, mut body, vis, ..)) = set.p2().iter_mut().next()
-    {
-        player.facing = tfacing;
-        player.vel = Vec2::ZERO;
-        ptf.translation.x = tfeet.x;
-        ptf.translation.y = tfeet.y + 3.0 + SPRITE_OFFSET_Y;
-        if let Some(mut v) = vis {
-            *v = Visibility::Hidden;
+    }
+    for (slot, tfeet, tfacing) in synced {
+        for (mut player, mut ptf, mut body, vis, .., hero) in &mut set.p2() {
+            if slot_of(hero) != slot {
+                continue;
+            }
+            player.facing = tfacing;
+            player.vel = Vec2::ZERO;
+            ptf.translation.x = tfeet.x;
+            ptf.translation.y = tfeet.y + 3.0 + SPRITE_OFFSET_Y;
+            if let Some(mut v) = vis {
+                *v = Visibility::Hidden;
+            }
+            body.color = Color::NONE;
         }
-        body.color = Color::NONE;
     }
 
     // 8) Explode and despawn destroyed tanks.

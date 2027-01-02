@@ -8,7 +8,7 @@ use crate::player::bros::broc_snipes::{
     AttackDir, ENEMY_HIT_RADIUS, UP_PRE_STRIKE_STEP, arm_deflect, clear_hit_flags, fire_neutral,
     run_gun, unity_strike_rect, wall_ray,
 };
-use crate::player::bros::{BroCtx, blow_doodads, damage_ground_range, spawn_strike};
+use crate::player::bros::{BroCtx, blow_doodads, damage_ground_range};
 
 use super::{
     BroLeeState, DOWN_HIT_PAUSE, DOWN_POST_STRIKE_STEP, DirFlags, FORWARD_CHAIN_MISS_EXTRA,
@@ -578,8 +578,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             LEE_COMBO.hit_force[idx].y,
         );
         if !s.combo.has_hit_with_slice {
-            spawn_strike(
-                ctx.commands,
+            ctx.strike(
                 dir_tag(idx),
                 center,
                 half,

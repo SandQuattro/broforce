@@ -4,9 +4,9 @@
 
 use bevy::prelude::*;
 
-use crate::assets::PlayerSprites;
 use crate::assets::gib_prefabs::{self as gibs, Remains};
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::{Bros, MAX_LOCAL_PLAYERS, PlayerSlot, all_slots, slot_of};
 use crate::doodads::{
     Checkpoint, DoodadSprites, EnemyClock, Mook, MookCorpse, MookExtra, MookKind, Z_ENEMY, feet_of,
     unit_in_reach,
@@ -14,8 +14,8 @@ use crate::doodads::{
 use crate::hanging::{chance, is_frozen};
 use crate::input::PlayerInput;
 use crate::player::{
-    AcidExplosion, Action, ActiveBroDef, GunVisual, HERO_MIDDLE, Player, PlayerIntro, PlayerLife,
-    PlayerMelee, SPRITE_OFFSET_Y, Z_PLAYER,
+    AcidExplosion, Action, GunVisual, HERO_MIDDLE, Player, PlayerIntro, PlayerLife, PlayerMelee,
+    SPRITE_OFFSET_Y, Z_PLAYER,
 };
 use crate::terrain::quarter_turns;
 use crate::undead::Undead;
@@ -287,13 +287,13 @@ pub fn melt_heroes(
     time: Res<Time>,
     clock: EnemyClock,
     sheets: Option<Res<DoodadSprites>>,
-    skins: Option<Res<PlayerSprites>>,
-    bro: Option<Res<ActiveBroDef>>,
+    bros: Bros,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut heroes: Query<
         (
             Entity,
+            Option<&PlayerSlot>,
             &mut Acid,
             &mut Player,
             &mut PlayerLife,
@@ -304,19 +304,30 @@ pub fn melt_heroes(
         ),
         Without<GunVisual>,
     >,
-    mut guns: Query<&mut Visibility, With<GunVisual>>,
+    mut guns: Query<(Option<&PlayerSlot>, &mut Visibility), With<GunVisual>>,
     checkpoints: Query<&Checkpoint>,
-    mut washed: Local<f32>,
+    mut washed: Local<[f32; MAX_LOCAL_PLAYERS]>,
+    mut played: Local<[Option<usize>; MAX_LOCAL_PLAYERS]>,
 ) {
     if is_frozen(&clock) {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    *washed -= dt;
-    let bro_changed = bro.is_some_and(|bro| bro.is_changed());
+    for washed in &mut *washed {
+        *washed -= dt;
+    }
+    let plays = all_slots().map(|slot| bros.def(slot).map(|bro| bro.id));
+    let is_new: Vec<bool> = (played.iter_mut().zip(plays))
+        .map(|(played, plays)| std::mem::replace(played, plays) != plays)
+        .collect();
     let sheets_ref = sheets.as_deref();
-    for (hero, mut acid, mut player, mut life, mut melee, tf, mut sprite, mut vis) in &mut heroes {
+    for (hero, slot, mut acid, mut player, mut life, mut melee, tf, mut sprite, mut vis) in
+        &mut heroes
+    {
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
+        let slot = slot_of(slot);
+        let skins = bros.sprites(slot);
+        let washed = &mut washed[slot.index()];
         if acid.is_added() {
             player.using_special = false;
             player.special_thrown = false;
@@ -329,9 +340,9 @@ pub fn melt_heroes(
                 .all()
         });
         let is_washed = !life.dead && *washed <= 0.0 && at_checkpoint;
-        if is_washed || bro_changed {
+        if is_washed || is_new[slot.index()] {
             commands.entity(hero).remove::<Acid>();
-            if let Some(skins) = &skins {
+            if let Some(skins) = skins {
                 sprite.image = skins.body.clone();
             }
             if is_washed {
@@ -353,7 +364,7 @@ pub fn melt_heroes(
             sprite.image = sheets_ref
                 .map(|s| s.bro_in_acid.clone())
                 .unwrap_or_default();
-            for mut gun in &mut guns {
+            for (_, mut gun) in guns.iter_mut().filter(|(of, _)| slot_of(*of) == slot) {
                 *gun = Visibility::Hidden;
             }
             let on_ground = player.action != Action::Air;
@@ -372,7 +383,7 @@ pub fn melt_heroes(
         }
         *vis = Visibility::Hidden;
         commands.entity(hero).remove::<Acid>();
-        if let Some(skins) = &skins {
+        if let Some(skins) = skins {
             sprite.image = skins.body.clone();
         }
         emit_sfx(&mut sfx, Sfx::Melt);
@@ -562,7 +573,13 @@ pub fn splash_heroes(
     clock: EnemyClock,
     mut blasts: MessageReader<AcidExplosion>,
     heroes: Query<
-        (Entity, &Transform, Option<&PlayerIntro>, &PlayerLife),
+        (
+            Entity,
+            Option<&PlayerSlot>,
+            &Transform,
+            Option<&PlayerIntro>,
+            &PlayerLife,
+        ),
         (With<Player>, Without<Acid>),
     >,
 ) {
@@ -575,11 +592,11 @@ pub fn splash_heroes(
         ..
     } in blasts.read()
     {
-        for (hero, tf, intro, life) in &heroes {
+        for (hero, slot, tf, intro, life) in &heroes {
             let middle = feet_of(tf, SPRITE_OFFSET_Y) + HERO_MIDDLE;
-            let is_safe =
-                life.invuln > 0.0 || clock.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
-            if is_in_play(&clock, intro, Some(life))
+            let slot = slot_of(slot);
+            let is_safe = life.invuln > 0.0 || clock.buffs.is(slot, |b| b.is_invulnerable());
+            if is_in_play(&clock, slot, intro, Some(life))
                 && !is_safe
                 && middle.distance(blast.pos) < *reach
             {
@@ -593,14 +610,12 @@ pub fn splash_heroes(
 /// Whether acid can reach the hero himself.
 pub fn is_in_play(
     clock: &EnemyClock,
+    slot: PlayerSlot,
     intro: Option<&PlayerIntro>,
     life: Option<&PlayerLife>,
 ) -> bool {
     !intro.is_some_and(|i| i.pending)
         && !life.is_some_and(|life| life.dead)
-        && clock
-            .buffs
-            .as_deref()
-            .is_none_or(|b| b.tank_bro.piloting.is_none())
+        && !clock.buffs.is(slot, |b| b.tank_bro.piloting.is_some())
         && !clock.extraction.as_deref().is_some_and(|e| e.is_boarded())
 }

@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::player::bros::electric_zap::{BRODEN_ZAP, spawn_zap};
-use crate::player::bros::{BroCtx, damage_single_cell, spawn_strike};
+use crate::player::bros::{BroCtx, damage_single_cell};
 use crate::player::emit_missile_hit;
 use crate::terrain::sweep_hit_solid_cell;
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -91,8 +91,7 @@ fn fire_shock(ctx: &mut BroCtx, st: &mut BrodenState) {
     );
 
     // Close-range shock hitbox (`Broden.cs:443`): dmg 3, half (20, 10), force (25*dir, 25).
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "broden_shock",
         Vec2::new(fx + dir * 9.0, fy + 4.0),
         Vec2::new(20.0, 10.0),
@@ -111,8 +110,7 @@ fn fire_shock(ctx: &mut BroCtx, st: &mut BrodenState) {
         );
         let seed = next_seed(ctx.rng);
         spawn_zap(ctx.commands, zap_start, end, BRODEN_ZAP, seed);
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "broden_zap",
             target_feet + Vec2::new(0.0, 10.0),
             Vec2::new(6.0, 8.0),
@@ -145,8 +143,7 @@ fn fire_shock(ctx: &mut BroCtx, st: &mut BrodenState) {
                 let next_end = Vec2::new(next_feet.x, next_feet.y + 9.0 + next_unit(ctx.rng) * 7.0);
                 let cseed = next_seed(ctx.rng);
                 spawn_zap(ctx.commands, cur_pos, next_end, BRODEN_ZAP, cseed);
-                spawn_strike(
-                    ctx.commands,
+                ctx.strike(
                     "broden_zap",
                     next_feet + Vec2::new(0.0, 10.0),
                     Vec2::new(6.0, 8.0),

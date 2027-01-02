@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::player::SPRITE_OFFSET_Y;
-use crate::player::bros::{BroCtx, blow_doodads, damage_ground, spawn_strike};
+use crate::player::bros::{BroCtx, blow_doodads, damage_ground};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::{BrodenState, DASH_SPEED, next_unit, spawn_fader_trail, with_state};
@@ -117,8 +117,7 @@ fn finish_dash(ctx: &mut BroCtx, st: &mut BrodenState) {
             }
         });
         let unimpale_vy = 250.0 + next_unit(ctx.rng) * 250.0;
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "broden_unimpale",
             ctx.pos + Vec2::new(8.0 * dir, 13.0),
             Vec2::splat(16.0),

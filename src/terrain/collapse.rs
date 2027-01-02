@@ -14,6 +14,7 @@ use crate::alien_earth::{self, ALIEN_EARTH};
 use crate::alien_flesh::{self, ALIEN_FLESH};
 use crate::assets::L1TerrainSprites;
 use crate::big_blocks::{BIG_BRICK, STATUE};
+use crate::coop::{Inputs, PlayerSlot, slot_of};
 use crate::mouth_pipes::MOUTH_PIPE;
 use crate::parallax::TILE;
 use crate::player::{GRENADE_HALF, Grenade, SPRITE_OFFSET_Y, TERRAIN_HALF};
@@ -381,8 +382,13 @@ fn drop_wide_crate(
 pub fn update_falling_slabs(
     time: Res<Time>,
     mut grid: ResMut<TerrainGrid>,
-    input: Option<Res<crate::input::PlayerInput>>,
-    heroes: Query<(Entity, &crate::player::Player, &Transform)>,
+    inputs: Inputs,
+    heroes: Query<(
+        Entity,
+        Option<&PlayerSlot>,
+        &crate::player::Player,
+        &Transform,
+    )>,
     mooks: Query<(
         Entity,
         &crate::doodads::Mook,
@@ -395,8 +401,7 @@ pub fn update_falling_slabs(
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     let mut touched = Vec::new();
     let feet_of = |tf: &Transform, offset| tf.translation.truncate() - Vec2::new(0.0, offset);
-    let holds_up = input.is_some_and(|input| input.jump_held || input.move_y > 0.0);
-    for (_, hero, tf) in &heroes {
+    for (_, slot, hero, tf) in &heroes {
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         // `ConstrainToWalls`.
         if hero.wall_dir != 0 {
@@ -406,13 +411,14 @@ pub fn update_falling_slabs(
             }
         }
         // `HitCeiling`.
-        if hero.vel.y > 0.0 && holds_up {
+        let input = inputs.of(slot_of(slot));
+        if hero.vel.y > 0.0 && (input.jump_held || input.move_y > 0.0) {
             touched.push(feet + Vec2::new(0.0, TERRAIN_HALF.y * 2.0 + hero.vel.y * dt + 1.0));
         }
     }
     let heroes = heroes
         .iter()
-        .map(|(who, hero, tf)| (who, hero.vel, feet_of(tf, SPRITE_OFFSET_Y)));
+        .map(|(who, _, hero, tf)| (who, hero.vel, feet_of(tf, SPRITE_OFFSET_Y)));
     let mooks = mooks
         .iter()
         .map(|(who, mook, ex, tf)| (who, mook.vel, feet_of(tf, ex.kind.frame_dims().2)));

@@ -106,6 +106,7 @@ use crate::blood_pool::{Fluid, fill_pit};
 use crate::bone_trap::{BONE_TRAP, set_bone_trap};
 use crate::bone_worm::bury_bone_worm;
 use crate::climbers::cling;
+use crate::coop::{PlayerSlot, slot_of};
 use crate::cross::land_gull;
 use crate::cutscene::CutsceneState;
 use crate::decor::{GRASS, TOWER, perch_gulls, raise_towers, sheets, spawn_decor};
@@ -945,7 +946,7 @@ pub struct EnemyClock<'w> {
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
     pub extraction: Option<Res<'w, ExtractionState>>,
     pub time_slow: Option<Res<'w, crate::player::TimeSlow>>,
-    pub buffs: Option<Res<'w, crate::player::ActiveSpecialBuffs>>,
+    pub buffs: crate::player::HeroBuffs<'w>,
     pub settings: Option<Res<'w, crate::save::GameSettings>>,
 }
 
@@ -957,6 +958,7 @@ pub struct HeroPlace<'w, 's> {
         'w,
         's,
         (
+            Option<&'static PlayerSlot>,
             &'static Transform,
             Option<&'static PlayerIntro>,
             Option<&'static PlayerLife>,
@@ -966,27 +968,34 @@ pub struct HeroPlace<'w, 's> {
 }
 
 impl HeroPlace<'_, '_> {
-    /// Positions of all living, non-pending heroes in the level.
-    pub fn all_feet(&self) -> impl Iterator<Item = Vec2> + '_ {
-        self.hero.iter().filter_map(|(tf, intro, life)| {
+    /// The living heroes in the level, and where they stand.
+    pub fn all(&self) -> impl Iterator<Item = (PlayerSlot, Vec2)> + '_ {
+        self.hero.iter().filter_map(|(slot, tf, intro, life)| {
             let away = intro.is_some_and(|i| i.pending) || life.is_some_and(|life| life.dead);
-            (!away).then(|| feet_of(tf, SPRITE_OFFSET_Y))
+            (!away).then(|| (slot_of(slot), feet_of(tf, SPRITE_OFFSET_Y)))
         })
     }
 
-    /// Nearest living hero to `origin`, or `None` when none are alive.
-    #[allow(dead_code)]
-    pub fn nearest_feet(&self, origin: Vec2) -> Option<Vec2> {
-        self.all_feet().min_by(|a, b| {
-            a.distance_squared(origin)
-                .total_cmp(&b.distance_squared(origin))
-        })
+    pub fn all_feet(&self) -> Vec<Vec2> {
+        self.all().map(|(_, feet)| feet).collect()
     }
+}
 
-    /// `None` while all heroes are dead or not in the level yet.
-    pub fn feet(&self) -> Option<Vec2> {
-        self.all_feet().next()
-    }
+/// Whether one who has last seen a hero `at` this place means one of `these`.
+pub(crate) fn means_one_of(these: &[Vec2], others: &[Vec2], at: Vec2) -> bool {
+    let gap = |all: &[Vec2]| {
+        nearest(all.iter().copied(), at).map_or(f32::MAX, |hero| hero.distance_squared(at))
+    };
+    !these.is_empty() && gap(these) <= gap(others)
+}
+
+/// `HeroController.GetNearestPlayerPos`.
+pub(crate) fn nearest(places: impl IntoIterator<Item = Vec2>, origin: Vec2) -> Option<Vec2> {
+    let places = places.into_iter();
+    places.min_by(|a, b| {
+        let [a, b] = [a, b].map(|at| at.distance_squared(origin));
+        a.total_cmp(&b)
+    })
 }
 
 impl EnemyClock<'_> {

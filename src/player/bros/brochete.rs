@@ -34,8 +34,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::assets::{PlayerSprites, bro_defs::BroDef};
-use crate::audio::{Sfx, emit_sfx};
+use crate::audio::{Sfx, Voices, emit_sfx, emit_voice};
 use crate::beheading::Victim;
+use crate::coop::{PlayerSlot, slot_of};
 use crate::cutscene::CutsceneState;
 use crate::doodads::{DoodadSprites, Mook, MookExtra, fell_mook};
 use crate::flow::MissionFail;
@@ -575,6 +576,7 @@ pub struct MacheteEnv<'w> {
     pub shake: Option<ResMut<'w, CameraShake>>,
     pub sprites: Option<Res<'w, DoodadSprites>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
+    pub voices: Option<ResMut<'w, Voices>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
 }
 
@@ -596,6 +598,7 @@ pub fn update_brochete_machetes(
             &mut MacheteProjectile,
             &Transform,
             &Sprite,
+            Option<&PlayerSlot>,
         ),
         (Without<Mook>, Without<MacheteAfterimage>),
     >,
@@ -633,7 +636,7 @@ pub fn update_brochete_machetes(
     }
 
     // 2) Step super-machete trails and impale non-heavy Mooks (`BrocheteMachete.HitUnits`).
-    for (me, mut bullet, mut mp, mtf, msprite) in &mut machetes {
+    for (me, mut bullet, mut mp, mtf, msprite, owner) in &mut machetes {
         let mpos = mtf.translation.truncate();
         if mp.super_machete {
             let delta = mpos - mp.last_trail_pos;
@@ -687,7 +690,7 @@ pub fn update_brochete_machetes(
                     if let Some(s) = env.shake.as_deref_mut() {
                         s.add(0.24);
                     }
-                    emit_sfx(&mut env.sfx, Sfx::Melee);
+                    emit_voice(&mut env.sfx, &mut env.voices, slot_of(owner), Sfx::Melee);
                     let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
                     let blood = VfxEvent::Blood {
                         kind,
@@ -713,7 +716,7 @@ pub fn update_brochete_machetes(
             commands.entity(mook_e).remove::<MacheteImpaled>();
             continue;
         }
-        if let Ok((_, bullet, _, mtf, _)) = machetes.get(imp.machete) {
+        if let Ok((_, bullet, _, mtf, ..)) = machetes.get(imp.machete) {
             let mpos = mtf.translation.truncate();
             imp.carry_vel = bullet.vel;
             mook.vel = bullet.vel;

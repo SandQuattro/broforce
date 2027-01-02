@@ -3,13 +3,14 @@
 
 use bevy::prelude::*;
 
+use crate::coop::Bros;
 use crate::doodads::{
     DoodadSprites, EnemyClock, Mook, MookCorpse, MookExtra, MookGun, MookKind, ThrownMook, Z_ENEMY,
     spawn_mook_entity,
 };
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
-use crate::player::{ActiveBroDef, Flee, KNIFE, PanicPulse, SPRITE_OFFSET_Y, StrikeHits};
+use crate::player::{Flee, KNIFE, PanicPulse, SPRITE_OFFSET_Y, StrikeHit, StrikeHits};
 use crate::spikes::Impaled;
 use crate::terrain::TerrainGrid;
 
@@ -205,20 +206,17 @@ fn has_skin(kind: MookKind) -> bool {
 /// hangs already comes down in [`crate::doodads::resolve_doodad_hits`].
 pub fn hang_victims(
     mut commands: Commands,
-    active_bro: Option<Res<ActiveBroDef>>,
+    bros: Bros,
     strikes: Option<Res<StrikeHits>>,
     grid: Res<TerrainGrid>,
     sprites: Option<Res<DoodadSprites>>,
     mut corpses: Query<(Entity, &mut MookCorpse, &mut Sprite, &Transform), Without<Strung>>,
 ) {
-    let (Some(sprites), Some(strikes), true) = (
-        sprites,
-        strikes,
-        active_bro.is_some_and(|b| b.0.id == BRODATOR),
-    ) else {
+    let (Some(sprites), Some(strikes)) = (sprites, strikes) else {
         return;
     };
-    for hit in strikes.hits.iter().filter(|hit| hit.tag == KNIFE) {
+    let skins = |hit: &&StrikeHit| hit.tag == KNIFE && bros.plays(hit.hero, BRODATOR);
+    for hit in strikes.hits.iter().filter(skins) {
         // The body that he has struck, or that of the enemy who has died of it.
         let is_victim =
             |(entity, corpse, _, tf): &(Entity, Mut<MookCorpse>, Mut<Sprite>, &Transform)| {

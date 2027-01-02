@@ -18,7 +18,7 @@ use crate::alien_war::Sides;
 use crate::assets::{
     LoadGameArt, asset_spec, mark_local_audio_source_registered, set_asset_root, shaders_assets_dir,
 };
-use crate::audio::{ClipSfx, Sfx, SfxAt};
+use crate::audio::{ClipSfx, Sfx, SfxAt, Voices};
 use crate::blows::DoodadBlow;
 use crate::boss_cutscene::{BossCard, EvilFlagMaterial};
 use crate::bosses::PilotedMech;
@@ -57,12 +57,11 @@ use crate::vfx::{DistortionRenderPlugin, DistortionWaves, VfxEvent};
 use crate::world_map::WorldMapPlugin;
 
 pub fn run() {
-    let spec = asset_spec();
     #[cfg(target_arch = "wasm32")]
     let local_audio_root = "web-assets".to_owned();
     #[cfg(not(target_arch = "wasm32"))]
     let local_audio_root = {
-        let (resolved_root, _) = spec.resolve_dir();
+        let (resolved_root, _) = asset_spec().resolve_dir();
         let abs_root = if resolved_root.is_absolute() {
             resolved_root
         } else if let Ok(cwd) = std::env::current_dir() {
@@ -178,6 +177,7 @@ fn add_game(app: &mut App) {
         .add_message::<MissileHit>()
         .add_message::<DoodadBlow>()
         .add_message::<Sfx>()
+        .init_resource::<Voices>()
         .add_message::<SfxAt>()
         .add_message::<ClipSfx>()
         .add_message::<Tread>()

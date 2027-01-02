@@ -10,7 +10,7 @@ use crate::decor::layer;
 use crate::doodads::DoodadSprites;
 use crate::level::Doodad;
 use crate::vehicles::{Engine, ride_roofs};
-use crate::ziplines::{CableHalf, Cloth, Zipline, Ziplines, draw_ziplines};
+use crate::ziplines::{CablePiece, Cloth, Zipline, Ziplines, draw_ziplines};
 
 /// What gravity takes in the frame in which he falls off, and what stays of a push.
 const FALL: f32 = -1100.0 / 60.0;
@@ -1009,7 +1009,7 @@ fn he_strikes_sparks_and_blood_out_of_the_cable() {
 /// The two ends of every piece of the cable from the left to the right.
 fn pieces(app: &mut App) -> Vec<(Vec2, Vec2)> {
     let world = app.world_mut();
-    let mut halves = world.query_filtered::<(&Transform, &Sprite), With<CableHalf>>();
+    let mut halves = world.query_filtered::<(&Transform, &Sprite), With<CablePiece>>();
     let ends = halves.iter(world).map(|(tf, sprite)| {
         let half = sprite.custom_size.unwrap().x * 0.5;
         let end = |x| tf.transform_point(Vec3::X * x).truncate();

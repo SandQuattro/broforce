@@ -6,6 +6,7 @@ use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::ProjectileDef;
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
+use crate::coop::PlayerSlot;
 use crate::doodads::{DoodadSprites, Mook, MookExtra, spawn_mook_corpse};
 use crate::parallax::{TILE, VIEW_HALF_WIDTH};
 use crate::player::bros::burt_brommer::WallPierce;
@@ -29,7 +30,7 @@ pub(crate) fn spawn_call_in_tank(
     grid: &TerrainGrid,
     beacon: Vec2,
     facing: f32,
-    sprites: Option<&PlayerSprites>,
+    (owner, sprites): (PlayerSlot, Option<&PlayerSprites>),
 ) -> Entity {
     let world = grid.world_size();
     let screen_max_y = (beacon.y + 128.0).min(world.y);
@@ -96,6 +97,7 @@ pub(crate) fn spawn_call_in_tank(
     commands
         .spawn((
             tank,
+            owner,
             Sprite {
                 image: body_img,
                 rect: Some(cell_rect(0, 0)),

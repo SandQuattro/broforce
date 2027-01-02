@@ -271,6 +271,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                 def: sdef,
                 stuck: false,
             },
+            ctx.fb.slot(),
             SwarmSticky { index: idx },
             StickyUnit::default(),
             Sprite {

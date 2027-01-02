@@ -113,7 +113,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         ctx.player.vel.y = SELF_REVIVE_VY;
         ctx.player.grounded = false;
         let blast_origin = ctx.pos + Vec2::new(0.0, 8.0);
-        spawn_revive_blast(ctx.commands, blast_origin);
+        spawn_revive_blast(ctx.commands, ctx.fb.slot(), blast_origin);
         emit_sfx(&mut ctx.fb.sfx, Sfx::Electric);
         emit_sfx(&mut ctx.fb.sfx, Sfx::Rescue);
         emit_vfx(&mut ctx.fb.vfx, VfxEvent::WhitePop { pos: blast_origin });

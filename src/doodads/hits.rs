@@ -648,11 +648,8 @@ pub fn resolve_doodad_hits(
                         }
                         if let (Some(sb), Some(sh)) = (strike_box, strikes.as_deref_mut()) {
                             sh.hits.push(crate::player::StrikeHit {
-                                tag: sb.tag,
-                                target: entity,
-                                pos: feet_of(tf, SPRITE_OFFSET_Y),
                                 killed: !survived,
-                                max_hp,
+                                ..sb.hit(entity, feet_of(tf, SPRITE_OFFSET_Y), max_hp)
                             });
                         }
                     }
@@ -789,11 +786,8 @@ pub fn resolve_doodad_hits(
                     }
                     if let (Some(sb), Some(sh)) = (strike_box, strikes.as_deref_mut()) {
                         sh.hits.push(crate::player::StrikeHit {
-                            tag: sb.tag,
-                            target: entity,
-                            pos: feet_of(tf, SPRITE_OFFSET_Y),
                             killed: !evil.alive,
-                            max_hp: pre_hp,
+                            ..sb.hit(entity, feet_of(tf, SPRITE_OFFSET_Y), pre_hp)
                         });
                     }
                     any_hit = true;

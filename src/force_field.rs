@@ -11,6 +11,7 @@ use platformer_core::remote_assets::AssetState;
 use crate::assets::{LoadGameArt, bro_audio, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
+use crate::coop::{Bros, PlayerSlot, slot_of};
 use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, Z_ENEMY, feet_of};
 use crate::flame_worm::{enemy_step, strike_all};
 use crate::hanging::chance;
@@ -239,10 +240,11 @@ pub fn grow_fields(
     time: Res<Time>,
     mut grid: ResMut<TerrainGrid>,
     mut fb: PlayerFeedback,
-    bro: Option<Res<ActiveBroDef>>,
+    bros: Bros,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     sprites: Option<Res<DoodadSprites>>,
     mut heroes: Query<(
+        Option<&PlayerSlot>,
         &Transform,
         &mut Player,
         &mut Parachute,
@@ -298,8 +300,7 @@ pub fn grow_fields(
         damage_ground(&mut grid, &mut fb, at, digs, DIG_DAMAGE);
         let middle = |kind: MookKind, feet: Vec2| feet + Vec2::new(0.0, kind.unit_size().y * 0.5);
         if field.age <= PUSH_TIME && !field.is_broken() {
-            let bro_ref = bro.as_deref();
-            for (tf, mut player, mut chute, life) in &mut heroes {
+            for (slot, tf, mut player, mut chute, life) in &mut heroes {
                 if life.as_deref().is_some_and(|life| life.dead) {
                     continue;
                 }
@@ -308,24 +309,26 @@ pub fn grow_fields(
                 if way.length() < 30.0 * field.scale + 7.0 {
                     let force = way / way.length().max(65.0) * 150.0;
                     let force = force + Vec2::Y * 80.0;
-                    let (buffs, life) = (fb.buffs.as_deref_mut(), life.map(Mut::into_inner));
-                    knock_hero(&mut player, &mut chute, bro_ref, buffs, life, force);
+                    let slot = slot_of(slot);
+                    let bro = bros.def(slot).map(ActiveBroDef);
+                    let (buffs, life) = (fb.buffs_for_mut(slot.0), life.map(Mut::into_inner));
+                    knock_hero(&mut player, &mut chute, bro.as_ref(), buffs, life, force);
                 }
             }
         } else if field.life > FADE_TIME {
             let reach = 30.0 * field.scale + 5.0;
-            let nearest_hero = heroes
+            let living: Vec<Vec2> = heroes
                 .iter()
                 .filter(|(.., life)| !life.as_deref().is_some_and(|life| life.dead))
-                .map(|(tf, ..)| feet_of(tf, SPRITE_OFFSET_Y))
-                .min_by(|a, b| a.distance_squared(at).total_cmp(&b.distance_squared(at)));
+                .map(|(_, tf, ..)| feet_of(tf, SPRITE_OFFSET_Y))
+                .collect();
             strike_all(
                 &mut commands,
                 &mut fb,
                 &mut enemy_booms,
                 sprites.as_deref(),
                 &mut mooks,
-                nearest_hero,
+                &living,
                 (DAMAGE, Vec2::new(0.0, 50.0)),
                 |kind, feet| middle(kind, feet).distance(at) < reach,
             );

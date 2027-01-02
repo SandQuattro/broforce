@@ -1,5 +1,5 @@
-use crate::audio::{Sfx, emit_sfx};
-use crate::coop::{CoopArt, CoopInputs, PlayerSlot};
+use crate::audio::{Sfx, Turns, Voices};
+use crate::coop::{CoopArt, CoopInputs, PlayerSlot, slot_of};
 use crate::cutscene::CutsceneState;
 use crate::doodads::BlindPulse;
 use crate::input::PlayerInput;
@@ -21,7 +21,7 @@ pub fn update_special_retriggers(
         Option<ResMut<CoopBuffs>>,
     ),
     mut booms: MessageWriter<Explosion>,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    (mut sfx, mut voices): (Option<ResMut<Messages<Sfx>>>, Option<ResMut<Voices>>),
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut set: ParamSet<(
         Query<(
@@ -31,14 +31,15 @@ pub fn update_special_retriggers(
             Option<&PlayerLife>,
         )>,
         Query<(Entity, &mut Grenade, &mut Transform)>,
-        Query<(Entity, &HologramDecoy, &Transform), Without<Grenade>>,
-        Query<&mut BrobocopTargeting>,
+        Query<(Entity, &Transform, Option<&PlayerSlot>), (With<HologramDecoy>, Without<Grenade>)>,
+        Query<(&mut BrobocopTargeting, Option<&PlayerSlot>)>,
         Query<(
             Entity,
             &mut Bullet,
             &Transform,
             Option<&mut RemoteRocketState>,
         )>,
+        Query<(Entity, &Grenade, &Transform, Option<&PlayerSlot>)>,
     )>,
 ) {
     let Some(p1_buffs) = buffs.as_deref_mut() else {
@@ -62,7 +63,9 @@ pub fn update_special_retriggers(
         p1_buffs.rambro_threw_grenade = false;
     }
 
+    let mut turns = Turns::start(&sfx);
     for (slot, ppos, dir, using_special, dead) in active_players {
+        turns.pass(&sfx, &mut voices, PlayerSlot(slot));
         let b = CoopBuffs::get_mut(slot, p1_buffs, coop_buffs.as_deref_mut());
         b.retriggered_this_frame = false;
         b.rambro_threw_grenade = false;
@@ -113,8 +116,8 @@ pub fn update_special_retriggers(
         }
         if def_id == 11 {
             let mut fired_any = false;
-            for mut tgt in &mut set.p3() {
-                if !tgt.firing {
+            for (mut tgt, owner) in &mut set.p3() {
+                if !tgt.firing && slot_of(owner).0 == slot {
                     tgt.firing = true;
                     tgt.fire_timer = 0.0;
                     fired_any = true;
@@ -127,10 +130,11 @@ pub fn update_special_retriggers(
         }
         if def_id == 5 {
             let turkeys: Vec<(Entity, Vec2)> = set
-                .p1()
+                .p5()
                 .iter()
-                .filter(|(_, g, _)| g.def.class == "SachelPackTurkey")
-                .map(|(e, _, tf)| (e, tf.translation.truncate()))
+                .filter(|(_, g, ..)| g.def.class == "SachelPackTurkey")
+                .filter(|(.., owner)| slot_of(*owner).0 == slot)
+                .map(|(e, _, tf, _)| (e, tf.translation.truncate()))
                 .collect();
             if !turkeys.is_empty() {
                 for (e, pos) in turkeys {
@@ -154,12 +158,10 @@ pub fn update_special_retriggers(
                 b.retriggered_this_frame = true;
             }
         } else if def_id == 9 {
-            let decoy = set
-                .p2()
-                .iter()
-                .next()
-                .map(|(e, _, tf)| (e, tf.translation.truncate()));
-            if let Some((_, dpos)) = decoy {
+            let decoy = (set.p2().iter())
+                .find(|(.., owner)| slot_of(*owner).0 == slot)
+                .map(|(_, tf, _)| tf.translation.truncate());
+            if let Some(dpos) = decoy {
                 b.snake_holo_active = true;
                 b.snake_holo_pos = Vec2::new(dpos.x, (dpos.y - SPRITE_OFFSET_Y + 4.0).max(8.0));
                 b.snake_glider_active = false;
@@ -207,15 +209,16 @@ pub fn update_special_buffs(
         Option<ResMut<ActiveSpecialBuffs>>,
         Option<ResMut<CoopBuffs>>,
     ),
-    (mut sfx, mut vfx, mut booms, mut panics, mut blinds): (
+    (mut sfx, mut voices, mut vfx, mut booms, mut panics, mut blinds): (
         Option<ResMut<Messages<Sfx>>>,
+        Option<ResMut<Voices>>,
         Option<ResMut<Messages<VfxEvent>>>,
         Option<ResMut<Messages<Explosion>>>,
         Option<ResMut<Messages<PanicPulse>>>,
         Option<ResMut<Messages<BlindPulse>>>,
     ),
     mut broffy_halos: Query<
-        (Entity, &mut Transform, &mut Sprite),
+        (Entity, &mut Transform, &mut Sprite, &PlayerSlot),
         (
             With<crate::player::bros::broffy::BroffyHalo>,
             Without<Player>,
@@ -398,7 +401,9 @@ pub fn update_special_buffs(
         }
     }
 
+    let mut turns = Turns::start(&sfx);
     for &(slot, player_pos, facing, hero_alive) in &hero_snapshots {
+        turns.pass(&sfx, &mut voices, PlayerSlot(slot));
         let b = CoopBuffs::get_mut(slot, p1_buffs, coop_buffs.as_deref_mut());
         let slot_def = if slot == 0 {
             active_bro.as_deref().map(|a| a.0)
@@ -564,18 +569,17 @@ pub fn update_special_buffs(
 
         // Sync Broffy's `EXTRA_HALO` (`BroffyHalo`) while `blessed > 0`.
         let active_id = slot_def.map(|d| d.id).unwrap_or(0);
-        if active_id == 38 || b.broffy.blessed > 0.0 || slot == 0 {
-            crate::player::bros::broffy::sync_halo(
-                &mut commands,
-                active_id,
-                hero_alive,
-                player_pos,
-                slot_sprites,
-                b,
-                &mut broffy_halos,
-            );
-        }
+        crate::player::bros::broffy::sync_halo(
+            &mut commands,
+            active_id,
+            hero_alive,
+            player_pos,
+            slot_sprites,
+            b,
+            &mut broffy_halos,
+        );
     }
+    turns.pass(&sfx, &mut voices, PlayerSlot::P1);
 
     // Fade out Brade / Anderbro afterimages (`CreateFaderTrailInstance`).
     {

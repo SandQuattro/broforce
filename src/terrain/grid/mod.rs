@@ -300,6 +300,13 @@ pub fn generate_level_seed() -> u32 {
     seed_nanos()
 }
 
+/// Every game of the tests gets the same levels.
+#[cfg(test)]
+fn seed_nanos() -> u32 {
+    123_456_789
+}
+
+#[cfg(not(test))]
 fn seed_nanos() -> u32 {
     #[cfg(target_arch = "wasm32")]
     {

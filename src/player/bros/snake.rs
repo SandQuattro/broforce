@@ -262,6 +262,7 @@ pub(crate) fn spawn_holo_grenade(
             def: sdef,
             stuck: false,
         },
+        fb.slot(),
         SnakeHoloGrenade,
         Sprite {
             image: simage,
@@ -284,7 +285,7 @@ pub(crate) fn step_holo_grenade(
     tf: &mut Transform,
     sprite: &mut Sprite,
     grid: &TerrainGrid,
-    sprites: Option<&PlayerSprites>,
+    owner: (PlayerSlot, Option<&PlayerSprites>),
     vfx_sprites: Option<&crate::vfx::VfxSprites>,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     dt: f32,
@@ -302,7 +303,7 @@ pub(crate) fn step_holo_grenade(
     if hit_y && g.vel.y <= 0.0 {
         // `GrenadeHologram.Bounce`: floor contact activates the dancing decoy immediately!
         let floor_pos = Vec2::new(next.x, prev.y);
-        activate_hologram_decoy(commands, floor_pos, sprites, vfx_sprites, sfx);
+        activate_hologram_decoy(commands, floor_pos, owner, vfx_sprites, sfx);
         commands.entity(entity).try_despawn();
         return;
     }
@@ -325,7 +326,7 @@ pub(crate) fn step_holo_grenade(
     let world = grid.world_size();
     if g.life <= 0.0 || next.y < -64.0 || next.x < -32.0 || next.x > world.x + 32.0 {
         if g.life <= 0.0 {
-            activate_hologram_decoy(commands, next, sprites, vfx_sprites, sfx);
+            activate_hologram_decoy(commands, next, owner, vfx_sprites, sfx);
         }
         commands.entity(entity).try_despawn();
         return;
@@ -338,7 +339,7 @@ pub(crate) fn step_holo_grenade(
 fn activate_hologram_decoy(
     commands: &mut Commands,
     pos: Vec2,
-    sprites: Option<&PlayerSprites>,
+    (owner, sprites): (PlayerSlot, Option<&PlayerSprites>),
     vfx_sprites: Option<&crate::vfx::VfxSprites>,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
 ) {
@@ -365,6 +366,7 @@ fn activate_hologram_decoy(
             HologramDecoy {
                 timer: HOLO_DECOY_LIFE,
             },
+            owner,
             SnakeHoloDance::default(),
         ))
         .id();

@@ -324,6 +324,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
             .unwrap_or_else(|| ctx.sprites.grenade.clone());
         let sdef = ctx.def.special;
         ctx.commands.spawn((
+            ctx.fb.slot(),
             BroveheartSword {
                 vel,
                 drop_delay: SWORD_DROP_DELAY,

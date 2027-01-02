@@ -552,8 +552,9 @@ pub fn fly_helicopters(
         return;
     };
     let sprites = sprites.as_deref();
-    let hero = hero.feet();
-    let is_metal = fb.buffs.as_deref().is_some_and(|b| b.metal_timer > 0.0);
+    let heroes = hero.all_feet();
+    let metal = |slot: PlayerSlot| fb.buffs_for(slot.0).is_some_and(|b| b.metal_timer > 0.0);
+    let metal: Vec<_> = hero.all().filter(|(slot, _)| metal(*slot)).collect();
     for (entity, mut heli, mut tf, mut engine) in &mut helicopters {
         let at = tf.translation.truncate();
         heli.time += dt;
@@ -571,7 +572,7 @@ pub fn fly_helicopters(
                 &mut enemy_booms,
                 sprites,
                 &mut mooks,
-                hero,
+                &heroes,
                 (CUT_DAMAGE, force),
                 is_cut,
             );
@@ -582,7 +583,7 @@ pub fn fly_helicopters(
                 }
             }
             // `Brominator.Damage`.
-            if is_metal && hero.is_some_and(|feet| is_cut(MookKind::Regular, feet)) {
+            if (metal.iter()).any(|(_, feet)| is_cut(MookKind::Regular, *feet)) {
                 heli.health = 0;
             }
             if mechs

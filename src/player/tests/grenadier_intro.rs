@@ -291,6 +291,7 @@ fn gun_placement_melee_ejects_driver_blind_stuns_and_undermining_drops_it() {
                 hit_cooldown: 0.0,
             },
             StrikeBox {
+                hero: default(),
                 half: Vec2::splat(10.0),
                 force: Vec2::ZERO,
                 tag: "knife",

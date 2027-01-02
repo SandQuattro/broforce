@@ -12,8 +12,8 @@ use super::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::boomer::Vomit;
 use crate::doodads::{
-    DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, Z_ENEMY_BULLET, spawn_mook_entity,
-    unit_in_reach,
+    DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, Z_ENEMY_BULLET, nearest,
+    spawn_mook_entity, unit_in_reach,
 };
 use crate::enemies::EnemyRocket;
 use crate::flame_worm::{CRUSH_DAMAGE, FRAME, enemy_step, strike_all};
@@ -130,8 +130,8 @@ pub fn update_giant_boss_worms(
     };
     let cam = cameras.single().ok();
     let players = roster.as_deref().map_or(1, |r| r.joined_count());
-    let hero_feet = hero.feet();
-    let prey_pos = hero_feet.map(|f| f + Vec2::new(0.0, 9.5));
+    let heroes = hero.all_feet();
+    let middles = heroes.iter().map(|feet| *feet + Vec2::new(0.0, 9.5));
 
     for mut worm in &mut worms {
         if !worm.coop_scaled {
@@ -189,7 +189,7 @@ pub fn update_giant_boss_worms(
                     &mut enemy_booms,
                     doodad_sprites.as_deref(),
                     &mut mooks,
-                    hero_feet,
+                    &heroes,
                     (CRUSH_DAMAGE, Vec2::new(0.0, 100.0)),
                     |kind, feet| {
                         unit_in_reach(
@@ -218,7 +218,7 @@ pub fn update_giant_boss_worms(
                 &mut parts,
                 inter_sprites.as_deref(),
                 dt,
-                hero_feet,
+                &heroes,
                 &mut enemy_booms,
             );
             continue;
@@ -304,7 +304,7 @@ pub fn update_giant_boss_worms(
                 &mut parts,
                 inter_sprites.as_deref(),
                 dt,
-                hero_feet,
+                &heroes,
                 &mut enemy_booms,
             );
             continue;
@@ -321,12 +321,12 @@ pub fn update_giant_boss_worms(
                 &mut enemy_booms,
                 doodad_sprites.as_deref(),
                 &mut mooks,
-                hero_feet,
+                &heroes,
                 (BOSS_BITE_DAMAGE, force),
                 |kind, feet| unit_in_reach(bite_pt, Vec2::splat(20.0), feet, kind.unit_size()),
             );
         } else if !worm.waiting_for_bite && worm.bite_cooldown <= 0.0 {
-            let prey_near = hero_feet.is_some_and(|feet| {
+            let prey_near = heroes.iter().any(|&feet| {
                 unit_in_reach(
                     bite_pt,
                     Vec2::splat(30.0),
@@ -418,7 +418,7 @@ pub fn update_giant_boss_worms(
         if worm.wiggle_counter < 0.0 {
             worm.target_angle = worm.sin_counter.sin() * worm.sin_current_wiggle_angle * 0.33;
             worm.set_current_angle(dt);
-        } else if let Some(prey) = prey_pos {
+        } else if let Some(prey) = nearest(middles.clone(), head.0) {
             let mut diff = prey - head.0;
             let diff_centre = prey - Vec2::new(worm.x, worm.highest_point - 24.0);
             if diff.x.signum() != diff_centre.x.signum() {
@@ -541,7 +541,7 @@ pub fn update_giant_boss_worms(
             &mut parts,
             inter_sprites.as_deref(),
             dt,
-            hero_feet,
+            &heroes,
             &mut enemy_booms,
         );
     }
@@ -564,7 +564,7 @@ fn pose_boss_visuals(
     >,
     inter: Option<&InteractiveSprites>,
     dt: f32,
-    hero_feet: Option<Vec2>,
+    heroes: &[Vec2],
     enemy_booms: &mut Option<ResMut<Messages<EnemyExplosion>>>,
 ) {
     let (head, balls) = worm.pose();
@@ -611,11 +611,11 @@ fn pose_boss_visuals(
 
     // 5 articulated legs (`AlienMinibossSandWorm.RunLegs`).
     worm.leg_wiggle_counter += BOSS_LEG_WIGGLE_SPEED * dt;
-    let player_near_legs = hero_feet.is_some_and(|feet| {
+    let player_near_legs = heroes.iter().any(|feet| {
         worm.legs.iter().any(|leg| {
             let (sp, sa) = balls[leg.shell_idx];
             let attach = sp + Vec2::from_angle(sa).rotate(Vec2::new(8.0, 20.0));
-            (feet - attach)
+            (*feet - attach)
                 .abs()
                 .cmple(Vec2::splat(BOSS_LEG_PROXIMITY))
                 .all()
@@ -669,14 +669,11 @@ fn pose_boss_visuals(
             knock_hero = true;
         }
     }
-    if knock_hero
-        && let Some(feet) = hero_feet
-        && let Some(booms) = enemy_booms.as_deref_mut()
-    {
-        booms.write(EnemyExplosion {
+    if knock_hero && let Some(booms) = enemy_booms.as_deref_mut() {
+        booms.write_batch(heroes.iter().map(|feet| EnemyExplosion {
             pos: feet + Vec2::new(0.0, 8.0),
             radius: BOSS_LEG_PROXIMITY,
             damage: 0,
-        });
+        }));
     }
 }

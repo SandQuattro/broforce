@@ -82,6 +82,15 @@ pub struct TankBroState {
     pub eject: Option<f32>,
 }
 
+impl TankBroState {
+    pub(crate) fn leave_tank(&mut self) {
+        self.piloting = None;
+        self.pilot_time = 0.0;
+        self.drive = TankInput::default();
+        self.eject = None;
+    }
+}
+
 /// Expanding shockwave spawned on `RocketTankbro` death (`TankbroBazookaBlast.cs`),
 /// stepped from `48 px` to `72 px` in `+8 px / 0.1 s` steps by `update_tankbro_tank`.
 #[derive(Component, Debug, Clone)]

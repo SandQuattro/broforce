@@ -31,6 +31,7 @@ pub use systems::update_flame_walls;
 use bevy::prelude::*;
 
 use crate::block_fires::Ignition;
+use crate::coop::PlayerSlot;
 use crate::parallax::TILE;
 use crate::player::{EnemyExplosion, HERO_MIDDLE};
 use crate::terrain::TerrainGrid;
@@ -71,6 +72,8 @@ pub struct HolyWaterPuddleVisual;
 /// Delayed sniper execution mark spawned by [`MATILDA_WAVE`] (`MatildaTarget.cs:1-64`).
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct MatildaTarget {
+    /// Whose wave has marked the victim.
+    pub owner: PlayerSlot,
     pub victim: Entity,
     pub delay: f32,
     pub shots_left: u8,
@@ -249,6 +252,8 @@ struct FloodPoint {
 #[derive(Component, Debug, Clone)]
 pub struct FlameWallExplosion {
     pub params: &'static FlameWallParams,
+    /// Nobody of them owns a hostile wall.
+    owner: PlayerSlot,
     pub origin: Vec2,
     pub dir: WallDir,
     initialized: bool,
@@ -278,6 +283,7 @@ pub struct FlameWallExplosion {
 pub fn spawn_flame_wall(
     commands: &mut Commands,
     params: &'static FlameWallParams,
+    owner: PlayerSlot,
     origin: Vec2,
     dir: WallDir,
 ) -> Entity {
@@ -291,6 +297,7 @@ pub fn spawn_flame_wall(
         .spawn((
             FlameWallExplosion {
                 params,
+                owner,
                 origin,
                 dir,
                 initialized: false,

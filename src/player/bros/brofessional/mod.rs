@@ -345,7 +345,13 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                         } else {
                             WallDir::Left
                         };
-                        spawn_flame_wall(ctx.commands, &MATILDA_WAVE, origin, wall_dir);
+                        spawn_flame_wall(
+                            ctx.commands,
+                            &MATILDA_WAVE,
+                            ctx.fb.slot(),
+                            origin,
+                            wall_dir,
+                        );
                         emit_sfx(&mut ctx.fb.sfx, Sfx::TargetLock);
                     }
                     st.special_counter -= SPECIAL_FL4_EXTRA;

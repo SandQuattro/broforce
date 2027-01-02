@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
-use crate::doodads::{BLIND_TIME, BlindPulse, DoodadSprites, HeroPlace, unit_in_reach};
+use crate::doodads::{BLIND_TIME, BlindPulse, DoodadSprites, HeroPlace, nearest, unit_in_reach};
 use crate::final_bosses::FinalBossSprites;
 use crate::fireballs::{FireKind, throw};
 use crate::flame_worm::enemy_step;
@@ -144,7 +144,7 @@ pub fn fight_satan(
     };
     let is_hard = settings.is_some_and(|settings| settings.mode.is_hard());
     let players = roster.as_deref().map_or(1, |r| r.joined_count());
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     for (mut satan, mut tf, mut sprite, mut voice) in &mut satans {
         let satan = &mut *satan;
         if !satan.coop_scaled {
@@ -158,7 +158,7 @@ pub fn fight_satan(
         let mut feet = tf.translation.truncate() - PICTURE;
         satan.age += dt;
         satan.is_hard = is_hard;
-        satan.watch(&mut cave, feet, hero);
+        satan.watch(&mut cave, feet, nearest(heroes.iter().copied(), feet));
         if flashes
             .iter()
             .any(|flash| unit_in_reach(flash.pos, Vec2::splat(flash.reach), feet, REACH))

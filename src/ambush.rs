@@ -84,7 +84,7 @@ pub fn run_nests(
         }
         nest.wait += EACH;
         let is_close = |hero: Vec2| (hero - at).abs().cmple(REACH).all();
-        if hero.feet().is_some_and(is_close) {
+        if hero.all_feet().into_iter().any(is_close) {
             let feet = at + Vec2::Y * NEST_HEIGHT;
             let alien = spawn_mook_entity(&mut commands, &sprites, feet, nest.kind, false, false);
             commands

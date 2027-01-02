@@ -8,15 +8,15 @@ use bevy::sprite::Anchor;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::boomer::Vomit;
+use crate::coop::{Inputs, PlayerSlot, slot_of};
 use crate::cross::{Noise, Noises};
 use crate::doodads::{
     DoodadSprites, EnemyBullet, MOOK_HALF, Mook, MookExtra, MookKind, batter_mook, feet_of,
-    spawn_mook_with_vel, unit_in_reach,
+    nearest, spawn_mook_with_vel, unit_in_reach,
 };
 use crate::face_hugger::Leap;
 use crate::flame_worm::enemy_step;
 use crate::hanging::{cell_of, chance};
-use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::player::{
     BarrelExplosion, Bullet, EnemyExplosion, Player, PlayerFeedback, PlayerIntro, PlayerLife,
@@ -419,8 +419,9 @@ pub fn update_eggs(
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     mut noises: Noises,
     sprites: Option<Res<DoodadSprites>>,
-    input: Option<Res<PlayerInput>>,
+    inputs: Inputs,
     heroes: Query<(
+        Option<&PlayerSlot>,
         &Player,
         &Transform,
         Option<&PlayerIntro>,
@@ -448,21 +449,19 @@ pub fn update_eggs(
         return;
     };
     let sprites = sprites.as_deref();
-    let alive_heroes: Vec<(bool, Vec2)> = heroes
+    let heroes: Vec<(bool, Vec2, f32)> = heroes
         .iter()
-        .filter(|(_, _, intro, life)| {
+        .filter(|(.., intro, life)| {
             !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
         })
-        .map(|(player, tf, ..)| (player.grounded, feet_of(tf, SPRITE_OFFSET_Y)))
+        .map(|(slot, player, tf, ..)| {
+            let walks = inputs.of(slot_of(slot)).move_x;
+            (player.grounded, feet_of(tf, SPRITE_OFFSET_Y), walks)
+        })
         .collect();
-    let walks = input.as_deref().map_or(0.0, |i| i.move_x);
     for (entity, mut egg, mut tf, mut sprite) in &mut eggs {
         let egg_pos = tf.translation.truncate();
-        let hero = alive_heroes.iter().copied().min_by(|a, b| {
-            a.1.distance_squared(egg_pos)
-                .total_cmp(&b.1.distance_squared(egg_pos))
-        });
-        let hero_feet = hero.map(|(_, feet)| feet);
+        let hero_feet = nearest(heroes.iter().map(|hero| hero.1), egg_pos);
         let egg = &mut *egg;
         let (x, y) = egg.cell;
         let is_block = !egg.hatched && !matches!(egg.motion, Motion::Fall(_));
@@ -490,8 +489,8 @@ pub fn update_eggs(
                 }
             }
 
-            let is_carrying = hero
-                .is_some_and(|(on_ground, feet)| on_ground && egg.carries(feet, TERRAIN_HALF.x))
+            let is_carrying = (heroes.iter())
+                .any(|&(on_ground, feet, _)| on_ground && egg.carries(feet, TERRAIN_HALF.x))
                 || mooks.iter().any(|(_, mook, ex, tf)| {
                     let feet = feet_of(tf, ex.kind.frame_dims().2);
                     mook.alive && mook.grounded && egg.carries(feet, MOOK_HALF.x)
@@ -499,16 +498,19 @@ pub fn update_eggs(
             if is_carrying {
                 egg.open(&mut rng);
             }
-            let pushed = hero.is_some_and(|(on_ground, feet)| {
+            let push = heroes.iter().find_map(|&(on_ground, feet, walks)| {
                 let side = walks.signum();
                 let hand = feet + Vec2::new(side * (TERRAIN_HALF.x + 3.0), 8.0);
-                on_ground
+                let pushes = on_ground
                     && walks.abs() > 0.1
-                    && (cell_of(hand.x), cell_of(hand.y)) == (x as i32, y as i32)
+                    && (cell_of(hand.x), cell_of(hand.y)) == (x as i32, y as i32);
+                pushes.then_some(side)
             });
-            egg.push = if pushed { egg.push + dt } else { 0.0 };
-            if egg.push >= PUSH_TIME {
-                egg.roll(walks.signum(), &mut grid, &mut fb);
+            egg.push = if push.is_some() { egg.push + dt } else { 0.0 };
+            if egg.push >= PUSH_TIME
+                && let Some(side) = push
+            {
+                egg.roll(side, &mut grid, &mut fb);
             }
         }
 

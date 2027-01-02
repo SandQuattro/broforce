@@ -322,7 +322,7 @@ pub(super) fn update_mosquito_hives(
     sprites: Option<&InteractiveSprites>,
     doodad_sprites: Option<&DoodadSprites>,
     fb: &mut PlayerFeedback,
-    hero_feet: Option<Vec2>,
+    heroes: &[Vec2],
     is_visible: &impl Fn(Vec2, Vec2) -> bool,
     hives: &mut Query<&mut AlienMosquitoHive>,
     visuals: &mut Query<(&mut Transform, &mut Sprite), (Without<Player>, Without<ParallaxCamera>)>,
@@ -378,7 +378,7 @@ pub(super) fn update_mosquito_hives(
         } else {
             hp + Vec2::new(0.0, 20.0)
         };
-        let can_see = hero_feet.is_some_and(|hf| {
+        let can_see = heroes.iter().any(|&hf| {
             let d = hf - eye;
             let ray = (hf + Vec2::new(0.0, 6.0)) - mouth_origin;
             d.x <= 16.0

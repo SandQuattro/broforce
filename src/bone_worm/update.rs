@@ -2,8 +2,8 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
-    DoodadSprites, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, feet_of, spawn_mook_with_vel,
-    unit_in_reach,
+    DoodadSprites, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, feet_of, nearest,
+    spawn_mook_with_vel, unit_in_reach,
 };
 use crate::fireballs::{FireKind, throw};
 use crate::flame_worm::{CRUSH_DAMAGE, FRAME, dig, enemy_step, strike_all, strike_hero};
@@ -43,9 +43,8 @@ pub fn raise_bone_worms(
     };
     let sprites = sprites.as_deref();
     let players = roster.as_deref().map_or(1, |r| r.joined_count());
-    let hero = hero.feet();
-    // The middle of the hero.
-    let prey = hero.map(|feet| feet + Vec2::new(0.0, 9.5));
+    let heroes = hero.all_feet();
+    let middle = |feet: Vec2| feet + Vec2::new(0.0, 9.5);
     for (entity, mut worm) in &mut worms {
         if !worm.coop_scaled {
             worm.coop_scaled = true;
@@ -105,7 +104,7 @@ pub fn raise_bone_worms(
                     &mut enemy_booms,
                     sprites,
                     &mut mooks,
-                    hero,
+                    &heroes,
                     (CRUSH_DAMAGE, Vec2::new(0.0, 100.0)),
                     |kind, feet| {
                         let reach = Vec2::splat(CRUSH_REACH);
@@ -212,7 +211,7 @@ pub fn raise_bone_worms(
                 &mut enemy_booms,
                 sprites,
                 &mut mooks,
-                hero,
+                &heroes,
                 blow,
                 |kind, feet| is_near(kind, feet, 20.0),
             );
@@ -226,19 +225,19 @@ pub fn raise_bone_worms(
         if worm.mood < 0.0 {
             let goal = worm.droop();
             worm.turn_to(goal, dt);
-        } else if let Some(hero) = hero {
+        } else if let Some(hero) = nearest(heroes.iter().copied(), mouth.0) {
             worm.hunt(mouth.0, hero, dt);
         }
 
         // `CheckForUnitToBite`.
         if !worm.bites && worm.bite_delay <= 0.0 && worm.meal.is_none() {
-            let hero = hero.map(|feet| (MookKind::Regular, feet));
+            let heroes = heroes.iter().map(|&feet| (MookKind::Regular, feet));
             let mooks = mooks.iter().map(|(_, _, ex, tf)| {
                 let feet = feet_of(tf, ex.kind.frame_dims().2);
                 (ex.kind, feet)
             });
             let bodies = bodies.iter().map(|(body, tf)| (body.kind, body.feet(tf)));
-            let mut units = hero.into_iter().chain(mooks).chain(bodies);
+            let mut units = heroes.chain(mooks).chain(bodies);
             if units.any(|(kind, feet)| is_near(kind, feet, 30.0)) {
                 worm.bite_delay = 2.0;
                 worm.bites = true;
@@ -270,11 +269,11 @@ pub fn raise_bone_worms(
                 );
                 bleed(&mut fb, at, 24, 120.0, ahead * FIRE_SPEED * 0.7);
                 emit_sfx(&mut fb.sfx, Sfx::WormVomit);
-                if let Some(feet) = hero
-                    && prey
-                        .is_some_and(|prey| prey.distance(local(mouth, worm.chin())) <= CHIN_REACH)
-                {
-                    strike_hero(&mut enemy_booms, feet, FLAME_DAMAGE);
+                let chin = local(mouth, worm.chin());
+                for &feet in &heroes {
+                    if middle(feet).distance(chin) <= CHIN_REACH {
+                        strike_hero(&mut enemy_booms, feet, FLAME_DAMAGE);
+                    }
                 }
             }
             if is_over {
@@ -306,12 +305,10 @@ pub fn raise_bone_worms(
                     emit_vfx(&mut fb.vfx, VfxEvent::ThroatFlame { pos });
                 }
             }
-            if flames
-                && swelling > 0.6
-                && let (Some(feet), Some(prey)) = (hero, prey)
-                && (prey - at).abs().cmple(NECK_REACH).all()
-            {
-                strike_hero(&mut enemy_booms, feet, FLAME_DAMAGE);
+            for &feet in heroes.iter().filter(|_| flames && swelling > 0.6) {
+                if (middle(feet) - at).abs().cmple(NECK_REACH).all() {
+                    strike_hero(&mut enemy_booms, feet, FLAME_DAMAGE);
+                }
             }
         }
     }

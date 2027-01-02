@@ -12,6 +12,7 @@ use super::reflexes::Pose;
 use super::{DoodadSprites, feet_of};
 use crate::audio::{Sfx, emit_sfx};
 use crate::boomer::Bursting;
+use crate::coop::{PlayerSlot, all_slots, slot_of};
 use crate::flame_worm::enemy_step;
 use crate::gore;
 use crate::hanging::chance;
@@ -267,6 +268,13 @@ fn check_plasma(
     }
 }
 
+/// A strike of a baton.
+struct Jolt {
+    target: Entity,
+    plasma: i32,
+    side: f32,
+}
+
 /// `BroDredd.PerformTazerMeleeAttack` and `Mook.Update`.
 #[allow(clippy::too_many_arguments)]
 pub fn run_shocks(
@@ -276,7 +284,7 @@ pub fn run_shocks(
     mut fb: PlayerFeedback,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     sprites: Option<Res<DoodadSprites>>,
-    heroes: Query<&Player>,
+    heroes: Query<(Option<&PlayerSlot>, &Player)>,
     mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
     mut bodies: Query<
         (
@@ -293,21 +301,34 @@ pub fn run_shocks(
         return;
     };
     let hits = fb.strikes.as_deref().map_or(&[][..], |all| &all.hits);
-    let struck = hits.iter().find(|hit| hit.tag == TAZER);
-    let struck = struck.map(|hit| hit.target);
-    let mut plasma = 0;
-    if let Some(target) = struck
-        && let Some(buffs) = fb.buffs.as_deref_mut()
-    {
+    let mut struck: Vec<(Entity, PlayerSlot)> = Vec::new();
+    for hit in hits.iter().filter(|hit| hit.tag == TAZER) {
+        // Each of them strikes one unit at a time.
+        if !struck.iter().any(|(_, hero)| *hero == hit.hero) {
+            struck.push((hit.target, hit.hero));
+        }
+    }
+    let mut jolts: Vec<Jolt> = Vec::new();
+    for (target, hero) in struck {
+        let Some(buffs) = fb.buffs_for_mut(hero.0) else {
+            continue;
+        };
         let before = buffs.dredd_tased.filter(|(unit, _)| *unit == target);
         let count = before.map_or(0, |(_, count)| count + 1);
         buffs.dredd_tased = Some((target, count));
-        plasma = plasma_after(count);
+        let player = heroes.iter().find(|(slot, _)| slot_of(*slot) == hero);
+        jolts.push(Jolt {
+            target,
+            plasma: plasma_after(count),
+            side: player.map_or(1.0, |(_, player)| player.facing),
+        });
     }
-    let side = heroes.iter().next().map_or(1.0, |hero| hero.facing);
+    let jolt_of = |unit: Entity| jolts.iter().find(|jolt| jolt.target == unit);
 
     for (entity, mut mook, mut ex, tf) in &mut mooks {
-        let is_struck = struck == Some(entity);
+        let jolt = jolt_of(entity);
+        let is_struck = jolt.is_some();
+        let (plasma, side) = jolt.map_or((0, 1.0), |jolt| (jolt.plasma, jolt.side));
         if !mook.alive || !is_struck && ex.shock == Shock::default() {
             continue;
         }
@@ -368,18 +389,23 @@ pub fn run_shocks(
                 blow.damage,
                 gore::thrown_by(Vec2::Y * blow.force),
             );
-            if let Some(buffs) = fb.buffs.as_deref_mut()
-                && let (Some((unit, _)), Some(body)) = (&mut buffs.dredd_tased, body)
-                && *unit == entity
-            {
-                *unit = body;
+            for slot in all_slots() {
+                if let Some(body) = body
+                    && let Some(buffs) = fb.buffs_for_mut(slot.0)
+                    && let Some((unit, _)) = &mut buffs.dredd_tased
+                    && *unit == entity
+                {
+                    *unit = body;
+                }
             }
             break;
         }
     }
 
     for (entity, mut body, tf, mut undead, mut bursting) in &mut bodies {
-        let is_struck = struck == Some(entity);
+        let jolt = jolt_of(entity);
+        let is_struck = jolt.is_some();
+        let plasma = jolt.map_or(0, |jolt| jolt.plasma);
         if !is_struck && body.shock == Shock::default() {
             continue;
         }

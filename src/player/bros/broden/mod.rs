@@ -61,9 +61,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::player::bros::brade::{HERO_FADER, fader_trail};
-use crate::player::bros::{
-    BodyLook, BroCtx, GunLook, Motion, blow_doodads, spawn_strike, strike_wall,
-};
+use crate::player::bros::{BodyLook, BroCtx, GunLook, Motion, blow_doodads, strike_wall};
 use crate::player::movement::apply_ground_friction;
 use crate::player::{Action, ActiveSpecialBuffs, BODY_SIZE, Player, PlayerLife};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -391,8 +389,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
             st.uppercut_last_try_frame = fl;
             let dir = ctx.player.facing;
             blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
-            spawn_strike(
-                ctx.commands,
+            ctx.strike(
                 "broden_uppercut",
                 ctx.pos + Vec2::new(8.0 * dir, 16.0),
                 Vec2::splat(9.0),

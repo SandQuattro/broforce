@@ -8,16 +8,16 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::{InputsMut, PlayerSlot, slot_of};
 use crate::doodads::{
     Checkpoint, DoodadSprites, EnemyBullet, HeroPlace, Mook, MookExtra, MookKind, PureEvil, Stray,
-    feet_of, fell_mook, frame_rect,
+    feet_of, fell_mook, frame_rect, nearest,
 };
 use crate::flame_worm::enemy_step;
 use crate::footsteps::{Move, Walker, emit_tread};
 use crate::gore;
 use crate::hanging::chance;
 use crate::idle::Idle;
-use crate::input::PlayerInput;
 use crate::parallax::ParallaxCamera;
 use crate::pathing::{Cell, Keys, cell_at};
 use crate::player::walker::{Gait, Ground, JUMP_TIME, MAX_FALL};
@@ -40,10 +40,10 @@ use super::*;
 pub fn arm_villagers(
     mut commands: Commands,
     time: Res<Time>,
-    mut input: ResMut<PlayerInput>,
+    mut inputs: InputsMut,
     mut fb: PlayerFeedback,
     sprites: Option<Res<DoodadSprites>>,
-    hero: HeroPlace,
+    heroes: HeroPlace,
     mut switches: Query<(
         Entity,
         &mut Switch,
@@ -57,8 +57,7 @@ pub fn arm_villagers(
     let (Some(dt), Some(sprites)) = (enemy_step(&fb, &time), sprites) else {
         return;
     };
-    let hero = hero.feet();
-    let mut nearest: Option<(f32, Mut<Switch>, Vec2)> = None;
+    let mut within_reach = Vec::new();
     for (owner, mut switch, tf, villager, captive) in &mut switches {
         let owner_at = tf.translation.truncate();
         let at = owner_at + switch.at;
@@ -77,32 +76,42 @@ pub fn arm_villagers(
             }
             continue;
         }
-        let Some(away) = hero.map(|hero| (hero - at).abs()) else {
-            continue;
-        };
-        if away.cmplt(BUBBLE_REACH).all()
-            && let Ok(mut bubble) = bubbles.get_mut(switch.bubble)
-        {
-            bubble.show();
-        }
-        let is_nearest = nearest.as_ref().is_none_or(|(gap, ..)| away.x < *gap);
-        if away.cmplt(PRESS_REACH).all() && is_nearest {
-            nearest = Some((away.x, switch, at));
+        for (slot, hero) in heroes.all() {
+            let away = (hero - at).abs();
+            if away.cmplt(BUBBLE_REACH).all()
+                && let Ok(mut bubble) = bubbles.get_mut(switch.bubble)
+            {
+                bubble.show();
+            }
+            if away.cmplt(PRESS_REACH).all() {
+                within_reach.push((slot, away.x, owner, at));
+            }
         }
     }
-    if input.melee_just_pressed
-        && let Some((_, mut switch, at)) = nearest
-    {
-        input.melee_just_pressed = false;
-        switch.pressed = Some(HAND_OVER);
-        if let Ok(mut bubble) = bubbles.get_mut(switch.bubble) {
-            bubble.go_away();
+    for (slot, hero) in heroes.all() {
+        let Some(input) = inputs.of(slot).filter(|input| input.melee_just_pressed) else {
+            continue;
+        };
+        let free = |&owner: &Entity| {
+            let switch = switches.get(owner);
+            switch.is_ok_and(|(_, switch, ..)| switch.pressed.is_none())
+        };
+        let nearest = within_reach
+            .iter()
+            .filter(|(of, _, owner, _)| *of == slot && free(owner))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some(&(.., owner, at)) = nearest
+            && let Ok((_, mut switch, ..)) = switches.get_mut(owner)
+        {
+            input.melee_just_pressed = false;
+            switch.pressed = Some(HAND_OVER);
+            if let Ok(mut bubble) = bubbles.get_mut(switch.bubble) {
+                bubble.go_away();
+            }
+            emit_sfx(&mut fb.sfx, Sfx::VillagerUsed);
+            emit_vfx(&mut fb.vfx, VfxEvent::PuffRing { pos: at });
+            continue;
         }
-        emit_sfx(&mut fb.sfx, Sfx::VillagerUsed);
-        emit_vfx(&mut fb.vfx, VfxEvent::PuffRing { pos: at });
-    } else if input.melee_just_pressed
-        && let Some(hero) = hero
-    {
         // `Citizen.TryConnectHighFive`: high-fiving the President hops and makes him run right.
         for (mut villager, tf) in &mut high_fivers {
             if villager.run_right_after_high_five && !villager.high_fived {
@@ -112,7 +121,7 @@ pub fn arm_villagers(
                     villager.high_fived = true;
                     villager.state.vel.y = 140.0;
                     villager.state.grounded = false;
-                    emit_sfx(&mut fb.sfx, Sfx::Cheer);
+                    fb.emit_voice(slot, Sfx::Cheer);
                     break;
                 }
             }
@@ -301,8 +310,8 @@ pub fn run_villagers(
     grid: Res<TerrainGrid>,
     mut fb: PlayerFeedback,
     sprites: Option<Res<DoodadSprites>>,
-    hero: HeroPlace,
-    leader: Query<&Player>,
+    heroes: HeroPlace,
+    players: Query<(Option<&PlayerSlot>, &Player)>,
     cameras: Query<&Transform, With<ParallaxCamera>>,
     checkpoints: Query<&Checkpoint>,
     foes: Query<(&Transform, Option<&MookExtra>), Or<(With<Mook>, With<PureEvil>)>>,
@@ -341,11 +350,17 @@ pub fn run_villagers(
         grid: &grid,
         platforms: platforms.as_deref().unwrap_or_default(),
     };
-    let leader = hero.feet().zip(leader.iter().next());
-    let leader = leader.map(|(feet, player)| Leader {
-        feet,
-        airborne: player.place(feet).airborne,
-    });
+    let leaders: Vec<Leader> = heroes
+        .all()
+        .filter_map(|(slot, feet)| {
+            let (_, player) = players.iter().find(|(of, _)| slot_of(*of) == slot)?;
+            Some(Leader {
+                slot,
+                feet,
+                airborne: player.place(feet).airborne,
+            })
+        })
+        .collect();
     let view = cameras.single().ok();
     let foes: Vec<Vec2> = foes
         .iter()
@@ -391,9 +406,9 @@ pub fn run_villagers(
         let mut foe = None;
         if let Some(follower) = &mut villager.follower {
             let goal = next_checkpoint(&checkpoints, feet);
-            keys = follower.think(&grid, &place, leader, goal, &mut roll, dt);
+            keys = follower.think(&grid, &place, &leaders, goal, &mut roll, dt);
             let facing = villager.state.facing;
-            if follower.has_leader {
+            if follower.leader.is_some() {
                 follower.climb_on(&mut keys, facing, dt);
                 foe = foe_in_sight(&grid, &foes, feet, facing);
             }
@@ -659,7 +674,7 @@ pub fn run_bubbles(
     mut commands: Commands,
     time: Res<Time>,
     fb: PlayerFeedback,
-    hero: HeroPlace,
+    heroes: HeroPlace,
     mut bubbles: Query<
         (
             Entity,
@@ -706,6 +721,7 @@ pub fn run_bubbles(
             visibility.set_if_neq(Visibility::Hidden);
         }
     }
+    let heroes = heroes.all_feet();
     for (mut captive, tf, mut sprite) in &mut captives {
         let at = tf.translation.truncate();
         if let Bond::Rope(clock) = &mut captive.bond {
@@ -717,17 +733,17 @@ pub fn run_bubbles(
             let cell = (clock.max(0.0) / SWING_FRAME) as usize;
             sprite.rect = Some(frame_rect(cell, 0, CELL));
         } else if matches!(captive.bond, Bond::Stake)
-            && let Some(way) = hero.feet().map(|hero| hero - at)
+            && let Some(way) = nearest(heroes.iter().copied(), at).map(|hero| hero - at)
             && way.abs().cmplt(LOOKS_FOR_HERO).all()
         {
             sprite.flip_x = way.x < 0.0;
         }
     }
-    let Some(hero) = hero.feet() else {
-        return;
-    };
     for (owner, head, mut sprite) in &mut heads {
         let Ok((_, tf, _)) = captives.get(owner.parent()) else {
+            continue;
+        };
+        let Some(hero) = nearest(heroes.iter().copied(), tf.translation.truncate()) else {
             continue;
         };
         let way = (hero.x - tf.translation.x) / LOOKS_FOR_HERO.x;

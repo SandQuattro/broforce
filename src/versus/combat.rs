@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 
-use crate::audio::{Sfx, emit_sfx};
+use crate::audio::{Sfx, Voices, emit_sfx, emit_voice};
 use crate::coop::{CoopRoster, MAX_LOCAL_PLAYERS, PlayerSlot};
 use crate::cutscene::CutsceneState;
 use crate::extraction::ExtractionState;
@@ -88,7 +88,7 @@ pub fn resolve_versus_pvp_hits(
     mut versus: ResMut<VersusState>,
     cutscene: Option<Res<CutsceneState>>,
     mut explosions: MessageReader<Explosion>,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    (mut sfx, mut voices): (Option<ResMut<Messages<Sfx>>>, Option<ResMut<Voices>>),
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     bullets: Query<(Entity, &Bullet, &AttackOwner, &Transform), Without<Player>>,
     strikes: Query<(&StrikeBox, &AttackOwner, &Transform), Without<Player>>,
@@ -199,7 +199,7 @@ pub fn resolve_versus_pvp_hits(
         } else {
             versus.suicides[victim as usize] += 1;
         }
-        emit_sfx(&mut sfx, Sfx::Hurt);
+        emit_voice(&mut sfx, &mut voices, PlayerSlot(victim), Sfx::Hurt);
         emit_vfx(
             &mut vfx,
             VfxEvent::BloodBurst {

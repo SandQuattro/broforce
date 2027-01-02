@@ -339,7 +339,8 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             ctx.player.ducking = false;
             ctx.player.coyote = 0.0;
             ctx.player.jump_hold = 0.0;
-            emit_tread(&mut ctx.fb.treads, Walker::Hero, Move::Jump, ctx.pos);
+            let who = Walker::Hero(ctx.fb.slot());
+            emit_tread(&mut ctx.fb.treads, who, Move::Jump, ctx.pos);
         }
         if !ctx.player.grounded {
             if ctx.player.vel.y < 0.0 {
@@ -408,6 +409,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                 def: sdef,
                 stuck: false,
             },
+            ctx.fb.slot(),
             ClusterWaves {
                 left: 3,
                 delay: 0.2,

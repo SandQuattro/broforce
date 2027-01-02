@@ -77,13 +77,8 @@ pub fn update_alien_turrets(
     mut fb: PlayerFeedback,
     cameras: Query<&Transform, (With<ParallaxCamera>, Without<Player>)>,
     mut hero_q: Query<
-        (
-            &mut Player,
-            &mut Transform,
-            Option<&PlayerIntro>,
-            Option<&mut PlayerLife>,
-        ),
-        Without<ParallaxCamera>,
+        (&Transform, Option<&PlayerIntro>, Option<&mut PlayerLife>),
+        (With<Player>, Without<ParallaxCamera>),
     >,
     mut hives: Query<&mut AlienMosquitoHive>,
     mut doors: Query<&mut AlienMouthDoor>,
@@ -102,12 +97,14 @@ pub fn update_alien_turrets(
             away.cmple(view_half(cam) + margin).all()
         })
     };
-    let mut hero = hero_q.iter_mut().find(|(_, _, intro, life)| {
-        !intro.is_some_and(|i| i.pending) && !life.as_ref().is_some_and(|l| l.dead)
-    });
-    let hero_feet = hero
-        .as_ref()
-        .map(|(_, tf, ..)| feet_of(tf, SPRITE_OFFSET_Y));
+    let mut lives: Vec<(Vec2, Option<Mut<PlayerLife>>)> = hero_q
+        .iter_mut()
+        .filter(|(_, intro, life)| {
+            !intro.is_some_and(|i| i.pending) && !life.as_ref().is_some_and(|l| l.dead)
+        })
+        .map(|(tf, _, life)| (feet_of(tf, SPRITE_OFFSET_Y), life))
+        .collect();
+    let heroes: Vec<Vec2> = lives.iter().map(|(feet, _)| *feet).collect();
 
     update_mosquito_hives(
         &mut commands,
@@ -116,7 +113,7 @@ pub fn update_alien_turrets(
         sprites.as_deref(),
         doodad_sprites.as_deref(),
         &mut fb,
-        hero_feet,
+        &heroes,
         &is_visible,
         &mut hives,
         &mut visuals,
@@ -128,8 +125,8 @@ pub fn update_alien_turrets(
         &mut grid,
         sprites.as_deref(),
         &mut fb,
-        &mut hero,
-        hero_feet,
+        &mut lives,
+        &heroes,
         &is_visible,
         &mut doors,
         &mut visuals,

@@ -8,7 +8,7 @@ use super::{
 };
 use crate::audio::{Sfx, emit_sfx};
 use crate::boss_strikes::Bulk;
-use crate::doodads::{EnemyBullet, HeroPlace, Z_ENEMY_BULLET};
+use crate::doodads::{EnemyBullet, HeroPlace, Z_ENEMY_BULLET, nearest};
 use crate::enemies::{BossHpBarFill, BossHpBarRoot, EnemyRocket};
 use crate::parallax::ParallaxCamera;
 use crate::player::{Bullet, Explosion, Player, StrikeBox, end_shot};
@@ -116,7 +116,7 @@ pub fn update_mammoth_tank(
         }
     }
     let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
-    let hero_feet = hero.feet();
+    let heroes = hero.all_feet();
 
     for (be, mut b, btf) in &mut bullets {
         let bp = btf.translation.truncate();
@@ -144,6 +144,7 @@ pub fn update_mammoth_tank(
 
     for (me, mut m, mut mtf, mut msp) in &mut mammoths {
         let mut feet = mtf.translation.truncate() - Vec2::new(0.0, 31.0);
+        let hero_feet = nearest(heroes.iter().copied(), feet);
         if !m.hp_bar_spawned
             && let Some(hf) = hero_feet
             && (hf.x - feet.x).abs() <= 260.0

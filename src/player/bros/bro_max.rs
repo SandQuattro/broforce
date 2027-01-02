@@ -389,6 +389,7 @@ fn spawn_boomerang(ctx: &mut BroCtx) {
             pierce_left: BOOMERANG_PIERCE_POOL,
             hit_cooldown: 0.0,
         },
+        ctx.fb.slot(),
         BoomerangState {
             fly_time,
             apex_time: 0.0,

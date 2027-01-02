@@ -226,7 +226,7 @@ pub fn drive_hero_truck(
     let (Some(dt), Ok(view)) = (enemy_step(&fb, &time), cameras.single()) else {
         return;
     };
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     for (mut truck, mut engine, mut tf, mut sprite) in &mut trucks {
         if !truck.is_driving && !is_near(view, truck.feet, ACTIVE_MARGIN) {
             continue;
@@ -241,7 +241,7 @@ pub fn drive_hero_truck(
                 &mut enemy_booms,
                 sprites.as_deref(),
                 &mut mooks,
-                hero,
+                &heroes,
                 blow,
                 |kind, prey| unit_in_reach(reach.0, reach.1, prey, kind.unit_size()),
             )

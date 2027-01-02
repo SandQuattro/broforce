@@ -179,6 +179,13 @@ impl Me<'_> {
         seen.min_by(|a, b| far(a).total_cmp(&far(b)))
     }
 
+    /// The hero next to this place.
+    fn nearest_hero(&self, to: Vec2) -> Option<Prey> {
+        let heroes = self.prey.iter().copied().filter(|prey| prey.is_hero);
+        let far = |prey: &Prey| prey.at.distance_squared(to);
+        heroes.min_by(|a, b| far(a).total_cmp(&far(b)))
+    }
+
     /// `LookForEnemy`: only in front of it.
     fn notices(&self) -> Option<Prey> {
         self.nearest(|at| sees_within(self.nature.sight, self.grid, self.feet, self.facing, at))

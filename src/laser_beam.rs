@@ -178,11 +178,11 @@ pub fn update_laser_beams(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let hero_feet = heroes
-        .single()
-        .ok()
+    let heroes: Vec<Vec2> = heroes
+        .iter()
         .filter(|(_, life)| !life.is_some_and(|l| l.dead))
-        .map(|(tf, _)| feet_of(tf, SPRITE_OFFSET_Y));
+        .map(|(tf, _)| feet_of(tf, SPRITE_OFFSET_Y))
+        .collect();
 
     for (entity, mut beam, mut tf, children) in &mut beams {
         if !beam.sound_started {
@@ -247,7 +247,7 @@ pub fn update_laser_beams(
                 &mut enemy_booms,
                 sprites.as_deref(),
                 &mut mooks,
-                hero_feet,
+                &heroes,
                 (UNIT_DAMAGE, beam.direction * 120.0),
                 |kind: MookKind, feet: Vec2| {
                     let mid = feet + Vec2::new(0.0, kind.unit_size().y * 0.5);

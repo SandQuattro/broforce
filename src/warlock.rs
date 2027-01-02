@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
     DoodadSprites, EnemyClock, HeroPlace, MOOK_HALF, Mook, MookExtra, MookKind, ThrownMook,
-    Z_ENEMY, feet_of, frame_rect, spawn_mook_entity,
+    Z_ENEMY, feet_of, frame_rect, nearest, spawn_mook_entity,
 };
 use crate::hanging::{Strung, cell_of, chance, is_frozen};
 use crate::parallax::TILE;
@@ -132,9 +132,8 @@ pub fn cast_spells(
             continue;
         }
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
-        let prey = hero
-            .feet()
-            .filter(|_| mook.grounded && !is_upset(&mook, &ex));
+        let prey = nearest(hero.all_feet(), feet);
+        let prey = prey.filter(|_| mook.grounded && !is_upset(&mook, &ex));
         let Some(mut casting) = casting else {
             if prey.is_some_and(|prey| (prey - feet).abs().max_element() < SIGHT) {
                 emit_sfx(&mut sfx, Sfx::WarlockAlert);
@@ -344,7 +343,7 @@ pub fn fly_spells(
             spell.opening = Some(0.0);
         } else {
             pos += spell.vel * dt;
-            spell.steer(&grid, pos, hero.feet(), dt);
+            spell.steer(&grid, pos, nearest(hero.all_feet(), pos), dt);
             if pos.y < 0.0 {
                 commands.entity(entity).try_despawn();
             }
@@ -619,7 +618,7 @@ pub fn run_portals(
         commands.entity(entity).try_despawn();
         let mut unit = commands.entity(unit);
         unit.remove::<Lifted>();
-        let Some(hero) = hero.feet() else {
+        let Some(hero) = nearest(hero.all_feet(), mouth) else {
             continue;
         };
         let way = (hero - mouth).normalize_or_zero();

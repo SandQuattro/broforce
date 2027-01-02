@@ -417,13 +417,15 @@ pub fn regrow_flesh(
                     &mut enemy_booms,
                     sprites.as_deref(),
                     &mut mooks,
-                    None,
+                    &[],
                     (CRUSH_DAMAGE, Vec2::ZERO),
                     |kind, feet| crushes(feet, kind.unit_size(), kind.half().y * 2.0),
                 );
                 let size = MookKind::Regular.unit_size();
-                if let Some(feet) = hero.feet().filter(|&feet| crushes(feet, size, HEAD_HEIGHT)) {
-                    strike_hero(&mut enemy_booms, feet, CRUSH_DAMAGE);
+                for feet in hero.all_feet() {
+                    if crushes(feet, size, HEAD_HEIGHT) {
+                        strike_hero(&mut enemy_booms, feet, CRUSH_DAMAGE);
+                    }
                 }
             }
             News::IsWhole => {

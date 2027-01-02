@@ -9,12 +9,12 @@ use super::InteractiveSprites;
 use crate::alarms::touch_switch;
 use crate::assets::bro_audio;
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::InputsMut;
 use crate::cutscene::CutsceneState;
 use crate::decor::layer;
 use crate::doodads::HeroPlace;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
-use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::player::TimeSlow;
 use crate::scenes::Role;
@@ -219,7 +219,7 @@ fn roof(at: Vec2) -> Roofs {
 /// `GiantElevator.GoDown`.
 #[allow(clippy::too_many_arguments)]
 pub fn press_elevator(
-    mut input: ResMut<PlayerInput>,
+    mut inputs: InputsMut,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut shake: Option<ResMut<CameraShake>>,
@@ -228,13 +228,14 @@ pub fn press_elevator(
     mut bubbles: Query<&mut Bubble>,
     mut end: ResMut<ExtractionState>,
 ) {
-    let Some(hero) = hero.feet() else {
-        return;
-    };
     for (mut elevator, mut engine, tf) in &mut elevators {
         let at = tf.translation.truncate() + SWITCH;
-        let bubble = bubbles.get_mut(elevator.bubble).ok();
-        if !touch_switch(at, hero, bubble, &mut input) {
+        let mut is_pressed = false;
+        for hero in hero.all() {
+            let bubble = bubbles.get_mut(elevator.bubble).ok();
+            is_pressed |= touch_switch(at, hero, bubble, &mut inputs);
+        }
+        if !is_pressed {
             continue;
         }
         emit_sfx(&mut sfx, Sfx::AlarmSwitch);

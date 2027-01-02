@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::player::bros::{BroCtx, blow_doodads, spawn_strike, strike_wall};
+use crate::player::bros::{BroCtx, blow_doodads, strike_wall};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::teleport::{calculate_teleport_target, can_teleport_to, execute_teleport};
@@ -86,8 +86,7 @@ fn perform_knife_melee(
 ) {
     let dir = ctx.player.facing;
     blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "brofessional_stab",
         ctx.pos + Vec2::new(dir * 8.0, 8.0),
         STAB_HALF,

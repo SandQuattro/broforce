@@ -7,7 +7,9 @@ use crate::assets::decor_prefabs::{
 };
 use crate::audio::{Sfx, emit_sfx};
 use crate::decor::{Cell, base, center, layer, picture};
-use crate::doodads::{DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, spawn_mook_with_vel};
+use crate::doodads::{
+    DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, nearest, spawn_mook_with_vel,
+};
 use crate::flame_worm::enemy_step;
 use crate::level::{BiomeTheme, Doodad};
 use crate::parallax::ParallaxCamera;
@@ -559,7 +561,7 @@ pub fn run_alien_doors(
     };
     let rng = &mut *rng;
     let cam = cameras.single().ok();
-    let hero_feet = hero.feet();
+    let heroes = hero.all_feet();
 
     for (entity, mut door, mut sprite) in &mut doors {
         let def = door.def;
@@ -569,7 +571,7 @@ pub fn run_alien_doors(
             if door.think_counter > 0.1 {
                 door.think_counter -= 0.1;
                 let sort_of_visible = cam.is_some_and(|c| is_near(c, door.at, Vec2::splat(12.0)));
-                if sort_of_visible && let Some(feet) = hero_feet {
+                if sort_of_visible && let Some(feet) = nearest(heroes.iter().copied(), door.at) {
                     let dx = (feet.x - door.at.x).abs();
                     let dy = (feet.y - door.at.y).abs();
                     if dx < 32.0 && dy < 32.0 {

@@ -201,7 +201,7 @@ pub fn fly_fireballs(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     for (entity, mut fire, mut tf, mut sprite) in &mut fires {
         let look = fire.kind.look();
         fire.age += dt;
@@ -240,16 +240,19 @@ pub fn fly_fireballs(
                 &mut enemy_booms,
                 sprites.as_deref(),
                 &mut mooks,
-                hero,
+                &heroes,
                 (1, fire.vel),
                 is_near(look.size),
             )
         } else {
-            let is_hit = hero.is_some_and(|feet| is_near(look.size)(MookKind::Regular, feet));
-            if is_hit && let Some(feet) = hero {
-                strike_hero(&mut enemy_booms, feet, 1);
+            let is_near = is_near(look.size);
+            let hit = heroes
+                .iter()
+                .find(|feet| is_near(MookKind::Regular, **feet));
+            if let Some(feet) = hit {
+                strike_hero(&mut enemy_booms, *feet, 1);
             }
-            is_hit
+            hit.is_some()
         };
         if fire.walls > 0 && !is_hit && fire.age <= LIFE {
             continue;
@@ -275,7 +278,7 @@ pub fn fly_fireballs(
             &mut enemy_booms,
             sprites.as_deref(),
             &mut mooks,
-            None,
+            &[],
             (BLAST_DAMAGE, BLAST_FORCE),
             is_near(radius),
         );

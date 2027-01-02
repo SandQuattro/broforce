@@ -806,7 +806,7 @@ fn a_hero_who_lands_in_the_grass_parts_it() {
 /// `GetGroundHeightGround`: no tag below him has a sound.
 #[test]
 fn a_pool_softens_a_landing() {
-    for (cols, landed) in [(7..=8, vec![]), (0..=0, vec![Walker::Hero])] {
+    for (cols, landed) in [(7..=8, vec![]), (0..=0, vec![Walker::Hero(PlayerSlot::P1)])] {
         let mut app = field(false, []);
         let world = app.world_mut();
         for col in cols {

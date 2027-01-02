@@ -103,7 +103,7 @@ pub struct BossClock<'w> {
     pub cutscene: Option<Res<'w, crate::cutscene::CutsceneState>>,
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
     pub time_slow: Option<Res<'w, crate::player::TimeSlow>>,
-    pub buffs: Option<Res<'w, crate::player::ActiveSpecialBuffs>>,
+    pub buffs: crate::player::HeroBuffs<'w>,
     pub settings: Option<Res<'w, crate::save::GameSettings>>,
     pub roster: Option<Res<'w, crate::coop::CoopRoster>>,
 }

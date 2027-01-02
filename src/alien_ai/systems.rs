@@ -4,15 +4,16 @@ use bevy::sprite::Anchor;
 use crate::alien_war::Sides;
 use crate::audio::{Sfx, emit_sfx};
 use crate::climbers::{Climbing, Dangling, Hold, let_go};
+use crate::coop::PlayerSlot;
 use crate::dogs::Growing;
-use crate::doodads::{HeroPlace, Mook, MookExtra, MookKind, ThrownMook, feet_of};
+use crate::doodads::{HeroPlace, Mook, MookExtra, MookKind, ThrownMook, feet_of, means_one_of};
 use crate::face_hugger::Leap;
 use crate::flame_worm::enemy_step;
 use crate::hanging::Strung;
 use crate::idle::Idle;
 use crate::parallax::ParallaxCamera;
 use crate::pathing::{Keys, Place};
-use crate::player::{HologramDecoy, Player, PlayerFeedback};
+use crate::player::{ActiveSpecialBuffs, HologramDecoy, Player, PlayerFeedback};
 use crate::scenes::{Acting, Order, Stance};
 use crate::scout::{Errand, Led, is_distracted};
 use crate::terrain::TerrainGrid;
@@ -64,15 +65,23 @@ pub fn run_climbers(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let buffs = fb.buffs.as_deref();
+    let is = |slot: PlayerSlot, what: fn(&ActiveSpecialBuffs) -> bool| {
+        fb.buffs_for(slot.0).is_some_and(what)
+    };
     let boarded = fb.extraction.as_deref().is_some_and(|e| e.is_boarded());
-    let hides = boarded || buffs.is_some_and(|b| b.hides_player());
-    let forgets = buffs.is_some_and(|b| b.double_bro_seven.forget_mooks_pending || b.has_just_hid);
-    let hero = hero.feet().filter(|_| !hides);
-    let mut prey: Vec<Prey> = hero
-        .map(|at| Prey { at, is_hero: true })
-        .into_iter()
-        .collect();
+    let (mut prey, mut lost, mut others_feet) = (vec![], vec![], vec![]);
+    for (slot, at) in hero.all() {
+        if !boarded && !is(slot, |b| b.hides_player()) {
+            prey.push(Prey { at, is_hero: true });
+        }
+        if is(slot, |b| {
+            b.double_bro_seven.forget_mooks_pending || b.has_just_hid
+        }) {
+            lost.push(at);
+        } else {
+            others_feet.push(at);
+        }
+    }
     for (tf, villager) in &others {
         if villager.is_none_or(|villager| villager.is_on_screen) {
             prey.push(Prey {
@@ -132,6 +141,10 @@ pub fn run_climbers(
         let hold = grip.as_deref().map(|grip| grip.hold);
         let falls = hold == Some(Hold::Roof) && kind != MookKind::AlienXenomorph;
         climber.feel(&mut mook, ex.hp, falls, dt);
+        let forgets = match climber.prey {
+            Prey { at, is_hero: true } => means_one_of(&lost, &others_feet, at),
+            _ => !lost.is_empty(),
+        };
         if forgets || ex.attracted || ex.lure.is_some() {
             climber.mind = Mind::Calm;
         }
@@ -188,13 +201,7 @@ pub fn run_climbers(
                 }
                 Some(Order::Alert) => {
                     script.pop_front();
-                    if let Some(target) = me
-                        .prey
-                        .iter()
-                        .copied()
-                        .find(|p| p.is_hero)
-                        .or_else(|| me.notices())
-                    {
+                    if let Some(target) = me.nearest_hero(feet).or_else(|| me.notices()) {
                         climber.become_alert(target);
                     }
                     if script.is_empty() {

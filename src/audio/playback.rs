@@ -7,11 +7,13 @@ use bevy::audio::{AudioPlayer, PlaybackSettings, Volume};
 use bevy::prelude::*;
 
 use crate::bone_worm::VOMIT_TIME;
+use crate::coop::{Bros, PlayerSlot};
 use crate::parallax::ParallaxCamera;
-use crate::player::{ActiveBroDef, Explosion};
+use crate::player::Explosion;
 use crate::save::GameSettings;
 use crate::vfx::next_unit;
 
+use super::Voices;
 use super::catalog::{sfx_cooldown, sfx_pitch, sfx_volume, variant_slice};
 use super::sfx::{BASE_SFX_COUNT, SFX_COUNT, Sfx, SoundBank, is_announcer};
 
@@ -78,7 +80,7 @@ pub fn play_sfx(
     mut commands: Commands,
     time: Res<Time>,
     bank: Option<Res<SoundBank>>,
-    active_bro: Option<Res<ActiveBroDef>>,
+    (bros, voices): (Bros, Option<Res<Voices>>),
     settings: Option<Res<GameSettings>>,
     cameras: Query<&Transform, With<ParallaxCamera>>,
     mut reader: MessageReader<Sfx>,
@@ -97,7 +99,7 @@ pub fn play_sfx(
         return;
     };
     let vol_scale = settings.as_deref().map(|s| s.volume_scale()).unwrap_or(1.0);
-    let bro_id = active_bro.map(|a| a.0.id).unwrap_or(0);
+    let bro_of = |hero| bros.def(hero).map_or(0, |def| def.id);
     let now = time.elapsed_secs();
     let cam = cameras.iter().next().map(|tf| tf.translation.truncate());
     // Nearest explosion on this frame provides world position for `Sfx::Explosion`
@@ -109,11 +111,17 @@ pub fn play_sfx(
             .map(|boom| camera_sound_falloff(boom.pos, cam))
             .reduce(f32::max)
     });
-    let mut queued: Vec<(Sfx, Option<Vec2>)> = reader.read().map(|&sfx| (sfx, None)).collect();
+    let mut queued: Vec<(Sfx, Option<Vec2>, PlayerSlot)> = reader
+        .read_with_id()
+        .map(|(&sfx, id)| {
+            let hero = voices.as_deref().map(|voices| voices.of(id.id));
+            (sfx, None, hero.unwrap_or_default())
+        })
+        .collect();
     if let Some(spatial) = spatial.as_mut() {
-        queued.extend(spatial.read().map(|ev| (ev.sfx, Some(ev.at))));
+        queued.extend((spatial.read()).map(|ev| (ev.sfx, Some(ev.at), PlayerSlot::P1)));
     }
-    for (sfx, at) in queued {
+    for (sfx, at, hero) in queued {
         let idx = sfx as usize;
         let cd = sfx_cooldown(sfx);
         if state.last_played[idx] > 0.0 && now - state.last_played[idx] < cd {
@@ -123,7 +131,7 @@ pub fn play_sfx(
         if announcer && now - state.last_announcer < 0.55 {
             continue;
         }
-        let variants = variant_slice(sfx, bro_id);
+        let variants = variant_slice(sfx, bro_of(hero));
         let handle = if sfx == Sfx::HeartBeat {
             Some(bank.named_clip("heart_beat"))
         } else if !variants.is_empty() {

@@ -10,9 +10,9 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::beehive::is_beehive;
 use crate::blows::DoodadBlow;
 use crate::chains::{Bouncy, Chain, ChainLink, piece_sprite, throw};
+use crate::coop::{Inputs, MAX_LOCAL_PLAYERS, PlayerSlot, slot_of};
 use crate::doodads::{CAGE_HALF, Cage, DoodadSprites, EnemyBullet, EnemyClock, MookKind, Z_DOODAD};
 use crate::hanging::{cell_of, chance, is_frozen};
-use crate::input::PlayerInput;
 use crate::level::{BiomeTheme, Doodad, LevelData};
 use crate::parallax::TILE;
 use crate::player::{
@@ -243,14 +243,15 @@ pub fn strike_cages(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     clock: EnemyClock,
-    input: Option<Res<PlayerInput>>,
-    mut last: Local<(bool, f32)>,
+    inputs: Inputs,
+    mut last: Local<[(bool, f32); MAX_LOCAL_PLAYERS]>,
     mut booms: MessageReader<Explosion>,
     mut enemy_booms: MessageReader<EnemyExplosion>,
     mut blows: MessageReader<DoodadBlow>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    hero: Query<(
+    heroes: Query<(
+        Option<&PlayerSlot>,
         &Player,
         &Transform,
         Option<&PlayerIntro>,
@@ -273,16 +274,13 @@ pub fn strike_cages(
     let present = |intro: Option<&PlayerIntro>, life: Option<&PlayerLife>| {
         !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
     };
-    for (idx, (player, tf, intro, life)) in hero.iter().enumerate() {
-        let landed = if idx == 0 {
-            let (stood, speed) = std::mem::replace(&mut *last, (player.grounded, player.vel.y));
-            player.grounded && !stood && speed < -50.0
-        } else {
-            player.grounded && player.vel.y < -50.0
-        };
-        let holds_up = input
-            .as_deref()
-            .is_some_and(|i| i.jump_held || i.move_y > 0.0);
+    for (slot, player, tf, intro, life) in &heroes {
+        let slot = slot_of(slot);
+        let now = (player.grounded, player.vel.y);
+        let (stood, speed) = std::mem::replace(&mut last[slot.index()], now);
+        let landed = player.grounded && !stood && speed < -50.0;
+        let input = inputs.of(slot);
+        let holds_up = input.jump_held || input.move_y > 0.0;
         let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
         let strained =
             |bounds| present(intro, life) && strains(bounds, player, feet, landed, holds_up);
@@ -418,7 +416,15 @@ pub fn update_cages(
     >,
     mut links: Query<&mut Transform, (With<ChainLink>, Without<Player>)>,
     mut flies: Query<(&mut Fly, &mut Transform), (Without<ChainLink>, Without<Player>)>,
-    mut hero: Query<(&Transform, Option<&PlayerIntro>, &mut PlayerLife), With<Player>>,
+    mut heroes: Query<
+        (
+            Option<&PlayerSlot>,
+            &Transform,
+            Option<&PlayerIntro>,
+            &mut PlayerLife,
+        ),
+        With<Player>,
+    >,
 ) {
     let Some(sprites) = sprites else {
         return;
@@ -426,9 +432,7 @@ pub fn update_cages(
     if is_frozen(&clock) {
         return;
     }
-    let safe = clock.extraction.is_some_and(|e| e.is_boarded())
-        || (clock.buffs.as_deref())
-            .is_some_and(|b| b.is_invulnerable() || b.tank_bro.piloting.is_some());
+    let boarded = clock.extraction.is_some_and(|e| e.is_boarded());
     let now = time.elapsed_secs();
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     for (entity, mut cage, mut tf, mut vis) in &mut cages {
@@ -481,11 +485,13 @@ pub fn update_cages(
                     let below = cage.pos - Vec2::new(0.0, 6.0);
                     let force = Vec2::new(0.0, speed);
                     spawn_strike(&mut commands, CRUSH, below, CRUSH_HALF, 18, 8, force);
-                    for (tf, intro, mut life) in &mut hero {
+                    for (slot, tf, intro, mut life) in &mut heroes {
                         let body = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y)
                             + Vec2::new(0.0, 9.5);
                         let reach = CRUSH_HALF + Vec2::new(7.5, 11.5);
                         let under = (body - below).abs().cmplt(reach).all() && body.y < below.y;
+                        let safe =
+                            boarded || clock.buffs.is(slot_of(slot), |b| b.is_out_of_reach());
                         let mortal = !safe && !life.dead && life.invuln <= 0.0;
                         if under && mortal && !intro.is_some_and(|i| i.pending) {
                             life.dead = true;

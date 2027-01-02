@@ -286,7 +286,7 @@ pub fn strike_hero(
     }
 }
 
-/// A blow of a worm to all those who `is_near`, by the kind (the hero is as big
+/// A blow of a worm to all those who `is_near`, by the kind (a hero is as big
 /// as a soldier) and the feet. True when it struck somebody.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn strike_all(
@@ -295,7 +295,7 @@ pub fn strike_all(
     enemy_booms: &mut Option<ResMut<Messages<EnemyExplosion>>>,
     sprites: Option<&DoodadSprites>,
     mooks: &mut Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
-    hero: Option<Vec2>,
+    heroes: &[Vec2],
     (damage, force): (i32, Vec2),
     is_near: impl Fn(MookKind, Vec2) -> bool,
 ) -> bool {
@@ -307,11 +307,11 @@ pub fn strike_all(
             batter_mook(commands, fb, enemy_booms, sprites, victim, damage, force);
         }
     }
-    if let Some(feet) = hero
-        && is_near(MookKind::Regular, feet)
-    {
-        strikes = true;
-        strike_hero(enemy_booms, feet, damage);
+    for &feet in heroes {
+        if is_near(MookKind::Regular, feet) {
+            strikes = true;
+            strike_hero(enemy_booms, feet, damage);
+        }
     }
     strikes
 }
@@ -341,7 +341,7 @@ pub fn leap_flame_worms(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     let mut bodies = vec![];
     for (entity, mut worm) in &mut worms {
         if worm.time == 0.0 {
@@ -411,7 +411,7 @@ pub fn leap_flame_worms(
             &mut enemy_booms,
             sprites.as_deref(),
             &mut mooks,
-            hero,
+            &heroes,
             (CRUSH_DAMAGE, force),
             |kind, feet| {
                 let reach = Vec2::splat(CRUSH_REACH);

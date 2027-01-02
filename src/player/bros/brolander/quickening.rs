@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::player::bros::electric_zap::{BROLANDER_ZAP, spawn_zap};
-use crate::player::bros::{BroCtx, damage_single_cell, spawn_strike};
+use crate::player::bros::{BroCtx, damage_single_cell};
 use crate::terrain::sweep_hit_solid_cell;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -151,8 +151,7 @@ fn perform_zap(ctx: &mut BroCtx) {
     }
     emit_vfx(&mut ctx.fb.vfx, VfxEvent::Lightning { strength: 0.3 });
     if next_count % 3 == 1 {
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "brolander_aura",
             ctx.pos + Vec2::new(0.0, 4.0),
             Vec2::new(20.0, 16.0),
@@ -228,8 +227,7 @@ fn actually_zap(ctx: &mut BroCtx, direction: Vec2, start: Vec2, side: f32) {
         } else {
             next_last = Some(enemy);
             spawn_zap(ctx.commands, start, target_body, BROLANDER_ZAP, seed);
-            spawn_strike(
-                ctx.commands,
+            ctx.strike(
                 "brolander_zap",
                 target_body,
                 Vec2::new(10.0, 12.0),

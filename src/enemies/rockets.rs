@@ -8,6 +8,8 @@ use bevy::prelude::*;
 use crate::alien_war::Sides;
 use crate::audio::{Sfx, emit_sfx};
 use crate::bombardment;
+use crate::coop::{PlayerSlot, slot_of};
+use crate::doodads::{feet_of, nearest};
 use crate::parallax::TILE;
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, MissileHit, Player, PlayerIntro, PlayerLife,
@@ -287,7 +289,12 @@ pub fn update_rockets(
     mut io: BossIo,
     sides: Option<Res<Sides>>,
     player_q: Query<
-        (&Transform, Option<&PlayerIntro>, Option<&PlayerLife>),
+        (
+            Option<&PlayerSlot>,
+            &Transform,
+            Option<&PlayerIntro>,
+            Option<&PlayerLife>,
+        ),
         (With<Player>, Without<EnemyRocket>),
     >,
     mut rockets: Query<
@@ -310,15 +317,14 @@ pub fn update_rockets(
         1.0
     };
     let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
-    let hero_feet = player_q
-        .single()
-        .ok()
-        .filter(|(_, intro, life)| {
+    let heroes: Vec<(PlayerSlot, Vec2)> = player_q
+        .iter()
+        .filter(|(_, _, intro, life)| {
             !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
         })
-        .map(|(tf, ..)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
-
-    let hero_hides = clock.buffs.is_some_and(|b| b.hides_player());
+        .map(|(slot, tf, ..)| (slot_of(slot), feet_of(tf, SPRITE_OFFSET_Y)))
+        .collect();
+    let hides = |slot: PlayerSlot| clock.buffs.is(slot, |b| b.hides_player());
     let world_size = io.grid.world_size();
     for (re, mut rk, mut tf, mut sp, voice) in &mut rockets {
         let shot_down = rk.health <= 0;
@@ -360,8 +366,8 @@ pub fn update_rockets(
         }
         let speed = rk.vel.length();
         if let Some(seek) = &mut rk.seek {
-            let hero = hero_feet.filter(|_| !hero_hides);
-            seek.look(dt, next, hero);
+            let seen = heroes.iter().filter(|(slot, _)| !hides(*slot));
+            seek.look(dt, next, nearest(seen.map(|(_, feet)| *feet), next));
             rk.vel = seek.turn(dt) * speed;
         }
         rk.pose(&mut sp, &mut tf);
@@ -380,7 +386,7 @@ pub fn update_rockets(
             let aliens = sides.as_deref().map_or(&[][..], |sides| &sides.aliens);
             aliens.iter().any(|alien| alien.is_in_reach(next, reach))
         };
-        let hits_hero = || hero_feet.is_some_and(|hf| hf.distance(next) <= 13.0);
+        let hits_hero = || heroes.iter().any(|(_, feet)| feet.distance(next) <= 13.0);
         let hits_unit = !shot_down && (hits_hero() || hits_alien());
         let out = next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
         let timed_out = rk.life <= 0.0 || shot_down && rk.fuse <= 0.0;

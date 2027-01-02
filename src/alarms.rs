@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use crate::alarm_wave::AlarmWave;
 use crate::alien_ai::{Climber, Prey};
 use crate::audio::{Sfx, emit_sfx};
-use crate::coop::PlayerSlot;
+use crate::coop::{InputsMut, PlayerSlot};
 use crate::decor::{Cell, center};
 use crate::doodads::{
     DoodadSprites, Foe, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, Nature, feet_of,
@@ -13,7 +13,6 @@ use crate::doodads::{
 };
 use crate::flame_worm::enemy_step;
 use crate::hanging::chance;
-use crate::input::PlayerInput;
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
@@ -279,40 +278,40 @@ fn button_cell(is_on: bool) -> Rect {
 
 /// `MobileSwitch.Update` and `PressHighFiveMelee`.
 pub fn touch_alarms(
-    mut input: ResMut<PlayerInput>,
+    mut inputs: InputsMut,
     mut fb: PlayerFeedback,
     hero: HeroPlace,
     mut towers: Query<&mut AlarmTower>,
     mut bubbles: Query<&mut Bubble>,
 ) {
-    let Some(hero) = hero.feet() else {
-        return;
-    };
     for mut tower in &mut towers {
-        let bubble = bubbles.get_mut(tower.bubble).ok();
-        if touch_switch(tower.switch_at(), hero, bubble, &mut input) {
-            tower.press(true, &mut fb);
+        for hero in hero.all() {
+            let bubble = bubbles.get_mut(tower.bubble).ok();
+            if touch_switch(tower.switch_at(), hero, bubble, &mut inputs) {
+                tower.press(true, &mut fb);
+            }
         }
     }
 }
 
-/// The hero near a `MobileSwitch` sees its bubble. True when he presses it.
+/// A hero near a `MobileSwitch` sees its bubble. True when he presses it.
 pub fn touch_switch(
     at: Vec2,
-    hero: Vec2,
+    (slot, feet): (PlayerSlot, Vec2),
     bubble: Option<Mut<Bubble>>,
-    input: &mut PlayerInput,
+    inputs: &mut InputsMut,
 ) -> bool {
-    let away = (at - hero).abs();
+    let away = (at - feet).abs();
     if away.cmplt(BUBBLE_REACH).all()
         && let Some(mut bubble) = bubble
     {
         bubble.show();
     }
+    let Some(input) = inputs.of(slot) else {
+        return false;
+    };
     let is_pressed = input.melee_just_pressed && away.cmplt(PRESS_REACH).all();
-    if is_pressed {
-        input.melee_just_pressed = false;
-    }
+    input.melee_just_pressed &= !is_pressed;
     is_pressed
 }
 

@@ -400,6 +400,7 @@ fn boss_tank_weapons_damage_phase2_and_victory_sequence() {
             hit_cooldown: 0.0,
         },
         StrikeBox {
+            hero: default(),
             half: Vec2::new(16.0, 16.0),
             force: Vec2::ZERO,
             tag: "knife",

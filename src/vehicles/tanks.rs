@@ -9,8 +9,9 @@ use crate::assets::bro_audio;
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
 use crate::boomer::sees_within;
+use crate::coop::PlayerSlot;
 use crate::doodads::{
-    DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, ThrownMook, Z_ENEMY_BULLET,
+    DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, ThrownMook, Z_ENEMY_BULLET, nearest,
     spawn_mook_with_vel,
 };
 use crate::enemies::EnemyRocket;
@@ -464,14 +465,16 @@ impl MookTank {
         sees_within(self.kind.sight() * keen, grid, self.feet, side, hero)
     }
 
-    fn think(&mut self, grid: &TerrainGrid, hero: Option<Vec2>) {
+    fn think(&mut self, grid: &TerrainGrid, heroes: &[Vec2]) {
         let col = cell_of(self.feet.x);
         if !self.driver.is_alerted {
             self.driver.think_idly(col);
             return;
         }
         let side = self.driver.side;
-        let hero = hero.filter(|&hero| self.sees(grid, side, KEEN_SIGHT, hero));
+        let seen = heroes.iter().copied();
+        let seen = seen.filter(|&hero| self.sees(grid, side, KEEN_SIGHT, hero));
+        let hero = nearest(seen, self.feet);
         let way = hero.map(|hero| hero.x - self.feet.x);
         self.driver.think_alerted(col, self.facing, way);
     }
@@ -546,7 +549,7 @@ impl MookTank {
     }
 
     /// `PolymorphicAI.RunQueue`. True when it shows its bubble.
-    fn follow(&mut self, grid: &TerrainGrid, hero: Option<Vec2>, dt: f32) -> bool {
+    fn follow(&mut self, grid: &TerrainGrid, heroes: &[Vec2], dt: f32) -> bool {
         let col = cell_of(self.feet.x);
         let is_done = match self.driver.orders.front_mut() {
             None => return false,
@@ -576,7 +579,9 @@ impl MookTank {
         match self.driver.orders.pop_front() {
             Some(Order::Greet) => return true,
             Some(Order::LookForEnemy) => {
-                let seen = hero.filter(|&hero| self.sees(grid, self.facing, 1.0, hero));
+                let seen = heroes.iter().copied();
+                let seen = seen.filter(|&hero| self.sees(grid, self.facing, 1.0, hero));
+                let seen = nearest(seen, self.feet);
                 if let Some(hero) = seen.filter(|_| !self.driver.is_alerted) {
                     self.driver.alert(self.feet, hero);
                 }
@@ -733,9 +738,12 @@ pub fn drive_tanks(
     };
     let hard = settings.is_some_and(|settings| settings.mode.is_hard());
     let sprites = sprites.as_deref();
-    let hero = hero.feet();
-    let hides = fb.buffs.as_deref().is_some_and(|b| b.hides_player());
-    let prey = hero.filter(|_| !hides);
+    let heroes = hero.all_feet();
+    let hides = |slot: PlayerSlot| fb.buffs_for(slot.0).is_some_and(|b| b.hides_player());
+    let prey: Vec<_> = (hero.all())
+        .filter(|(slot, _)| !hides(*slot))
+        .map(|(_, feet)| feet)
+        .collect();
     for (entity, mut tank, mut engine, mut tf, mut acting) in &mut tanks {
         if !tank.has_started {
             tank.start(&grid, hard);
@@ -820,7 +828,7 @@ pub fn drive_tanks(
             } else {
                 let thinks = tank.is_alerted() || is_near(view, feet, THINK_MARGIN);
                 if thinks && tank.driver.orders.is_empty() {
-                    tank.think(&grid, prey);
+                    tank.think(&grid, &prey);
                 }
                 sounds[0] = tank.steer();
             }
@@ -851,7 +859,7 @@ pub fn drive_tanks(
             &mut enemy_booms,
             sprites,
             &mut mooks,
-            hero,
+            &heroes,
         );
         let at = feet + Vec2::new(aside, HULL_SPRITE);
         (tf.translation.x, tf.translation.y) = at.into();
@@ -886,7 +894,10 @@ pub fn drive_tanks(
                     );
                 }
                 TankKind::MookLauncher => {
-                    let (at, vel) = (feet + MUZZLE * facing, tank.throw(prey));
+                    let (at, vel) = (
+                        feet + MUZZLE * facing,
+                        tank.throw(nearest(prey.iter().copied(), feet)),
+                    );
                     let kind = MookKind::Suicide;
                     let mook =
                         spawn_mook_with_vel(&mut commands, sprites, at, vel, kind, false, false);
@@ -899,12 +910,12 @@ pub fn drive_tanks(
         // `TryForgetPlayer`.
         if !is_scripted {
             if tank.is_alerted()
-                && hero.is_none()
+                && heroes.is_empty()
                 && !tank.driver.orders.contains(&Order::BecomeIdle)
             {
                 tank.driver.orders.push_back(Order::BecomeIdle);
             }
-            if tank.follow(&grid, prey, dt * pace) {
+            if tank.follow(&grid, &prey, dt * pace) {
                 let pos = feet + BUBBLE;
                 emit_vfx(&mut fb.vfx, VfxEvent::AlertBubble { pos });
             }

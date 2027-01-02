@@ -374,7 +374,7 @@ pub(super) fn apply_body_and_gun_visuals(
         && !piloting_tank
         && let Some(what) = stride(player, def, (body_col, body_row), holds_way)
     {
-        emit_tread(&mut fb.treads, Walker::Hero, what, new_pos);
+        emit_tread(&mut fb.treads, Walker::Hero(slot), what, new_pos);
     }
     if let Some(ride) = act.ride.filter(|ride| ride.is_sliding && mf.frame_changed) {
         emit_vfx(&mut fb.vfx, ziplines::spray(&ride, new_pos, player.facing));

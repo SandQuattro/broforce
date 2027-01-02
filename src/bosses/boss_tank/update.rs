@@ -8,9 +8,10 @@ use super::ai::*;
 use super::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::Blows;
-use crate::doodads::{HeroPlace, Mook, MookExtra, Z_ENEMY_BULLET};
+use crate::doodads::{HeroPlace, Mook, MookExtra, Z_ENEMY_BULLET, feet_of};
 use crate::enemies::EnemyRocket;
 use crate::fireballs::mark_fall;
+use crate::hanging::chance;
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::player::{
     Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, UnitBlast, raycast_solid_terrain,
@@ -88,16 +89,16 @@ pub fn update_boss_tank(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let hero_feet = hero_lives.iter().find_map(|(tf, intro, life)| {
-        let waiting = intro.is_some_and(|i| i.pending);
-        (!waiting && !life.dead)
-            .then(|| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
-    });
+    let heroes: Vec<Vec2> = hero_lives
+        .iter()
+        .filter(|(_, intro, life)| !intro.is_some_and(|i| i.pending) && !life.dead)
+        .map(|(tf, ..)| feet_of(tf, SPRITE_OFFSET_Y))
+        .collect();
     let cam_pos = cam_q
         .single()
         .ok()
         .map(|t| t.translation.truncate())
-        .or(hero_feet)
+        .or(heroes.first().copied())
         .unwrap_or(Vec2::ZERO);
 
     for (entity, mut boss, mut tf) in &mut bosses {
@@ -130,7 +131,7 @@ pub fn update_boss_tank(
         // Think timer (`Boss.Update`).
         boss.think_counter -= dt;
         if boss.think_counter <= 0.0 {
-            think(&mut boss, &io.grid, hero_feet, cam_pos);
+            think(&mut boss, &io.grid, &heroes, cam_pos);
         }
 
         // `MakeDropSidesEffects` when `drop_sides` was queued.
@@ -473,7 +474,7 @@ pub fn update_boss_airstrike_rockets(
     time: Res<Time>,
     mut io: BossIo,
     res: BossFightRes,
-    hero: HeroPlace,
+    heroes: HeroPlace,
     cam_q: Query<&Transform, (With<ParallaxCamera>, Without<BossAirstrikeRocket>)>,
     mut rockets: Query<
         (Entity, &mut BossAirstrikeRocket, &mut Transform),
@@ -486,13 +487,14 @@ pub fn update_boss_airstrike_rockets(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let hero_feet = hero.feet();
+    let mut heroes = heroes.all_feet();
+    heroes.sort_by(|a, b| a.x.total_cmp(&b.x));
     let view_half_height = VIEW_HALF_WIDTH * 9.0 / 16.0;
     let screen_top = cam_q
         .single()
         .ok()
         .map(|t| t.translation.y + view_half_height)
-        .unwrap_or_else(|| hero_feet.map_or(240.0, |h| h.y + view_half_height));
+        .unwrap_or_else(|| heroes.first().map_or(240.0, |h| h.y + view_half_height));
 
     for (entity, mut rocket, mut tf) in &mut rockets {
         rocket.life -= dt;
@@ -521,7 +523,9 @@ pub fn update_boss_airstrike_rockets(
             }
             // `RocketLaunch.MakeEffects` (`seekPlayer == true`): spawn downward
             // `RocketBombardment` at `(round(hero_x/16)*16 + 16*slot*side, screen_top + 500)`.
-            if let Some(hf) = hero_feet {
+            // `GetRandomPlayerPos`.
+            let pick = (chance(time.elapsed_secs() + pos.x) * heroes.len() as f32) as usize;
+            if let Some(hf) = heroes.get(pick) {
                 let raw_x = hf.x + (16 * rocket.offset_slot * rocket.offset_side) as f32;
                 let drop_x = (raw_x / TILE).round() * TILE;
                 let drop_y = screen_top + 500.0;

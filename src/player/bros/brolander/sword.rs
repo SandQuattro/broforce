@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::player::bros::{BroCtx, blow_doodads, spawn_strike, strike_wall};
+use crate::player::bros::{BroCtx, blow_doodads, strike_wall};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::{KILLS_PER_POWER, MAX_SPECIAL_AMMO};
@@ -171,8 +171,7 @@ fn fire_weapon(ctx: &mut BroCtx) {
     let half = Vec2::new(14.0, 9.0);
     let force = Vec2::new(100.0 * dir, 100.0);
     for _ in 0..passes {
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "brolander_sword",
             center,
             half,

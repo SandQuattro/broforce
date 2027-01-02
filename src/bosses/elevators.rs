@@ -7,10 +7,10 @@ use super::InteractiveSprites;
 use crate::alarms::touch_switch;
 use crate::assets::bro_audio;
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::InputsMut;
 use crate::decor::layer;
 use crate::doodads::HeroPlace;
 use crate::flame_worm::enemy_step;
-use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::player::PlayerFeedback;
 use crate::scenes::Role;
@@ -226,24 +226,23 @@ fn hang_wires(elevator: &Elevator, y: f32, sprite: &mut Sprite, tf: &mut Transfo
 
 /// `MobileSwitch` of the two buttons.
 pub fn press_elevator_buttons(
-    mut input: ResMut<PlayerInput>,
+    mut inputs: InputsMut,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     hero: HeroPlace,
     mut elevators: Query<(&mut Elevator, &Transform)>,
     mut bubbles: Query<&mut Bubble>,
 ) {
-    let Some(hero) = hero.feet() else {
-        return;
-    };
     for (mut elevator, tf) in &mut elevators {
         for (i, (way, at)) in SWITCHES.into_iter().enumerate() {
             let at = tf.translation.truncate() + at;
-            let bubble = bubbles.get_mut(elevator.bubbles[i]).ok();
-            if touch_switch(at, hero, bubble, &mut input) {
-                emit_sfx(&mut sfx, Sfx::AlarmSwitch);
-                emit_vfx(&mut vfx, VfxEvent::PuffRing { pos: at });
-                elevator.called = Some(way);
+            for hero in hero.all() {
+                let bubble = bubbles.get_mut(elevator.bubbles[i]).ok();
+                if touch_switch(at, hero, bubble, &mut inputs) {
+                    emit_sfx(&mut sfx, Sfx::AlarmSwitch);
+                    emit_vfx(&mut vfx, VfxEvent::PuffRing { pos: at });
+                    elevator.called = Some(way);
+                }
             }
         }
     }

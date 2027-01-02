@@ -37,7 +37,7 @@ impl Class {
 impl Senses<'_> {
     /// `HeroController.IsPlayerNearby` to one side.
     fn is_hero_near(&self, side: f32, reach: Vec2) -> bool {
-        self.heroes.first().is_some_and(|hero| {
+        self.heroes.iter().any(|hero| {
             let way = *hero - self.feet;
             side_of(way.x, 0.0) == side && way.abs().cmple(reach).all()
         })
@@ -182,11 +182,7 @@ impl Mind {
 
     /// `DogAI.DoAlertedThink`.
     pub(super) fn hunt(&mut self, nature: &Nature, senses: &Senses, facing: f32) {
-        let hero = match (self.seen, senses.heroes.first()) {
-            (Foe::Hero(_), Some(hero)) => hero.x,
-            (Foe::Hero(at), None) => at.x,
-            _ => 0.0,
-        };
+        let hero = (self.seen_hero()).map_or(0.0, |at| senses.nearest_hero(at).unwrap_or(at).x);
         let is_player = self.seen.is_player();
         let side = if !senses.stands {
             self.side
@@ -223,7 +219,7 @@ impl Mind {
             !self.is_open_ahead(senses, EYES, reach) && self.is_open_above(senses, reach)
         } else {
             let is_near = |hero: &Vec2| (*hero - senses.feet).abs().cmplt(GAP_REACH).all();
-            senses.heroes.first().is_some_and(is_near)
+            senses.heroes.iter().any(is_near)
         }
     }
 

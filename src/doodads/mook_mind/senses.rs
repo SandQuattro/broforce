@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use crate::doodads::mook_kinds::MookKind;
+use crate::doodads::nearest;
 use crate::doors::{HALF_WIDTH, door_on_way};
 use crate::hearing::side_of;
 use crate::terrain::{TerrainGrid, sweep_solid_centered};
@@ -147,7 +148,7 @@ pub struct Senses<'a> {
     pub feet: Vec2,
     /// On the ground or on his jetpack.
     pub stands: bool,
-    /// The feet of the hero, and then of his holograms.
+    /// The feet of the heroes, and then of their holograms.
     pub heroes: &'a [Vec2],
     /// The others whom he fights, and the points of them at which he looks.
     pub others: &'a [(Foe, Vec2)],
@@ -164,6 +165,11 @@ pub(super) fn is_open(grid: &TerrainGrid, from: Vec2, to: Vec2) -> bool {
 }
 
 impl Senses<'_> {
+    /// The hero next to this place: where a soldier has seen one, that is still he.
+    pub(super) fn nearest_hero(&self, at: Vec2) -> Option<Vec2> {
+        nearest(self.heroes.iter().copied(), at)
+    }
+
     /// `HeroController.CanSeePlayer`. Without a side (0) he sees to both.
     pub(super) fn hero_in_sight(&self, side: f32, sight: Vec2) -> Option<Vec2> {
         let eyes = self.feet + Vec2::Y * EYES;

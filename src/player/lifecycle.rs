@@ -4,7 +4,7 @@
 
 use crate::assets::bro_defs::{self, BroDef};
 use crate::assets::{HudSprites, PlayerSprites, local_assets_dir};
-use crate::audio::{Sfx, emit_sfx};
+use crate::audio::Sfx;
 use crate::coop::{CoopArt, CoopPendingSwitches, CoopState, MAX_LOCAL_PLAYERS, PlayerSlot};
 use crate::extraction::ExtractionState;
 use crate::hud::{HudAvatar, HudGrenadePip};
@@ -140,8 +140,9 @@ pub fn spawn_player_for_slot(
 pub fn update_player_life(
     time: Res<Time>,
     (grid, platforms): (Option<Res<TerrainGrid>>, Option<Res<OneWayPlatforms>>),
-    (mut sfx, mut vfx): (
+    (mut sfx, mut voices, mut vfx): (
         Option<ResMut<Messages<Sfx>>>,
+        Option<ResMut<Voices>>,
         Option<ResMut<Messages<VfxEvent>>>,
     ),
     mut lives: ResMut<PlayerLives>,
@@ -344,7 +345,7 @@ pub fn update_player_life(
             }
             if !oob {
                 let promote_pos = b.boondock_trail_pos;
-                emit_sfx(&mut sfx, Sfx::Hurt);
+                emit_voice(&mut sfx, &mut voices, PlayerSlot(slot), Sfx::Hurt);
                 emit_vfx(
                     &mut vfx,
                     VfxEvent::BloodBurst {
@@ -422,7 +423,7 @@ pub fn update_player_life(
                     }
                 }
             }
-            emit_sfx(&mut sfx, Sfx::Hurt);
+            emit_voice(&mut sfx, &mut voices, PlayerSlot(slot), Sfx::Hurt);
             let digit = (rem_lives as usize).min(9);
             if let Some(handle) = slot_hud.lives.get(digit) {
                 for (ps, mut text) in &mut set.p0() {
