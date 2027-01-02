@@ -152,12 +152,6 @@ pub fn truck_platforms(feet: Vec2) -> [OneWayPlatform; 3] {
     })
 }
 
-/// Reconstructs the truck's [`OneWayPlatform`] colliders from its replicated
-/// `Transform.translation` on remote Clients.
-pub fn truck_platforms_from_transform(pos: Vec2) -> [OneWayPlatform; 3] {
-    truck_platforms(pos - SPRITE_OFFSET)
-}
-
 impl HeroTruck {
     /// `GetGroundHeight` and `DamageGroundBelow`: what bears the truck breaks
     /// when it does not stand on both of its halves.

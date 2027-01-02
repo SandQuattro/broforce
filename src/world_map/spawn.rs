@@ -22,6 +22,7 @@ use super::figures::spawn_enemies;
 use super::gulls::spawn_gulls;
 use super::helicopter::{Helicopter, Watcher};
 use super::meter::{Kind, Meter, spawn_meter};
+use super::online::{HostMap, Plan};
 use super::panel::{General, HALF_HEIGHT, Icon};
 use super::particles::{Cloud, sources, spawn_cloud};
 use super::progress::{
@@ -86,7 +87,7 @@ pub(super) fn open(
     mut speaker: Speaker,
     target: Query<&RenderTarget, With<ParallaxCamera>>,
     mut cameras: Query<(Entity, &mut Camera)>,
-    mut seed: Local<u32>,
+    (host, mut own_seed): (Res<HostMap>, Local<u32>),
 ) {
     remains.clear(&mut commands);
     let mut sleepers = vec![];
@@ -96,18 +97,30 @@ pub(super) fn open(
         }
     }
     let ironbro = settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
-    let start =
-        debug_start(&mut journey, &mut progress, unlocks.as_deref_mut(), ironbro).or_else(|| {
-            let bros = unlocks.as_deref().map(|u| u.unlocked.as_slice());
-            start_with(*journey, &progress, bros, ironbro)
-        });
-    let bros = unlocks.as_deref().map(|u| u.unlocked.as_slice());
-    let now = states_with(&progress, bros, ironbro);
-    let seen = journey
-        .seen
-        .unwrap_or_else(|| seen_before_with(&progress, bros, ironbro));
+    let host = host.shown.as_ref();
+    let plan = host.map(|view| view.plan).unwrap_or_else(|| {
+        let start = debug_start(&mut journey, &mut progress, unlocks.as_deref_mut(), ironbro)
+            .or_else(|| {
+                let bros = unlocks.as_deref().map(|u| u.unlocked.as_slice());
+                start_with(*journey, &progress, bros, ironbro)
+            });
+        let bros = unlocks.as_deref().map(|u| u.unlocked.as_slice());
+        let now = states_with(&progress, bros, ironbro);
+        let seen = journey
+            .seen
+            .unwrap_or_else(|| seen_before_with(&progress, bros, ironbro));
+        journey.seen = Some(shown_before(&seen, &now));
+        Plan {
+            start: start.and_then(|start| TERRITORIES.iter().position(|def| def.id == start.id)),
+            seen,
+            now,
+            turn: turn(&progress),
+            seed: *own_seed,
+        }
+    });
+    let Plan { seen, now, .. } = plan;
     let shown = shown_before(&seen, &now);
-    journey.seen = Some(shown);
+    let mut seed = plan.seed;
     let hulls = TERRITORIES.iter().map(|def| {
         load_hull(def.id).unwrap_or_else(|err| {
             error!(%err, "the helicopter cannot land there");
@@ -115,10 +128,12 @@ pub(super) fn open(
         })
     });
 
-    let helicopter = Helicopter::over(start.map(|def| Vec3::from(def.landing)));
+    let helicopter = plan.start.map(|start| TERRITORIES[start].landing.into());
+    let helicopter = Helicopter::over(helicopter);
     let target = target.single().ok();
     let mut watcher = Watcher::new(helicopter.place);
     let mut globe = Globe {
+        plan,
         seen,
         states: shown,
         news: News::new(&seen, &now),
@@ -127,6 +142,7 @@ pub(super) fn open(
         below: None,
         mission: None,
         black: 1.0,
+        seed,
         sleepers,
     };
     let mut terror = 0;
@@ -150,13 +166,11 @@ pub(super) fn open(
     spawn_fires(&mut commands, &mut art, &mut seed);
     spawn_downwash(&mut commands, &mut art);
     spawn_enemies(&mut commands, &mut art, &mut seed);
-    spawn_gulls(&mut commands, &mut art, &mut seed);
+    spawn_gulls(&mut commands, &mut art, &mut seed, host);
+    *own_seed = seed;
     spawn_helicopter(&mut commands, &mut art, helicopter);
     spawn_interface(&mut commands, &mut art);
-    spawn_meter(
-        &mut commands,
-        Meter::new(Kind::of_turn(turn(&progress)), terror),
-    );
+    spawn_meter(&mut commands, Meter::new(Kind::of_turn(plan.turn), terror));
     spawn_sounds(&mut commands, &speaker.files, &now);
     commands.insert_resource(globe);
 }

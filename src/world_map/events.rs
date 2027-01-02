@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use super::art::{Art, MapMaterial};
 use super::helicopter::Watcher;
 use super::meter::{Kind, Meter};
+use super::online::HostMap;
 use super::panel::curve;
 use super::particles::{Cloud, sources, spawn_cloud};
 use super::portal::spawn_portal;
@@ -40,6 +41,12 @@ enum Turn {
     Over,
 }
 
+impl From<(usize, State)> for Turn {
+    fn from((territory, state): (usize, State)) -> Self {
+        Self::Tell(territory, state)
+    }
+}
+
 impl News {
     /// `CheckProgressDiscrepancies` and `RunTurn`: first what is liberated.
     /// The gate to Hell opens every time.
@@ -53,6 +60,19 @@ impl News {
         Self {
             queue: freed.chain(all().filter(is_taken)).collect(),
             wait: 0.0,
+        }
+    }
+
+    /// How many are left.
+    pub fn left(&self) -> u8 {
+        self.queue.len() as u8
+    }
+
+    /// The next one, if another machine with the same news has told it already.
+    fn follow(&mut self, left: u8) -> Turn {
+        match self.queue.len() > usize::from(left) {
+            true => self.queue.pop_front().map_or(Turn::Wait, Turn::from),
+            false => Turn::Wait,
         }
     }
 
@@ -146,6 +166,7 @@ pub struct FallingFlag {
 #[allow(clippy::too_many_arguments)]
 pub fn tell_news(
     time: Res<Time>,
+    host: Res<HostMap>,
     mut commands: Commands,
     mut globe: ResMut<Globe>,
     mut art: Art,
@@ -154,7 +175,11 @@ pub fn tell_news(
     mut meter: Single<&mut Meter>,
 ) {
     let dt = time.delta_secs().min(LONGEST_STEP);
-    let (index, state) = match globe.news.step(dt) {
+    let turn = match &host.shown {
+        Some(view) => globe.news.follow(view.news),
+        None => globe.news.step(dt),
+    };
+    let (index, state) = match turn {
         Turn::Wait => return,
         Turn::Over => return watcher.return_to_helicopter(),
         Turn::Tell(index, state) => (index, state),
@@ -185,7 +210,7 @@ pub fn tell_news(
     }
     if state == State::Hell {
         meter.turn_into(Kind::Doom);
-        spawn_portal(&mut commands, &mut art);
+        spawn_portal(&mut commands, &mut art, globe.plan.seed);
     }
     globe.change_land(index, seen, state, &mut art, &mut speaker);
 }

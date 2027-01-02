@@ -237,6 +237,7 @@ impl Default for MenuState {
 }
 
 #[derive(Component)]
+#[require(crate::net::mirror::Private)]
 pub struct MenuOverlay;
 
 #[derive(Component, Clone, Copy)]

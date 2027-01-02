@@ -149,6 +149,11 @@ Every bro (`0..47`) ships with a dedicated module in `src/player/bros/`, origina
 - **4-corner Broforce HUD & authentic `P1`–`P4` bubbles:** Each joined player gets a dedicated corner panel (`P1` bottom-left, `P2` bottom-right, `P3` top-left, `P4` top-right) with reactive portrait, bro name, grenade pips, and extracted original `p1..p4_bubble_strip.rgba` spawn markers.
 - **Shared camera, leash & cage FIFO revival:** Dynamic shared framing tracks all alive bros (`coop_camera_focus`), a configurable offscreen leash warps stragglers back to the group, breaking a rescue cage revives the longest-dead teammate first (`death_order` FIFO) before granting `+1` extra life, and all world systems (checkpoints, triggers, AI, vehicles, hazards, bosses, and extraction helicopter rungs) handle every active player.
 
+### Online Co-op & Versus (`src/net/` + `platformer-core::net`)
+
+- **Listen server:** one player hosts over the LAN, Tailscale, `wss://`, or a 4-letter cloud room, and up to three others join from the desktop or the browser. All need the same version of the game.
+- **Every client sees and hears what the host does:** the host sends his picture, his sounds, and the state of his world map (`src/net/mirror/`, `src/world_map/online.rs`), and the client only predicts the steps of its own hero. `src/net/parity.rs` compares both for all 48 bros and all 90 missions.
+
 ## Controls
 
 All P1 keyboard bindings are rebindable in-game via **Main Menu / Pause → `CONTROLS`** (persisted automatically to `progress.json` with conflict swapping and `RESET DEFAULTS`). Default bindings:

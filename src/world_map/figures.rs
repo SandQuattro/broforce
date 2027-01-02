@@ -34,6 +34,7 @@ pub struct Enemy {
     has_fallen: bool,
     /// `refreshTicker`: how long the helicopter must be away.
     fright: f32,
+    seed: u32,
 }
 
 impl Enemy {
@@ -43,7 +44,7 @@ impl Enemy {
     }
 
     /// `WorldMapMook.Update`; whether it cries out.
-    fn step(&mut self, helicopter: Vec3, dt: f32, seed: &mut u32) -> bool {
+    fn step(&mut self, helicopter: Vec3, dt: f32) -> bool {
         let way = helicopter - self.spot * self.size();
         let level = way.reject_from(self.spot).try_normalize();
         let is_near = way.length() < FEAR;
@@ -54,7 +55,7 @@ impl Enemy {
         if falls {
             self.ahead = -self.ahead;
             self.has_fallen = true;
-            self.fright = 1.5 + next_unit(seed) * 1.5;
+            self.fright = 1.5 + next_unit(&mut self.seed) * 1.5;
         } else if self.fright > 0.0 && !is_near {
             self.fright -= dt;
         } else if self.fright <= 0.0 {
@@ -85,6 +86,7 @@ pub fn spawn_enemies(commands: &mut Commands, art: &mut Art, seed: &mut u32) {
                 age: 0.0,
                 has_fallen: false,
                 fright: 0.0,
+                seed: *seed,
             };
             let mut part = |name: &str, part: usize| {
                 let look = solid(art.mesh(name), art.material(material));
@@ -115,7 +117,6 @@ pub fn move_enemies(
     helicopter: Single<&Helicopter>,
     mut speaker: Speaker,
     mut enemies: Query<(&mut Enemy, &mut Dance, &mut Transform, &mut Visibility)>,
-    mut seed: Local<u32>,
 ) {
     let dt = time.delta_secs().min(LONGEST_STEP);
     for (mut enemy, mut dance, mut place, mut visibility) in &mut enemies {
@@ -125,12 +126,12 @@ pub fn move_enemies(
         visibility.set_if_neq(Visibility::Inherited);
         enemy.age += dt;
         let is_alien = TERRITORIES[enemy.territory].is_infested;
-        if enemy.step(helicopter.place, dt, &mut seed) {
+        if enemy.step(helicopter.place, dt) {
             let (cry, volume) = match is_alien {
                 true => ("xeno_huh", 0.15),
                 false => ("mook_huh", 0.2),
             };
-            speaker.one_of(cry, volume, &mut seed);
+            speaker.one_of(cry, volume, &mut enemy.seed);
         }
         dance.step(enemy.has_fallen, CROSS_FADE, dt);
         let stands = if is_alien {
@@ -161,34 +162,35 @@ mod tests {
             age: GROWTH,
             has_fallen: false,
             fright: 0.0,
+            seed: 0,
         }
     }
 
     #[test]
     fn he_throws_himself_away_from_the_helicopter() {
-        let (mut soldier, mut seed) = (soldier(), 0);
-        assert!(!soldier.step(Vec3::new(1.0, 5.9, 0.0), DT, &mut seed));
+        let mut soldier = soldier();
+        assert!(!soldier.step(Vec3::new(1.0, 5.9, 0.0), DT));
         assert_eq!(soldier.ahead, Vec3::X, "he looks at it");
-        assert!(soldier.step(Vec3::new(0.7, 5.9, 0.0), DT, &mut seed));
+        assert!(soldier.step(Vec3::new(0.7, 5.9, 0.0), DT));
         assert_eq!(soldier.ahead, Vec3::NEG_X);
         // He lies there as long as it is near.
         for _ in 0..600 {
-            assert!(!soldier.step(Vec3::new(0.0, 5.9, 0.7), DT, &mut seed));
+            assert!(!soldier.step(Vec3::new(0.0, 5.9, 0.7), DT));
         }
         assert!(soldier.has_fallen);
         assert_eq!(soldier.ahead, Vec3::NEG_X, "and does not turn");
         let far = Vec3::new(0.0, 5.9, 2.0);
         let mut lies = 0;
         while soldier.has_fallen {
-            assert!(!soldier.step(far, DT, &mut seed));
+            assert!(!soldier.step(far, DT));
             lies += 1;
         }
         assert!((90..=182).contains(&lies), "{lies}");
-        assert!(!soldier.step(far, DT, &mut seed));
+        assert!(!soldier.step(far, DT));
         assert_eq!(soldier.ahead, Vec3::Z);
         // Right below it he keeps his direction.
         soldier.fright = 1.0;
-        soldier.step(Vec3::Y * 8.0, DT, &mut seed);
+        soldier.step(Vec3::Y * 8.0, DT);
         assert_eq!(soldier.ahead, Vec3::Z);
     }
 
@@ -203,7 +205,7 @@ mod tests {
             age: 0.0,
             ..soldier()
         };
-        assert!(!small.step(Vec3::Y * 5.5, DT, &mut 0));
-        assert!(soldier().step(Vec3::Y * 5.5, DT, &mut 0));
+        assert!(!small.step(Vec3::Y * 5.5, DT));
+        assert!(soldier().step(Vec3::Y * 5.5, DT));
     }
 }

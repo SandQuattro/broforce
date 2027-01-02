@@ -159,11 +159,12 @@ pub fn play_sfx(
         } else {
             1.0
         };
-        let vol = sfx_volume(sfx) * vol_scale * falloff;
+        let vol = sfx_volume(sfx) * falloff;
         if vol <= 0.0001 {
             continue;
         }
-        let mut settings = PlaybackSettings::DESPAWN.with_volume(Volume::Linear(vol));
+        let volume = Volume::Linear(vol * vol_scale);
+        let mut settings = PlaybackSettings::DESPAWN.with_volume(volume);
         if !announcer {
             settings = settings.with_speed(state.next_pitch() * sfx_pitch(sfx));
         }

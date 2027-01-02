@@ -181,9 +181,6 @@ pub struct ExtractionState {
     pub overlay_spawned: bool,
     /// The next helicopter.
     pub order: Option<HeliOrder>,
-    /// Last helicopter order issued (retained after `board_helicopters` takes `order`
-    /// so online Host can reliably replicate the pickup coordinates to Clients).
-    pub last_order: Option<(Vec2, bool)>,
     /// `Map.helicopterCallCount`.
     pub flights: u32,
     pub view: Option<FlightView>,
@@ -246,7 +243,6 @@ impl ExtractionState {
                 delay: 0.0,
                 fake: false,
             });
-            self.last_order = Some((point, false));
         }
     }
 
@@ -262,7 +258,6 @@ impl ExtractionState {
             delay: 0.0,
             fake: true,
         });
-        self.last_order = Some((point, true));
     }
 
     /// `HeroController.AttachHeroToHelicopter` and `LevelFinish`.

@@ -64,10 +64,6 @@ pub struct Cage {
 }
 
 impl Cage {
-    pub fn cell(&self) -> Option<(i32, i32)> {
-        self.cell
-    }
-
     fn new(cell: Option<(i32, i32)>) -> Self {
         Self {
             broken: false,

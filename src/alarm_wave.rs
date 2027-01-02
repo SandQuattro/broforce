@@ -20,6 +20,7 @@ use crate::assets::{LoadGameArt, local_assets_dir, read_rgba_file, rgba_to_image
 use crate::decor::{Cell, center};
 use crate::flame_worm::enemy_step;
 use crate::flood::{Flood, Spread};
+use crate::net::mirror::shapes::{self, Look, Shapes};
 use crate::parallax::TILE;
 use crate::player::PlayerFeedback;
 use crate::terrain::TerrainGrid;
@@ -106,6 +107,15 @@ impl Material2d for RippleMaterial {
     }
 }
 
+/// Every frame has a material of its own.
+impl Look for RippleMaterial {
+    fn numbers(&self) -> Vec<f32> {
+        vec![]
+    }
+
+    fn set(&mut self, _: &[f32]) {}
+}
+
 /// The looks of a [`Ripple`], one for each frame.
 #[derive(Resource, Default)]
 pub struct RippleArt {
@@ -124,6 +134,7 @@ fn load_ripple(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<RippleMaterial>>,
+    mut shapes: ResMut<Shapes>,
 ) {
     let path = local_assets_dir().join("biomes/interactive/alarm_pulse.rgba");
     let sheet = match read_rgba_file(&path) {
@@ -141,6 +152,9 @@ fn load_ripple(
     art.mesh = meshes.add(Rectangle::from_size(Ripple::SIZE));
     let frames = (0..Ripple::FRAMES).map(|i| materials.add(frame(i)));
     art.frames = frames.collect();
+    for (shape, frame) in (shapes::RIPPLE..).zip(&art.frames) {
+        shapes.add(shape, &art.mesh, frame);
+    }
 }
 
 pub struct AlarmWavePlugin;

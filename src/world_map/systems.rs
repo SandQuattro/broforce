@@ -15,6 +15,7 @@ use crate::save::{CampaignProgress, GameSettings};
 
 use super::art::{Art, MapMaterial};
 use super::helicopter::{Helicopter, Phase, Watcher, feels, look_rotation};
+use super::online::HostMap;
 use super::panel::{General, Icon, Spot, View};
 use super::progress::{Journey, music, next_mission};
 use super::spawn::{THREAT, WORDS};
@@ -32,7 +33,7 @@ pub(super) fn fly(
     keys: Res<ButtonInput<KeyCode>>,
     progress: Res<CampaignProgress>,
     mut screen: ResMut<GameScreen>,
-    mut net: Option<ResMut<crate::net::NetSession>>,
+    (mut net, host): (Option<ResMut<crate::net::NetSession>>, Res<HostMap>),
     mut globe: ResMut<Globe>,
     mut helicopter: Single<&mut Helicopter>,
     mut watcher: Single<&mut Watcher>,
@@ -40,7 +41,11 @@ pub(super) fn fly(
     mut icons: Query<&mut Icon>,
 ) {
     let dt = time.delta_secs().min(LONGEST_STEP);
-    let is_client = net.as_deref().is_some_and(|n| n.is_client());
+    let host = host.shown.as_ref();
+    if let Some(host) = host {
+        **helicopter = host.helicopter.clone();
+        **watcher = host.watcher.clone();
+    }
     if helicopter.phase == Phase::Flying {
         if keys.just_pressed(KeyCode::Escape) {
             if let Some(n) = net.as_deref_mut()
@@ -50,11 +55,9 @@ pub(super) fn fly(
             }
             *screen = GameScreen::MainMenu;
         }
-        if is_client {
-            watcher.follow(helicopter.place, dt);
-            return;
+        if host.is_none() {
+            helicopter.fly(Vec2::new(input.move_x, input.move_y), dt);
         }
-        helicopter.fly(Vec2::new(input.move_x, input.move_y), dt);
         let below = globe.territory_below(helicopter.place);
         if below != globe.below {
             globe.below = below;
@@ -71,17 +74,21 @@ pub(super) fn fly(
         // The keys that climb are those that jump.
         let jumps = input.jump_button_just_pressed && input.move_y <= 0.0;
         if let Some(index) = below
+            && host.is_none()
             && (input.fire_just_pressed || jumps)
             && watcher.follows()
         {
             helicopter.land_at(TERRITORIES[index].landing.into());
         }
-    } else if helicopter.descend(dt)
+    } else if host.is_none()
+        && helicopter.descend(dt)
         && let Some(index) = globe.below
     {
         globe.mission = next_mission(TERRITORIES[index].territory, &progress);
     }
-    watcher.follow(helicopter.place, dt);
+    if host.is_none() {
+        watcher.follow(helicopter.place, dt);
+    }
 }
 
 impl Globe {
@@ -108,20 +115,18 @@ pub(super) struct Mission<'w> {
 
 pub(super) fn arrive(
     time: Res<Time>,
-    net: Option<Res<crate::net::NetSession>>,
+    host: Res<HostMap>,
     mut globe: ResMut<Globe>,
     mut cover: Single<&mut Sprite, With<Cover>>,
     mut next: Mission,
 ) {
     let dt = time.delta_secs().min(LONGEST_STEP);
-    globe.black = match globe.mission {
-        None => (globe.black - FADE_IN * dt).max(0.0),
-        Some(_) => (globe.black + FADE_OUT * dt).min(1.0),
+    globe.black = match (&host.shown, globe.mission) {
+        (Some(view), _) => view.black,
+        (None, None) => (globe.black - FADE_IN * dt).max(0.0),
+        (None, Some(_)) => (globe.black + FADE_OUT * dt).min(1.0),
     };
     cover.color.set_alpha(globe.black);
-    if net.as_deref().is_some_and(|n| n.is_client()) {
-        return;
-    }
     if let Some(mission) = globe.mission
         && globe.black >= 1.0
     {
@@ -310,10 +315,10 @@ pub(super) fn speak(
     general: Single<&General>,
     voices: Query<(), With<Voice>>,
     mut speaker: Speaker,
-    mut seed: Local<u32>,
+    mut globe: ResMut<Globe>,
 ) {
     if general.talks() && voices.is_empty() {
-        let voice = speaker.one_of("general", VOICE_VOLUME, &mut seed);
+        let voice = speaker.one_of("general", VOICE_VOLUME, &mut globe.seed);
         speaker.commands.entity(voice).insert(Voice);
     }
 }
@@ -355,6 +360,7 @@ pub(super) fn close(
     mut commands: Commands,
     globe: Res<Globe>,
     mut shelf: ResMut<super::art::Shelf>,
+    mut host: ResMut<HostMap>,
     things: Query<Entity, With<OnMap>>,
     mut cameras: Query<&mut Camera>,
 ) {
@@ -369,5 +375,6 @@ pub(super) fn close(
     // Release the 3D globe textures, meshes, materials, and shadow/SSAO render
     // targets when returning to 2D gameplay so they do not stay resident in GPU RAM.
     *shelf = super::art::Shelf::default();
+    host.clear();
     commands.remove_resource::<Globe>();
 }

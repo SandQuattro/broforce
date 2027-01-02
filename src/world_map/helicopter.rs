@@ -1,6 +1,9 @@
 //! `Helicopter3D` and `WorldCamera`: the flight around the globe.
 
 use bevy::prelude::*;
+use platformer_core::net::{WireReader, WireWriter};
+
+use super::online::{read_point, write_point};
 
 /// `heightOffGround`.
 const HEIGHT: f32 = 5.9;
@@ -34,7 +37,7 @@ pub enum Phase {
 }
 
 /// The flight of the helicopter in the space of the globe.
-#[derive(Component, Debug, Clone)]
+#[derive(Component, Debug, Clone, PartialEq)]
 pub struct Helicopter {
     pub place: Vec3,
     pub ahead: Vec3,
@@ -86,6 +89,51 @@ impl Helicopter {
             bank: 0.0,
             lean: 0.0,
             trick: 0.0,
+        }
+    }
+
+    pub fn write(&self, out: &mut WireWriter) {
+        write_point(out, self.place);
+        write_point(out, self.ahead);
+        let (phase, landing, age) = match self.phase {
+            Phase::Flying => (0, Vec3::ZERO, 0.0),
+            Phase::Travelling(landing) => (1, landing, 0.0),
+            Phase::Landing(landing, age) => (2, landing, age),
+            Phase::Rising(landing, low) => (3, landing, low),
+        };
+        out.write_u8(phase);
+        write_point(out, landing);
+        for value in [age, self.bank, self.lean, self.trick] {
+            out.write_f32(value);
+        }
+    }
+
+    pub fn read(from: &mut WireReader) -> Option<Self> {
+        let (place, ahead) = (read_point(from)?, read_point(from)?);
+        let (phase, landing, age) = (from.read_u8()?, read_point(from)?, from.read_f32()?);
+        Some(Self {
+            place,
+            ahead,
+            phase: match phase {
+                0 => Phase::Flying,
+                1 => Phase::Travelling(landing),
+                2 => Phase::Landing(landing, age),
+                _ => Phase::Rising(landing, age),
+            },
+            bank: from.read_f32()?,
+            lean: from.read_f32()?,
+            trick: from.read_f32()?,
+        })
+    }
+
+    /// On the way to where it is a tick later.
+    pub fn towards(&self, next: &Self, share: f32) -> Self {
+        Self {
+            place: self.place.lerp(next.place, share),
+            ahead: self.ahead.lerp(next.ahead, share),
+            bank: self.bank.lerp(next.bank, share),
+            lean: self.lean.lerp(next.lean, share),
+            ..*self
         }
     }
 
@@ -256,7 +304,7 @@ struct Way {
 }
 
 /// `WorldCamera` above the helicopter, or above a territory with news.
-#[derive(Component, Debug, Clone)]
+#[derive(Component, Debug, Clone, PartialEq)]
 pub struct Watcher {
     /// `currentZoom`; its sine is the share of the way in.
     zoom: f32,
@@ -282,6 +330,54 @@ impl Watcher {
             is_hasty: false,
             jolt: (Vec3::ZERO, 0.0),
         }
+    }
+
+    /// Without what only moves it on.
+    pub fn write(&self, out: &mut WireWriter) {
+        out.write_f32(self.zoom);
+        write_point(out, self.seen);
+        write_point(out, self.jolt.0);
+        out.write_f32(self.jolt.1);
+        out.write_bool(self.way.is_some());
+        if let Some(way) = self.way {
+            write_point(out, way.from);
+            out.write_f32(way.age);
+            out.write_bool(way.to.is_some());
+            write_point(out, way.to.unwrap_or_default());
+        }
+    }
+
+    pub fn read(from: &mut WireReader) -> Option<Self> {
+        let zoom = from.read_f32()?;
+        let mut watcher = Self {
+            zoom,
+            ..Self::new(read_point(from)?)
+        };
+        watcher.jolt = (read_point(from)?, from.read_f32()?);
+        if from.read_bool()? {
+            let (start, age, has_goal) = (read_point(from)?, from.read_f32()?, from.read_bool()?);
+            let goal = read_point(from)?;
+            watcher.way = Some(Way {
+                from: start,
+                to: has_goal.then_some(goal),
+                age,
+            });
+        }
+        Some(watcher)
+    }
+
+    /// On the way to where it is a tick later.
+    pub fn towards(&self, next: &Self, share: f32) -> Self {
+        let mut watcher = self.clone();
+        watcher.zoom = self.zoom.lerp(next.zoom, share);
+        watcher.seen = self.seen.lerp(next.seen, share);
+        watcher.jolt.1 = self.jolt.1.lerp(next.jolt.1, share);
+        if let (Some(way), Some(next)) = (&mut watcher.way, next.way)
+            && (way.from, way.to) == (next.from, next.to)
+        {
+            way.age = way.age.lerp(next.age, share);
+        }
+        watcher
     }
 
     /// `MoveToMapPoint`.

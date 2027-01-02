@@ -165,33 +165,6 @@ impl Helicopter {
         self.boarded.get(slot).and_then(|b| *b).is_some()
     }
 
-    /// Packs helicopter visual flags for online replication (`frame 0..12`, `is_bloody`, `crashing`).
-    pub fn net_pack_flags(&self) -> u8 {
-        let f = (self.frame.min(FRAMES - 1) as u8) & 0x0F;
-        let bloody = u8::from(self.is_bloody) << 4;
-        let crashing = u8::from(matches!(self.course, Course::Crashing(_))) << 5;
-        f | bloody | crashing
-    }
-
-    /// Applies replicated visual state on a remote Client and advances rotor animation.
-    pub fn net_apply_visual(&mut self, ladder_px: f32, flags: u8, dt: f32) {
-        self.ladder = ladder_px.clamp(-16.0, 16.0);
-        self.frame = ((flags & 0x0F) as usize).min(FRAMES - 1);
-        self.turns = !matches!(self.frame, LEFT | RIGHT);
-        if matches!(self.frame, LEFT | RIGHT) {
-            self.idle = self.frame;
-        }
-        self.is_bloody = (flags & 0x10) != 0;
-        if (flags & 0x20) != 0 {
-            if !matches!(self.course, Course::Crashing(_)) {
-                self.course = Course::Crashing(0.0);
-            }
-        } else if matches!(self.course, Course::Crashing(_)) {
-            self.course = Course::Landing(0.0);
-        }
-        self.time += dt;
-    }
-
     /// Where the ladder hangs.
     fn ladder_top(&self, at: Vec2) -> Vec2 {
         at + Vec2::new(self.ladder, LADDER_TOP)

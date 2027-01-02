@@ -1,6 +1,6 @@
 //! Every hero does the same for each player: P1, and those who join him.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ use platformer_core::input::{InputDevice, LocalInputSlots};
 
 use crate::app::headless;
 use crate::assets::bro_audio::{ALL_CLIPS, BRO_AUDIO};
-use crate::assets::{bro_defs, names, picture_hash};
+use crate::assets::bro_defs;
 use crate::coop::{CoopPendingSwitches, CoopRoster, PlayerSlot};
 use crate::doodads::{DoodadSprites, Mook, MookKind, spawn_mook_entity};
 use crate::flow::MissionFail;
@@ -60,7 +60,7 @@ struct Deed {
     /// The ammo that is left.
     ammo: u8,
     /// The pictures that appeared around him.
-    pictures: BTreeMap<String, usize>,
+    pictures: BTreeMap<&'static str, usize>,
     sounds: BTreeSet<String>,
 }
 
@@ -180,7 +180,7 @@ impl Stage {
     }
 
     /// The pictures around the hero.
-    fn pictures(&mut self, seen: &mut HashMap<AssetId<Image>, u32>) -> Vec<(Entity, u32)> {
+    fn pictures(&mut self) -> Vec<(Entity, &'static str)> {
         let hero = self.at().truncate();
         let world = self.app.world_mut();
         let mut all = world.query::<(Entity, &Sprite, &GlobalTransform, &InheritedVisibility)>();
@@ -193,14 +193,8 @@ impl Stage {
                 is_shown && d.x < 200.0 && d.y < 130.0
             })
             .filter_map(|(entity, sprite, ..)| {
-                let id = sprite.image.id();
-                if let Some(&hash) = seen.get(&id) {
-                    return Some((entity, hash));
-                }
-                let image = images.get(id)?;
-                let hash = picture_hash(image.width(), image.height(), image.data.as_deref()?);
-                seen.insert(id, hash);
-                Some((entity, hash))
+                let image = images.get(&sprite.image)?;
+                Some((entity, image.texture_descriptor.label?))
             })
             .collect()
     }
@@ -215,12 +209,12 @@ impl Stage {
     }
 
     /// He holds the key for a while.
-    fn deed(&mut self, key: KeyCode, seen: &mut HashMap<AssetId<Image>, u32>) -> Deed {
+    fn deed(&mut self, key: KeyCode) -> Deed {
         self.prepare();
         let mut known = HashSet::new();
         for _ in 0..20 {
             self.run(1);
-            known.extend(self.pictures(seen));
+            known.extend(self.pictures());
         }
         let world = self.app.world_mut();
         let mut old = world.query_filtered::<Entity, With<AudioPlayer>>();
@@ -234,8 +228,8 @@ impl Stage {
                 self.key(key, ButtonState::Released);
             }
             self.run(1);
-            for picture in self.pictures(seen) {
-                let name = names::of(picture.1);
+            for picture in self.pictures() {
+                let name = picture.1;
                 if !known.contains(&picture) && !NOISE.iter().any(|n| name.contains(n)) {
                     *pictures.entry(name).or_default() += 1;
                 }
@@ -255,8 +249,7 @@ impl Stage {
 /// What the hero does for the player of the slot.
 fn deeds(bro: usize, slot: u8) -> [Deed; 3] {
     let mut stage = Stage::with(bro, slot);
-    let mut seen = HashMap::new();
-    KEYS[slot as usize].map(|key| stage.deed(key, &mut seen))
+    KEYS[slot as usize].map(|key| stage.deed(key))
 }
 
 /// What one of them shows for a while and the other never does.

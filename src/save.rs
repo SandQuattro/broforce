@@ -242,8 +242,11 @@ impl Default for GameSettings {
 }
 
 impl GameSettings {
+    /// Never zero: the clients of a silent host hear the sounds that he does not.
     pub fn volume_scale(self) -> f32 {
-        (self.volume_pct.min(100) as f32) / 100.0
+        /// Less than the last bit of a sample.
+        const SILENCE: f32 = 1e-5;
+        (f32::from(self.volume_pct.min(100)) / 100.0).max(SILENCE)
     }
 
     pub fn adjust_volume(&mut self, delta: i16) {
