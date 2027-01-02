@@ -32,7 +32,8 @@ use bevy::prelude::*;
 use platformer_core::net::{
     DEFAULT_DISCOVERY_PORT, DEFAULT_GAME_PORT, DEFAULT_WS_BRIDGE_PORT, InputHistory, InterpBuffer,
     NetChatLog, NetLobbyState, NetRole, PeerId, TailscaleInfo, UdpNetPeer, WsClientBridge,
-    WsHostBridge, copy_to_clipboard, is_ws_url, stop_tailscale_funnel,
+    WsHostBridge, build_cloud_relay_url, copy_to_clipboard, generate_cloud_room_code,
+    is_cloud_room_code, is_ws_url, normalize_cloud_room_code, stop_tailscale_funnel,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use platformer_core::net::{resolve_connect_addr, start_tailscale_funnel};
@@ -168,6 +169,7 @@ pub struct NetSession {
     pub peer: Option<UdpNetPeer>,
     pub ws_host_bridge: Option<WsHostBridge>,
     pub ws_client_bridge: Option<WsClientBridge>,
+    pub cloud_code: Option<String>,
     pub funnel_url: Option<String>,
     pub funnel_guard: Option<FunnelGuard>,
     pub funnel_pending: Option<PendingFunnel>,
@@ -306,6 +308,7 @@ impl Default for NetSession {
             peer: None,
             ws_host_bridge: None,
             ws_client_bridge: None,
+            cloud_code: None,
             funnel_url: None,
             funnel_guard: None,
             funnel_pending: None,
@@ -317,7 +320,7 @@ impl Default for NetSession {
             local_name: default_player_name(),
             host_mode: OnlineHostMode::Campaign,
             view: OnlineView::Root,
-            selected: if cfg!(target_arch = "wasm32") { 3 } else { 0 },
+            selected: if cfg!(target_arch = "wasm32") { 1 } else { 0 },
             direct_ip: if cfg!(target_arch = "wasm32") {
                 String::new()
             } else {
@@ -393,6 +396,80 @@ impl Default for NetSession {
             chat_hud_spawned: false,
             anim_time: 0.0,
         }
+    }
+}
+
+const DEFAULT_CLOUD_ASSETS_ORIGIN: &str = "https://broforce-assets.sandquattro.workers.dev";
+
+/// Returns the default Cloudflare Durable Object relay base URL (`wss://.../play/relay`).
+///
+/// - On `wasm32`: honors `?relay=...`, otherwise derives same-origin `wss://<host>/play/relay`
+///   from `window.location.origin` so the browser attaches its `HttpOnly` auth cookie automatically.
+/// - On native: honors `BROFORCE_RELAY_URL`, else `BROFORCE_ASSETS_URL` + `/play/relay`,
+///   else the production Worker endpoint.
+pub fn default_cloud_relay_base() -> String {
+    if let Some(custom) = wasm_query_param("relay") {
+        return custom;
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(origin) = web_sys::window().and_then(|w| w.location().origin().ok()) {
+            let trimmed = origin.trim_end_matches('/');
+            if !trimmed.is_empty() && trimmed != "null" {
+                return format!("{trimmed}/play/relay");
+            }
+        }
+        format!("{DEFAULT_CLOUD_ASSETS_ORIGIN}/play/relay")
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if let Ok(url) = std::env::var("BROFORCE_RELAY_URL") {
+            let trimmed = url.trim().trim_end_matches('/');
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+        let origin = std::env::var("BROFORCE_ASSETS_URL")
+            .ok()
+            .map(|s| s.trim().trim_end_matches('/').to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| DEFAULT_CLOUD_ASSETS_ORIGIN.to_string());
+        format!("{origin}/play/relay")
+    }
+}
+
+/// Returns the optional Bearer token for native Cloudflare Cloud Relay auth
+/// (`None` on `wasm32` where same-origin `HttpOnly` cookies authenticate upgrades).
+pub fn default_cloud_relay_token() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        None
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::env::var("BROFORCE_RELAY_TOKEN")
+            .or_else(|_| std::env::var("BROFORCE_ASSETS_TOKEN"))
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+}
+
+fn random_cloud_seed() -> u64 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let ms = js_sys::Date::now().to_bits();
+        let rnd = (js_sys::Math::random() * 1e15) as u64;
+        ms ^ rnd.rotate_left(17)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0xCAFE_BABE_1234_5678u128, |d| d.as_nanos());
+        (nanos as u64)
+            ^ ((nanos >> 64) as u64).rotate_left(23)
+            ^ (std::process::id() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
     }
 }
 
@@ -508,6 +585,45 @@ impl NetSession {
         Ok(addr)
     }
 
+    /// Hosts a global Cloud Room on Cloudflare Durable Objects (`4-char` room code like `K7Q2`).
+    /// Works identically on both Browser WASM and macOS/Desktop builds — anyone can host and join!
+    pub fn start_cloud_host(&mut self, custom_code: Option<&str>) -> Result<String, String> {
+        self.stop();
+        let code = match custom_code.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(c) => normalize_cloud_room_code(c)
+                .ok_or_else(|| format!("INVALID 4-CHAR ROOM CODE: {c}"))?,
+            None => generate_cloud_room_code(random_cloud_seed()),
+        };
+        let base = default_cloud_relay_base();
+        let token = default_cloud_relay_token();
+        let relay_url = build_cloud_relay_url(&base, &code, true)?;
+        let room_name = format!("{}'S ROOM", self.local_name);
+        let peer = UdpNetPeer::host_cloud_relay(
+            &relay_url,
+            token.as_deref(),
+            &room_name,
+            &self.local_name,
+        )?;
+        self.role = NetRole::Host;
+        self.local_slot = 0;
+        self.cloud_code = Some(code.clone());
+        self.lobby = NetLobbyState {
+            room_name,
+            mode_tag: self.host_mode.label().to_string(),
+            slots: std::array::from_fn(|_| Default::default()),
+        };
+        self.lobby.slots[0].occupied = true;
+        self.lobby.slots[0].owner = PeerId::HOST;
+        self.lobby.slots[0].name = self.local_name.clone();
+        self.lobby.slots[0].ready = true;
+        self.peer = Some(peer);
+        self.view = OnlineView::Hosting;
+        self.status_msg = format!("CLOUD ROOM READY  |  CODE: {code}");
+        self.chat
+            .push(None, "SYSTEM", format!("CLOUD ROOM OPEN: {code}"));
+        Ok(code)
+    }
+
     /// Starts a local RFC 6455 WebSocket bridge and publishes it over
     /// `tailscale funnel` in a background thread so the UI never freezes.
     /// Poll completion with [`Self::poll_funnel_status`].
@@ -601,15 +717,37 @@ impl NetSession {
         self.ws_host_bridge = None;
     }
 
-    /// Connects as a Client to `addr_str` (`wss://` / `ws://` Funnel/bridge URL,
-    /// Room Code, `ip:port`, `ip`, or MagicDNS hostname).
+    /// Connects as a Client to `addr_str` (`4-char` Cloudflare Cloud Room code like `K7Q2`,
+    /// `wss://` / `ws://` Funnel/bridge URL, Tailscale Room Code, `ip:port`, `ip`, or MagicDNS).
     pub fn start_client(&mut self, addr_str: &str) -> Result<SocketAddr, String> {
         self.stop();
         let trimmed = addr_str.trim();
+        if is_cloud_room_code(trimmed) {
+            let code = normalize_cloud_room_code(trimmed)
+                .ok_or_else(|| format!("INVALID CLOUD ROOM CODE: {trimmed}"))?;
+            let base = default_cloud_relay_base();
+            let token = default_cloud_relay_token();
+            let relay_url = build_cloud_relay_url(&base, &code, false)?;
+            let peer =
+                UdpNetPeer::connect_cloud_relay(&relay_url, token.as_deref(), &self.local_name)?;
+            let target = peer.local_addr();
+            self.role = NetRole::Client;
+            self.local_slot = 1;
+            self.cloud_code = Some(code.clone());
+            self.connect_target = format!("CLOUD ROOM {code}");
+            self.connect_started_at = self.clock;
+            self.peer = Some(peer);
+            self.view = OnlineView::ConnectedClient;
+            self.status_msg = format!("JOINING CLOUD ROOM {code}...");
+            self.chat
+                .push(None, "SYSTEM", format!("JOINING CLOUD ROOM {code}..."));
+            return Ok(target);
+        }
+
         #[cfg(target_arch = "wasm32")]
         let (target, display_label, bridge, peer) = {
             if !is_ws_url(trimmed) {
-                return Err("BROWSER REQUIRES WSS:// OR WS:// URL".to_string());
+                return Err("ENTER 4-CHAR CLOUD CODE (E.G. K7Q2) OR WSS:// URL".to_string());
             }
             let peer = UdpNetPeer::connect_ws(trimmed, &self.local_name)?;
             let target = peer.local_addr();
@@ -709,6 +847,7 @@ impl NetSession {
         self.peer = None;
         self.disable_public_funnel();
         self.ws_client_bridge = None;
+        self.cloud_code = None;
         self.role = NetRole::Offline;
         self.view = OnlineView::Root;
         self.lobby = NetLobbyState::default();
@@ -779,20 +918,40 @@ pub fn not_net_client(net: Option<Res<NetSession>>) -> bool {
     !net.is_some_and(|n| n.is_client())
 }
 
-/// Startup [`NetSession`] supporting `BF_NET_HOST=<port>`, `BF_NET_FUNNEL=1`,
-/// `BF_NET_JOIN=<code|ip:port|dns|wss://...>`, and browser `?join=wss://...`.
+/// End-of-frame system that flushes any batched Cloud Relay outbound frames
+/// as a single binary WebSocket message per tick (no-op for direct UDP peers).
+pub fn net_flush_relay(net: Option<Res<NetSession>>) {
+    if let Some(net) = net
+        && let Some(ref peer) = net.peer
+    {
+        peer.flush();
+    }
+}
+
+/// Startup [`NetSession`] supporting `BF_CLOUD_HOST`, `BF_NET_HOST=<port>`, `BF_NET_FUNNEL=1`,
+/// `BF_NET_JOIN=<code|ip:port|dns|wss://...>`, and browser `?host=1` / `?code=K7Q2` / `?join=...`.
 pub fn initial_net_session() -> NetSession {
     let mut session = NetSession::default();
-    if let Ok(port_str) = std::env::var("BF_NET_HOST") {
+    if std::env::var_os("BF_CLOUD_HOST").is_some() {
+        let custom = std::env::var("BF_CLOUD_CODE").ok();
+        if let Err(err) = session.start_cloud_host(custom.as_deref()) {
+            session.status_msg = err;
+        }
+    } else if let Ok(port_str) = std::env::var("BF_NET_HOST") {
         let port = port_str.trim().parse::<u16>().unwrap_or(DEFAULT_GAME_PORT);
         if session.start_host(port).is_ok() && std::env::var_os("BF_NET_FUNNEL").is_some() {
             let _ = session.enable_public_funnel();
         }
     } else if let Ok(addr) = std::env::var("BF_NET_JOIN") {
         let _ = session.start_client(&addr);
-    } else if let Some(url) = wasm_query_param("join") {
-        session.direct_ip = url.clone();
-        if let Err(err) = session.start_client(&url) {
+    } else if wasm_query_param("host").is_some() {
+        let custom = wasm_query_param("code");
+        if let Err(err) = session.start_cloud_host(custom.as_deref()) {
+            session.status_msg = err;
+        }
+    } else if let Some(target) = wasm_query_param("code").or_else(|| wasm_query_param("join")) {
+        session.direct_ip = target.clone();
+        if let Err(err) = session.start_client(&target) {
             session.view = OnlineView::DirectIp;
             session.status_msg = err;
         }

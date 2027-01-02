@@ -70,6 +70,8 @@ pub fn initial_game_screen() -> GameScreen {
     if std::env::var_os("BF_ONLINE").is_some()
         || std::env::var_os("BF_NET_JOIN").is_some()
         || crate::net::wasm_query_param("join").is_some()
+        || crate::net::wasm_query_param("code").is_some()
+        || crate::net::wasm_query_param("host").is_some()
         || crate::net::wasm_query_param("online").is_some()
     {
         return GameScreen::Online;
@@ -108,6 +110,7 @@ pub fn initial_game_screen() -> GameScreen {
         "BF_FILM",
         "BF_PROCGEN",
         "BF_NET_HOST",
+        "BF_CLOUD_HOST",
         "BF_CAM",
         "BF_BLAST",
         "BF_KILL_AT",

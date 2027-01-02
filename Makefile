@@ -1,4 +1,4 @@
-.PHONY: run dev build test check fmt clean dist-macos build-wasm pack-web-assets deploy-wasm serve-wasm extract-assets extract-all pack-assets upload-assets-r2 decompile verify-level compare help
+.PHONY: run dev build test check fmt clean dist dist-macos build-wasm pack-web-assets deploy-wasm serve-wasm extract-assets extract-all pack-assets upload-assets-r2 decompile verify-level compare help
 
 .DEFAULT_GOAL := run
 
@@ -47,7 +47,9 @@ dev: ## Run the game in debug mode
 build: ## Build release binary
 	cargo build --locked --release
 
-dist-macos: build ## Package dist/Broforce.app and dist/Broforce-macOS-arm64.dmg (thin online bundle; pass --offline to embed assets)
+dist: dist-macos ## Build release binary and package dist/ (.app, .dmg, .zip, Install.command, README.txt)
+
+dist-macos: build ## Package dist/Broforce.app, .dmg, .zip, Install.command, and README.txt (pass --offline to embed assets)
 	bash scripts/package_macos.sh
 
 build-wasm: ## Build optimized browser WASM bundle into web/dist/

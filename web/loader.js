@@ -55,7 +55,8 @@ const params = new URLSearchParams(window.location.search);
 const packsBase = (params.get("packs") || "./packs").replace(/\/+$/, "");
 const authToken = params.get("token") || "";
 const autoStart = params.get("autostart") === "1";
-const joinTarget = (params.get("join") || "").trim();
+const joinTarget = (params.get("code") || params.get("join") || "").trim();
+const hostRoom = params.get("host") === "1";
 
 let wasmReady = false;
 window.addEventListener("paste", (ev) => {
@@ -318,9 +319,11 @@ async function boot() {
     // waiting for the user's click/keypress so they are ready sooner.
     loadBackgroundPacks();
 
-    const readyMsg = joinTarget
-      ? `Ready (${vfs_file_count()} assets loaded) — click or press any key to join host`
-      : `Ready (${vfs_file_count()} assets loaded) — click or press any key`;
+    const readyMsg = hostRoom
+      ? `Ready (${vfs_file_count()} assets loaded) — click or press any key to open cloud room`
+      : joinTarget
+        ? `Ready (${vfs_file_count()} assets loaded) — click or press any key to join room`
+        : `Ready (${vfs_file_count()} assets loaded) — click or press any key`;
     setStatus(readyMsg, 100);
     await waitForUserGesture();
 

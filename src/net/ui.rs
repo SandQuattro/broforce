@@ -379,6 +379,10 @@ pub fn update_online_menu(
 
     match net.view {
         OnlineView::Root => {
+            let item_count = if cfg!(target_arch = "wasm32") { 4 } else { 6 };
+            if net.selected >= item_count {
+                net.selected = 0;
+            }
             if esc {
                 net.stop();
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
@@ -386,10 +390,10 @@ pub fn update_online_menu(
                 return;
             }
             if up {
-                net.selected = (net.selected + 4) % 5;
+                net.selected = (net.selected + item_count - 1) % item_count;
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
             } else if down {
-                net.selected = (net.selected + 1) % 5;
+                net.selected = (net.selected + 1) % item_count;
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
             }
             if net.selected == 0 && (left || right) {
@@ -402,38 +406,56 @@ pub fn update_online_menu(
             }
             if confirm {
                 emit_sfx(&mut sfx, Sfx::TargetLock);
-                match net.selected {
-                    0 => {
-                        net.host_mode = net.host_mode.next();
-                    }
-                    1 => {
-                        if cfg!(target_arch = "wasm32") {
+                if cfg!(target_arch = "wasm32") {
+                    match net.selected {
+                        0 => {
+                            net.host_mode = net.host_mode.next();
+                        }
+                        1 => {
+                            if let Err(err) = net.start_cloud_host(None) {
+                                net.status_msg = err;
+                            }
+                        }
+                        2 => {
+                            net.view = OnlineView::DirectIp;
                             net.status_msg =
-                                "HOSTING REQUIRES DESKTOP — USE JOIN BY WSS:// URL".to_string();
-                        } else if let Err(err) = net.start_host(DEFAULT_GAME_PORT) {
-                            net.status_msg = err;
+                                "ENTER 4-CHAR CODE (K7Q2) OR WSS:// URL  |  CMD+V PASTE"
+                                    .to_string();
+                        }
+                        _ => {
+                            net.stop();
+                            *screen = GameScreen::MainMenu;
+                            return;
                         }
                     }
-                    2 => {
-                        if cfg!(target_arch = "wasm32") {
-                            net.status_msg =
-                                "LAN SCAN REQUIRES DESKTOP — USE JOIN BY WSS:// URL".to_string();
-                        } else {
+                } else {
+                    match net.selected {
+                        0 => {
+                            net.host_mode = net.host_mode.next();
+                        }
+                        1 => {
+                            if let Err(err) = net.start_cloud_host(None) {
+                                net.status_msg = err;
+                            }
+                        }
+                        2 => {
+                            if let Err(err) = net.start_host(DEFAULT_GAME_PORT) {
+                                net.status_msg = err;
+                            }
+                        }
+                        3 => {
                             net.open_lan_browser();
                         }
-                    }
-                    3 => {
-                        net.view = OnlineView::DirectIp;
-                        net.status_msg = if cfg!(target_arch = "wasm32") {
-                            "PASTE OR TYPE WSS:// FUNNEL URL  |  CMD+V / CTRL+V PASTE".to_string()
-                        } else {
-                            "CODE, IP, MAGICDNS, OR WSS:// URL  |  CMD+V PASTE".to_string()
-                        };
-                    }
-                    _ => {
-                        net.stop();
-                        *screen = GameScreen::MainMenu;
-                        return;
+                        4 => {
+                            net.view = OnlineView::DirectIp;
+                            net.status_msg =
+                                "4-CHAR CLOUD CODE, TAILSCALE CODE, IP, OR WSS:// URL".to_string();
+                        }
+                        _ => {
+                            net.stop();
+                            *screen = GameScreen::MainMenu;
+                            return;
+                        }
                     }
                 }
             }
@@ -467,7 +489,7 @@ pub fn update_online_menu(
                     peer.broadcast_reliable(&bytes, true, now);
                 }
                 emit_sfx(&mut sfx, Sfx::TargetBeep);
-            } else if allow_input && keys.just_pressed(KeyCode::KeyF) {
+            } else if allow_input && keys.just_pressed(KeyCode::KeyF) && net.cloud_code.is_none() {
                 if net.funnel_url.is_some() || net.funnel_pending.is_some() {
                     net.disable_public_funnel();
                     net.status_msg = "PUBLIC FUNNEL DISABLED".to_string();
@@ -487,8 +509,9 @@ pub fn update_online_menu(
                     .as_ref()
                     .map_or(DEFAULT_GAME_PORT, |p| p.local_addr().port());
                 let to_copy = net
-                    .funnel_url
+                    .cloud_code
                     .clone()
+                    .or_else(|| net.funnel_url.clone())
                     .or_else(|| net.tailscale.host_room_code(port, DEFAULT_GAME_PORT))
                     .or_else(|| net.tailscale.host_endpoint(port))
                     .unwrap_or_else(|| format!("127.0.0.1:{port}"));
@@ -496,7 +519,7 @@ pub fn update_online_menu(
                     net.status_msg = format!("COPIED TO CLIPBOARD: {to_copy}");
                     emit_sfx(&mut sfx, Sfx::TargetLock);
                 } else {
-                    net.status_msg = format!("SHARE: {to_copy}");
+                    net.status_msg = format!("SHARE CODE: {to_copy}");
                     emit_sfx(&mut sfx, Sfx::TargetBeep);
                 }
             } else if confirm {
@@ -636,17 +659,17 @@ pub fn update_online_menu(
     // Build live overlay text for the active OnlineView.
     let (subtitle, body, footer) = match net.view {
         OnlineView::Root => {
-            let rows = if cfg!(target_arch = "wasm32") {
-                [
-                    format!("HOST MODE: < {} > (DESKTOP)", net.host_mode.label()),
-                    "HOST ROOM (DESKTOP ONLY)".to_string(),
-                    "BROWSE LAN (DESKTOP ONLY)".to_string(),
-                    "JOIN HOST BY WSS:// URL".to_string(),
+            let rows: Vec<String> = if cfg!(target_arch = "wasm32") {
+                vec![
+                    format!("HOST MODE: < {} >", net.host_mode.label()),
+                    "HOST CLOUD ROOM (4-CHAR CODE)".to_string(),
+                    "JOIN BY 4-CHAR CODE / WSS URL".to_string(),
                     "BACK".to_string(),
                 ]
             } else {
-                [
+                vec![
                     format!("HOST MODE: < {} >", net.host_mode.label()),
+                    "HOST CLOUD ROOM (4-CHAR CODE)".to_string(),
                     "HOST LAN / TAILSCALE / FUNNEL".to_string(),
                     "BROWSE LAN & TAILSCALE".to_string(),
                     "JOIN BY CODE / IP / WSS URL".to_string(),
@@ -666,12 +689,12 @@ pub fn update_online_menu(
                 .collect::<Vec<_>>()
                 .join("\n");
             let sub = if cfg!(target_arch = "wasm32") {
-                "BROWSER CROSSPLAY (WSS:// CLIENT -> DESKTOP HOST)".to_string()
+                "CLOUD ROOMS (BROWSER <-> BROWSER / DESKTOP)".to_string()
             } else if let Some(ip) = net.tailscale.self_ip.filter(|_| net.tailscale.running) {
                 let peers = net.tailscale.online_peer_count();
-                format!("TAILSCALE ONLINE ({ip}  |  {peers} PEER(S))")
+                format!("CLOUD ROOMS  |  TAILSCALE ({ip}, {peers} PEER(S))")
             } else {
-                "LAN / DIRECT-IP UDP  (TAILSCALE OFF)".to_string()
+                "CLOUD ROOMS / LAN / DIRECT-IP UDP".to_string()
             };
             (
                 sub,
@@ -685,7 +708,16 @@ pub fn update_online_menu(
                 .as_ref()
                 .map_or(DEFAULT_GAME_PORT, |p| p.local_addr().port());
             let mut lines = vec![format!("MODE: < {} >", net.host_mode.label())];
-            if net.tailscale.running
+            if let Some(ref cloud_code) = net.cloud_code {
+                let relay_ready = net.peer.as_ref().is_some_and(|p| p.is_connected());
+                let state = if relay_ready {
+                    "CLOUD RELAY LIVE"
+                } else {
+                    "CONNECTING TO CLOUD..."
+                };
+                lines.push(format!("CLOUD CODE: {cloud_code}   [{state}]"));
+                lines.push(format!("INVITE LINK: /play?code={cloud_code}"));
+            } else if net.tailscale.running
                 && let Some(ip) = net.tailscale.self_ip
             {
                 let code = net
@@ -715,15 +747,24 @@ pub fn update_online_menu(
                     lines.push(format!("P{}: OPEN SLOT", i + 1));
                 }
             }
-            let funnel_btn = if net.funnel_url.is_some() {
-                "[F] FUNNEL OFF"
+            let footer = if net.cloud_code.is_some() {
+                if cfg!(target_arch = "wasm32") {
+                    "L/R: MODE  |  ENTER: START MATCH  |  [ESC] CLOSE ROOM".to_string()
+                } else {
+                    "L/R: MODE  |  [C] COPY CODE  |  ENTER: START  |  [ESC] STOP".to_string()
+                }
             } else {
-                "[F] PUBLIC FUNNEL"
+                let funnel_btn = if net.funnel_url.is_some() {
+                    "[F] FUNNEL OFF"
+                } else {
+                    "[F] PUBLIC FUNNEL"
+                };
+                format!("L/R: MODE | {funnel_btn} | [C] COPY | ENTER: START | [ESC] STOP")
             };
             (
                 format!("HOST LOBBY - {}", net.lobby.room_name),
                 lines.join("\n"),
-                format!("L/R: MODE | {funnel_btn} | [C] COPY | ENTER: START | [ESC] STOP"),
+                footer,
             )
         }
         OnlineView::LanBrowser => {
@@ -773,16 +814,19 @@ pub fn update_online_menu(
         OnlineView::DirectIp => {
             if cfg!(target_arch = "wasm32") {
                 (
-                    "JOIN DESKTOP HOST VIA WSS:// URL".to_string(),
-                    format!("PASTE OR TYPE WSS:// FUNNEL URL:\n\n[ {}_ ]", net.direct_ip),
-                    "CMD+V / CTRL+V PASTE  |  CTRL+U CLEAR  |  ENTER: JOIN  |  [ESC] BACK"
+                    "JOIN CLOUD ROOM OR WSS:// HOST".to_string(),
+                    format!(
+                        "ENTER 4-CHAR CLOUD CODE (K7Q2) OR WSS:// URL:\n\n[ {}_ ]",
+                        net.direct_ip
+                    ),
+                    "TYPE OR CMD+V PASTE  |  CTRL+U CLEAR  |  ENTER: JOIN  |  [ESC] BACK"
                         .to_string(),
                 )
             } else {
                 (
-                    "JOIN BY CODE / IP / DNS / WSS URL".to_string(),
+                    "JOIN BY CLOUD CODE / IP / DNS / WSS URL".to_string(),
                     format!(
-                        "CODE, IP, MAGICDNS, OR WSS:// URL:\n\n[ {}_ ]",
+                        "4-CHAR CLOUD CODE, TS CODE, IP, OR WSS:// URL:\n\n[ {}_ ]",
                         net.direct_ip
                     ),
                     "TYPE OR CMD+V PASTE  |  CTRL+U CLEAR  |  ENTER: JOIN  |  [ESC] BACK"
@@ -958,32 +1002,36 @@ pub fn update_net_chat_hud(
     }
 
     let badge = if net.is_host() {
-        let port = net
-            .peer
-            .as_ref()
-            .map_or(DEFAULT_GAME_PORT, |p| p.local_addr().port());
-        format!(
-            "ONLINE HOST :{}  ({}/4)   [F1] CHAT",
-            port,
-            net.lobby.player_count().max(1)
-        )
+        if let Some(ref code) = net.cloud_code {
+            format!(
+                "CLOUD HOST {}  ({}/4)   [F1] CHAT",
+                code,
+                net.lobby.player_count().max(1)
+            )
+        } else {
+            let port = net
+                .peer
+                .as_ref()
+                .map_or(DEFAULT_GAME_PORT, |p| p.local_addr().port());
+            format!(
+                "ONLINE HOST :{}  ({}/4)   [F1] CHAT",
+                port,
+                net.lobby.player_count().max(1)
+            )
+        }
     } else {
         let ping = net
             .peer
             .as_ref()
             .map_or(0, |p| p.peer_rtt_ms(platformer_core::net::PeerId::HOST));
+        let tag = match net.cloud_code.as_deref() {
+            Some(code) => format!("CLOUD {code} P{}", net.local_slot + 1),
+            None => format!("ONLINE CLIENT P{}", net.local_slot + 1),
+        };
         if net.host_paused {
-            format!(
-                "HOST PAUSED  |  CLIENT P{}  ({}MS)   [F1] CHAT",
-                net.local_slot + 1,
-                ping
-            )
+            format!("HOST PAUSED  |  {tag}  ({ping}MS)   [F1] CHAT")
         } else {
-            format!(
-                "ONLINE CLIENT P{}  ({}MS)   [F1] CHAT",
-                net.local_slot + 1,
-                ping
-            )
+            format!("{tag}  ({ping}MS)   [F1] CHAT")
         }
     };
     let lines = net

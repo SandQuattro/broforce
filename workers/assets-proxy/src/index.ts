@@ -1,4 +1,7 @@
 import { env } from "cloudflare:workers";
+export { RelayRoom } from "./relay.ts";
+
+const ALLOWED_RELAY_CODE = /^\/(?:play\/)?relay\/([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4})$/i;
 
 const ALLOWED_DESKTOP_PATH = /^\/(manifest\.json|[a-zA-Z0-9_-]+\.tar\.gz)$/;
 const ALLOWED_WEB_STATIC: Record<string, { key: string; contentType: string; cache: string }> = {
@@ -82,7 +85,7 @@ function extractCookieToken(header: string | null): string | null {
 
 function authCookieHeader(token: string, isHttps: boolean): string {
 	const secure = isHttps ? "; Secure" : "";
-	return `${AUTH_COOKIE}=${encodeURIComponent(token)}; Path=/play; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`;
+	return `${AUTH_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`;
 }
 
 function escapeHtmlAttr(value: string): string {
@@ -94,7 +97,7 @@ function escapeHtmlAttr(value: string): string {
 }
 
 function forwardPlayParams(src: URLSearchParams, dst: URLSearchParams): void {
-	for (const key of ["autostart", "join", "name", "online"]) {
+	for (const key of ["autostart", "join", "code", "host", "name", "online"]) {
 		const val = src.get(key)?.trim();
 		if (val) {
 			dst.set(key, val);
@@ -108,7 +111,7 @@ function loginPageResponse(errorText = "", params?: URLSearchParams): Response {
 		: "";
 	let hiddenInputs = "";
 	if (params) {
-		for (const key of ["autostart", "join", "name", "online"]) {
+		for (const key of ["autostart", "join", "code", "host", "name", "online"]) {
 			const val = params.get(key)?.trim();
 			if (val) {
 				hiddenInputs += `\n  <input type="hidden" name="${key}" value="${escapeHtmlAttr(val)}" />`;
@@ -263,6 +266,26 @@ export default {
 
 		const url = new URL(request.url);
 		const pathname = url.pathname;
+
+		// 0) Global Cloudflare Durable Object WebSocket Relay (`/relay/<CODE>?role=host|client`).
+		//    Authenticated via Bearer token (Desktop) or HttpOnly `bf_auth` cookie (Browser WASM).
+		const relayMatch = ALLOWED_RELAY_CODE.exec(pathname);
+		if (relayMatch) {
+			const candidate =
+				extractBearerToken(request.headers.get("authorization")) ??
+				extractCookieToken(request.headers.get("cookie"));
+			const authorized =
+				candidate !== null && (await constantTimeEqual(candidate, expectedToken));
+			if (!authorized) {
+				return new Response("Unauthorized\n", {
+					status: 401,
+					headers: { "cache-control": "no-store" },
+				});
+			}
+			const code = relayMatch[1].toUpperCase();
+			const stub = env.RELAY_ROOM.get(env.RELAY_ROOM.idFromName(code));
+			return stub.fetch(request);
+		}
 
 		// 1) Private Browser WASM routes (`/play` and `/play/*`) authenticated via
 		//    HttpOnly cookie (bootstrapped from `/play?token=<SECRET>`) or Bearer header.

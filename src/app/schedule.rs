@@ -112,9 +112,9 @@ use crate::mouth_pipes::{
 use crate::net::{
     NetSession, net_apply_inputs, net_capture_combat_events, net_client_apply,
     net_client_apply_dynamic_actors, net_client_apply_overlays, net_client_apply_pending_terrain,
-    net_client_apply_world, net_host_broadcast, net_host_broadcast_overlays, net_host_scene_sync,
-    net_host_world_broadcast, net_poll_and_dispatch, not_net_client, update_net_chat_hud,
-    update_online_menu,
+    net_client_apply_world, net_flush_relay, net_host_broadcast, net_host_broadcast_overlays,
+    net_host_scene_sync, net_host_world_broadcast, net_poll_and_dispatch, not_net_client,
+    update_net_chat_hud, update_online_menu,
 };
 use crate::parallax::{change_backdrops, light_clouds, update_parallax_layers};
 use crate::pigs::{fall_on_others, lay_backs, scare_pigs};
@@ -687,6 +687,7 @@ pub(super) fn register_update_systems(app: &mut App) {
                 update_music,
                 play_ambience,
                 flap_flags,
+                net_flush_relay,
                 persist_progress,
                 auto_screenshot,
             )

@@ -252,6 +252,15 @@ pub fn net_poll_and_dispatch(
             }
             NetEvent::PeerDisconnected { peer, reason } => {
                 if net.is_host() {
+                    if peer == PeerId::HOST {
+                        let msg = format!("CLOUD ROOM CLOSED ({reason})").to_uppercase();
+                        net.stop();
+                        versus.stop();
+                        net.status_msg = msg.clone();
+                        net.chat.push(None, "SYSTEM", msg);
+                        *screen = GameScreen::Online;
+                        return;
+                    }
                     if let Some(slot) = net.lobby.slot_for_peer(peer) {
                         let name = net.lobby.slots[slot].name.clone();
                         net.lobby.slots[slot] = Default::default();
