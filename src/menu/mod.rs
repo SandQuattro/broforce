@@ -67,7 +67,11 @@ pub fn initial_game_screen() -> GameScreen {
     if std::env::var_os("BF_MAP").is_some() {
         return GameScreen::Map;
     }
-    if std::env::var_os("BF_ONLINE").is_some() || std::env::var_os("BF_NET_JOIN").is_some() {
+    if std::env::var_os("BF_ONLINE").is_some()
+        || std::env::var_os("BF_NET_JOIN").is_some()
+        || crate::net::wasm_query_param("join").is_some()
+        || crate::net::wasm_query_param("online").is_some()
+    {
         return GameScreen::Online;
     }
     if std::env::var_os("BF_EXTRA_MODES").is_some() {

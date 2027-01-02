@@ -1,4 +1,9 @@
-import init, { register_vfs_file, start_game, vfs_file_count } from "./pkg/broforce-rs.js";
+import init, {
+  push_clipboard_paste,
+  register_vfs_file,
+  start_game,
+  vfs_file_count,
+} from "./pkg/broforce-rs.js";
 
 // Track every WebAudio AudioContext created by Bevy/cpal so browser autoplay
 // locks are reliably resumed on the first click or keypress across Chrome/Safari/Firefox.
@@ -50,6 +55,16 @@ const params = new URLSearchParams(window.location.search);
 const packsBase = (params.get("packs") || "./packs").replace(/\/+$/, "");
 const authToken = params.get("token") || "";
 const autoStart = params.get("autostart") === "1";
+const joinTarget = (params.get("join") || "").trim();
+
+let wasmReady = false;
+window.addEventListener("paste", (ev) => {
+  if (!wasmReady) return;
+  const text = ev.clipboardData?.getData("text/plain");
+  if (text) {
+    push_clipboard_paste(text);
+  }
+});
 
 function setStatus(text, pct) {
   statusEl.textContent = text;
@@ -287,6 +302,7 @@ async function boot() {
 
     setStatus("Compiling WebAssembly module...", 87);
     await init({ module_or_path: wasmBytes.buffer });
+    wasmReady = true;
 
     setStatus("Unpacking assets into browser VFS...", 91);
     if (flagShadows) {
@@ -302,7 +318,10 @@ async function boot() {
     // waiting for the user's click/keypress so they are ready sooner.
     loadBackgroundPacks();
 
-    setStatus(`Ready (${vfs_file_count()} assets loaded) — click or press any key`, 100);
+    const readyMsg = joinTarget
+      ? `Ready (${vfs_file_count()} assets loaded) — click or press any key to join host`
+      : `Ready (${vfs_file_count()} assets loaded) — click or press any key`;
+    setStatus(readyMsg, 100);
     await waitForUserGesture();
 
     resumeAllAudio();

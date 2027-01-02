@@ -131,6 +131,12 @@ pub fn start_game() {
     app::run();
 }
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn push_clipboard_paste(text: &str) {
+    platformer_core::net::push_wasm_paste(text);
+}
+
 fn main() {
     #[cfg(target_arch = "wasm32")]
     {

@@ -5,12 +5,13 @@ edition = "2024"
 
 [dependencies]
 bevy = { version = "=0.20.1", default-features = false, features = ["2d", "bevy_audio", "wav", "vorbis"] }
-platformer-core = { git = "https://github.com/SandQuattro/platform-core", tag = "v0.35.2" }
+platformer-core = { git = "https://github.com/SandQuattro/platform-core", tag = "v0.36.0" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 console_error_panic_hook = "0.1"
 js-sys = "0.3"
 wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["Window", "Location", "UrlSearchParams"] }
 
 [profile.dev]
 debug = 0

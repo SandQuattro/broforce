@@ -85,10 +85,36 @@ function authCookieHeader(token: string, isHttps: boolean): string {
 	return `${AUTH_COOKIE}=${encodeURIComponent(token)}; Path=/play; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`;
 }
 
-function loginPageResponse(errorText = ""): Response {
+function escapeHtmlAttr(value: string): string {
+	return value
+		.replace(/&/g, "&amp;")
+		.replace(/"/g, "&quot;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;");
+}
+
+function forwardPlayParams(src: URLSearchParams, dst: URLSearchParams): void {
+	for (const key of ["autostart", "join", "name", "online"]) {
+		const val = src.get(key)?.trim();
+		if (val) {
+			dst.set(key, val);
+		}
+	}
+}
+
+function loginPageResponse(errorText = "", params?: URLSearchParams): Response {
 	const errHtml = errorText
 		? `<div style="color:#ff6b6b;font-size:13px;margin-top:8px">${errorText}</div>`
 		: "";
+	let hiddenInputs = "";
+	if (params) {
+		for (const key of ["autostart", "join", "name", "online"]) {
+			const val = params.get(key)?.trim();
+			if (val) {
+				hiddenInputs += `\n  <input type="hidden" name="${key}" value="${escapeHtmlAttr(val)}" />`;
+			}
+		}
+	}
 	const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -109,7 +135,7 @@ button{padding:11px;font:inherit;font-weight:900;letter-spacing:.12em;background
 <body>
 <form method="GET" action="/play">
   <h1>BROFORCE</h1>
-  <p>Enter your invite token to launch the browser build</p>
+  <p>Enter your invite token to launch the browser build</p>${hiddenInputs}
   <input type="password" name="token" placeholder="Invite token" required autofocus />
   <button type="submit">ENTER</button>
   ${errHtml}
@@ -244,12 +270,10 @@ export default {
 			const queryToken = url.searchParams.get("token")?.trim() || null;
 			if (queryToken) {
 				if (!(await constantTimeEqual(queryToken, expectedToken))) {
-					return loginPageResponse("Invalid invite token.");
+					return loginPageResponse("Invalid invite token.", url.searchParams);
 				}
 				const redirectUrl = new URL("/play/", url);
-				if (url.searchParams.get("autostart") === "1") {
-					redirectUrl.searchParams.set("autostart", "1");
-				}
+				forwardPlayParams(url.searchParams, redirectUrl.searchParams);
 				return new Response(null, {
 					status: 302,
 					headers: {
@@ -268,7 +292,7 @@ export default {
 				candidate !== null && (await constantTimeEqual(candidate, expectedToken));
 			if (!authorized) {
 				if (pathname === "/play" || pathname === "/play/" || pathname === "/play/index.html") {
-					return loginPageResponse();
+					return loginPageResponse("", url.searchParams);
 				}
 				return new Response("Unauthorized\n", {
 					status: 401,
@@ -277,10 +301,12 @@ export default {
 			}
 
 			if (pathname === "/play") {
+				const redirectUrl = new URL("/play/", url);
+				forwardPlayParams(url.searchParams, redirectUrl.searchParams);
 				return new Response(null, {
 					status: 302,
 					headers: {
-						location: "/play/",
+						location: redirectUrl.pathname + redirectUrl.search,
 						"cache-control": "no-store",
 					},
 				});

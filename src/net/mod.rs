@@ -29,13 +29,13 @@ use std::sync::{Arc, Mutex};
 
 use crate::coop::MAX_LOCAL_PLAYERS;
 use bevy::prelude::*;
-#[cfg(not(target_arch = "wasm32"))]
-use platformer_core::net::start_tailscale_funnel;
 use platformer_core::net::{
     DEFAULT_DISCOVERY_PORT, DEFAULT_GAME_PORT, DEFAULT_WS_BRIDGE_PORT, InputHistory, InterpBuffer,
     NetChatLog, NetLobbyState, NetRole, PeerId, TailscaleInfo, UdpNetPeer, WsClientBridge,
-    WsHostBridge, copy_to_clipboard, is_ws_url, resolve_connect_addr, stop_tailscale_funnel,
+    WsHostBridge, copy_to_clipboard, is_ws_url, stop_tailscale_funnel,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use platformer_core::net::{resolve_connect_addr, start_tailscale_funnel};
 
 const FUNNEL_PATH: &str = "/broforce";
 
@@ -317,8 +317,12 @@ impl Default for NetSession {
             local_name: default_player_name(),
             host_mode: OnlineHostMode::Campaign,
             view: OnlineView::Root,
-            selected: 0,
-            direct_ip: format!("127.0.0.1:{DEFAULT_GAME_PORT}"),
+            selected: if cfg!(target_arch = "wasm32") { 3 } else { 0 },
+            direct_ip: if cfg!(target_arch = "wasm32") {
+                String::new()
+            } else {
+                format!("127.0.0.1:{DEFAULT_GAME_PORT}")
+            },
             connect_target: String::new(),
             connect_started_at: 0.0,
             status_msg: String::new(),
@@ -392,13 +396,38 @@ impl Default for NetSession {
     }
 }
 
+/// Reads a non-empty query parameter from `window.location.search` on `wasm32`
+/// (always returns `None` on native builds).
+pub fn wasm_query_param(key: &str) -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let search = web_sys::window()?.location().search().ok()?;
+        let params = web_sys::UrlSearchParams::new_with_str(&search).ok()?;
+        params
+            .get(key)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = key;
+        None
+    }
+}
+
 fn default_player_name() -> String {
-    std::env::var("BF_NET_NAME")
-        .or_else(|_| std::env::var("USER"))
-        .ok()
+    wasm_query_param("name")
+        .or_else(|| std::env::var("BF_NET_NAME").ok())
+        .or_else(|| std::env::var("USER").ok())
         .map(|s| s.trim().chars().take(14).collect::<String>())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "BRONONYMOUS".to_string())
+        .unwrap_or_else(|| {
+            if cfg!(target_arch = "wasm32") {
+                "WEBBRO".to_string()
+            } else {
+                "BRONONYMOUS".to_string()
+            }
+        })
         .to_uppercase()
 }
 
@@ -577,16 +606,29 @@ impl NetSession {
     pub fn start_client(&mut self, addr_str: &str) -> Result<SocketAddr, String> {
         self.stop();
         let trimmed = addr_str.trim();
-        let (target, display_label, bridge) = if is_ws_url(trimmed) {
-            let b = WsClientBridge::connect(trimmed)?;
-            let local = b.local_addr();
-            (local, trimmed.to_string(), Some(b))
-        } else {
-            let addr = resolve_connect_addr(trimmed, DEFAULT_GAME_PORT)?;
-            (addr, addr.to_string(), None)
+        #[cfg(target_arch = "wasm32")]
+        let (target, display_label, bridge, peer) = {
+            if !is_ws_url(trimmed) {
+                return Err("BROWSER REQUIRES WSS:// OR WS:// URL".to_string());
+            }
+            let peer = UdpNetPeer::connect_ws(trimmed, &self.local_name)?;
+            let target = peer.local_addr();
+            (target, trimmed.to_string(), None, peer)
         };
-        let peer = UdpNetPeer::connect(target, &self.local_name)
-            .map_err(|e| format!("CLIENT SOCKET FAILED: {e}"))?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let (target, display_label, bridge, peer) = {
+            let (target, display_label, bridge) = if is_ws_url(trimmed) {
+                let b = WsClientBridge::connect(trimmed)?;
+                let local = b.local_addr();
+                (local, trimmed.to_string(), Some(b))
+            } else {
+                let addr = resolve_connect_addr(trimmed, DEFAULT_GAME_PORT)?;
+                (addr, addr.to_string(), None)
+            };
+            let peer = UdpNetPeer::connect(target, &self.local_name)
+                .map_err(|e| format!("CLIENT SOCKET FAILED: {e}"))?;
+            (target, display_label, bridge, peer)
+        };
         self.role = NetRole::Client;
         self.local_slot = 1;
         self.connect_target = display_label.clone();
@@ -738,7 +780,7 @@ pub fn not_net_client(net: Option<Res<NetSession>>) -> bool {
 }
 
 /// Startup [`NetSession`] supporting `BF_NET_HOST=<port>`, `BF_NET_FUNNEL=1`,
-/// and `BF_NET_JOIN=<code|ip:port|dns|wss://...>`.
+/// `BF_NET_JOIN=<code|ip:port|dns|wss://...>`, and browser `?join=wss://...`.
 pub fn initial_net_session() -> NetSession {
     let mut session = NetSession::default();
     if let Ok(port_str) = std::env::var("BF_NET_HOST") {
@@ -748,6 +790,12 @@ pub fn initial_net_session() -> NetSession {
         }
     } else if let Ok(addr) = std::env::var("BF_NET_JOIN") {
         let _ = session.start_client(&addr);
+    } else if let Some(url) = wasm_query_param("join") {
+        session.direct_ip = url.clone();
+        if let Err(err) = session.start_client(&url) {
+            session.view = OnlineView::DirectIp;
+            session.status_msg = err;
+        }
     }
     session
 }

@@ -145,6 +145,13 @@ fn spawn_online_overlay(commands: &mut Commands, cam: Entity, assets: &MenuAsset
     });
 }
 
+fn sanitize_pasted_addr(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_' | '/'))
+        .take(120)
+        .collect()
+}
+
 fn read_addr_typing(keys: &ButtonInput<KeyCode>, buf: &mut String) -> Option<&'static str> {
     let mod_held = keys.any_pressed([
         KeyCode::SuperLeft,
@@ -152,13 +159,19 @@ fn read_addr_typing(keys: &ButtonInput<KeyCode>, buf: &mut String) -> Option<&'s
         KeyCode::ControlLeft,
         KeyCode::ControlRight,
     ]);
+    // On wasm32, browser DOM `paste` events can arrive asynchronously from KeyV
+    // (or via Edit -> Paste), so drain any queued paste payload every frame.
+    #[cfg(target_arch = "wasm32")]
+    if let Some(pasted) = paste_from_clipboard() {
+        let clean = sanitize_pasted_addr(&pasted);
+        if !clean.is_empty() {
+            *buf = clean;
+            return Some("PASTED FROM CLIPBOARD");
+        }
+    }
     if mod_held && keys.just_pressed(KeyCode::KeyV) {
         if let Some(pasted) = paste_from_clipboard() {
-            let clean: String = pasted
-                .chars()
-                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_' | '/'))
-                .take(72)
-                .collect();
+            let clean = sanitize_pasted_addr(&pasted);
             if !clean.is_empty() {
                 *buf = clean;
                 return Some("PASTED FROM CLIPBOARD");
@@ -170,11 +183,14 @@ fn read_addr_typing(keys: &ButtonInput<KeyCode>, buf: &mut String) -> Option<&'s
         buf.clear();
         return Some("CLEARED");
     }
+    if mod_held {
+        return None;
+    }
     if keys.just_pressed(KeyCode::Backspace) {
         buf.pop();
         return None;
     }
-    if buf.len() >= 72 {
+    if buf.len() >= 120 {
         return None;
     }
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
@@ -196,36 +212,36 @@ fn read_addr_typing(keys: &ButtonInput<KeyCode>, buf: &mut String) -> Option<&'s
         }
     }
     let letters = [
-        (KeyCode::KeyA, 'A'),
-        (KeyCode::KeyB, 'B'),
-        (KeyCode::KeyC, 'C'),
-        (KeyCode::KeyD, 'D'),
-        (KeyCode::KeyE, 'E'),
-        (KeyCode::KeyF, 'F'),
-        (KeyCode::KeyG, 'G'),
-        (KeyCode::KeyH, 'H'),
-        (KeyCode::KeyI, 'I'),
-        (KeyCode::KeyJ, 'J'),
-        (KeyCode::KeyK, 'K'),
-        (KeyCode::KeyL, 'L'),
-        (KeyCode::KeyM, 'M'),
-        (KeyCode::KeyN, 'N'),
-        (KeyCode::KeyO, 'O'),
-        (KeyCode::KeyP, 'P'),
-        (KeyCode::KeyQ, 'Q'),
-        (KeyCode::KeyR, 'R'),
-        (KeyCode::KeyS, 'S'),
-        (KeyCode::KeyT, 'T'),
-        (KeyCode::KeyU, 'U'),
-        (KeyCode::KeyV, 'V'),
-        (KeyCode::KeyW, 'W'),
-        (KeyCode::KeyX, 'X'),
-        (KeyCode::KeyY, 'Y'),
-        (KeyCode::KeyZ, 'Z'),
+        (KeyCode::KeyA, 'a'),
+        (KeyCode::KeyB, 'b'),
+        (KeyCode::KeyC, 'c'),
+        (KeyCode::KeyD, 'd'),
+        (KeyCode::KeyE, 'e'),
+        (KeyCode::KeyF, 'f'),
+        (KeyCode::KeyG, 'g'),
+        (KeyCode::KeyH, 'h'),
+        (KeyCode::KeyI, 'i'),
+        (KeyCode::KeyJ, 'j'),
+        (KeyCode::KeyK, 'k'),
+        (KeyCode::KeyL, 'l'),
+        (KeyCode::KeyM, 'm'),
+        (KeyCode::KeyN, 'n'),
+        (KeyCode::KeyO, 'o'),
+        (KeyCode::KeyP, 'p'),
+        (KeyCode::KeyQ, 'q'),
+        (KeyCode::KeyR, 'r'),
+        (KeyCode::KeyS, 's'),
+        (KeyCode::KeyT, 't'),
+        (KeyCode::KeyU, 'u'),
+        (KeyCode::KeyV, 'v'),
+        (KeyCode::KeyW, 'w'),
+        (KeyCode::KeyX, 'x'),
+        (KeyCode::KeyY, 'y'),
+        (KeyCode::KeyZ, 'z'),
     ];
     for (code, ch) in letters {
         if keys.just_pressed(code) {
-            buf.push(ch);
+            buf.push(if shift { ch.to_ascii_uppercase() } else { ch });
         }
     }
     if keys.just_pressed(KeyCode::Period) {
@@ -391,17 +407,28 @@ pub fn update_online_menu(
                         net.host_mode = net.host_mode.next();
                     }
                     1 => {
-                        if let Err(err) = net.start_host(DEFAULT_GAME_PORT) {
+                        if cfg!(target_arch = "wasm32") {
+                            net.status_msg =
+                                "HOSTING REQUIRES DESKTOP — USE JOIN BY WSS:// URL".to_string();
+                        } else if let Err(err) = net.start_host(DEFAULT_GAME_PORT) {
                             net.status_msg = err;
                         }
                     }
                     2 => {
-                        net.open_lan_browser();
+                        if cfg!(target_arch = "wasm32") {
+                            net.status_msg =
+                                "LAN SCAN REQUIRES DESKTOP — USE JOIN BY WSS:// URL".to_string();
+                        } else {
+                            net.open_lan_browser();
+                        }
                     }
                     3 => {
                         net.view = OnlineView::DirectIp;
-                        net.status_msg =
-                            "CODE, IP, MAGICDNS, OR WSS:// URL  |  CMD+V PASTE".to_string();
+                        net.status_msg = if cfg!(target_arch = "wasm32") {
+                            "PASTE OR TYPE WSS:// FUNNEL URL  |  CMD+V / CTRL+V PASTE".to_string()
+                        } else {
+                            "CODE, IP, MAGICDNS, OR WSS:// URL  |  CMD+V PASTE".to_string()
+                        };
                     }
                     _ => {
                         net.stop();
@@ -609,13 +636,23 @@ pub fn update_online_menu(
     // Build live overlay text for the active OnlineView.
     let (subtitle, body, footer) = match net.view {
         OnlineView::Root => {
-            let rows = [
-                format!("HOST MODE: < {} >", net.host_mode.label()),
-                "HOST LAN / TAILSCALE / FUNNEL".to_string(),
-                "BROWSE LAN & TAILSCALE".to_string(),
-                "JOIN BY CODE / IP / WSS URL".to_string(),
-                "BACK".to_string(),
-            ];
+            let rows = if cfg!(target_arch = "wasm32") {
+                [
+                    format!("HOST MODE: < {} > (DESKTOP)", net.host_mode.label()),
+                    "HOST ROOM (DESKTOP ONLY)".to_string(),
+                    "BROWSE LAN (DESKTOP ONLY)".to_string(),
+                    "JOIN HOST BY WSS:// URL".to_string(),
+                    "BACK".to_string(),
+                ]
+            } else {
+                [
+                    format!("HOST MODE: < {} >", net.host_mode.label()),
+                    "HOST LAN / TAILSCALE / FUNNEL".to_string(),
+                    "BROWSE LAN & TAILSCALE".to_string(),
+                    "JOIN BY CODE / IP / WSS URL".to_string(),
+                    "BACK".to_string(),
+                ]
+            };
             let text = rows
                 .iter()
                 .enumerate()
@@ -628,7 +665,9 @@ pub fn update_online_menu(
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            let sub = if let Some(ip) = net.tailscale.self_ip.filter(|_| net.tailscale.running) {
+            let sub = if cfg!(target_arch = "wasm32") {
+                "BROWSER CROSSPLAY (WSS:// CLIENT -> DESKTOP HOST)".to_string()
+            } else if let Some(ip) = net.tailscale.self_ip.filter(|_| net.tailscale.running) {
                 let peers = net.tailscale.online_peer_count();
                 format!("TAILSCALE ONLINE ({ip}  |  {peers} PEER(S))")
             } else {
@@ -731,14 +770,26 @@ pub fn update_online_menu(
                 "ARROWS: SELECT  |  ENTER: JOIN  |  [R] REFRESH  |  [ESC] BACK".to_string(),
             )
         }
-        OnlineView::DirectIp => (
-            "JOIN BY CODE / IP / DNS / WSS URL".to_string(),
-            format!(
-                "CODE, IP, MAGICDNS, OR WSS:// URL:\n\n[ {}_ ]",
-                net.direct_ip
-            ),
-            "TYPE OR CMD+V PASTE  |  CTRL+U CLEAR  |  ENTER: JOIN  |  [ESC] BACK".to_string(),
-        ),
+        OnlineView::DirectIp => {
+            if cfg!(target_arch = "wasm32") {
+                (
+                    "JOIN DESKTOP HOST VIA WSS:// URL".to_string(),
+                    format!("PASTE OR TYPE WSS:// FUNNEL URL:\n\n[ {}_ ]", net.direct_ip),
+                    "CMD+V / CTRL+V PASTE  |  CTRL+U CLEAR  |  ENTER: JOIN  |  [ESC] BACK"
+                        .to_string(),
+                )
+            } else {
+                (
+                    "JOIN BY CODE / IP / DNS / WSS URL".to_string(),
+                    format!(
+                        "CODE, IP, MAGICDNS, OR WSS:// URL:\n\n[ {}_ ]",
+                        net.direct_ip
+                    ),
+                    "TYPE OR CMD+V PASTE  |  CTRL+U CLEAR  |  ENTER: JOIN  |  [ESC] BACK"
+                        .to_string(),
+                )
+            }
+        }
         OnlineView::ConnectedClient => {
             let is_connected = net.peer.as_ref().is_some_and(|p| p.is_connected());
             if !is_connected {

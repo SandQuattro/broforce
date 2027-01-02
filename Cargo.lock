@@ -2055,6 +2055,7 @@ dependencies = [
  "js-sys",
  "platformer-core",
  "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -4476,8 +4477,8 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platformer-core"
-version = "0.35.2"
-source = "git+https://github.com/SandQuattro/platform-core?tag=v0.35.2#8ea6a3c9b7b5681a2efbbe59044138ee838987b4"
+version = "0.36.0"
+source = "git+https://github.com/SandQuattro/platform-core?tag=v0.36.0#7e5a3d157abe3e9270343e0534f305621d073fb9"
 dependencies = [
  "bevy",
  "flate2",
@@ -4487,6 +4488,7 @@ dependencies = [
  "sha2",
  "tar",
  "ureq",
+ "wasm-bindgen",
  "web-sys",
  "webpki-roots",
 ]
