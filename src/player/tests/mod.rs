@@ -140,6 +140,7 @@ mod shocks;
 mod short_bunker;
 mod skulls;
 mod slime;
+mod slots;
 mod small_cages;
 mod soldiers;
 mod soul_turret;
