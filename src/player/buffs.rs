@@ -1,7 +1,9 @@
 //! Per-bro active special buff state (`ActiveSpecialBuffs`) and mode cleanup helpers.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::coop::PlayerSlot;
 use crate::ziplines::Ride;
 
 use super::{
@@ -14,6 +16,8 @@ use super::{
 /// Stealth Cloak, `Ash` Chainsaw Rampage, `Anderbro` Bullet Return Zone).
 #[derive(Resource, Default)]
 pub struct ActiveSpecialBuffs {
+    /// Whose they are: what he sends out belongs to this player.
+    pub slot: PlayerSlot,
     pub acrobatics: movement::Acrobatics,
     pub sprint: movement::Sprint,
     pub rider: rider::Rider,
@@ -347,6 +351,11 @@ impl ActiveSpecialBuffs {
             || self.brofessional.teleport != bros::brofessional::TeleportPhase::None
     }
 
+    /// No enemy can hurt him, for he is invulnerable or sits in his tank.
+    pub fn is_out_of_reach(&self) -> bool {
+        self.is_invulnerable() || self.tank_bro.piloting.is_some()
+    }
+
     /// Resets transient bro modes while keeping the player's earned Flex Power
     /// across live bro rescues (`PlayerInventory.flexPowers[playerNum]`).
     pub fn clear_modes_preserving_flex(&mut self) {
@@ -541,15 +550,53 @@ impl ActiveSpecialBuffs {
     }
 }
 
+/// The state of every hero, for those who only look at it.
+#[derive(SystemParam)]
+pub struct HeroBuffs<'w> {
+    p1: Option<Res<'w, ActiveSpecialBuffs>>,
+    coop: Option<Res<'w, CoopBuffs>>,
+}
+
+impl HeroBuffs<'_> {
+    pub fn all(&self) -> impl Iterator<Item = &ActiveSpecialBuffs> {
+        let coop = self.coop.as_deref().map_or(&[][..], |coop| &coop.slots);
+        self.p1.as_deref().into_iter().chain(coop)
+    }
+
+    pub fn of(&self, slot: PlayerSlot) -> Option<&ActiveSpecialBuffs> {
+        self.all().find(|buffs| buffs.slot == slot)
+    }
+
+    /// Whether this holds for the hero of the player.
+    pub fn is(&self, slot: PlayerSlot, what: impl FnOnce(&ActiveSpecialBuffs) -> bool) -> bool {
+        self.of(slot).is_some_and(what)
+    }
+}
+
 /// Per-slot [`ActiveSpecialBuffs`] storage for co-op players `P2..=P4`
 /// (slots `1..MAX_LOCAL_PLAYERS`). Slot `0` (`P1`) stays in the primary
 /// [`ActiveSpecialBuffs`] resource so single-player code and tests work unchanged.
-#[derive(Resource, Default)]
+#[derive(Resource)]
 pub struct CoopBuffs {
     pub slots: [ActiveSpecialBuffs; crate::coop::MAX_LOCAL_PLAYERS - 1],
 }
 
+impl Default for CoopBuffs {
+    fn default() -> Self {
+        Self {
+            slots: std::array::from_fn(Self::fresh),
+        }
+    }
+}
+
 impl CoopBuffs {
+    fn fresh(index: usize) -> ActiveSpecialBuffs {
+        ActiveSpecialBuffs {
+            slot: PlayerSlot(index as u8 + 1),
+            ..default()
+        }
+    }
+
     /// Returns the `ActiveSpecialBuffs` belonging to `slot` (`0..4`).
     pub fn get<'a>(
         slot: u8,
@@ -593,11 +640,10 @@ impl CoopBuffs {
 
     /// Resets slot `1..4` to a clean default state (on drop-out or fresh join).
     pub fn clear_slot(&mut self, slot: u8) {
-        if let Some(entry) = (slot > 0)
-            .then(|| slot as usize - 1)
-            .and_then(|i| self.slots.get_mut(i))
+        if let Some(index) = (slot as usize).checked_sub(1)
+            && let Some(entry) = self.slots.get_mut(index)
         {
-            *entry = ActiveSpecialBuffs::default();
+            *entry = Self::fresh(index);
         }
     }
 

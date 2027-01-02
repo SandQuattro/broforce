@@ -2,6 +2,8 @@
 
 use bevy::prelude::*;
 
+use crate::audio::Turns;
+use crate::coop::PlayerSlot;
 use crate::parallax::TILE;
 use crate::player::bros::damage_ground_range;
 use crate::player::{
@@ -65,7 +67,12 @@ pub fn update_flame_walls(
         ),
     >,
     mut player_q: Query<
-        (&mut Player, &Transform, Option<&PlayerLife>),
+        (
+            &mut Player,
+            &Transform,
+            Option<&PlayerLife>,
+            Option<&PlayerSlot>,
+        ),
         (
             Without<FlameWallExplosion>,
             Without<MatildaTarget>,
@@ -79,14 +86,15 @@ pub fn update_flame_walls(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    let active_bro_opt = env.active_bro.as_deref().map(|a| a.0.id);
-    let active_bro_id = active_bro_opt.unwrap_or(0);
-    let is_brofessional = env.owner_is(29);
+    let bros = &env.bros;
     let vfx_sprites = env.vfx_sprites.as_deref();
     let fb = &mut env.fb;
 
+    let mut turns = Turns::start(&fb.sfx);
     for (entity, mut wall) in &mut walls {
-        if active_bro_opt.is_some_and(|id| !flame_wall_owned_by(wall.params, id)) {
+        turns.pass(&fb.sfx, &mut fb.voices, wall.owner);
+        let owner = bros.def(wall.owner);
+        if owner.is_some_and(|def| !flame_wall_owned_by(wall.params, def.id)) {
             despawn_puddle_visuals(&mut commands, &mut wall);
             commands.entity(entity).try_despawn();
             continue;
@@ -213,7 +221,7 @@ pub fn update_flame_walls(
                     &mut mooks,
                     &cages,
                     &mut player_q,
-                    active_bro_id,
+                    bros,
                     &mut wall,
                     col,
                     row,
@@ -230,7 +238,7 @@ pub fn update_flame_walls(
                 &mut mooks,
                 &cages,
                 &mut player_q,
-                active_bro_id,
+                bros,
                 &mut wall,
             );
             if is_holy {
@@ -285,7 +293,7 @@ pub fn update_flame_walls(
                     &mut mooks,
                     &cages,
                     &mut player_q,
-                    active_bro_id,
+                    bros,
                     &mut wall,
                 );
             }
@@ -324,11 +332,12 @@ pub fn update_flame_walls(
             commands.entity(entity).try_despawn();
         }
     }
+    turns.pass(&fb.sfx, &mut fb.voices, PlayerSlot::P1);
 
     step_matilda_targets(
         &mut commands,
         dt,
-        is_brofessional,
+        bros,
         fb,
         &mut matilda_rng,
         &mut matilda_targets,

@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
+use crate::coop::{PlayerSlot, slot_of};
 use crate::decor::{center, layer};
 use crate::doodads::{DoodadSprites, Mook, MookCorpse, MookExtra, MookKind, batter_mook, feet_of};
 use crate::flame_worm::{enemy_step, strike_hero};
@@ -307,6 +308,7 @@ pub fn run_bones(
     mut heroes: Query<
         (
             Entity,
+            Option<&PlayerSlot>,
             &mut Player,
             &mut PlayerLife,
             &mut Transform,
@@ -324,12 +326,8 @@ pub fn run_bones(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let is_safe = fb
-        .buffs
-        .as_deref()
-        .is_some_and(|b| b.is_invulnerable() || b.tank_bro.piloting.is_some());
     for (entity, mut bone, mut tf, mut sprite) in &mut bones {
-        let sees_hero = heroes.iter().any(|(_, _, life, tf, intro, _)| {
+        let sees_hero = heroes.iter().any(|(_, _, _, life, tf, intro, _)| {
             let is_there = !life.dead && !intro.is_some_and(|intro| intro.pending);
             is_there && bone.sees(body(None, 1.0, feet_of(tf, SPRITE_OFFSET_Y)))
         });
@@ -405,7 +403,7 @@ pub fn run_bones(
                 commands.entity(dead).insert(Impaled(entity));
             }
         }
-        for (hero, mut player, mut life, mut tf, intro, impaled) in &mut heroes {
+        for (hero, slot, mut player, mut life, mut tf, intro, impaled) in &mut heroes {
             let feet = feet_of(&tf, SPRITE_OFFSET_Y);
             if is_on(impaled) {
                 match bone.carry(None, feet, shift) {
@@ -417,6 +415,8 @@ pub fn run_bones(
                 }
                 continue;
             }
+            let buffs = fb.buffs_for(slot_of(slot).0);
+            let is_safe = buffs.is_some_and(|b| b.is_out_of_reach());
             let is_away = is_safe || intro.is_some_and(|i| i.pending) || life.invuln > 0.0;
             if life.dead || is_away || !bone.pierces(is_out, body(None, 1.0, feet), player.vel) {
                 continue;

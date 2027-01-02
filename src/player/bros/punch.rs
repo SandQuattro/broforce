@@ -7,7 +7,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::ActiveSpecialBuffs;
-use super::{BroCtx, blow_doodads, spawn_strike, strike_wall};
+use super::{BroCtx, blow_doodads, strike_wall};
 
 const PUNCH_FRAME_RATE: f32 = 0.025;
 const PUNCH_TARGET_RANGE: f32 = 56.0;
@@ -232,8 +232,7 @@ pub(crate) fn strike(ctx: &mut BroCtx, params: &PunchParams) {
         ctx.pos + Vec2::new(params.blow_offset.x * dir, params.blow_offset.y),
     );
     let center = ctx.pos + Vec2::new(13.0 * dir, 8.0);
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "punch",
         center,
         Vec2::new(6.0, 12.0),

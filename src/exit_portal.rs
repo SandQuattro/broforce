@@ -22,6 +22,7 @@ use platformer_core::remote_assets::AssetState;
 use crate::assets::{LoadGameArt, bro_audio, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::audio::{MusicState, Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
+use crate::coop::{PlayerSlot, slot_of};
 use crate::decor::layer;
 use crate::doodads::{
     DoodadSprites, MOOK_GRAVITY, Mook, MookCorpse, MookExtra, feet_of, unit_in_reach,
@@ -192,7 +193,7 @@ pub fn blow_to_exit_portal(
     grid: Res<TerrainGrid>,
     mut fb: PlayerFeedback,
     portals: Query<(&ExitPortal, &Transform)>,
-    mut heroes: Query<(&mut Player, &Transform)>,
+    mut heroes: Query<(Option<&PlayerSlot>, &mut Player, &Transform)>,
     mut mooks: Query<
         (&mut Mook, &mut MookExtra, &Transform),
         (Without<Strung>, Without<Rising>, Without<Lifted>),
@@ -202,11 +203,11 @@ pub fn blow_to_exit_portal(
     let Some(dt) = enemy_step(&fb, &time).filter(|_| !portals.is_empty()) else {
         return;
     };
-    for (mut hero, tf) in &mut heroes {
+    for (slot, mut hero, tf) in &mut heroes {
         let Some(wind) = wind_at(&portals, &grid, feet_of(tf, SPRITE_OFFSET_Y)) else {
             continue;
         };
-        if let Some(buffs) = fb.buffs.as_deref_mut() {
+        if let Some(buffs) = fb.buffs_for_mut(slot_of(slot).0) {
             buffs.blast_x += wind.x * dt;
         }
         // The ground holds him as long as he weighs more.
@@ -267,6 +268,7 @@ pub fn run_exit_portal(
     sprites: Option<Res<DoodadSprites>>,
     cameras: Query<&Transform, (With<ParallaxCamera>, Without<ExitPortal>)>,
     mut heroes: Query<(
+        Option<&PlayerSlot>,
         &mut Player,
         &Transform,
         Option<&PlayerIntro>,
@@ -303,7 +305,7 @@ pub fn run_exit_portal(
             &mut enemy_booms,
             sprites.as_deref(),
             &mut mooks,
-            None,
+            &[],
             (CRUSH_DAMAGE, Vec2::ZERO),
             |kind, feet| unit_in_reach(at, CRUSH_REACH, feet, kind.unit_size()),
         );
@@ -355,7 +357,7 @@ pub fn run_exit_portal(
         (portal.is_struck, portal.stains) = (false, 0);
 
         let mut nearest_feet: Option<Vec2> = None;
-        for (mut hero, hero_tf, intro, life) in &mut heroes {
+        for (slot, mut hero, hero_tf, intro, life) in &mut heroes {
             if intro.is_some_and(|i| i.pending) || life.is_some_and(|life| life.dead) {
                 continue;
             }
@@ -367,7 +369,7 @@ pub fn run_exit_portal(
             let way = feet + Vec2::new(0.0, 8.0) - at;
             if way.length() < PUSH_REACH {
                 let force = way / way.length().max(PUSH_REACH) * PUSH;
-                if let Some(buffs) = fb.buffs.as_deref_mut() {
+                if let Some(buffs) = fb.buffs_for_mut(slot_of(slot).0) {
                     buffs.blast_x = (buffs.blast_x + force.x * 0.5).clamp(-200.0, 200.0);
                 }
                 hero.vel.y = (hero.vel.y + force.y).min(300.0);
@@ -476,6 +478,7 @@ pub fn enter_exit_portal(
     mut heroes: Query<
         (
             Entity,
+            Option<&PlayerSlot>,
             &mut Transform,
             Option<&PlayerIntro>,
             Option<&PlayerLife>,
@@ -483,7 +486,7 @@ pub fn enter_exit_portal(
         ),
         With<Player>,
     >,
-    mut guns: Query<&mut Visibility, With<GunVisual>>,
+    mut guns: Query<(Option<&PlayerSlot>, &mut Visibility), With<GunVisual>>,
     mut bubbles: Query<&mut PlayerBubble>,
 ) {
     let Some((_, portal)) = portals.iter().find(|(portal, _)| portal.is_open()) else {
@@ -491,11 +494,12 @@ pub fn enter_exit_portal(
     };
     let portal = portal.translation.truncate();
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    for (hero, mut tf, intro, life, sucked) in &mut heroes {
+    for (hero, slot, mut tf, intro, life, sucked) in &mut heroes {
         if let Some(mut sucked) = sucked {
             sucked.step(portal, dt);
             sucked.place(&mut tf);
-            for mut gun in &mut guns {
+            let guns = guns.iter_mut();
+            for (_, mut gun) in guns.filter(|(of, _)| slot_of(*of) == slot_of(slot)) {
                 *gun = Visibility::Hidden;
             }
             continue;

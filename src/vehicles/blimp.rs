@@ -310,7 +310,7 @@ pub fn fly_blimps(
     else {
         return;
     };
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     for (entity, mut blimp, mut tf) in &mut blimps {
         blimp.armor.cool(dt);
         blimp.hurt -= dt;
@@ -362,8 +362,8 @@ pub fn fly_blimps(
                 let edge = view.translation.x + view_half(view).x;
                 let eye = blimp.feet + EYE;
                 blimp.is_fresh && edge > blimp.feet.x
-                    || hero.is_some_and(|hero| {
-                        let way = hero + EYE - eye;
+                    || heroes.iter().any(|hero| {
+                        let way = *hero + EYE - eye;
                         way.abs().cmplt(SIGHT).all()
                             && raycast_solid_terrain(&grid, eye, way, way.length()).is_none()
                     })

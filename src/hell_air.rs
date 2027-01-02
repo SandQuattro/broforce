@@ -660,10 +660,10 @@ pub fn break_torches(
             // `HitLivingUnits`, which does not spare the hero.
             blows.commands.spawn(Blaze::new(12.0, 3).at(pos));
             let size = MookKind::Regular.unit_size();
-            if let Some(feet) = hero.feet()
-                && unit_in_reach(pos, Vec2::splat(12.0), feet, size)
-            {
-                strike_hero(&mut enemy_booms, feet, 3);
+            for feet in hero.all_feet() {
+                if unit_in_reach(pos, Vec2::splat(12.0), feet, size) {
+                    strike_hero(&mut enemy_booms, feet, 3);
+                }
             }
         }
     }

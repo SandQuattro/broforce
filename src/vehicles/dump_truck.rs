@@ -175,20 +175,20 @@ impl MookDumpTruck {
         &mut self,
         feet: Vec2,
         x_min: f32,
-        hero: Option<Vec2>,
+        heroes: &[Vec2],
         view: &Transform,
         dt: f32,
     ) -> bool {
         self.chassis.vel.x = 0.0;
         let sees_ahead = |origin: Vec2| {
-            hero.is_some_and(|h| {
-                let d = origin - h;
+            heroes.iter().any(|h| {
+                let d = origin - *h;
                 d.x >= 0.0 && d.x <= SIGHT.x && d.y.abs() <= SIGHT.y
             })
         };
         let sees_behind = |origin: Vec2| {
-            hero.is_some_and(|h| {
-                let d = h - origin;
+            heroes.iter().any(|h| {
+                let d = *h - origin;
                 d.x >= 0.0 && d.x <= SIGHT.x && d.y.abs() <= SIGHT.y
             })
         };
@@ -219,7 +219,7 @@ impl MookDumpTruck {
                 if past_hero || feet.x <= x_min + ARRIVAL || *stuck > PATIENCE {
                     self.drilling = false;
                     self.order = Order::Unload {
-                        is_alerted: past_hero || hero.is_some(),
+                        is_alerted: past_hero || !heroes.is_empty(),
                     };
                 } else if self.chassis.is_grounded {
                     self.chassis.vel.x = -SPEED;
@@ -393,7 +393,7 @@ pub fn drive_dump_trucks(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     for (entity, mut truck, mut engine, mut roofs, mut tf, mut sprite, mut acting) in &mut trucks {
         let mut feet = MookDumpTruck::feet(&tf);
         let x_min = *truck.x_min.get_or_insert(feet.x - MAX_DISTANCE);
@@ -444,7 +444,7 @@ pub fn drive_dump_trucks(
         }
         if !truck.dead
             && let Ok(view) = cameras.single()
-            && truck.think(feet, x_min, hero, view, dt)
+            && truck.think(feet, x_min, &heroes, view, dt)
             && let Some(sprites) = sprites.as_deref()
         {
             let is_alerted = matches!(truck.order, Order::Unload { is_alerted: true });
@@ -484,7 +484,7 @@ pub fn drive_dump_trucks(
                 &mut enemy_booms,
                 sprites.as_deref(),
                 &mut mooks,
-                hero,
+                &heroes,
                 (DIG_DAMAGE, Vec2::new(-100.0, 100.0)),
                 |_, victim_feet| {
                     ((victim_feet + Vec2::Y * 8.0) - (feet + DIG_UNIT_OFFSET))
@@ -516,7 +516,7 @@ pub fn drive_dump_trucks(
             &mut enemy_booms,
             sprites.as_deref(),
             &mut mooks,
-            hero,
+            &heroes,
         );
 
         let at = feet + SPRITE_OFFSET;

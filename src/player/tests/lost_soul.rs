@@ -176,7 +176,7 @@ fn a_diving_soul_is_turned_back_by_the_zone() {
     let mut app = abyss();
     let soul = soul(&mut app, 200.0, 70.0);
     let hero = player_state(&mut app).0;
-    let mut zone = ReturnZone::new(hero, 1.0);
+    let mut zone = ReturnZone::new(PlayerSlot::P1, hero, 1.0);
     zone.life = 60.0;
     let set_zones = |app: &mut App, zones: Vec<ReturnZone>| {
         let mut buffs = app.world_mut().resource_mut::<ActiveSpecialBuffs>();

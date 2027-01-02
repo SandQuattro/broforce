@@ -416,14 +416,18 @@ fn a_villager_is_heard_as_a_bro_without_a_voice() {
                 mut events: MessageReader<VfxEvent>,
                 mut now: Local<u32>| {
         *now += 1;
-        let treads = treads.read().filter(|tread| tread.who != Walker::Hero);
+        let treads = treads
+            .read()
+            .filter(|tread| tread.who != Walker::Hero(PlayerSlot::P1));
         moves.0.extend(treads.map(|&tread| (*now, tread)));
         let landings = events.read().filter_map(|event| match *event {
-            VfxEvent::HardLanding { feet, who } if who != Walker::Hero => Some(Tread {
-                who,
-                what: Move::Land,
-                feet,
-            }),
+            VfxEvent::HardLanding { feet, who } if who != Walker::Hero(PlayerSlot::P1) => {
+                Some(Tread {
+                    who,
+                    what: Move::Land,
+                    feet,
+                })
+            }
             _ => None,
         });
         moves.0.extend(landings.map(|tread| (*now, tread)));
@@ -480,7 +484,7 @@ fn the_roof_of_a_truck_is_of_metal_and_an_abyss_is_silent() {
     let mut app = on_floor(0, 0);
     let land = |app: &mut App, y: f32| {
         app.world_mut().write_message(Tread {
-            who: Walker::Hero,
+            who: Walker::Hero(PlayerSlot::P1),
             what: Move::Land,
             feet: Vec2::new(100.0, y),
         });
@@ -557,6 +561,7 @@ fn a_knife_scrapes_along_the_wall() {
     // He holds on for 0.2 s at first (`wallDragTime`).
     run_for(&mut app, 0.1, run(1.0));
     let quiet = Scrape {
+        hero: PlayerSlot::P1,
         volume: 0.0,
         pitch: 0.7,
     };

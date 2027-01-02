@@ -1550,9 +1550,6 @@ pub fn net_host_broadcast(
     }
 
     let in_cutscene = cutscene.as_deref().is_some_and(|c| c.active);
-    let in_mech = piloted_mech
-        .as_deref()
-        .is_some_and(|pm| pm.entity.is_some());
     let in_extract_ride = extraction.as_deref().is_some_and(|e| {
         matches!(
             e.phase,
@@ -1668,7 +1665,9 @@ pub fn net_host_broadcast(
             && !in_cutscene
             && !host_paused
             && (time_scale - 1.0).abs() < 0.05
-            && !in_mech
+            && piloted_mech
+                .as_deref()
+                .is_none_or(|m| m.of(PlayerSlot(slot)).is_none())
             && !boarded_heli
             && !in_extract_ride
             && !player.on_ladder

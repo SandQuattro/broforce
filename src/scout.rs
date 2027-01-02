@@ -7,7 +7,9 @@ use crate::alarms::{AlarmTower, Alert};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::climbers::Dangling;
-use crate::doodads::{DoodadSprites, HeroPlace, Mook, MookExtra, ThrownMook, feet_of, wall_ahead};
+use crate::doodads::{
+    DoodadSprites, HeroPlace, Mook, MookExtra, ThrownMook, feet_of, nearest, wall_ahead,
+};
 use crate::flame_worm::enemy_step;
 use crate::hanging::Strung;
 use crate::mook_doors::MookDoor;
@@ -516,7 +518,7 @@ pub fn run_scouts(
                     alerts.write(Alert {
                         at: feet,
                         reach: CRY_REACH,
-                        hero: hero.feet().filter(|_| scout.knows_hero),
+                        hero: nearest(hero.all_feet(), feet).filter(|_| scout.knows_hero),
                     });
                 }
             }

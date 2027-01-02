@@ -72,6 +72,7 @@ fn throw_chakram(ctx: &mut BroCtx) {
             pierce_left: CHAKRAM_PIERCE_POOL,
             hit_cooldown: 0.0,
         },
+        ctx.fb.slot(),
         ChakramState {
             dir,
             speed,

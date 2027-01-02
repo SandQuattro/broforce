@@ -40,7 +40,7 @@ use super::brade::{HERO_FADER, fader_trail};
 use super::flame_wall::{LIFTOFF_WALL_SMALL, WallDir, spawn_flame_wall};
 use super::ground_wave::{WaveKind, spawn_ground_wave};
 use super::punch::{self, PunchParams};
-use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range, spawn_strike};
+use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range};
 
 /// `TheBrocketeer` prefab `hoverDuration = 2.2`.
 pub const HOVER_DURATION: f32 = 2.2;
@@ -220,11 +220,11 @@ fn blast_off(ctx: &mut BroCtx, st: &mut BrocketeerState) {
     spawn_flame_wall(
         ctx.commands,
         &LIFTOFF_WALL_SMALL,
+        ctx.fb.slot(),
         Vec2::new(ctx.pos.x - dir * 5.0, ctx.pos.y + 9.0),
         WallDir::Any,
     );
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "brocketeer_blastoff",
         Vec2::new(ctx.pos.x, ctx.pos.y + 5.0),
         Vec2::new(14.0, 10.0),
@@ -355,8 +355,7 @@ fn start_downward_charge(ctx: &mut BroCtx, st: &mut BrocketeerState) {
 
 /// `TheBrocketeer.MakeDashBlast` (`TheBrocketeer.cs:542-559`).
 fn make_dash_blast(ctx: &mut BroCtx, point: Vec2, dir: f32) {
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "brocketeer_blast",
         point,
         BLAST_UNIT_HALF,
@@ -557,8 +556,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         if st.dive_tick > 0.0 {
             st.dive_tick -= DIVE_DAMAGE_INTERVAL;
             let fy = 150.0 + next_unit(ctx.rng) * 70.0;
-            spawn_strike(
-                ctx.commands,
+            ctx.strike(
                 "brocketeer_dive",
                 ctx.pos + Vec2::new(0.0, 8.0),
                 Vec2::splat(DIVE_DAMAGE_RADIUS),

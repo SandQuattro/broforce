@@ -1,6 +1,5 @@
-use crate::assets::PlayerSprites;
 use crate::assets::bro_defs;
-use crate::audio::{Sfx, emit_sfx};
+use crate::audio::{Sfx, Turns, Voices, emit_sfx};
 use crate::block_fires::Ignition;
 use crate::cutscene::CutsceneState;
 use crate::doodads::{BlindPulse, GAS_GRENADE, MookKind, burst_gas, feet_of, unit_in_reach};
@@ -41,7 +40,7 @@ fn spawn_molotov_children(
     pos: Vec2,
     parent_def: bro_defs::SpecialDef,
     sprite: &Sprite,
-    parent: Entity,
+    (parent, owner): (Entity, PlayerSlot),
     elapsed: f32,
 ) {
     let mut seed = (parent.to_bits() as u32) ^ 0x4D4F_4C4F_u32 ^ elapsed.to_bits();
@@ -68,6 +67,7 @@ fn spawn_molotov_children(
                 def: child_def,
                 stuck: false,
             },
+            owner,
             MolotovFire::default(),
             sprite.clone(),
             Transform::from_xyz(spawn_pos.x, spawn_pos.y, Z_BULLET - 0.2),
@@ -81,7 +81,7 @@ fn spawn_cluster_wave_children(
     parent_def: bro_defs::SpecialDef,
     sprite: &Sprite,
     waves: ClusterWaves,
-    parent: Entity,
+    (parent, owner): (Entity, PlayerSlot),
     elapsed: f32,
 ) {
     let mut seed = (parent.to_bits() as u32)
@@ -110,6 +110,7 @@ fn spawn_cluster_wave_children(
                     def: child_def,
                     stuck: false,
                 },
+                owner,
                 sprite.clone(),
                 Transform::from_xyz(pos.x, pos.y, Z_BULLET - 0.2),
             ))
@@ -172,7 +173,7 @@ pub fn update_grenades(
     mut shake: Option<ResMut<CameraShake>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    sprites: Option<Res<PlayerSprites>>,
+    (bros, mut voices): (Bros, Option<ResMut<Voices>>),
     vfx_sprites: Option<Res<crate::vfx::VfxSprites>>,
     mut q: Query<
         (
@@ -187,6 +188,7 @@ pub fn update_grenades(
             Option<&mut crate::player::bros::brohard::FlashBangGrenade>,
             Option<&crate::player::bros::snake::SnakeHoloGrenade>,
             crate::player::bros::BroGrenadeQuery,
+            Option<&PlayerSlot>,
         ),
         (
             Without<crate::player::bros::broracus::FlameWaveCloud>,
@@ -221,6 +223,7 @@ pub fn update_grenades(
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world = grid.world_size();
+    let mut turns = Turns::start(&sfx);
     for (
         entity,
         mut g,
@@ -242,8 +245,12 @@ pub fn update_grenades(
             martini_shard,
             tank_beacon,
         ),
+        slot,
     ) in &mut q
     {
+        let owner = slot_of(slot);
+        turns.pass(&sfx, &mut voices, owner);
+        let sprites = bros.sprites(owner);
         // `SachelPackTurkey` is a `Projectile`: it sticks to the wall instead.
         if g.is_added() && turkey.is_none() {
             let (pos, vel) = launch_out_of_wall(&grid, tf.translation.truncate(), g.vel);
@@ -263,7 +270,7 @@ pub fn update_grenades(
                 &mut tf,
                 &mut sprite,
                 &grid,
-                sprites.as_deref(),
+                (owner, sprites),
                 vfx_sprites.as_deref(),
                 &mut sfx,
                 dt,
@@ -279,7 +286,7 @@ pub fn update_grenades(
                 &mut tf,
                 &mut sprite,
                 &grid,
-                sprites.as_deref(),
+                sprites,
                 vfx_sprites.as_deref(),
                 &mut mooks,
                 &mut sfx,
@@ -297,7 +304,7 @@ pub fn update_grenades(
                 &mut tf,
                 &mut sprite,
                 &grid,
-                sprites.as_deref(),
+                sprites,
                 vfx_sprites.as_deref(),
                 &mut sfx,
                 &mut vfx,
@@ -314,7 +321,7 @@ pub fn update_grenades(
                 &mut tf,
                 &mut sprite,
                 &grid,
-                sprites.as_deref(),
+                sprites,
                 vfx_sprites.as_deref(),
                 &mut mooks,
                 (&mut booms, &mut grenades),
@@ -672,7 +679,7 @@ pub fn update_grenades(
                     def,
                     &sprite,
                     *waves,
-                    entity,
+                    (entity, owner),
                     time.elapsed_secs(),
                 );
                 if !final_wave {
@@ -753,7 +760,7 @@ pub fn update_grenades(
                     next,
                     def,
                     &sprite,
-                    entity,
+                    (entity, owner),
                     time.elapsed_secs(),
                 );
                 commands.entity(entity).try_despawn();
@@ -766,6 +773,7 @@ pub fn update_grenades(
                 crate::player::bros::flame_wall::spawn_flame_wall(
                     &mut commands,
                     &crate::player::bros::flame_wall::HOLY_WATER,
+                    owner,
                     next + Vec2::new(0.0, 1.0),
                     crate::player::bros::flame_wall::WallDir::Any,
                 );
@@ -803,6 +811,7 @@ pub fn update_grenades(
                 crate::player::bros::flame_wall::spawn_flame_wall(
                     &mut commands,
                     &crate::player::bros::flame_wall::FREEZE_CLOUD,
+                    owner,
                     next + Vec2::new(0.0, 1.0),
                     crate::player::bros::flame_wall::WallDir::Any,
                 );
@@ -824,7 +833,7 @@ pub fn update_grenades(
                     &grid,
                     next,
                     dir,
-                    sprites.as_deref(),
+                    (owner, sprites),
                 );
                 if let Some(sh) = shake.as_deref_mut() {
                     sh.add(0.1);
@@ -868,13 +877,14 @@ pub fn update_grenades(
                                     def: child,
                                     stuck: false,
                                 },
+                                owner,
                                 sprite.clone(),
                                 Transform::from_xyz(next.x, next.y, Z_BULLET - 0.2),
                             ));
                         }
                     }
                     "GrenadeHologram" => {
-                        let image = sprites.as_ref().map(|s| s.body.clone()).unwrap_or_default();
+                        let image = sprites.map(|s| s.body.clone()).unwrap_or_default();
                         commands.spawn((
                             Sprite {
                                 image,
@@ -885,6 +895,7 @@ pub fn update_grenades(
                             },
                             Transform::from_xyz(next.x, next.y + 15.0, Z_BULLET - 0.1),
                             HologramDecoy { timer: 5.0 },
+                            owner,
                         ));
                     }
                     "GrenadeAirstrike" => {
@@ -912,10 +923,7 @@ pub fn update_grenades(
                             friction: 0.0,
                             max_penetrations: 0,
                         };
-                        let image = sprites
-                            .as_ref()
-                            .and_then(|s| s.special.clone())
-                            .unwrap_or_default();
+                        let image = sprites.and_then(|s| s.special.clone()).unwrap_or_default();
                         for dx in [-40.0_f32, 0.0, 40.0] {
                             let x = (next.x + dx).clamp(8.0, world.x - 8.0);
                             commands.spawn((
@@ -951,6 +959,8 @@ pub fn update_grenades(
             tf.rotate_z(g.spin * dt);
         }
     }
+
+    turns.pass(&sfx, &mut voices, PlayerSlot::P1);
 
     for (we, flame_wave, flash_cloud) in &mut grid_waves {
         if let Some(mut fw) = flame_wave {

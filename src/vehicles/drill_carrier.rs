@@ -326,7 +326,7 @@ pub fn run_drill_carriers(
     else {
         return;
     };
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     for (entity, mut carrier, mut engine, mut tf, mut sprite) in &mut carriers {
         carrier.armor.cool(dt);
         let feet = carrier.feet;
@@ -367,7 +367,7 @@ pub fn run_drill_carriers(
                     &mut enemy_booms,
                     Some(sprites),
                     &mut mooks,
-                    hero,
+                    &heroes,
                     (CRUSH_DAMAGE, Vec2::new(0.0, SPEED)),
                     |kind, prey| {
                         unit_in_reach(feet + CRUSH_AT, CRUSH_REACH, prey, kind.unit_size())

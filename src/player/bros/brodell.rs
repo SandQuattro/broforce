@@ -225,6 +225,7 @@ pub(crate) fn spawn_airstrike_beacon_with_rocket(
             def: sdef,
             stuck: false,
         },
+        fb.slot(),
         AirstrikeBeacon {
             seed,
             rocket_image,

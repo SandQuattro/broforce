@@ -373,7 +373,7 @@ fn flood(app: &mut App, bro: usize, params: &'static FlameWallParams, from: Cell
     app.insert_resource(ActiveBroDef(*bro_defs::by_id(bro).unwrap()));
     let from = Vec2::new(from.0 as f32, from.1 as f32) * TILE;
     let commands = &mut app.world_mut().commands();
-    spawn_flame_wall(commands, params, from, dir);
+    spawn_flame_wall(commands, params, PlayerSlot::P1, from, dir);
 }
 
 /// `burnGround`: `BurnLargeObjects` with 5 points at the lower left corner of every cell

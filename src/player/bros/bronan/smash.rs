@@ -2,9 +2,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::player::bros::ground_wave::{WaveKind, spawn_ground_wave};
-use crate::player::bros::{
-    BroCtx, Motion, blow_doodads, damage_ground_range, spawn_strike, strike_wall,
-};
+use crate::player::bros::{BroCtx, Motion, blow_doodads, damage_ground_range, strike_wall};
 use crate::player::{ActiveSpecialBuffs, TERRAIN_HALF};
 use crate::terrain::standing_on_solid;
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -250,8 +248,7 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
 
     if do_uppercut {
         blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "bronan_uppercut",
             ctx.pos + Vec2::new(8.0 * dir, 8.0),
             Vec2::new(6.0, 12.0),
@@ -283,8 +280,7 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
 
     if do_air_smash {
         blow_doodads(ctx.fb, ctx.pos + Vec2::new(8.0 * dir, 8.0));
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "bronan_air_smash",
             ctx.pos + Vec2::new(8.0 * dir, 8.0),
             Vec2::new(8.0, 16.0),
@@ -313,8 +309,7 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
 }
 
 fn make_smash_blast(ctx: &mut BroCtx, params: &SmashParams) {
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "bronan_smash_blast",
         ctx.pos + Vec2::new(0.0, 8.0),
         params.landing_half,

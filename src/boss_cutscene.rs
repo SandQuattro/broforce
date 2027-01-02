@@ -19,8 +19,8 @@ use bevy::sprite_render::{Material2d, MeshMaterial2d};
 use crate::assets::boss_cutscenes::BOSS_CUTSCENES;
 use crate::assets::{load_local_audio, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::audio::MusicPlayer;
+use crate::coop::Inputs;
 use crate::cutscene::{CutsceneOverlay, CutsceneQueue, CutsceneState, skip_pressed};
-use crate::input::PlayerInput;
 use crate::parallax::{ParallaxCamera, VIEW_HALF_WIDTH};
 use crate::save::GameSettings;
 
@@ -584,7 +584,7 @@ pub fn update_boss_cutscene(
     time: Res<Time>,
     mut active: ResMut<BossCard>,
     mut state: ResMut<CutsceneState>,
-    input: Option<Res<PlayerInput>>,
+    inputs: Inputs,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     net: Option<Res<crate::net::NetSession>>,
     audio: BossAudio,
@@ -600,9 +600,8 @@ pub fn update_boss_cutscene(
     let is_client = net.as_deref().is_some_and(|n| n.is_client());
     let card = run.card;
     let dt = time.delta_secs().clamp(0.0, 0.05);
-    let skipped = !is_client
-        && run.seconds > card.skip_after
-        && skip_pressed(input.as_deref(), keys.as_deref());
+    let skipped =
+        !is_client && run.seconds > card.skip_after && skip_pressed(&inputs, keys.as_deref());
     let finished_clip = !is_client && card.auto_end && run.clip >= card.hold_at;
     // A restarted level or Host `CutsceneSync { active: false }` clears `state.active`.
     if skipped || finished_clip || !state.active {
@@ -719,6 +718,7 @@ pub fn update_boss_cutscene(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::PlayerInput;
     use crate::level::{TriggerActionDef, parse_level};
     use std::time::Duration;
 

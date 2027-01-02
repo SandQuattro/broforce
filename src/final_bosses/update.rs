@@ -6,6 +6,8 @@ use bevy::prelude::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::boss_strikes::Bulk;
 use crate::bosses::{BossFightRes, BossIo};
+use crate::coop::{PlayerSlot, slot_of};
+use crate::doodads::{feet_of, nearest};
 use crate::enemies::{BossHpBarFill, BossHpBarRoot};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
@@ -39,7 +41,12 @@ pub fn update_final_bosses(
     mut boom_cursor: Local<bevy::ecs::message::MessageCursor<Explosion>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     mut player_q: Query<
-        (&Transform, Option<&PlayerIntro>, Option<&mut PlayerLife>),
+        (
+            Option<&PlayerSlot>,
+            &Transform,
+            Option<&PlayerIntro>,
+            Option<&mut PlayerLife>,
+        ),
         (
             With<Player>,
             Without<FinalBoss>,
@@ -134,16 +141,18 @@ pub fn update_final_bosses(
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
-    let in_mech = res.piloted.as_deref().and_then(|p| p.entity).is_some();
-    let hero_invuln = in_mech || res.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
-    let hero_feet = player_q
-        .single()
-        .ok()
-        .filter(|(_, intro, life)| {
-            !intro.is_some_and(|i| i.pending) && !life.as_deref().is_some_and(|l| l.dead)
+    let heroes: Vec<(PlayerSlot, Vec2)> = player_q
+        .iter()
+        .filter(|(_, _, intro, life)| {
+            !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
         })
-        .map(|(tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
-    let mut kill_hero = false;
+        .map(|(slot, tf, ..)| (slot_of(slot), feet_of(tf, SPRITE_OFFSET_Y)))
+        .collect();
+    let is_mortal = |slot: PlayerSlot| {
+        let in_mech = (res.piloted.as_deref()).is_some_and(|mechs| mechs.of(slot).is_some());
+        !in_mech && !res.buffs.is(slot, |b| b.is_invulnerable())
+    };
+    let mut doomed: Vec<PlayerSlot> = Vec::new();
 
     // 1) Step crimson `SatanLaserBeam` projectiles.
     for (le, mut beam, mut ltf) in &mut lasers {
@@ -158,11 +167,11 @@ pub fn update_final_bosses(
             emit_vfx(&mut io.vfx, VfxEvent::FlamePuff { pos: next });
             continue;
         }
-        if let Some(hf) = hero_feet
-            && !hero_invuln
-            && (hf + Vec2::new(0.0, 10.0)).distance(next) <= 14.0
-        {
-            kill_hero = true;
+        let struck = heroes.iter().find(|(slot, feet)| {
+            (*feet + Vec2::new(0.0, 10.0)).distance(next) <= 14.0 && is_mortal(*slot)
+        });
+        if let Some((slot, _)) = struck {
+            doomed.push(*slot);
             commands.entity(le).try_despawn();
         }
     }
@@ -217,6 +226,7 @@ pub fn update_final_bosses(
 
     for (be, mut boss, mut tf, mut sp) in &mut bosses {
         let pos = tf.translation.truncate();
+        let hero_feet = nearest(heroes.iter().map(|(_, feet)| *feet), pos);
         if !boss.hp_bar_spawned
             && let Some(hf) = hero_feet
             && (hf.x - pos.x).abs() <= 270.0
@@ -352,17 +362,19 @@ pub fn update_final_bosses(
         }
     }
 
-    if kill_hero
-        && let Some((_, _, Some(mut life))) = player_q
-            .iter_mut()
-            .find(|(_, _, life)| life.as_deref().is_some_and(|l| !l.dead))
-    {
+    for (slot, tf, _, life) in &mut player_q {
+        let Some(mut life) = life.filter(|life| !life.dead) else {
+            continue;
+        };
+        if !doomed.contains(&slot_of(slot)) {
+            continue;
+        }
         life.dead = true;
         life.timer = 1.8;
         life.hit_applied = false;
         if let Some(eb) = io.enemy_booms.as_deref_mut() {
             eb.write(EnemyExplosion {
-                pos: hero_feet.unwrap_or_default(),
+                pos: feet_of(tf, SPRITE_OFFSET_Y),
                 radius: 20.0,
                 damage: 20,
             });

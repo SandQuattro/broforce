@@ -200,6 +200,7 @@ pub(in crate::player) fn execute_special_release(
                             def: sdef,
                             stuck: false,
                         },
+                        fb.slot(),
                         HologramDecoy { timer: 3.5 },
                         Sprite {
                             image: simage,
@@ -274,9 +275,9 @@ pub(in crate::player) fn execute_special_release(
                     if let Some(b) = fb.buffs.as_deref_mut() {
                         b.brobocop_targeting_active = true;
                     }
-                    commands.spawn(BrobocopTargeting::new(
-                        new_pos + Vec2::new(0.0, 6.5),
-                        Vec2::new(sign, 0.0),
+                    commands.spawn((
+                        BrobocopTargeting::new(new_pos + Vec2::new(0.0, 6.5), Vec2::new(sign, 0.0)),
+                        fb.slot(),
                     ));
                 }
                 BroSpecialKind::IndianaRevolver => {
@@ -332,6 +333,7 @@ pub(in crate::player) fn execute_special_release(
                                     def: sdef,
                                     stuck: false,
                                 },
+                                fb.slot(),
                                 Sprite {
                                     image: simage,
                                     rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),

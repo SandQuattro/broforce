@@ -19,10 +19,11 @@ pub use platformer_core::input::{CoopInputs, InputDevice, LocalInputSlots, MAX_L
 
 use crate::assets::bro_defs::{self, BroDef};
 use crate::assets::{HudSprites, PlayerSprites, local_assets_dir};
-use crate::audio::{Sfx, emit_sfx};
+use crate::audio::{Sfx, Voices, emit_sfx, emit_voice};
 use crate::cutscene::CutsceneState;
 use crate::flow::MissionFail;
 use crate::hud::{HudPanel, spawn_player_hud};
+use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
@@ -81,6 +82,98 @@ impl CoopArt {
             .get(slot as usize)
             .and_then(|s| s.as_ref().map(|a| &a.hud))
     }
+}
+
+/// Whom each player plays, with his pictures.
+#[derive(SystemParam)]
+pub struct Bros<'w> {
+    active: Option<Res<'w, ActiveBroDef>>,
+    sprites: Option<Res<'w, PlayerSprites>>,
+    art: Option<Res<'w, CoopArt>>,
+}
+
+impl Bros<'_> {
+    pub fn def(&self, slot: PlayerSlot) -> Option<BroDef> {
+        if slot == PlayerSlot::P1 {
+            self.active.as_deref().map(|active| active.0)
+        } else {
+            self.art.as_deref()?.def(slot.0)
+        }
+    }
+
+    pub fn sprites(&self, slot: PlayerSlot) -> Option<&PlayerSprites> {
+        if slot == PlayerSlot::P1 {
+            self.sprites.as_deref()
+        } else {
+            self.art.as_deref()?.sprites(slot.0)
+        }
+    }
+
+    /// True if the player `slot` plays the bro `id`.
+    pub fn plays(&self, slot: PlayerSlot, id: usize) -> bool {
+        self.def(slot).is_some_and(|def| def.id == id)
+    }
+}
+
+/// The keys of each player.
+#[derive(SystemParam)]
+pub struct Inputs<'w> {
+    p1: Option<Res<'w, PlayerInput>>,
+    coop: Option<Res<'w, CoopInputs<PlayerInput>>>,
+}
+
+impl Inputs<'_> {
+    pub fn of(&self, slot: PlayerSlot) -> PlayerInput {
+        if slot == PlayerSlot::P1 {
+            self.p1.as_deref().copied().unwrap_or_default()
+        } else {
+            (self.coop.as_deref()).map_or_else(default, |coop| *coop.get(slot.0))
+        }
+    }
+}
+
+/// The keys of each player, for those who take a press away from him.
+#[derive(SystemParam)]
+pub struct InputsMut<'w> {
+    p1: Option<ResMut<'w, PlayerInput>>,
+    coop: Option<ResMut<'w, CoopInputs<PlayerInput>>>,
+}
+
+impl InputsMut<'_> {
+    pub fn of(&mut self, slot: PlayerSlot) -> Option<&mut PlayerInput> {
+        if slot == PlayerSlot::P1 {
+            self.p1.as_deref_mut()
+        } else {
+            self.coop.as_deref_mut().map(|coop| coop.get_mut(slot.0))
+        }
+    }
+
+    pub fn all(&self) -> impl Iterator<Item = &PlayerInput> {
+        let coop = self
+            .coop
+            .as_deref()
+            .map_or(&[][..], |coop| &coop.slots[1..]);
+        self.p1.as_deref().into_iter().chain(coop)
+    }
+
+    /// The heroes get these keys instead of those that their players press.
+    pub fn set_all(&mut self, input: PlayerInput) {
+        for slot in all_slots() {
+            if let Some(keys) = self.of(slot) {
+                *keys = input;
+            }
+        }
+    }
+}
+
+/// The component `PlayerSlot` of an entity, which those of P1 may lack.
+pub fn slot_of(slot: Option<&PlayerSlot>) -> PlayerSlot {
+    slot.copied().unwrap_or_default()
+}
+
+/// All players, whether they play or not.
+pub fn all_slots() -> impl Iterator<Item = PlayerSlot> {
+    (0..MAX_LOCAL_PLAYERS as u8).map(PlayerSlot)
 }
 
 /// Queued per-slot bro switches (`(BroDef, reset_to_spawn)`) for slots `0..4`.
@@ -194,7 +287,7 @@ pub fn handle_coop_drop_in(
         Option<ResMut<CoopBuffs>>,
     ),
     net: Option<Res<crate::net::NetSession>>,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    (mut sfx, mut voices): (Option<ResMut<Messages<Sfx>>>, Option<ResMut<Voices>>),
     cam_q: Query<Entity, With<ParallaxCamera>>,
     players: Query<
         (
@@ -375,7 +468,7 @@ pub fn handle_coop_drop_in(
             );
         }
         art.set_slot(slot, def, sprites, hud_sprites);
-        emit_sfx(&mut sfx, Sfx::Rescue);
+        emit_voice(&mut sfx, &mut voices, PlayerSlot(slot), Sfx::Rescue);
     }
 }
 

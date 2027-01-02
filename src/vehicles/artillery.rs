@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use crate::assets::bro_audio;
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
-use crate::doodads::{DoodadSprites, HeroPlace, Mook, MookExtra, Z_ENEMY_BULLET};
+use crate::doodads::{DoodadSprites, HeroPlace, Mook, MookExtra, Z_ENEMY_BULLET, nearest};
 use crate::enemies::EnemyRocket;
 use crate::flame_worm::enemy_step;
 use crate::hanging::cell_of;
@@ -362,7 +362,7 @@ pub fn drive_artillery_trucks(
         return;
     };
     let view = cameras.single().ok();
-    let hero_feet = hero.feet();
+    let heroes = hero.all_feet();
 
     for (entity, mut truck_mut, mut tf, mut sprite, mut engine, mut roofs) in &mut trucks {
         let truck = &mut *truck_mut;
@@ -388,6 +388,7 @@ pub fn drive_artillery_trucks(
 
         let mut shot = None;
         if !truck.dead {
+            let hero_feet = nearest(heroes.iter().copied(), feet);
             let road_end = truck.road_end(&grid, feet);
             truck.chassis.vel.x = 0.0;
             let turning = truck.step_turn(dt);
@@ -506,7 +507,7 @@ pub fn drive_artillery_trucks(
             &mut enemy_booms,
             sprites.as_deref(),
             &mut mooks,
-            hero_feet,
+            &heroes,
         );
         if feet.y < OUT_OF_MAP {
             commands.entity(entity).try_despawn();

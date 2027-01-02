@@ -116,7 +116,15 @@ impl Mind {
 
     /// `PolymorphicAI.GetPlayerRange`.
     pub fn knows_hero(&self) -> bool {
-        matches!(self.seen, Foe::Hero(_))
+        self.seen_hero().is_some()
+    }
+
+    /// Where the hero is whom he has seen last.
+    pub fn seen_hero(&self) -> Option<Vec2> {
+        match self.seen {
+            Foe::Hero(at) => Some(at),
+            _ => None,
+        }
     }
 
     /// `MentalState.Attracted`.
@@ -397,6 +405,10 @@ impl Mind {
 
     /// `Update`, `GetInput`, and `RunQueue`: one action for each frame.
     pub fn step(&mut self, nature: &Nature, senses: &Senses, facing: f32, dt: f32) -> Deed {
+        // `HeroController.GetPlayerPos`: he knows where that hero goes.
+        if let Some(hero) = self.seen_hero().and_then(|at| senses.nearest_hero(at)) {
+            self.seen = Foe::Hero(hero);
+        }
         let mut deed = self.act(nature, senses, facing, dt * nature.pace);
         if nature.class.charges() {
             self.keep_course(nature, senses, &mut deed, dt);
@@ -461,7 +473,7 @@ impl Mind {
             Step::CalmDown => self.calm_down(),
             Step::Rise => deed.side = self.look_round(nature, senses, facing),
             Step::Rouse => {
-                if let Some(&hero) = senses.heroes.first() {
+                if let Some(hero) = senses.nearest_hero(senses.feet) {
                     self.alert(nature, senses.feet, hero, Foe::Hero(hero), senses.seed);
                     deed.side = if self.side == facing { 0.0 } else { self.side };
                 }
@@ -659,10 +671,9 @@ impl Mind {
 
     /// `HeroController.IsPlayerThisWay`: the way to the hero if he is on that side.
     fn way_to_hero(&self, senses: &Senses) -> Option<Vec2> {
-        let hero = *senses.heroes.first()?;
+        let hero = senses.nearest_hero(self.seen_hero()?)?;
         let way = hero - senses.feet;
-        let knows = matches!(self.seen, Foe::Hero(_));
-        (knows && side_of(way.x, 0.0) == self.side).then_some(way)
+        (side_of(way.x, 0.0) == self.side).then_some(way)
     }
 
     /// The three chances to go to the next cell after an attack.
@@ -690,7 +701,7 @@ impl Mind {
         if senses.is_blind {
             // He turns from every player before him, seen or not.
             let is_before_him = |hero: &Vec2| side_of(hero.x, senses.feet.x) == facing;
-            if senses.heroes.first().is_some_and(is_before_him) {
+            if senses.heroes.iter().any(is_before_him) {
                 self.side = -self.side;
             }
         } else if !self.sees_hero(nature, senses) {

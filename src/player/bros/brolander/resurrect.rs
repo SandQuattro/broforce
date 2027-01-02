@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::parallax::TILE;
 use crate::player::bros::electric_zap::{BROLANDER_ZAP, spawn_zap};
-use crate::player::bros::{BroCtx, punch, spawn_strike};
+use crate::player::bros::{BroCtx, punch};
 use crate::player::{ActiveSpecialBuffs, GRAVITY, Player, PlayerLife, TERRAIN_HALF};
 use crate::terrain::{move_and_collide, standing_on_solid};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -142,8 +142,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
             },
         );
         if do_aura {
-            spawn_strike(
-                ctx.commands,
+            ctx.strike(
                 "brolander_aura",
                 ctx.pos + Vec2::new(0.0, 4.0),
                 Vec2::new(14.0, 10.0),

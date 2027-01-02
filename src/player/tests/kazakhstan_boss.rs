@@ -562,6 +562,7 @@ fn rail_boss_weak_spot_destruction_triggers_victory_and_stops_mover() {
                 hit_cooldown: 0.0,
             },
             StrikeBox {
+                hero: default(),
                 half: Vec2::new(14.0, 14.0),
                 force: Vec2::ZERO,
                 tag: "knife",

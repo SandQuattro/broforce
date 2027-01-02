@@ -337,7 +337,7 @@ pub fn update_giant_sandworms(
         return;
     };
     let cam = cameras.single().ok();
-    let hero_feet = hero.feet();
+    let heroes = hero.all_feet();
     let mut active_centers: Vec<Vec2> = Vec::new();
 
     for mut worm in &mut worms {
@@ -470,7 +470,7 @@ pub fn update_giant_sandworms(
                 &mut enemy_booms,
                 sprites.as_deref(),
                 &mut mooks,
-                hero_feet,
+                &heroes,
                 (CRUSH_DAMAGE, force),
                 |kind, feet| {
                     unit_in_reach(p2, Vec2::splat(GIANT_CRUSH_REACH), feet, kind.unit_size())

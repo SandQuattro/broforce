@@ -57,7 +57,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::player::bros::brade::{HERO_FADER, fader_trail};
 use crate::player::bros::electric_zap::{BROLANDER_ZAP, spawn_zap};
 use crate::player::bros::punch::{self, PunchParams};
-use crate::player::bros::{BodyLook, BroCtx, GunLook, Motion, spawn_strike};
+use crate::player::bros::{BodyLook, BroCtx, GunLook, Motion};
 use crate::player::movement::body_frame_with_flags;
 use crate::player::{Action, ActiveSpecialBuffs, BODY_SIZE, Player};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -295,8 +295,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
             },
         );
         if do_level_aura {
-            spawn_strike(
-                ctx.commands,
+            ctx.strike(
                 "brolander_aura",
                 ctx.pos + Vec2::new(0.0, 4.0),
                 Vec2::new(14.0, 10.0),
@@ -331,8 +330,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
                 pos: ctx.pos + Vec2::new(0.0, 9.0),
             },
         );
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "brolander_aura",
             ctx.pos + Vec2::new(0.0, 4.0),
             Vec2::new(14.0, 10.0),
@@ -405,8 +403,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
             BROLANDER_ZAP,
             seed,
         );
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "brolander_shock_punch",
             base,
             Vec2::new(22.0, 14.0),

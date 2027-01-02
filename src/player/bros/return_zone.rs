@@ -4,10 +4,10 @@
 
 use bevy::audio::Volume;
 
-use crate::assets::PlayerSprites;
 use crate::assets::bro_audio;
 use crate::audio::SoundBank;
 use crate::bombardment;
+use crate::coop::{Bros, PlayerSlot, slot_of};
 use crate::doodads::{EnemyBullet, feet_of};
 use crate::enemies::{EnemyRocket, MISSILE_SIZE, Seeking};
 use crate::fireballs::{Fireball, sink};
@@ -40,6 +40,7 @@ const Z_RING: f32 = Z_VFX + 0.5;
 
 #[derive(Debug, Clone)]
 pub struct ReturnZone {
+    owner: PlayerSlot,
     pub at: Vec2,
     pub life: f32,
     /// Time up to its end, which begins after its life.
@@ -50,8 +51,9 @@ pub struct ReturnZone {
 }
 
 impl ReturnZone {
-    pub fn new(feet: Vec2, facing: f32) -> Self {
+    pub fn new(owner: PlayerSlot, feet: Vec2, facing: f32) -> Self {
         Self {
+            owner,
             at: Self::place(feet, facing),
             life: LIFE,
             grace: GRACE,
@@ -83,6 +85,11 @@ impl ReturnZone {
         }
     }
 
+    /// The zones of all players.
+    pub fn all<'a>(players: impl Iterator<Item = &'a ActiveSpecialBuffs>) -> Vec<Self> {
+        players.flat_map(|b| &b.return_zones).cloned().collect()
+    }
+
     /// `ProjectileController.CheckReturnZone`.
     pub fn find(zones: &[Self], at: Vec2) -> Option<&Self> {
         let is_inside = |zone: &&Self| (zone.at - at).abs().max_element() < RADIUS;
@@ -99,25 +106,26 @@ pub struct ZoneHum;
 pub fn run_return_zones(
     mut commands: Commands,
     time: Res<Time>,
-    active: Option<Res<ActiveBroDef>>,
-    sprites: Res<PlayerSprites>,
+    bros: Bros,
     (bank, settings): (Option<Res<SoundBank>>, Option<Res<GameSettings>>),
     mut distortion: Option<ResMut<DistortionWaves>>,
     mut fb: PlayerFeedback,
-    heroes: Query<(&Player, &Transform, Option<&PlayerLife>)>,
+    heroes: Query<(
+        &Player,
+        &Transform,
+        Option<&PlayerLife>,
+        Option<&PlayerSlot>,
+    )>,
     mut hums: Query<(Entity, Option<&mut AudioSink>), With<ZoneHum>>,
     (mut seed, mut rings): (Local<u32>, Local<u32>),
 ) {
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let Some(buffs) = fb.buffs.as_deref_mut() else {
-        return;
-    };
-    let zones = &mut buffs.return_zones;
     let scale = settings.map_or(1.0, |settings| settings.volume_scale());
     for (hum, sink) in &mut hums {
-        let Some(zone) = zones.iter().find(|zone| zone.hum == Some(hum)) else {
+        let mut zones = fb.all_buffs().flat_map(|b| &b.return_zones);
+        let Some(zone) = zones.find(|zone| zone.hum == Some(hum)) else {
             commands.entity(hum).try_despawn();
             continue;
         };
@@ -126,71 +134,77 @@ pub fn run_return_zones(
             sink.set_volume(Volume::Linear(volume.max(0.0) * scale));
         }
     }
-    let Some((player, tf, life)) = heroes.iter().next() else {
-        return;
-    };
-    // The zone goes away with him.
-    if active.is_some_and(|active| active.0.id != 14) {
-        zones.clear();
-    }
-    let volume = Volume::Linear(VOLUME * scale);
-    let mut play = |clip: &[u16]| {
-        let clip = bank.as_deref()?.clip(usize::from(clip[0]))?;
-        let settings = PlaybackSettings::DESPAWN.with_volume(volume);
-        Some(commands.spawn((AudioPlayer::new(clip), settings)).id())
-    };
-    let (mut new_rings, mut new_hums) = (vec![], vec![]);
-    zones.retain_mut(|zone| {
-        zone.at = ReturnZone::place(feet_of(tf, SPRITE_OFFSET_Y), player.facing);
-        zone.age(dt, life.is_some_and(|life| life.dead));
-        if zone.hum.is_none() {
-            zone.hum = play(bro_audio::WORLD_RETURN_ZONE);
-            new_hums.extend(zone.hum);
+    for (player, tf, life, slot) in &heroes {
+        let slot = slot_of(slot);
+        let Some(buffs) = fb.buffs_for_mut(slot.0) else {
+            return;
+        };
+        let zones = &mut buffs.return_zones;
+        // The zone goes away with him.
+        if bros.def(slot).is_some_and(|def| def.id != 14) {
+            zones.clear();
         }
-        if zone.grace <= CRY && !zone.has_cried {
-            zone.has_cried = true;
-            play(bro_audio::WORLD_RETURN_ZONE_END);
-        }
-        zone.ring -= dt;
-        if zone.ring <= 0.0 && (zone.life > 0.0 || zone.grace > LAST_RING) {
-            zone.ring += RING_RATE;
-            new_rings.push((zone.at, if zone.life > 0.0 { GREEN } else { RED }));
-            if let Some(waves) = distortion.as_deref_mut() {
-                let aside = Vec2::new(next_unit(&mut seed), next_unit(&mut seed)) * 48.0 - 24.0;
-                waves.spawn_pinch(zone.at + aside);
+        let volume = Volume::Linear(VOLUME * scale);
+        let mut play = |clip: &[u16]| {
+            let clip = bank.as_deref()?.clip(usize::from(clip[0]))?;
+            let settings = PlaybackSettings::DESPAWN.with_volume(volume);
+            Some(commands.spawn((AudioPlayer::new(clip), settings)).id())
+        };
+        let (mut new_rings, mut new_hums) = (vec![], vec![]);
+        zones.retain_mut(|zone| {
+            zone.at = ReturnZone::place(feet_of(tf, SPRITE_OFFSET_Y), player.facing);
+            zone.age(dt, life.is_some_and(|life| life.dead));
+            if zone.hum.is_none() {
+                zone.hum = play(bro_audio::WORLD_RETURN_ZONE);
+                new_hums.extend(zone.hum);
             }
+            if zone.grace <= CRY && !zone.has_cried {
+                zone.has_cried = true;
+                play(bro_audio::WORLD_RETURN_ZONE_END);
+            }
+            zone.ring -= dt;
+            if zone.ring <= 0.0 && (zone.life > 0.0 || zone.grace > LAST_RING) {
+                zone.ring += RING_RATE;
+                new_rings.push((zone.at, if zone.life > 0.0 { GREEN } else { RED }));
+                if let Some(waves) = distortion.as_deref_mut() {
+                    let aside = Vec2::new(next_unit(&mut seed), next_unit(&mut seed)) * 48.0 - 24.0;
+                    waves.spawn_pinch(zone.at + aside);
+                }
+            }
+            let goes_on = zone.grace > 0.0;
+            if !goes_on && let Some(waves) = distortion.as_deref_mut() {
+                spawn_zone_end(waves, zone.at);
+            }
+            goes_on
+        });
+        for hum in new_hums {
+            commands.entity(hum).insert(ZoneHum);
         }
-        let goes_on = zone.grace > 0.0;
-        if !goes_on && let Some(waves) = distortion.as_deref_mut() {
-            spawn_zone_end(waves, zone.at);
+        let image = (bros.sprites(slot)).and_then(|sprites| sprites.alt_special.clone());
+        let image = image.unwrap_or_default();
+        for (at, color) in new_rings {
+            *rings = (*rings + 1) % 1000;
+            commands.spawn((
+                AnimatedVfx {
+                    frame_w: RING_SIZE,
+                    frame_h: RING_SIZE,
+                    start_frame: 0,
+                    frames: RING_FRAMES,
+                    frame_time: RING_FRAME,
+                    delay: 0.0,
+                    elapsed: 0.0,
+                    vel: Vec2::ZERO,
+                },
+                Sprite {
+                    image: image.clone(),
+                    rect: Some(Rect::from_corners(Vec2::ZERO, Vec2::splat(RING_SIZE))),
+                    custom_size: Some(Vec2::splat(RING_SIZE)),
+                    color,
+                    ..default()
+                },
+                Transform::from_translation(at.extend(Z_RING + *rings as f32 * 1e-4)),
+            ));
         }
-        goes_on
-    });
-    for hum in new_hums {
-        commands.entity(hum).insert(ZoneHum);
-    }
-    for (at, color) in new_rings {
-        *rings = (*rings + 1) % 1000;
-        commands.spawn((
-            AnimatedVfx {
-                frame_w: RING_SIZE,
-                frame_h: RING_SIZE,
-                start_frame: 0,
-                frames: RING_FRAMES,
-                frame_time: RING_FRAME,
-                delay: 0.0,
-                elapsed: 0.0,
-                vel: Vec2::ZERO,
-            },
-            Sprite {
-                image: sprites.alt_special.clone().unwrap_or_default(),
-                rect: Some(Rect::from_corners(Vec2::ZERO, Vec2::splat(RING_SIZE))),
-                custom_size: Some(Vec2::splat(RING_SIZE)),
-                color,
-                ..default()
-            },
-            Transform::from_translation(at.extend(Z_RING + *rings as f32 * 1e-4)),
-        ));
     }
 }
 
@@ -199,7 +213,8 @@ pub fn run_return_zones(
 pub struct Reversal {
     back: Vec2,
     delay: f32,
-    is_held: bool,
+    /// Whose zone holds it.
+    holder: Option<PlayerSlot>,
 }
 
 impl Reversal {
@@ -208,16 +223,20 @@ impl Reversal {
         Self {
             back,
             delay: chance * 0.333,
-            is_held: zone.life > 0.0,
+            holder: (zone.life > 0.0).then_some(zone.owner),
         }
     }
 
     /// `IsHeldByZone`.
     pub fn hangs(&mut self, zones: &[ReturnZone], dt: f32) -> bool {
         self.delay -= dt;
-        // Only the last of the zones can be alive.
-        self.is_held &= zones.iter().any(|zone| zone.life > 0.0);
-        self.is_held || self.delay > 0.0
+        // Only the last of the zones of a player can be alive.
+        let holds = |owner: &PlayerSlot| {
+            let mut zones = zones.iter().filter(|zone| zone.owner == *owner);
+            zones.any(|zone| zone.life > 0.0)
+        };
+        self.holder = self.holder.filter(holds);
+        self.holder.is_some() || self.delay > 0.0
     }
 
     /// `RunReversing`.
@@ -343,10 +362,10 @@ pub fn turn_shots(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let zones = fb.buffs.as_deref().map_or(&[][..], |b| &b.return_zones);
+    let zones = ReturnZone::all(fb.all_buffs());
     for (mut returned, mut bullet, sprite, mut tf) in &mut turned {
         let at = tf.translation.truncate();
-        returned.fly(&mut bullet, at, zones, dt);
+        returned.fly(&mut bullet, at, &zones, dt);
         returned.pose(bullet.vel, sprite, &mut tf);
         if let Some(puff) = returned.leave_trail(at, bullet.vel, dt) {
             emit_vfx(&mut fb.vfx, puff);
@@ -354,7 +373,7 @@ pub fn turn_shots(
     }
     for (entity, bullet, rocket, fire, tf, mut sprite) in &mut shots {
         let at = tf.translation.truncate();
-        let Some(zone) = ReturnZone::find(zones, at) else {
+        let Some(zone) = ReturnZone::find(&zones, at) else {
             continue;
         };
         let (vel, shot, def) = if let Some(bullet) = bullet {

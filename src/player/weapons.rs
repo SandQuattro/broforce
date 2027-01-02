@@ -1,10 +1,10 @@
 //! Primary projectile helpers and bullet simulation (`update_bullets`).
 
 use crate::assets::bro_defs;
-use crate::audio::{Sfx, emit_sfx};
+use crate::audio::{Sfx, Turns, Voices, emit_sfx};
 use crate::block_fires::kindle;
 use crate::cutscene::CutsceneState;
-use crate::doodads::is_flame;
+use crate::doodads::{feet_of, is_flame};
 use crate::parallax::TILE;
 use crate::terrain::{
     CellDamageResult, TerrainGrid, TerrainHealth, collides_solid_centered, damage_terrain_cell,
@@ -61,9 +61,18 @@ pub struct ShotEnv<'w> {
     pub cutscene: Option<Res<'w, CutsceneState>>,
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
+    pub coop_buffs: Option<ResMut<'w, CoopBuffs>>,
     pub shake: Option<ResMut<'w, CameraShake>>,
     pub panics: Option<ResMut<'w, Messages<PanicPulse>>>,
     pub grenades: Option<ResMut<'w, Messages<GrenadeBlast>>>,
+    pub voices: Option<ResMut<'w, Voices>>,
+}
+
+impl ShotEnv<'_> {
+    fn buffs_of(&mut self, slot: PlayerSlot) -> Option<&mut ActiveSpecialBuffs> {
+        let (p1, coop) = (self.buffs.as_deref_mut()?, self.coop_buffs.as_deref_mut());
+        Some(CoopBuffs::get_mut(slot.0, p1, coop))
+    }
 }
 
 /// `Projectile.MakeEffects`: the pop where a shot ends. A class that is missing
@@ -220,6 +229,7 @@ pub fn update_bullets(
             Option<&mut super::bros::brommando::DrunkRocketState>,
             Option<&mut super::bros::brodell::BombardmentRocket>,
             super::bros::BroShotQuery,
+            Option<&PlayerSlot>,
         )>,
         Query<
             (
@@ -230,7 +240,10 @@ pub fn update_bullets(
             ),
             Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>,
         >,
-        Query<(&mut Player, &Transform, Option<&PlayerLife>)>,
+        Query<
+            (&Transform, Option<&PlayerLife>, Option<&PlayerSlot>),
+            (With<Player>, Without<Bullet>),
+        >,
         Query<&Transform, With<ParallaxCamera>>,
     )>,
 ) {
@@ -250,19 +263,20 @@ pub fn update_bullets(
             living_targets.push((e, center));
         }
     }
-    let player_feet: Option<Vec2> = set
-        .p2()
-        .iter()
-        .find(|(_, _, life)| life.is_none_or(|l| !l.dead))
-        .map(|(_, tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
+    let heroes: Vec<(PlayerSlot, Vec2)> = (set.p2().iter())
+        .filter(|(_, life, _)| life.is_none_or(|l| !l.dead))
+        .map(|(tf, _, slot)| (slot_of(slot), feet_of(tf, SPRITE_OFFSET_Y)))
+        .collect();
+    let feet_of_hero = |slot| heroes.iter().find(|hero| hero.0 == slot).map(|hero| hero.1);
     // Centre and zoom of the camera.
     let view: Option<(Vec2, f32)> = set
         .p3()
         .iter()
         .next()
         .map(|tf| (tf.translation.truncate(), tf.scale.x))
-        .or(player_feet.map(|feet| (feet, 1.0)));
+        .or(heroes.first().map(|hero| (hero.1, 1.0)));
     let mut newly_stuck_spears: Vec<(Entity, Vec2)> = Vec::new();
+    let mut turns = Turns::start(&sfx);
     let mut stuck_spears: Vec<(Entity, Vec2)> = Vec::new();
     for (
         entity,
@@ -290,8 +304,11 @@ pub fn update_bullets(
             mut wall_pierce,
             tank_shell,
         ),
+        owner,
     ) in &mut set.p0()
     {
+        let owner = slot_of(owner);
+        turns.pass(&sfx, &mut env.voices, owner);
         if strike_box.is_some() {
             commands.entity(entity).try_despawn();
             continue;
@@ -319,11 +336,12 @@ pub fn update_bullets(
             continue;
         }
         if demolition_bomb.is_some() {
-            let detonate_now = env.buffs.as_deref().is_some_and(|b| {
+            let detonate_now = env.buffs_of(owner).is_some_and(|b| {
                 b.demolition_bro.detonate && b.demolition_bro.bomb == Some(entity)
             });
             let outcome = super::bros::demolition_bro::step_bomb(
                 &mut commands,
+                owner,
                 &mut bullet,
                 &mut transform,
                 &grid,
@@ -336,7 +354,7 @@ pub fn update_bullets(
                 dt,
             );
             if outcome != super::bros::ShotOutcome::Keep {
-                if let Some(b) = env.buffs.as_deref_mut()
+                if let Some(b) = env.buffs_of(owner)
                     && (b.demolition_bro.bomb == Some(entity) || detonate_now)
                 {
                     b.demolition_bro.bomb = None;
@@ -374,11 +392,8 @@ pub fn update_bullets(
         if let Some(cs) = chakram_state.as_deref_mut() {
             // `Xebro.Death` / `OnDisable` (`Xebro.cs:62-75, 588-599`): kill active
             // Chakram when Xebro dies or is swapped out (`chakram_out == false`).
-            let owner_feet = if env.buffs.as_deref().is_some_and(|b| !b.xebro.chakram_out) {
-                None
-            } else {
-                player_feet
-            };
+            let is_out = env.buffs_of(owner).is_none_or(|b| b.xebro.chakram_out);
+            let owner_feet = feet_of_hero(owner).filter(|_| is_out);
             match super::bros::xebro::step_chakram(
                 &mut bullet,
                 cs,
@@ -406,7 +421,7 @@ pub fn update_bullets(
                     commands.entity(entity).try_despawn();
                 }
                 super::bros::ShotOutcome::Caught => {
-                    if let Some(b) = env.buffs.as_deref_mut() {
+                    if let Some(b) = env.buffs_of(owner) {
                         b.xebro.chakram_caught = true;
                     }
                     commands.entity(entity).try_despawn();
@@ -458,7 +473,7 @@ pub fn update_bullets(
                 &mut transform,
                 &mut sprite,
                 &mut b_env,
-                player_feet,
+                feet_of_hero(owner),
                 dt,
             ) {
                 super::bros::ShotOutcome::Keep => {}
@@ -466,7 +481,7 @@ pub fn update_bullets(
                     commands.entity(entity).try_despawn();
                 }
                 super::bros::ShotOutcome::Caught => {
-                    if let Some(b) = env.buffs.as_deref_mut() {
+                    if let Some(b) = env.buffs_of(owner) {
                         b.bro_max.caught = true;
                     }
                     commands.entity(entity).try_despawn();
@@ -898,6 +913,7 @@ pub fn update_bullets(
     }
     // `PredabroSpear.DestroyNearBySpears` (`PredabroSpear.cs:54-68`):
     // when a spear sticks, despawn other stuck spears within 9 px.
+    turns.pass(&sfx, &mut env.voices, PlayerSlot::P1);
     if !newly_stuck_spears.is_empty() {
         let r2 = super::bros::brodator::SPEAR_NEARBY_DESTROY_RADIUS
             * super::bros::brodator::SPEAR_NEARBY_DESTROY_RADIUS;

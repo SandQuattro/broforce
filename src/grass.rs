@@ -13,6 +13,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::block_fires::Ignition;
 use crate::blood_pool::{Blood, shake_reach, wades_in};
 use crate::blows::{Blows, Shell};
+use crate::coop::{MAX_LOCAL_PLAYERS, PlayerSlot, slot_of};
 use crate::decor::{Cell, SHOT_REACH, base, center, layer, picture};
 use crate::doodads::{
     Blaze, DoodadSprites, EnemyBullet, GROUND_FIRE_RATE, Mook, MookExtra, feet_of, is_flame,
@@ -509,7 +510,7 @@ pub fn stain_grass(
 /// What the grass knows of the last frame.
 #[derive(Default)]
 pub struct Hiding {
-    is_low: bool,
+    is_low: [bool; MAX_LOCAL_PLAYERS],
     seen: MessageCursor<VfxEvent>,
     /// `longGrassDelayTimer`.
     wait: f32,
@@ -521,7 +522,7 @@ pub fn hide_in_grass(
     time: Res<Time>,
     mut fb: PlayerFeedback,
     grid: Res<TerrainGrid>,
-    heroes: Query<(&Player, &Transform)>,
+    heroes: Query<(Option<&PlayerSlot>, &Player, &Transform)>,
     pools: Query<&Blood>,
     mut last: Local<Hiding>,
     mut rng: Local<u32>,
@@ -563,9 +564,8 @@ pub fn hide_in_grass(
             emit_tread(&mut fb.treads, who, Move::Land, feet);
         }
     }
-    let (mut hides, mut has_just_hid) = (false, false);
-    let mut parted = None;
-    for (hero, tf) in &heroes {
+    for (slot, hero, tf) in &heroes {
+        let slot = slot_of(slot);
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         let is_low = hero.ducking && hero.vel.x.abs() < 0.5;
         let is_covered = |side: f32| {
@@ -573,16 +573,15 @@ pub fn hide_in_grass(
             grass.iter().any(|blade| blade.hides(place))
                 || pools.iter().any(|pool| is_within(pool.at, place))
         };
-        hides = is_low && is_covered(-5.0) && is_covered(5.0);
-        has_just_hid = hides && !last.is_low;
-        last.is_low = is_low;
-        parted = has_just_hid.then_some(feet);
-    }
-    if let Some(buffs) = fb.buffs.as_deref_mut() {
-        (buffs.lies_in_grass, buffs.has_just_hid) = (hides, has_just_hid);
-    }
-    if let Some(feet) = parted {
-        rustles |= part_grass(&mut fb, &grid, &mut grass, feet, &mut rng);
+        let hides = is_low && is_covered(-5.0) && is_covered(5.0);
+        let was_low = std::mem::replace(&mut last.is_low[slot.index()], is_low);
+        let has_just_hid = hides && !was_low;
+        if let Some(buffs) = fb.buffs_for_mut(slot.0) {
+            (buffs.lies_in_grass, buffs.has_just_hid) = (hides, has_just_hid);
+        }
+        if has_just_hid {
+            rustles |= part_grass(&mut fb, &grid, &mut grass, feet, &mut rng);
+        }
     }
     if rustles {
         emit_sfx(&mut fb.sfx, Sfx::GrassStep);

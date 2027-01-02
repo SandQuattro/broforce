@@ -170,8 +170,7 @@ pub fn follow_camera(
         cam.translation.y = y;
         return;
     }
-    let mut alive_positions: Vec<(u8, Vec2)> = Vec::new();
-    let mut fallback_pos: Option<Vec2> = None;
+    let mut positions: Vec<(Vec2, bool)> = Vec::new();
     for (slot, player_tf, intro, life, chute, is_in_pipe, _) in player_q.iter() {
         if intro.is_some_and(|i| i.pending) && !is_in_pipe {
             continue;
@@ -193,16 +192,15 @@ pub fn follow_camera(
             let b = CoopBuffs::get(slot_idx, p1, coop_buffs.as_deref());
             raw = bros::seth_brondle::camera_follow_pos(b, raw);
         }
-        if fallback_pos.is_none() {
-            fallback_pos = Some(raw);
-        }
-        if !life.is_some_and(|l| l.dead) {
-            alive_positions.push((slot_idx, raw));
-        }
+        positions.push((raw, life.is_some_and(|l| l.dead)));
     }
-    let Some(hero_focus) =
-        coop_camera_focus(alive_positions.iter().map(|(_, p)| *p), Some(100.0)).or(fallback_pos)
-    else {
+    // The camera stays with the dead ones when nobody is left.
+    let is_over = positions.iter().all(|(_, is_dead)| *is_dead);
+    let followed_heroes: Vec<Vec2> = (positions.into_iter())
+        .filter(|(_, is_dead)| is_over || !is_dead)
+        .map(|(at, _)| at)
+        .collect();
+    let Some(hero_focus) = coop_camera_focus(followed_heroes.iter().copied(), Some(100.0)) else {
         return;
     };
     let aspect = windows
@@ -290,18 +288,24 @@ pub fn follow_camera(
 
     // Co-op offscreen leash: if 2+ players are alive and one drifts outside the
     // camera view for longer than the grace window, parachute them to the lead bro.
-    // Disabled in Versus/Race (`RaceModeController` crushes trailing players instead).
+    // Disabled in Versus/Race (`RaceModeController` crushes trailing players instead)
+    // and while the camera shows something else than the lead bro.
     let in_versus = versus.as_deref().is_some_and(|v| v.is_active());
+    let cfg = CoopLeashConfig::default();
+    let view_half = Vec2::new(half_width, half_height);
     if !in_versus
-        && alive_positions.len() >= 2
+        && !is_over
+        && followed_heroes.len() >= 2
         && let Some(roster) = roster.as_deref_mut()
-        && let Some((_, lead_pos)) = alive_positions
+        && let Some(lead_pos) = followed_heroes
             .iter()
-            .max_by(|a, b| a.1.x.total_cmp(&b.1.x))
             .copied()
+            .max_by(|a, b| a.x.total_cmp(&b.x))
+        && (lead_pos - next_base)
+            .abs()
+            .cmple(view_half + cfg.margin)
+            .all()
     {
-        let cfg = CoopLeashConfig::default();
-        let view_half = Vec2::new(half_width, half_height);
         for (slot, mut tf, intro, mut life, mut chute, _, mut player) in &mut player_q {
             if intro.is_some_and(|i| i.pending) || life.as_deref().is_some_and(|l| l.dead) {
                 continue;

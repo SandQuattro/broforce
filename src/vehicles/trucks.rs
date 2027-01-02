@@ -120,7 +120,7 @@ impl MookTruck {
         &mut self,
         feet: Vec2,
         road_end: f32,
-        hero: Option<Vec2>,
+        heroes: &[Vec2],
         view: &Transform,
         dt: f32,
     ) -> bool {
@@ -139,8 +139,8 @@ impl MookTruck {
                 if *column != cell_of(feet.x) {
                     (*column, *stuck) = (cell_of(feet.x), 0.0);
                 }
-                let is_alerted = hero.is_some_and(|hero| {
-                    let away = feet - hero;
+                let is_alerted = heroes.iter().any(|hero| {
+                    let away = feet - *hero;
                     away.x > 0.0 && away.abs().cmple(SIGHT).all()
                 });
                 if is_alerted || feet.x - road_end < ARRIVAL || *stuck > PATIENCE {
@@ -262,7 +262,7 @@ pub fn drive_trucks(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     for (mut truck, mut engine, mut roofs, mut tf, mut sprite) in &mut trucks {
         let mut feet = MookTruck::feet(&tf);
         let road_end = *truck.road_end.get_or_insert_with(|| road_end(&grid, feet));
@@ -284,7 +284,7 @@ pub fn drive_trucks(
         let was_rolling = truck.chassis.vel.x != 0.0;
         if !truck.dead
             && let Ok(view) = cameras.single()
-            && truck.think(feet, road_end, hero, view, dt)
+            && truck.think(feet, road_end, &heroes, view, dt)
             && let Some(sprites) = sprites.as_deref()
         {
             let is_alerted = truck.order == Order::Unload { is_alerted: true };
@@ -315,7 +315,7 @@ pub fn drive_trucks(
             &mut enemy_booms,
             sprites.as_deref(),
             &mut mooks,
-            hero,
+            &heroes,
         );
         let at = feet + SPRITE_OFFSET;
         (tf.translation.x, tf.translation.y) = (at.x + aside, at.y);

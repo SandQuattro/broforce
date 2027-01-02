@@ -212,7 +212,7 @@ pub fn run_cars(
     let Some(dt) = enemy_step(&blows.fb, &time) else {
         return;
     };
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     let sprites = sprites.as_deref();
     let (commands, fb) = (&mut blows.commands, &mut blows.fb);
     for (i, (mut car, mut sprite, mut roofs, mut tf)) in cars.iter_mut().enumerate() {
@@ -257,7 +257,7 @@ pub fn run_cars(
                 &mut enemy_booms,
                 sprites,
                 &mut mooks,
-                hero,
+                &heroes,
                 (CRUSH_DAMAGE, Vec2::new(0.0, car.fall.speed)),
                 |kind, feet| unit_in_reach(point, CRUSH_REACH, feet, kind.unit_size()),
             );

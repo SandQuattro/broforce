@@ -5,7 +5,10 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::boomer::sees;
-use crate::doodads::{EnemyClock, HeroPlace, Mook, MookExtra, MookKind, ThrownMook, feet_of, stun};
+use crate::coop::PlayerSlot;
+use crate::doodads::{
+    EnemyClock, HeroPlace, Mook, MookExtra, MookKind, ThrownMook, feet_of, nearest, stun,
+};
 use crate::hanging::{chance, is_frozen};
 use crate::player::SPRITE_OFFSET_Y;
 use crate::player::bros::flame_wall::{HELL_WALL, WallDir, spawn_flame_wall};
@@ -67,7 +70,7 @@ pub fn raise_flames(
     }
     let dt = clock.step(&time);
     let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     for (mut brute, mut mook, mut ex, tf) in &mut brutes {
         if !mook.alive {
             continue;
@@ -87,7 +90,10 @@ pub fn raise_flames(
             ex.lure = None;
             continue;
         }
-        let sees = |facing| hero.filter(|&hero| sees(&grid, feet, facing, hero));
+        let sees = |facing| {
+            let heroes = heroes.iter().copied();
+            nearest(heroes.filter(|&hero| sees(&grid, feet, facing, hero)), feet)
+        };
         let Some(hunt) = &mut brute.hunt else {
             if let Some(prey) = sees(mook.facing) {
                 brute.hunt = Some(Hunt {
@@ -130,7 +136,7 @@ pub fn raise_flames(
             WallDir::Right
         };
         let from = feet + Vec2::new(5.0 * mook.facing, 9.0);
-        spawn_flame_wall(&mut commands, &HELL_WALL, from, dir);
+        spawn_flame_wall(&mut commands, &HELL_WALL, PlayerSlot::P1, from, dir);
         mook.gun_frame = 6;
         mook.fire_anim = 0.0;
         hunt.rest += if hard { HARD_CYCLE } else { CYCLE };

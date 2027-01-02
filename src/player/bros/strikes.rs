@@ -6,6 +6,7 @@ use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::DoodadBlow;
+use crate::coop::PlayerSlot;
 use crate::doodads::GAS_GRENADE;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
@@ -29,6 +30,8 @@ pub struct StrikeBox {
     pub half: Vec2,
     pub force: Vec2,
     pub tag: &'static str,
+    /// Whose turn of `update_player` hears of the hits.
+    pub hero: PlayerSlot,
 }
 
 impl StrikeBox {
@@ -91,6 +94,7 @@ impl StrikeBox {
     pub fn hit(&self, target: Entity, pos: Vec2, max_hp: i32) -> StrikeHit {
         StrikeHit {
             tag: self.tag,
+            hero: self.hero,
             target,
             pos,
             killed: false,
@@ -137,6 +141,7 @@ pub(crate) fn blow_doodads_at(blows: &mut Option<ResMut<Messages<DoodadBlow>>>, 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StrikeHit {
     pub tag: &'static str,
+    pub hero: PlayerSlot,
     pub target: Entity,
     pub pos: Vec2,
     pub killed: bool,
@@ -252,7 +257,12 @@ pub fn spawn_strike(
                 pierce_left: pierce_clamped,
                 hit_cooldown: 0.0,
             },
-            StrikeBox { half, force, tag },
+            StrikeBox {
+                half,
+                force,
+                tag,
+                hero: PlayerSlot::P1,
+            },
             Sprite {
                 color: Color::NONE,
                 ..default()
@@ -260,6 +270,12 @@ pub fn spawn_strike(
             Transform::from_xyz(center.x, center.y, Z_BULLET),
         ))
         .id()
+}
+
+/// Makes it the strike of this hero.
+pub(crate) fn strike_for(commands: &mut Commands, hero: PlayerSlot, strike: Entity) {
+    let mut strike = commands.entity(strike);
+    (strike.entry::<StrikeBox>()).and_modify(move |mut strike| strike.hero = hero);
 }
 
 /// Applies melee/ground-wave damage to a single terrain cell `(tx, ty)`,
@@ -385,6 +401,22 @@ pub(crate) struct BroCtx<'a, 'w, 's, 'f> {
     /// Hero feet position in world pixels (writable).
     pub pos: Vec2,
     pub t: f32,
+}
+
+impl BroCtx<'_, '_, '_, '_> {
+    /// [`spawn_strike`] of the acting hero.
+    pub fn strike(
+        &mut self,
+        tag: &'static str,
+        center: Vec2,
+        half: Vec2,
+        damage: i32,
+        pierce: i32,
+        force: Vec2,
+    ) {
+        let strike = spawn_strike(self.commands, tag, center, half, damage, pierce, force);
+        strike_for(self.commands, self.fb.slot(), strike);
+    }
 }
 
 /// Gravity and terminal-velocity multipliers returned by [`super::run_movement`].

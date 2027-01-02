@@ -3,9 +3,10 @@
 
 use bevy::prelude::*;
 
+use crate::coop::{Bros, all_slots};
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::{ActiveBroDef, MAX_DT, PlayerFeedback, Z_BULLET};
+use super::super::{MAX_DT, PlayerFeedback, Z_BULLET};
 
 /// Maximum sideways node jitter in pixels (`ElectricZap.MaxDeviation`).
 pub const MAX_DEVIATION: f32 = 2.0;
@@ -148,15 +149,13 @@ pub fn spawn_zap(
 pub fn update_electric_zaps(
     mut commands: Commands,
     time: Res<Time>,
-    active_bro: Option<Res<ActiveBroDef>>,
+    bros: Bros,
     mut fb: PlayerFeedback,
     mut zaps: Query<(Entity, &mut ElectricZap)>,
     mut seg_q: Query<(&mut Transform, &mut Sprite), Without<ElectricZap>>,
 ) {
-    if active_bro
-        .as_deref()
-        .is_some_and(|a| !matches!(a.0.id, 30 | 31))
-    {
+    let mut played = all_slots().filter_map(|slot| bros.def(slot)).peekable();
+    if played.peek().is_some() && !played.any(|def| matches!(def.id, 30 | 31)) {
         for (entity, _) in &zaps {
             commands.entity(entity).try_despawn();
         }

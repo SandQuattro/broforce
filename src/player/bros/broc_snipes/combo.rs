@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::player::TERRAIN_HALF;
-use crate::player::bros::{BroCtx, Motion, blow_doodads, spawn_strike, strike_wall};
+use crate::player::bros::{BroCtx, Motion, blow_doodads, strike_wall};
 use crate::terrain::move_and_collide;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -24,8 +24,7 @@ fn swing_neutral_strike(ctx: &mut BroCtx, p: &ComboParams, radius: f32) {
     let dir = ctx.player.facing;
     let raw_center = ctx.pos + Vec2::new(NEUTRAL_HIT_CENTER.x * dir, NEUTRAL_HIT_CENTER.y);
     let (center, half) = unity_strike_rect(raw_center, radius);
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "broc_neutral",
         center,
         half,
@@ -401,15 +400,7 @@ pub(crate) fn run_combo(ctx: &mut BroCtx, c: &mut BrocCombo, p: &ComboParams) {
     let (center, half) = unity_strike_rect(raw_center, ENEMY_HIT_RADIUS);
     let force = Vec2::new(p.hit_force[idx].x * cur_dir, p.hit_force[idx].y);
     if !c.has_hit_with_slice {
-        spawn_strike(
-            ctx.commands,
-            dir_tag(idx),
-            center,
-            half,
-            p.enemy_damage,
-            16,
-            force,
-        );
+        ctx.strike(dir_tag(idx), center, half, p.enemy_damage, 16, force);
     }
 
     if !c.attack_has_hit {

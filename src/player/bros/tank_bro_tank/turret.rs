@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::PlayerSlot;
 use crate::doodads::Mook;
 use crate::player::bros::tank_bro::BazookaBlast;
 use crate::player::{GunVisual, Player};
@@ -11,6 +12,7 @@ use super::{TANK_TURRET_FRAME_RATE, TankBroTank, TankGun, TankTurret, cell_rect}
 
 pub(super) struct TurretWork {
     pub(super) turret_e: Entity,
+    pub(super) owner: PlayerSlot,
     pub(super) tank_feet: Vec2,
     pub(super) facing: f32,
     pub(super) offset: Vec2,
@@ -20,7 +22,7 @@ pub(super) struct TurretWork {
 }
 
 /// Steps child `TankTurret` sprites and weapon switching/firing (`TankBroTankTurret.cs:57-360`),
-/// returning queued `(muzzle_pos, facing)` shots for shells and cannons.
+/// returning queued `(owner, muzzle_pos, facing)` shots for shells and cannons.
 #[allow(clippy::type_complexity)]
 pub(super) fn step_tank_turrets(
     dt: f32,
@@ -36,9 +38,9 @@ pub(super) fn step_tank_turrets(
         ),
     >,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
-) -> (Vec<(Vec2, f32)>, Vec<(Vec2, f32)>) {
-    let mut spawn_shells: Vec<(Vec2, f32)> = Vec::new();
-    let mut spawn_cannons: Vec<(Vec2, f32)> = Vec::new();
+) -> (Vec<(PlayerSlot, Vec2, f32)>, Vec<(PlayerSlot, Vec2, f32)>) {
+    let mut spawn_shells = Vec::new();
+    let mut spawn_cannons = Vec::new();
     for tw in turret_work {
         let Ok((mut turret, mut ttf, mut tsprite)) = tq.get_mut(tw.turret_e) else {
             continue;
@@ -141,6 +143,7 @@ pub(super) fn step_tank_turrets(
                             turret.counter -= TANK_TURRET_FRAME_RATE * 2.0;
                         } else if turret.frame == 6 {
                             spawn_shells.push((
+                                tw.owner,
                                 Vec2::new(tw.tank_feet.x + 17.0 * tw.facing, tw.tank_feet.y + 33.0),
                                 tw.facing,
                             ));
@@ -169,6 +172,7 @@ pub(super) fn step_tank_turrets(
                             turret.counter -= TANK_TURRET_FRAME_RATE * 5.0;
                         } else if turret.frame == 7 {
                             spawn_cannons.push((
+                                tw.owner,
                                 Vec2::new(tw.tank_feet.x + 24.0 * tw.facing, tw.tank_feet.y + 22.0),
                                 tw.facing,
                             ));

@@ -8,7 +8,7 @@ use super::alien_cage::{ALIEN_CAGE, Quiver, leave_remains, shut_cage};
 use super::mook_spawn::canopy_sprite;
 use super::mooks::{MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL};
 use crate::assets::{HudSprites, L1TerrainSprites};
-use crate::audio::{Sfx, emit_sfx};
+use crate::audio::{Sfx, Voices, emit_sfx, emit_voice};
 use crate::blows::{Blows, Shell};
 use crate::chains::{Bouncy, Chain, ChainLink};
 use crate::coop::{CoopRoster, CoopState, PlayerSlot};
@@ -390,7 +390,7 @@ pub fn update_rescue(
         Option<Res<crate::save::GameSettings>>,
     ),
     coop: CoopState,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    (mut sfx, mut voices): (Option<ResMut<Messages<Sfx>>>, Option<ResMut<Voices>>),
     player_q: Query<
         (
             Option<&PlayerSlot>,
@@ -519,7 +519,7 @@ pub fn update_rescue(
                 if r.timer > 0.45 {
                     r.done = true;
                     *vis = Visibility::Hidden;
-                    emit_sfx(&mut sfx, Sfx::Rescue);
+                    emit_voice(&mut sfx, &mut voices, PlayerSlot(r.rescuer), Sfx::Rescue);
                     let ironbro = settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
 
                     // Original `HeroController.MayIRescueThisBro`: if a co-op
@@ -607,7 +607,7 @@ pub fn update_rescue(
                         if crate::assets::bro_intros::by_id(next.id).is_some() {
                             cutscene_queue.0 = Some(next.id);
                         } else {
-                            emit_sfx(&mut sfx, Sfx::AnnouncerBro);
+                            emit_voice(&mut sfx, &mut voices, PlayerSlot(who), Sfx::AnnouncerBro);
                         }
                     }
                 }

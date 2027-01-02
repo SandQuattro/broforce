@@ -7,7 +7,7 @@ use crate::parallax::TILE;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::{BroCtx, damage_single_cell, spawn_strike};
+use super::super::{BroCtx, damage_single_cell};
 use super::DoubleBroSevenState;
 
 pub(super) const LASER_START_ANGLE: f32 = 265.0;
@@ -280,8 +280,7 @@ pub(super) fn step_laser(ctx: &mut BroCtx, st: &mut DoubleBroSevenState, mut tar
     }
 
     for (_, hit_pos, dmg) in unit_damage {
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "bond_laser",
             hit_pos,
             Vec2::new(10.0, 12.0),

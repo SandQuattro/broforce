@@ -89,7 +89,8 @@ pub(super) fn finish_serenading_and_unleash_hell(ctx: &mut BroCtx) {
         ctx.player.ducking = false;
         ctx.player.coyote = 0.0;
         ctx.player.jump_hold = ctx.def.jump_time;
-        emit_tread(&mut ctx.fb.treads, Walker::Hero, Move::Jump, ctx.pos);
+        let who = Walker::Hero(ctx.fb.slot());
+        emit_tread(&mut ctx.fb.treads, who, Move::Jump, ctx.pos);
     }
 }
 

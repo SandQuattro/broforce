@@ -5,7 +5,7 @@ use crate::terrain::{TerrainGrid, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::super::TERRAIN_HALF;
-use super::super::{BroCtx, blow_doodads, damage_ground, spawn_strike, strike_wall};
+use super::super::{BroCtx, blow_doodads, damage_ground, strike_wall};
 use super::melee::{cancel_melee, start_flip_attack};
 use super::{
     ENEMY_SWORD_DAMAGE, FLIP_CHAIN_WINDOW, GROUND_SWORD_DAMAGE, GUN_STEP, HORIZONTAL_KNOCK_FORCE,
@@ -89,8 +89,7 @@ fn start_firing(ctx: &mut BroCtx) {
                 pos: ctx.pos + Vec2::new(dir * 10.0, 8.0),
             },
         );
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "xebro_flip",
             ctx.pos + Vec2::new(dir * 5.0, -5.0),
             Vec2::splat(19.0),
@@ -265,8 +264,7 @@ fn swing_sword_ground(ctx: &mut BroCtx) {
     if extra_hit && let Some(b) = ctx.fb.buffs.as_deref_mut() {
         b.xebro.has_hit_with_wall = true;
     }
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "xebro_sword",
         ctx.pos + Vec2::new(5.0 * dir, 0.0),
         Vec2::splat(16.0),
@@ -281,8 +279,7 @@ fn swing_sword_ground(ctx: &mut BroCtx) {
 /// once per swing for `enemySwordDamage = 5`.
 fn swing_sword_enemies(ctx: &mut BroCtx) {
     let dir = ctx.player.facing;
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "xebro_sword",
         ctx.pos + Vec2::new(8.0 * dir, 9.0),
         Vec2::new(16.0, 19.0),

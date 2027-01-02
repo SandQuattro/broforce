@@ -193,9 +193,9 @@ fn mark_or_damage_column(
     }
 }
 
-/// The hero for the wave of an enemy.
+/// The heroes for the wave of an enemy.
 struct Prey<'a, 'w> {
-    feet: Option<Vec2>,
+    feet: Vec<Vec2>,
     booms: &'a mut Option<ResMut<'w, Messages<EnemyExplosion>>>,
 }
 
@@ -274,10 +274,10 @@ fn create_ground_poof(
         if wave.kind == WaveKind::Satan {
             let at = Vec2::new(x_next, ground_y + 10.0);
             let size = MookKind::Regular.unit_size();
-            if let Some(feet) = prey.feet
-                && unit_in_reach(at, Vec2::new(8.0, 10.0), feet, size)
-            {
-                strike_hero(prey.booms, feet, 15);
+            for &feet in &prey.feet {
+                if unit_in_reach(at, Vec2::new(8.0, 10.0), feet, size) {
+                    strike_hero(prey.booms, feet, 15);
+                }
             }
         } else if wave.kind.damages_ground() {
             spawn_strike(
@@ -380,7 +380,7 @@ pub fn update_ground_waves(
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let mut prey = Prey {
-        feet: hero.feet(),
+        feet: hero.all_feet(),
         booms: &mut enemy_booms,
     };
 

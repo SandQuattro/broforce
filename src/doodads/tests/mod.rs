@@ -7,6 +7,7 @@ mod cages;
 mod checkpoints;
 mod lives;
 mod mooks;
+mod players;
 mod pure_evil;
 mod shots;
 mod spawning;

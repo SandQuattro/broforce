@@ -456,9 +456,12 @@ fn index_list(json: &JsonValue, key: &str) -> Option<Vec<usize>> {
 }
 
 /// Returns the default OS app-data path for `progress.json`, or `None` when
-/// persistence is disabled (`BF_NO_SAVE=1` or `BF_SCREENSHOT` automation).
+/// persistence is disabled (tests, `BF_NO_SAVE=1`, or `BF_SCREENSHOT` automation).
 pub fn default_save_path() -> Option<PathBuf> {
-    if std::env::var_os("BF_NO_SAVE").is_some() || std::env::var_os("BF_SCREENSHOT").is_some() {
+    if cfg!(test)
+        || std::env::var_os("BF_NO_SAVE").is_some()
+        || std::env::var_os("BF_SCREENSHOT").is_some()
+    {
         return None;
     }
     SaveFile::of_user("broforce-rs", "progress.json").map(|file| file.path().to_path_buf())

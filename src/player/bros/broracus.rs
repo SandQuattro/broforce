@@ -200,6 +200,7 @@ pub(crate) fn spawn_flame_wave_grenade(
             def: fdef,
             stuck: false,
         },
+        fb.slot(),
         FlameWaveGrenade,
         Sprite {
             image: simage,

@@ -55,6 +55,7 @@ use crate::assets::bro_defs::{self, BroDef, SpecialDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{Mook, MookExtra};
 use crate::input::PlayerInput;
+use crate::player::bros::strikes::strike_for;
 use crate::terrain::{
     CellDamageResult, TerrainGrid, collides_solid_centered, strike_terrain_cell,
     sweep_hit_solid_cell,
@@ -192,6 +193,7 @@ pub(crate) fn spawn_frag_grenade(
             def: sdef,
             stuck: false,
         },
+        fb.slot(),
         RambroFragGrenade::default(),
         Sprite {
             image: simage,
@@ -586,7 +588,8 @@ pub(crate) fn tick_knife_melee(
         blow_doodads(fb, pos + Vec2::X * dir * 4.0);
         let center = pos + Vec2::new(dir * 8.0, 8.0);
         let force = KNIFE_FORCE * Vec2::new(dir, 1.0);
-        spawn_strike(commands, KNIFE, center, KNIFE_REACH, KNIFE_DAMAGE, 1, force);
+        let strike = spawn_strike(commands, KNIFE, center, KNIFE_REACH, KNIFE_DAMAGE, 1, force);
+        strike_for(commands, fb.slot(), strike);
 
         if try_terrain {
             let hit_terrain = try_knife_terrain(grid, fb, pos, dir);

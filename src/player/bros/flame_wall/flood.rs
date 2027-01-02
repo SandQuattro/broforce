@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::{Bros, PlayerSlot};
 use crate::player::{FreezePulse, Player, PlayerFeedback, PlayerLife};
 use crate::terrain::TerrainGrid;
 
@@ -45,7 +46,12 @@ pub(super) fn run_points(
         ),
     >,
     player_q: &mut Query<
-        (&mut Player, &Transform, Option<&PlayerLife>),
+        (
+            &mut Player,
+            &Transform,
+            Option<&PlayerLife>,
+            Option<&PlayerSlot>,
+        ),
         (
             Without<FlameWallExplosion>,
             Without<MatildaTarget>,
@@ -54,7 +60,7 @@ pub(super) fn run_points(
             Without<crate::doodads::Cage>,
         ),
     >,
-    active_bro_id: usize,
+    bros: &Bros,
     wall: &mut FlameWallExplosion,
 ) {
     if wall.params.shape == FloodShape::Floor && wall.explosions_remaining <= 0 {
@@ -93,7 +99,7 @@ pub(super) fn run_points(
                                     mooks,
                                     cages,
                                     player_q,
-                                    active_bro_id,
+                                    bros,
                                     wall,
                                     nc,
                                     nr,
@@ -136,7 +142,7 @@ pub(super) fn run_points(
                                     mooks,
                                     cages,
                                     player_q,
-                                    active_bro_id,
+                                    bros,
                                     wall,
                                     nc,
                                     nr,
@@ -195,7 +201,7 @@ pub(super) fn run_points(
                         mooks,
                         cages,
                         player_q,
-                        active_bro_id,
+                        bros,
                         wall,
                         nc,
                         nr,
@@ -265,7 +271,7 @@ pub(super) fn run_points(
                         mooks,
                         cages,
                         player_q,
-                        active_bro_id,
+                        bros,
                         wall,
                         nc,
                         nr,
@@ -308,7 +314,7 @@ pub(super) fn run_points(
                                 mooks,
                                 cages,
                                 player_q,
-                                active_bro_id,
+                                bros,
                                 wall,
                                 nc,
                                 nr,
@@ -348,7 +354,7 @@ pub(super) fn run_points(
                                 mooks,
                                 cages,
                                 player_q,
-                                active_bro_id,
+                                bros,
                                 wall,
                                 nc,
                                 nr,

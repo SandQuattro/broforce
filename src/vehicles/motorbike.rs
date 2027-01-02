@@ -292,7 +292,7 @@ pub fn ride_motorbikes(
     else {
         return;
     };
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     for (entity, mut bike, mut engine, mut tf, mut sprite) in &mut bikes {
         if !is_near(view, bike.feet, ACTIVE_MARGIN) {
             continue;
@@ -307,8 +307,8 @@ pub fn ride_motorbikes(
             emit_sfx(&mut fb.sfx, sfx);
         }
         let feet = bike.feet;
-        let meets_hero = hero.is_some_and(|hero| {
-            let away = hero - feet + Vec2::new(16.0, 0.0);
+        let meets_hero = heroes.iter().any(|hero| {
+            let away = *hero - feet + Vec2::new(16.0, 0.0);
             away.abs().cmplt(HERO_NEAR).all()
         });
         if bike.armor.hp <= 0 && !bike.is_wreck() {
@@ -346,7 +346,7 @@ pub fn ride_motorbikes(
                 &mut enemy_booms,
                 Some(sprites),
                 &mut mooks,
-                hero,
+                &heroes,
                 (RUN_OVER_DAMAGE, force),
                 |kind, prey| {
                     standing_on_solid(&grid, prey, 4.0)

@@ -349,6 +349,7 @@ pub(super) fn execute_action(
             rt.walk = Some(Walk {
                 cell: (col, row),
                 left: seconds,
+                arrived: default(),
             });
         }
         TriggerActionDef::Orders { cell, orders, .. } => {

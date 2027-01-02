@@ -184,7 +184,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         } else {
             WallDir::Left
         };
-        spawn_flame_wall(ctx.commands, &RIPBRO_WALL, origin, wall_dir);
+        spawn_flame_wall(ctx.commands, &RIPBRO_WALL, ctx.fb.slot(), origin, wall_dir);
         emit_sfx(&mut ctx.fb.sfx, Sfx::Flame);
         emit_vfx(
             &mut ctx.fb.vfx,

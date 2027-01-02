@@ -17,12 +17,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
 
-pub(super) fn think(
-    boss: &mut BossTankBoss,
-    grid: &TerrainGrid,
-    hero_feet: Option<Vec2>,
-    cam_pos: Vec2,
-) {
+pub(super) fn think(boss: &mut BossTankBoss, grid: &TerrainGrid, heroes: &[Vec2], cam_pos: Vec2) {
     boss.think_counter = 1.0;
     boss.think_state += 1;
     match boss.pattern {
@@ -51,7 +46,7 @@ pub(super) fn think(
         },
         BossTankPattern::Standing => {
             if !boss.has_sides {
-                if check_flying(boss, hero_feet) || next_unit(&mut boss.rng) > 0.3 {
+                if check_flying(boss, heroes) || next_unit(&mut boss.rng) > 0.3 {
                     boss.treads_want_open = true;
                     boss.set_pattern(BossTankPattern::Flying);
                 }
@@ -59,7 +54,7 @@ pub(super) fn think(
             }
             match boss.think_state {
                 0 => {
-                    if !check_flying(boss, hero_feet) {
+                    if !check_flying(boss, heroes) {
                         let dx = boss.pos.x - cam_pos.x;
                         boss.rocket_fire_dir = 0;
                         if dx > 0.0 {
@@ -96,10 +91,10 @@ pub(super) fn think(
                     boss.right_cannon_pose = CannonPose::Closed;
                 }
                 3 => {
-                    if hero_nearby(hero_feet, boss.pos + Vec2::Y * 128.0, 64.0, 64.0) {
+                    if hero_nearby(heroes, boss.pos + Vec2::Y * 128.0, 64.0, 64.0) {
                         boss.spawning_mooks = true;
                         boss.think_counter = 4.4;
-                    } else if hero_nearby(hero_feet, boss.pos + Vec2::Y * 80.0, 256.0, 80.0) {
+                    } else if hero_nearby(heroes, boss.pos + Vec2::Y * 80.0, 256.0, 80.0) {
                         boss.spawning_mooks = true;
                         boss.think_counter = 2.4;
                     } else {
@@ -108,7 +103,7 @@ pub(super) fn think(
                     }
                 }
                 4 => {
-                    if !check_flying(boss, hero_feet) {
+                    if !check_flying(boss, heroes) {
                         boss.think_counter = 2.0;
                         if boss.left_hp > 0 && boss.right_hp > 0 {
                             boss.left_cannon_pose = CannonPose::Upward;
@@ -134,20 +129,10 @@ pub(super) fn think(
                     }
                 }
                 _ => {
-                    let near_right = hero_nearby_dir(
-                        hero_feet,
-                        boss.pos + Vec2::new(-1.0, 16.0),
-                        1,
-                        170.0,
-                        240.0,
-                    );
-                    let near_left = hero_nearby_dir(
-                        hero_feet,
-                        boss.pos + Vec2::new(1.0, 16.0),
-                        -1,
-                        170.0,
-                        240.0,
-                    );
+                    let near_right =
+                        hero_nearby_dir(heroes, boss.pos + Vec2::new(-1.0, 16.0), 1, 170.0, 240.0);
+                    let near_left =
+                        hero_nearby_dir(heroes, boss.pos + Vec2::new(1.0, 16.0), -1, 170.0, 240.0);
                     if near_right || near_left {
                         boss.treads_want_open = true;
                         boss.set_pattern(BossTankPattern::Flying);
@@ -162,11 +147,11 @@ pub(super) fn think(
     }
 }
 
-pub(super) fn check_flying(boss: &mut BossTankBoss, hero_feet: Option<Vec2>) -> bool {
-    if hero_nearby(hero_feet, boss.pos + Vec2::Y * 16.0, 70.0, 48.0) {
+pub(super) fn check_flying(boss: &mut BossTankBoss, heroes: &[Vec2]) -> bool {
+    if hero_nearby(heroes, boss.pos + Vec2::Y * 16.0, 70.0, 48.0) {
         return true;
     }
-    if hero_nearby(hero_feet, boss.pos - Vec2::Y * 140.0, 80.0, 128.0) {
+    if hero_nearby(heroes, boss.pos - Vec2::Y * 140.0, 80.0, 128.0) {
         boss.flying_check_count += 1;
         if boss.flying_check_count >= 3 {
             boss.flying_check_count = 0;
@@ -176,24 +161,20 @@ pub(super) fn check_flying(boss: &mut BossTankBoss, hero_feet: Option<Vec2>) -> 
     false
 }
 
-pub(super) fn hero_nearby(
-    hero_feet: Option<Vec2>,
-    origin: Vec2,
-    x_range: f32,
-    y_range: f32,
-) -> bool {
-    hero_feet
-        .is_some_and(|h| (h.x - origin.x).abs() <= x_range && (h.y - origin.y).abs() <= y_range)
+pub(super) fn hero_nearby(heroes: &[Vec2], origin: Vec2, x_range: f32, y_range: f32) -> bool {
+    heroes
+        .iter()
+        .any(|h| (h.x - origin.x).abs() <= x_range && (h.y - origin.y).abs() <= y_range)
 }
 
 pub(super) fn hero_nearby_dir(
-    hero_feet: Option<Vec2>,
+    heroes: &[Vec2],
     origin: Vec2,
     dir: i32,
     x_range: f32,
     y_range: f32,
 ) -> bool {
-    hero_feet.is_some_and(|h| {
+    heroes.iter().any(|h| {
         let dx = (h.x - origin.x) * dir as f32;
         dx >= 0.0 && dx <= x_range && (h.y - origin.y).abs() <= y_range
     })

@@ -205,10 +205,10 @@ impl Climber {
             }
         } else {
             if self.prey.is_hero {
-                let Some(hero) = me.prey.iter().find(|prey| prey.is_hero) else {
+                let Some(hero) = me.nearest_hero(self.prey.at) else {
                     return Mind::Calm;
                 };
-                self.prey = *hero;
+                self.prey = hero;
             }
             self.unseen += 1;
             if self.unseen > PATIENCE {

@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::player::SPRITE_OFFSET_Y;
-use crate::player::bros::{BroCtx, blow_doodads, damage_ground_range, spawn_strike};
+use crate::player::bros::{BroCtx, blow_doodads, damage_ground_range};
 
 use super::{
     BROC_COMBO, BrocCombo, DASH_SPEED, DashState, arm_deflect, clear_hit_flags, spawn_fader_trail,
@@ -152,8 +152,7 @@ pub(super) fn tick_impale_dash(ctx: &mut BroCtx, c: &mut BrocCombo) -> bool {
             *ctx.rng = ctx.rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let frac = ((*ctx.rng >> 16) as f32) / 65_535.0;
             let unimpale_vy = 250.0 + frac * 250.0;
-            spawn_strike(
-                ctx.commands,
+            ctx.strike(
                 "broc_dash_unimpale",
                 ctx.pos + Vec2::new(8.0 * dir, 13.0),
                 Vec2::splat(16.0),

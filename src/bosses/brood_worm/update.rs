@@ -2,8 +2,8 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
-    DoodadSprites, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, feet_of, spawn_mook_with_vel,
-    unit_in_reach,
+    DoodadSprites, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, feet_of, nearest,
+    spawn_mook_with_vel, unit_in_reach,
 };
 use crate::face_hugger::Leap;
 use crate::flame_worm::{CRUSH_DAMAGE, FRAME, enemy_step, strike_all};
@@ -39,7 +39,7 @@ pub fn update_brood_worms(
     };
     let elapsed = time.elapsed_secs();
     let sprites = sprites.as_deref();
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
 
     for (entity, mut worm) in &mut worms {
         if !worm.enabled {
@@ -93,7 +93,7 @@ pub fn update_brood_worms(
                     &mut enemy_booms,
                     sprites,
                     &mut mooks,
-                    hero,
+                    &heroes,
                     (CRUSH_DAMAGE, Vec2::new(0.0, 100.0)),
                     |kind, feet| {
                         unit_in_reach(at, Vec2::splat(CRUSH_REACH), feet, kind.unit_size())
@@ -209,7 +209,7 @@ pub fn update_brood_worms(
                     &mut enemy_booms,
                     sprites,
                     &mut mooks,
-                    hero,
+                    &heroes,
                     blow,
                     |kind, feet| is_near(kind, feet, 20.0),
                 );
@@ -221,13 +221,12 @@ pub fn update_brood_worms(
                 }
             }
             if !worm.bites && worm.bite_delay <= 0.0 {
-                let hero_unit = hero.map(|feet| (MookKind::Regular, feet));
+                let hero_units = heroes.iter().map(|&feet| (MookKind::Regular, feet));
                 let mook_units = mooks
                     .iter()
                     .map(|(_, _, ex, tf)| (ex.kind, feet_of(tf, ex.kind.frame_dims().2)));
                 let body_units = bodies.iter().map(|(body, tf)| (body.kind, body.feet(tf)));
-                if hero_unit
-                    .into_iter()
+                if hero_units
                     .chain(mook_units)
                     .chain(body_units)
                     .any(|(kind, feet)| is_near(kind, feet, 30.0))
@@ -242,7 +241,7 @@ pub fn update_brood_worms(
         if worm.mood < 0.0 {
             let goal = worm.droop();
             worm.turn_to(goal, dt, elapsed);
-        } else if let Some(hero_feet) = hero {
+        } else if let Some(hero_feet) = nearest(heroes.iter().copied(), mouth.0) {
             worm.hunt(mouth.0, hero_feet, dt, elapsed);
         }
     }

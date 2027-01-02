@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use bevy::prelude::*;
 
 use super::{FAST_FORWARD, MAX_DT, SIGHT_MARGIN, TriggerRuntime, VIEW_HALF_HEIGHT};
+use crate::coop::{InputsMut, PlayerSlot, slot_of};
 use crate::cutscene::CutsceneState;
 use crate::input::PlayerInput;
 use crate::menu::{GameScreen, is_playing};
@@ -216,7 +217,7 @@ pub fn hold_players_still(
     time: Res<Time>,
     mut rt: ResMut<TriggerRuntime>,
     cutscene: Res<CutsceneState>,
-    mut input: ResMut<PlayerInput>,
+    mut inputs: InputsMut,
     cam_q: Query<&Transform, (With<ParallaxCamera>, Without<Player>)>,
     mut heroes: Query<(&Transform, &mut PlayerLife), With<Player>>,
 ) {
@@ -238,51 +239,63 @@ pub fn hold_players_still(
             life.invuln = life.invuln.max(1.5);
         }
     }
-    rt.time_scale = if skippable && input.fire_held {
+    rt.time_scale = if skippable && inputs.all().any(|input| input.fire_held) {
         let step = (time.delta_secs() * 18.0).min(1.0);
         rt.time_scale.lerp(FAST_FORWARD, step)
     } else {
         1.0
     };
     if left.is_some() {
-        *input = PlayerInput::default();
+        inputs.set_all(PlayerInput::default());
     }
 }
 
-/// `TestVanDammeAnim.RunMovingCommand`: an event leads the hero to a place.
+/// `CharacterAction` and `TestVanDammeAnim.RunMovingCommand`: an event leads the heroes
+/// to a place.
 pub fn walk_hero(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     mut rt: ResMut<TriggerRuntime>,
     cutscene: Res<CutsceneState>,
-    mut input: ResMut<PlayerInput>,
-    heroes: Query<(&Transform, &Player)>,
+    mut inputs: InputsMut,
+    heroes: Query<(Option<&PlayerSlot>, &Transform, &Player)>,
 ) {
     if cutscene.active {
         return;
     }
-    let (Some(walk), Some((tf, hero))) = (rt.walk.as_mut(), heroes.iter().next()) else {
+    let Some(walk) = rt.walk.as_mut().filter(|_| !heroes.is_empty()) else {
         return;
     };
-    let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-    let cell = |at: f32| ((at + TILE * 0.5) / TILE).floor() as i32;
-    let (col, row) = (cell(feet.x), cell(feet.y + 1.0));
     walk.left -= time.delta_secs().min(MAX_DT);
-    if walk.left <= 0.0 || (col, row) == walk.cell {
-        rt.walk = None;
-        return;
+    let mut is_over = true;
+    for (slot, tf, hero) in &heroes {
+        let slot = slot_of(slot);
+        let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+        let cell = |at: f32| ((at + TILE * 0.5) / TILE).floor() as i32;
+        let (col, row) = (cell(feet.x), cell(feet.y + 1.0));
+        let arrived = &mut walk.arrived[slot.index()];
+        *arrived |= walk.left <= 0.0 || (col, row) == walk.cell;
+        if *arrived {
+            continue;
+        }
+        is_over = false;
+        let way = (walk.cell.0 - col).signum();
+        let next = col + way;
+        let gap = !grid.is_solid(next, row - 1);
+        let jumps = grid.is_solid(next, row) || (gap && way != 0);
+        let can_jump = hero.grounded || hero.wall_dir != 0;
+        if let Some(input) = inputs.of(slot) {
+            *input = PlayerInput {
+                move_x: way as f32,
+                jump_just_pressed: jumps && can_jump,
+                jump_held: jumps || hero.vel.y > 0.0,
+                ..default()
+            };
+        }
     }
-    let way = (walk.cell.0 - col).signum();
-    let next = col + way;
-    let gap = !grid.is_solid(next, row - 1);
-    let jumps = grid.is_solid(next, row) || (gap && way != 0);
-    let can_jump = hero.grounded || hero.wall_dir != 0;
-    *input = PlayerInput {
-        move_x: way as f32,
-        jump_just_pressed: jumps && can_jump,
-        jump_held: jumps || hero.vel.y > 0.0,
-        ..default()
-    };
+    if is_over {
+        rt.walk = None;
+    }
 }
 
 /// `Time.timeScale`: only the level itself runs faster, not a card or a menu.

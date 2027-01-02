@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use crate::assets::decor_prefabs::{BLOODY_WIRE, Bits, CITY_FENCES, DecorPiece};
 use crate::audio::{Sfx, emit_sfx};
 use crate::bone_trap::Bone;
+use crate::coop::{PlayerSlot, slot_of};
 use crate::decor::drop_piece;
 use crate::doodads::{DoodadSprites, Mook, MookCorpse, MookExtra, Z_DOODAD, batter_mook, feet_of};
 use crate::hanging::Strung;
@@ -182,6 +183,7 @@ pub fn impale(
     mut heroes: Query<
         (
             Entity,
+            Option<&PlayerSlot>,
             &mut Player,
             &mut PlayerLife,
             &mut Transform,
@@ -258,17 +260,15 @@ pub fn impale(
         bloody.push(on);
     }
 
-    let is_safe = fb
-        .buffs
-        .as_deref()
-        .is_some_and(|b| b.is_invulnerable() || b.tank_bro.piloting.is_some());
-    for (hero, mut player, mut life, mut tf, intro, impaled) in &mut heroes {
+    for (hero, slot, mut player, mut life, mut tf, intro, impaled) in &mut heroes {
         if let Some(&Impaled(on)) = impaled {
             if !life.dead || !is_there(on) {
                 commands.entity(hero).remove::<Impaled>();
             }
             continue;
         }
+        let buffs = fb.buffs_for(slot_of(slot).0);
+        let is_safe = buffs.is_some_and(|b| b.is_out_of_reach());
         if is_safe || intro.is_some_and(|i| i.pending) || life.invuln > 0.0 {
             continue;
         }

@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{Mook, MookExtra, MookGun, MookKind, feet_of, settle};
+use crate::doodads::{Mook, MookExtra, MookGun, MookKind, feet_of, nearest, settle};
 use crate::flame_worm::enemy_step;
 use crate::grass::Blade;
 use crate::hanging::chance;
@@ -114,10 +114,12 @@ pub fn lurk(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let hero = heroes.iter().find_map(|(tf, intro, life)| {
-        let away = intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead);
-        (!away).then(|| feet_of(tf, SPRITE_OFFSET_Y))
-    });
+    let heroes: Vec<Vec2> = (heroes.iter())
+        .filter(|(_, intro, life)| {
+            !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
+        })
+        .map(|(tf, ..)| feet_of(tf, SPRITE_OFFSET_Y))
+        .collect();
     for (id, mut lurker, mut mook, mut ex, mut tf, mut sprite) in &mut lurkers {
         if mook.stun > 0.0 || is_distracted(&ex) {
             commands.entity(id).remove::<Lurker>();
@@ -142,7 +144,8 @@ pub fn lurk(
             let way = hero - feet - Vec2::Y * EYES;
             way.abs().cmple(SIGHT).all()
         };
-        if let Some(hero) = hero.filter(|hero| looks && is_near(hero)) {
+        let hero = nearest(heroes.iter().copied().filter(is_near), feet);
+        if let Some(hero) = hero.filter(|_| looks) {
             let side = side_of(hero.x, feet.x);
             let wait = 1.0 + 0.1 * chance(seed);
             mook.facing = side;

@@ -32,7 +32,7 @@
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
-use crate::cutscene::CutsceneState;
+use crate::doodads::feet_of;
 use crate::input::PlayerInput;
 use crate::parallax::{ParallaxCamera, VIEW_HALF_WIDTH};
 use crate::terrain::{CellDamageResult, TerrainGrid, strike_terrain_cell, sweep_hit_solid_cell};
@@ -152,22 +152,23 @@ pub struct BrobocopTargetVisual;
 /// neon-green crosshair + 4-edge viewport frame at `125 px/s`, locks green
 /// `[ ]` brackets onto nearby Mooks/Satan/Cages, then fires guided
 /// `BulletGuidedRobrocop` rounds every `0.12 s` (`ShootSpecialEnumerator`).
+/// Each system belongs to the player of its [`PlayerSlot`].
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_brobocop_targeting(
     mut commands: Commands,
     time: Res<Time>,
-    input: Res<PlayerInput>,
-    active_bro: Option<Res<ActiveBroDef>>,
-    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
-    sprites: Res<PlayerSprites>,
-    vfx_sprites: Option<Res<crate::vfx::VfxSprites>>,
-    cutscene: Option<Res<CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
-    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut tgt_q: Query<(Entity, &mut BrobocopTargeting)>,
+    mut env: BroEntityEnv,
+    mut tgt_q: Query<(Entity, &mut BrobocopTargeting, Option<&PlayerSlot>)>,
     mut set: ParamSet<(
-        Query<(&mut Player, &Transform, Option<&PlayerLife>), Without<BrobocopTargetVisual>>,
+        Query<
+            (
+                &mut Player,
+                &Transform,
+                Option<&PlayerLife>,
+                Option<&PlayerSlot>,
+            ),
+            Without<BrobocopTargetVisual>,
+        >,
         Query<(&mut Transform, &mut Visibility), With<BrobocopTargetVisual>>,
         Query<
             (Entity, &Transform, &crate::doodads::Mook),
@@ -191,52 +192,31 @@ pub fn update_brobocop_targeting(
         >,
     )>,
 ) {
-    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+    if env.paused() {
         return;
     }
-    if tgt_q.is_empty() {
-        if let Some(b) = buffs.as_deref_mut() {
+    for slot in all_slots() {
+        if let Some(b) = env.fb.buffs_for_mut(slot.0) {
             b.brobocop_targeting_active = false;
         }
+    }
+    if tgt_q.is_empty() {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    let bro_ok = active_bro.as_deref().is_some_and(|a| a.0.id == 11);
-    let player_info = {
-        let pq = set.p0();
-        pq.iter().next().and_then(|(p, tf, life)| {
-            if life.is_some_and(|l| l.dead) {
-                None
-            } else {
-                Some((
-                    tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
-                    p.facing,
-                ))
-            }
-        })
-    };
-    let Some((player_feet, _player_facing)) = player_info.filter(|_| bro_ok) else {
-        if let Some(b) = buffs.as_deref_mut() {
-            b.brobocop_targeting_active = false;
-        }
-        for (e, tgt) in &tgt_q {
-            for h in tgt.hud_entities().into_iter().flatten() {
-                commands.entity(h).try_despawn();
-            }
-            for &(_, marker) in &tgt.lock_markers {
-                commands.entity(marker).try_despawn();
-            }
-            commands.entity(e).try_despawn();
-        }
-        return;
-    };
+    let heroes: Vec<(PlayerSlot, Vec2)> = (set.p0().iter())
+        .filter(|(_, _, life, _)| !life.is_some_and(|l| l.dead))
+        .map(|(_, tf, _, slot)| (slot_of(slot), feet_of(tf, SPRITE_OFFSET_Y)))
+        .filter(|(slot, _)| env.bros.plays(*slot, 11))
+        .collect();
 
     let (cam_center, zoom) = set
         .p5()
         .iter()
         .next()
         .map(|tf| (tf.translation.truncate(), tf.scale.x))
-        .unwrap_or((player_feet, 1.0));
+        .or(heroes.first().map(|&(_, feet)| (feet, 1.0)))
+        .unwrap_or((Vec2::ZERO, 1.0));
     // Viewport bounds matching `RobrocopTargetingSystem.LateUpdate` (`8 px` inset).
     let half_w = VIEW_HALF_WIDTH * zoom - 8.0;
     let half_h = (VIEW_HALF_WIDTH * zoom / (16.0 / 9.0)) - 8.0;
@@ -266,10 +246,25 @@ pub fn update_brobocop_targeting(
     let z_scan = Z_BULLET + 5.0;
     let green_line = Color::srgba(0.28, 1.0, 0.56, 0.72);
     let green_box = Color::srgba(0.28, 1.0, 0.56, 0.85);
-    let tex = vfx_sprites.as_deref().map(|v| v.brobocop_targeting.clone());
-    let mut any_scanning = false;
+    let tex = env
+        .vfx_sprites
+        .as_deref()
+        .map(|v| v.brobocop_targeting.clone());
 
-    for (entity, mut tgt) in &mut tgt_q {
+    for (entity, mut tgt, slot) in &mut tgt_q {
+        let slot = slot_of(slot);
+        let Some(&(_, player_feet)) = heroes.iter().find(|(whose, _)| *whose == slot) else {
+            for h in tgt.hud_entities().into_iter().flatten() {
+                commands.entity(h).try_despawn();
+            }
+            for &(_, marker) in &tgt.lock_markers {
+                commands.entity(marker).try_despawn();
+            }
+            commands.entity(entity).try_despawn();
+            continue;
+        };
+        // The systems of several players lie one over the other.
+        let z_scan = z_scan + f32::from(slot.0) * 0.1;
         if !tgt.visuals_spawned {
             tgt.visuals_spawned = true;
             let frame_w = (max_x - min_x).max(64.0);
@@ -371,7 +366,10 @@ pub fn update_brobocop_targeting(
         }
 
         if !tgt.firing {
-            any_scanning = true;
+            if let Some(b) = env.fb.buffs_for_mut(slot.0) {
+                b.brobocop_targeting_active = true;
+            }
+            let input = env.inputs.of(slot);
             tgt.timer -= dt;
             // Exact `Brobocop.CheckInput` cardinal 4-way steering (`Up/Down/Left/Right`).
             if input.move_y > 0.1 {
@@ -399,7 +397,7 @@ pub fn update_brobocop_targeting(
             if tgt.beep_timer <= 0.0 {
                 tgt.beep_timer = 0.333;
                 tgt.text_visible = true;
-                emit_sfx(&mut sfx, Sfx::TargetBeep);
+                emit_sfx(&mut env.fb.sfx, Sfx::TargetBeep);
             } else if tgt.beep_timer < 0.1665 {
                 tgt.text_visible = false;
             }
@@ -441,7 +439,7 @@ pub fn update_brobocop_targeting(
                             .id()
                     };
                     tgt.lock_markers.push((cand_e, marker));
-                    emit_sfx(&mut sfx, Sfx::TargetLock);
+                    emit_sfx(&mut env.fb.sfx, Sfx::TargetLock);
                 }
             }
 
@@ -524,11 +522,10 @@ pub fn update_brobocop_targeting(
             tgt.fire_timer -= dt;
             if tgt.fire_timer <= 0.0 {
                 tgt.fire_timer = TARGET_SHOT_INTERVAL;
-                let bro_def = active_bro
-                    .as_deref()
-                    .map(|a| a.0)
-                    .unwrap_or(bro_defs::BROS[11]);
-                let pimage = sprites.projectile.clone().unwrap_or_default();
+                let bro_def = env.bros.def(slot).unwrap_or(bro_defs::BROS[11]);
+                let pimage = (env.bros.sprites(slot))
+                    .and_then(|sprites| sprites.projectile.clone())
+                    .unwrap_or_default();
                 let mut ldef = bro_def.projectile;
                 ldef.class = "BulletSeeking";
                 ldef.damage = GUIDED_BULLET_DAMAGE;
@@ -553,7 +550,9 @@ pub fn update_brobocop_targeting(
                         .unwrap_or(tgt.pos);
                     let dir = (target_pos - origin).normalize_or_zero();
                     let sign = if dir.x < 0.0 { -1.0 } else { 1.0 };
-                    if let Ok((mut p, _, _)) = set.p0().single_mut() {
+                    let mut heroes = set.p0();
+                    let hero = (heroes.iter_mut()).find(|(_, _, _, whose)| slot_of(*whose) == slot);
+                    if let Some((mut p, ..)) = hero {
                         p.facing = sign;
                         p.gun_frame = 3;
                         p.gun_counter = 0.0;
@@ -576,9 +575,9 @@ pub fn update_brobocop_targeting(
                         },
                         Transform::from_xyz(origin.x + sign * 10.0, origin.y, Z_BULLET),
                     ));
-                    emit_sfx(&mut sfx, Sfx::BroPrimary);
+                    env.fb.emit_voice(slot, Sfx::BroPrimary);
                     emit_vfx(
-                        &mut vfx,
+                        &mut env.fb.vfx,
                         VfxEvent::MuzzleFlash {
                             pos: origin + Vec2::new(sign * 10.0, 0.0),
                             facing: sign,
@@ -592,10 +591,6 @@ pub fn update_brobocop_targeting(
                 }
             }
         }
-    }
-
-    if let Some(b) = buffs.as_deref_mut() {
-        b.brobocop_targeting_active = any_scanning;
     }
 }
 

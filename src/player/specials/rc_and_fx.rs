@@ -1,4 +1,5 @@
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::{MAX_LOCAL_PLAYERS, PlayerSlot, all_slots, slot_of};
 use crate::cutscene::CutsceneState;
 use crate::doodads::Blaze;
 use crate::slime::SlimeSpill;
@@ -16,7 +17,10 @@ pub fn update_rc_cars(
     grid: Res<TerrainGrid>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
-    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    (mut buffs, mut coop_buffs): (
+        Option<ResMut<ActiveSpecialBuffs>>,
+        Option<ResMut<CoopBuffs>>,
+    ),
     mut booms: MessageWriter<Explosion>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
@@ -24,7 +28,13 @@ pub fn update_rc_cars(
     mut panics: Option<ResMut<Messages<PanicPulse>>>,
     mut missile_hits: Option<ResMut<Messages<MissileHit>>>,
     mut set: ParamSet<(
-        Query<(Entity, &mut RemoteControlCar, &mut Transform, &mut Sprite)>,
+        Query<(
+            Entity,
+            &mut RemoteControlCar,
+            &mut Transform,
+            &mut Sprite,
+            Option<&PlayerSlot>,
+        )>,
         Query<
             (
                 Entity,
@@ -41,25 +51,12 @@ pub fn update_rc_cars(
         return;
     }
 
-    // If `ActiveSpecialBuffs` says no car is owned (e.g., after a bro switch
-    // calling `clear_modes`), despawn any leftover RC car immediately.
-    if let Some(b) = buffs.as_deref_mut()
-        && b.bronnar_jensen.car.is_none()
-    {
-        let stale: Vec<Entity> = set.p0().iter().map(|(e, _, _, _)| e).collect();
-        for e in stale {
-            commands.entity(e).try_despawn();
-        }
+    let Some(p1_buffs) = buffs.as_deref_mut() else {
         return;
-    }
+    };
 
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world = grid.world_size();
-    let (drive, explode_req) = buffs
-        .as_deref()
-        .map(|b| (b.bronnar_jensen.drive, b.bronnar_jensen.explode))
-        .unwrap_or_default();
-
     let enemy_shots: Vec<(Entity, Vec2)> = set
         .p2()
         .iter()
@@ -68,9 +65,20 @@ pub fn update_rc_cars(
 
     let car_half = Vec2::new(7.0, 6.0);
     let mut detonations: Vec<(Vec2, i32, f32)> = Vec::new();
-    let mut any_live_car = false;
+    let mut drivers: Vec<PlayerSlot> = Vec::new();
 
-    for (entity, mut car, mut tf, mut sprite) in &mut set.p0() {
+    for (entity, mut car, mut tf, mut sprite, owner) in &mut set.p0() {
+        let owner = slot_of(owner);
+        let of_owner = CoopBuffs::get(owner.0, p1_buffs, coop_buffs.as_deref());
+        let (drive, explode_req) = {
+            let st = &of_owner.bronnar_jensen;
+            (st.drive, st.explode)
+        };
+        // He owns no car any more (e.g. `clear_modes` of a bro switch).
+        if of_owner.bronnar_jensen.car.is_none() {
+            commands.entity(entity).try_despawn();
+            continue;
+        }
         car.life -= dt;
         car.anim_time += dt;
 
@@ -166,7 +174,7 @@ pub fn update_rc_cars(
             continue;
         }
 
-        any_live_car = true;
+        drivers.push(owner);
         car.noise_delay -= dt;
         if car.noise_delay < 0.0 {
             emit_panic(
@@ -195,10 +203,13 @@ pub fn update_rc_cars(
         ));
     }
 
-    if !any_live_car && let Some(b) = buffs.as_deref_mut() {
-        b.bronnar_jensen.car = None;
-        b.bronnar_jensen.explode = false;
-        b.bronnar_jensen.drive = crate::player::bros::bronnar_jensen::DriveInput::default();
+    for slot in all_slots().filter(|slot| !drivers.contains(slot)) {
+        let b = CoopBuffs::get_mut(slot.0, p1_buffs, coop_buffs.as_deref_mut());
+        if b.slot == slot {
+            b.bronnar_jensen.car = None;
+            b.bronnar_jensen.explode = false;
+            b.bronnar_jensen.drive = crate::player::bros::bronnar_jensen::DriveInput::default();
+        }
     }
 
     // `RemoteControlExplosiveCar.cs:107`.
@@ -256,13 +267,17 @@ pub fn update_hologram_decoys(
     time: Res<Time>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
-    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    (mut buffs, mut coop_buffs): (
+        Option<ResMut<ActiveSpecialBuffs>>,
+        Option<ResMut<CoopBuffs>>,
+    ),
     mut q: Query<
         (
             Entity,
             &mut HologramDecoy,
             &Transform,
             Option<(&mut crate::player::bros::snake::SnakeHoloDance, &mut Sprite)>,
+            Option<&PlayerSlot>,
         ),
         (
             Without<crate::player::bros::snake::SnakeHoloGhost>,
@@ -293,21 +308,31 @@ pub fn update_hologram_decoys(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    let consume = buffs
-        .as_deref_mut()
-        .map(|b| std::mem::take(&mut b.snake_holo_consume))
-        .unwrap_or(false);
-    let mut live_pos: Option<Vec2> = None;
-    for (entity, mut decoy, tf, dance_opt) in &mut q {
+    let mut players: [_; MAX_LOCAL_PLAYERS] = std::array::from_fn(|_| (false, None));
+    let of_all = |buffs: &mut Option<ResMut<ActiveSpecialBuffs>>,
+                  coop_buffs: &mut Option<ResMut<CoopBuffs>>,
+                  step: &mut dyn FnMut(&mut ActiveSpecialBuffs)| {
+        if let Some(p1) = buffs.as_deref_mut() {
+            step(p1);
+        }
+        if let Some(coop) = coop_buffs.as_deref_mut() {
+            coop.slots.iter_mut().for_each(step);
+        }
+    };
+    of_all(&mut buffs, &mut coop_buffs, &mut |b| {
+        players[usize::from(b.slot.0)].0 = std::mem::take(&mut b.snake_holo_consume);
+    });
+    for (entity, mut decoy, tf, dance_opt, owner) in &mut q {
+        let (consume, live_pos) = &mut players[usize::from(slot_of(owner).0)];
         decoy.timer -= dt;
-        if consume || decoy.timer <= 0.0 {
+        if *consume || decoy.timer <= 0.0 {
             commands.entity(entity).try_despawn();
             continue;
         }
-        if live_pos.is_none() {
+        live_pos.get_or_insert_with(|| {
             let p = tf.translation.truncate();
-            live_pos = Some(Vec2::new(p.x, (p.y - SPRITE_OFFSET_Y - 2.0).max(8.0)));
-        }
+            Vec2::new(p.x, (p.y - SPRITE_OFFSET_Y - 2.0).max(8.0))
+        });
         if let Some((mut dance, mut sprite)) = dance_opt {
             dance.anim_time += dt;
             let tick =
@@ -337,14 +362,13 @@ pub fn update_hologram_decoys(
             }
         }
     }
-    if let Some(b) = buffs.as_deref_mut() {
+    of_all(&mut buffs, &mut coop_buffs, &mut |b| {
+        let live_pos = players[usize::from(b.slot.0)].1;
+        b.snake_holo_active = live_pos.is_some();
         if let Some(p) = live_pos {
-            b.snake_holo_active = true;
             b.snake_holo_pos = p;
-        } else {
-            b.snake_holo_active = false;
         }
-    }
+    });
     for (ge, mut ghost, mut sprite) in &mut ghosts {
         ghost.life -= dt;
         if ghost.life <= 0.0 {

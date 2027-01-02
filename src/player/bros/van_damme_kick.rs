@@ -36,7 +36,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::ActiveSpecialBuffs;
-use super::{BroCtx, blow_doodads, spawn_strike, strike_wall};
+use super::{BroCtx, blow_doodads, strike_wall};
 
 const KICK_FRAME_RATE: f32 = 0.025;
 const KICK_START_COUNTER: f32 = -0.05;
@@ -274,8 +274,7 @@ pub(crate) fn tick_kick(ctx: &mut BroCtx, force_scale: f32) {
             KICK_FORCE_Y
         };
 
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             KICK_TAG,
             ctx.pos + Vec2::new(KICK_FRONT_X * dir, 0.0),
             KICK_HALF,
@@ -285,8 +284,7 @@ pub(crate) fn tick_kick(ctx: &mut BroCtx, force_scale: f32) {
         );
 
         if kind == KickKind::Split {
-            spawn_strike(
-                ctx.commands,
+            ctx.strike(
                 KICK_TAG,
                 ctx.pos + Vec2::new(-KICK_SPLIT_REAR_X * dir, 0.0),
                 KICK_HALF,

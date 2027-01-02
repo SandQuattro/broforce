@@ -12,6 +12,7 @@ use crate::alien_earth::ALIEN_EARTH;
 use crate::alien_flesh::ALIEN_FLESH;
 use crate::assets::bro_audio::*;
 use crate::audio::{ClipSfx, SoundBank};
+use crate::coop::{Bros, MAX_LOCAL_PLAYERS, PlayerSlot, slot_of};
 use crate::decor::Ledge;
 use crate::doodads::MookKind;
 use crate::eggs::{ACID_EGG, EGG};
@@ -19,7 +20,7 @@ use crate::hanging::cell_of;
 use crate::level::BiomeTheme;
 use crate::mouth_pipes::MOUTH_PIPE;
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::{Action, ActiveBroDef, Player, PlayerLife, TERRAIN_HALF};
+use crate::player::{Action, Player, PlayerLife, TERRAIN_HALF};
 use crate::roofs::{BOARDS, HUT};
 use crate::save::GameSettings;
 use crate::skulls::SKULLS;
@@ -74,7 +75,7 @@ fn is_metal_crate(grid: &TerrainGrid, (col, row): (i32, i32)) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Walker {
-    Hero,
+    Hero(PlayerSlot),
     Unit(MookKind),
 }
 
@@ -159,14 +160,14 @@ fn ceiling_above(grid: &TerrainGrid, feet: Vec2) -> Option<Floor> {
 impl Walker {
     /// On the side of the hero (`playerNum >= 0`).
     pub fn is_friend(self) -> bool {
-        matches!(self, Self::Hero | Self::Unit(MookKind::Villager(_)))
+        matches!(self, Self::Hero(_) | Self::Unit(MookKind::Villager(_)))
     }
 
     /// What the `SoundHolderFootstep` of his prefab has a sound for.
     fn is_heard(self, what: Move) -> bool {
         use MookKind::*;
         match self {
-            Self::Hero | Self::Unit(Villager(_) | BigGuy) => true,
+            Self::Hero(_) | Self::Unit(Villager(_) | BigGuy) => true,
             Self::Unit(
                 Skinless | HellBigGuy | HellBoomer | SoulCatcher | HellDog | LostSoul
                 | AlienFaceHugger | AlienXenomorph | AlienMelter | AlienMosquito | Pig,
@@ -183,11 +184,11 @@ pub fn sound_treads(
     grid: Option<Res<TerrainGrid>>,
     platforms: Option<Res<OneWayPlatforms>>,
     ledges: Query<&Ledge>,
-    bro: Option<Res<ActiveBroDef>>,
+    bros: Bros,
     cameras: Query<&Transform, With<ParallaxCamera>>,
     mut treads: MessageReader<Tread>,
     mut clips: MessageWriter<ClipSfx>,
-    mut voice: Local<Voice>,
+    mut voices: Local<[Voice; MAX_LOCAL_PLAYERS]>,
     mut rng: Local<u32>,
 ) {
     let Some(grid) = grid else {
@@ -195,18 +196,24 @@ pub fn sound_treads(
         return;
     };
     let platforms = platforms.as_deref().map_or(&[][..], |all| &all.0);
-    let bro = bro.and_then(|bro| BRO_AUDIO.get(bro.0.id));
-    let bro = bro.unwrap_or(&BRO_AUDIO[0]);
     let now = time.elapsed_secs();
     for &Tread { who, what, feet } in treads.read() {
         let is_seen = cameras.iter().all(|camera| {
             let away = (feet - camera.translation.truncate()).abs();
             away.cmple(view_half(camera)).all()
         });
-        if !who.is_heard(what) || (who != Walker::Hero && !is_seen) {
+        let hero = match who {
+            Walker::Hero(slot) => Some(slot),
+            Walker::Unit(_) => None,
+        };
+        if !who.is_heard(what) || (hero.is_none() && !is_seen) {
             continue;
         }
-        if who == Walker::Hero {
+        let slot = hero.unwrap_or_default();
+        let bro = bros.def(slot).and_then(|def| BRO_AUDIO.get(def.id));
+        let bro = bro.unwrap_or(&BRO_AUDIO[0]);
+        let voice = &mut voices[slot.index()];
+        if hero.is_some() {
             let chance = next_unit(&mut rng);
             let (words, volume) = match what {
                 Move::Jump => {
@@ -281,29 +288,32 @@ pub fn sound_treads(
 /// `wallDragAudio`: the loop of a bro who slides down a wall on his knife.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Scrape {
+    pub hero: PlayerSlot,
     pub volume: f32,
     pub pitch: f32,
 }
 
 impl Scrape {
-    const QUIET: Self = Self {
-        volume: 0.0,
-        pitch: 0.7,
-    };
-    const LOUD: Self = Self {
-        volume: 0.08,
-        pitch: 1.0,
-    };
+    const PITCH: f32 = 0.7;
+    const LOUD: f32 = 0.08;
+
+    const fn new(hero: PlayerSlot) -> Self {
+        Self {
+            hero,
+            volume: 0.0,
+            pitch: Self::PITCH,
+        }
+    }
 
     /// `RunWallDraggingAudio`.
     fn run(&mut self, slides: bool, t: f32) {
         if !slides {
-            *self = Self::QUIET;
+            *self = Self::new(self.hero);
             return;
         }
         let share = (t * 5.0).min(1.0);
-        self.volume += (Self::LOUD.volume - self.volume) * share;
-        self.pitch += (Self::LOUD.pitch - self.pitch) * share;
+        self.volume += (Self::LOUD - self.volume) * share;
+        self.pitch += (1.0 - self.pitch) * share;
     }
 }
 
@@ -312,37 +322,41 @@ pub fn scrape_walls(
     time: Res<Time>,
     bank: Option<Res<SoundBank>>,
     settings: Option<Res<GameSettings>>,
-    heroes: Query<(&Player, Option<&PlayerLife>)>,
+    heroes: Query<(Option<&PlayerSlot>, &Player, Option<&PlayerLife>)>,
     mut loops: Query<(Entity, &mut Scrape, Option<&mut AudioSink>)>,
 ) {
     let Some(bank) = bank else {
         return;
     };
-    let mut heroes = heroes.iter();
-    let hero = heroes.find(|(hero, life)| hero.wall_dir != 0 && life.is_none_or(|life| !life.dead));
-    let Some((hero, _)) = hero else {
-        for (scrape, ..) in &loops {
-            commands.entity(scrape).try_despawn();
-        }
-        return;
+    let on_wall = |(_, hero, life): &(_, &Player, Option<&PlayerLife>)| {
+        hero.wall_dir != 0 && life.is_none_or(|life| !life.dead)
     };
-    if loops.is_empty() {
-        let clip = bank
-            .clip(usize::from(FEET_WALL_DRAG[0]))
-            .unwrap_or_default();
-        let playback = PlaybackSettings::LOOP
-            .with_volume(Volume::SILENT)
-            .with_speed(Scrape::QUIET.pitch);
-        commands.spawn((AudioPlayer::new(clip), playback, Scrape::QUIET));
-        return;
-    }
-    let slides = hero.action != Action::WallClimb && hero.vel.y <= -20.0;
+    let heroes: Vec<(PlayerSlot, &Player)> = (heroes.iter().filter(on_wall))
+        .map(|(slot, hero, _)| (slot_of(slot), hero))
+        .collect();
     let scale = settings.map_or(1.0, |settings| settings.volume_scale());
-    for (_, mut scrape, sink) in &mut loops {
+    for (entity, mut scrape, sink) in &mut loops {
+        let Some((_, hero)) = heroes.iter().find(|(slot, _)| *slot == scrape.hero) else {
+            commands.entity(entity).try_despawn();
+            continue;
+        };
+        let slides = hero.action != Action::WallClimb && hero.vel.y <= -20.0;
         scrape.run(slides, time.delta_secs());
         if let Some(mut sink) = sink {
             sink.set_volume(Volume::Linear(scrape.volume * scale));
             sink.set_speed(scrape.pitch);
         }
+    }
+    for (slot, _) in heroes {
+        if loops.iter().any(|(_, scrape, _)| scrape.hero == slot) {
+            continue;
+        }
+        let clip = bank
+            .clip(usize::from(FEET_WALL_DRAG[0]))
+            .unwrap_or_default();
+        let playback = PlaybackSettings::LOOP
+            .with_volume(Volume::SILENT)
+            .with_speed(Scrape::PITCH);
+        commands.spawn((AudioPlayer::new(clip), playback, Scrape::new(slot)));
     }
 }

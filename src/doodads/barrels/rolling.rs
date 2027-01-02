@@ -222,7 +222,12 @@ pub fn update_rolling_barrels(
                 *push_force += push_dir as f32 * dt;
                 if push_force.abs() >= 0.10 {
                     rolls.push(((col, row), push_dir));
-                    emit_tread(&mut env.treads, Walker::Hero, Move::Push, feet);
+                    emit_tread(
+                        &mut env.treads,
+                        Walker::Hero(crate::coop::PlayerSlot(slot)),
+                        Move::Push,
+                        feet,
+                    );
                     *push_force = 0.0;
                     *push_cell = None;
                 }

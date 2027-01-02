@@ -21,6 +21,8 @@ pub mod ui;
 pub mod world;
 
 #[cfg(test)]
+mod parity;
+#[cfg(test)]
 mod tests;
 
 use std::collections::{HashMap, HashSet};

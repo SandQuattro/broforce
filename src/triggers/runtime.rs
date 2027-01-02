@@ -15,6 +15,7 @@ use crate::bosses::{
     WallOfGunsTurret,
 };
 use crate::brotality::Brotality;
+use crate::coop::MAX_LOCAL_PLAYERS;
 use crate::cutscene::CutsceneQueue;
 use crate::doodads::{DoodadSprites, Mook, MookExtra, PureEvil, SatanAi};
 use crate::extraction::ExtractionState;
@@ -39,6 +40,8 @@ pub struct LevelCue {
 pub(super) struct Walk {
     pub(super) cell: (i32, i32),
     pub(super) left: f32,
+    /// Who has come to the place.
+    pub(super) arrived: [bool; MAX_LOCAL_PLAYERS],
 }
 
 #[derive(Debug, Clone)]

@@ -51,7 +51,7 @@ use super::super::weapons::spawn_primary_shot;
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, GUN_ANIM_STEP, Player, emit_missile_hit,
 };
-use super::{BroCtx, GunLook, damage_ground_range, spawn_strike};
+use super::{BroCtx, GunLook, damage_ground_range};
 
 pub(crate) const MUZZLE_OFFSET_X: f32 = 10.0;
 pub(crate) const MUZZLE_OFFSET_Y: f32 = 8.0;
@@ -124,8 +124,7 @@ pub(crate) fn fire_dragon_breath(ctx: &mut BroCtx, origin: Vec2) {
     }
 
     // Close blast unit hits (`TollBroad.cs:29-30`).
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "toll_broad_fire",
         origin + Vec2::new(13.0 * dir, 0.0),
         Vec2::new(18.0, 12.0),
@@ -133,8 +132,7 @@ pub(crate) fn fire_dragon_breath(ctx: &mut BroCtx, origin: Vec2) {
         1,
         Vec2::new(xs * 2.0, ys),
     );
-    spawn_strike(
-        ctx.commands,
+    ctx.strike(
         "toll_broad_blast",
         origin + Vec2::new(5.0 * dir, 0.0),
         Vec2::new(11.0, 12.0),

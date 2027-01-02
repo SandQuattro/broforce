@@ -103,7 +103,7 @@ pub fn update_alien_heart(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let hero_feet = hero.feet();
+    let heroes = hero.all_feet();
     let cam = cam_q.single().ok();
 
     for mut boss in &mut bosses {
@@ -116,9 +116,9 @@ pub fn update_alien_heart(
             boss.think_timer += dt;
             if boss.think_timer >= THINK_RATE {
                 boss.think_timer -= THINK_RATE;
-                let near = hero_feet.is_some_and(|hf| {
+                let near = heroes.iter().any(|hf| {
                     let look = boss.root + LOOK_OFFSET;
-                    let d = hf - look;
+                    let d = *hf - look;
                     d.x <= 8.0 && d.x >= -LOOK_RANGE.x && d.y.abs() <= LOOK_RANGE.y
                 });
                 let hurt = boss.heart_hp < boss.heart_max_hp

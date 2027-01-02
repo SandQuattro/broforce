@@ -8,6 +8,7 @@ use super::hits::{bullet_strikes, bullet_sweep_samples};
 use super::mooks::{Mook, MookExtra};
 use super::thrown_mooks::ThrownMook;
 use super::{DoodadSprites, feet_of, rect_contains};
+use crate::coop::{PlayerSlot, slot_of};
 use crate::flame_worm::enemy_step;
 use crate::gore;
 use crate::hearing::{Whisper, emit_whisper};
@@ -46,6 +47,7 @@ pub fn update_enemy_bullets(
     mut grid: ResMut<TerrainGrid>,
     mut fb: PlayerFeedback,
     mut player_q: Query<(
+        Option<&PlayerSlot>,
         &mut Player,
         &mut Transform,
         Option<&PlayerIntro>,
@@ -84,34 +86,39 @@ pub fn update_enemy_bullets(
     };
     let boarded = fb.extraction.as_deref().is_some_and(|e| e.is_boarded());
     let world_size = grid.world_size();
-    let piloted_tank = fb.buffs.as_deref().and_then(|b| b.tank_bro.piloting);
-    let mut rider = riders
-        .single_mut()
-        .ok()
-        .map(|(back, tf)| (back, feet_of(tf, SPRITE_OFFSET_Y)));
+    let piloted_tanks: Vec<Entity> = fb.all_buffs().filter_map(|b| b.tank_bro.piloting).collect();
+    let pilots = |slot: Option<&PlayerSlot>, fb: &PlayerFeedback| {
+        let buffs = fb.buffs_for(slot_of(slot).0);
+        buffs.is_some_and(|b| b.tank_bro.piloting.is_some())
+    };
     if let Some(reader) = enemy_booms.as_mut() {
-        let buff_invuln = fb.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
         for &eb in reader.read() {
-            if let Some((back, feet)) = &mut rider
-                && (*feet + HERO_MIDDLE).distance(eb.pos) < eb.radius
-            {
-                let away_x = if feet.x >= eb.pos.x { 1.0 } else { -1.0 };
-                back.kill(Vec2::new(away_x * 200.0, 220.0));
+            for (mut back, tf) in &mut riders {
+                let feet = feet_of(tf, SPRITE_OFFSET_Y);
+                if (feet + HERO_MIDDLE).distance(eb.pos) < eb.radius {
+                    let away_x = if feet.x >= eb.pos.x { 1.0 } else { -1.0 };
+                    back.kill(Vec2::new(away_x * 200.0, 220.0));
+                }
             }
             for (te, mut tank, ttf) in &mut tanks {
                 let tank_feet = ttf.translation.truncate()
                     - Vec2::new(0.0, crate::player::bros::tank_bro_tank::TANK_OFFSET_Y);
                 let tank_center = tank_feet + Vec2::new(0.0, 14.0);
                 if tank_center.distance(eb.pos) < eb.radius {
-                    let is_piloted = piloted_tank == Some(te);
+                    let is_piloted = piloted_tanks.contains(&te);
                     crate::player::bros::tank_bro_tank::damage_tank(
                         &mut tank, eb.damage, false, is_piloted,
                     );
                 }
             }
-            if !boarded && piloted_tank.is_none() && !buff_invuln {
-                for (mut player, mut player_tf, intro, life, _) in &mut player_q {
-                    if intro.is_some_and(|i| i.pending) || life.as_deref().is_some_and(|l| l.dead) {
+            if !boarded {
+                for (slot, mut player, mut player_tf, intro, life, _) in &mut player_q {
+                    let buffs = fb.buffs_for(slot_of(slot).0);
+                    let is_safe = buffs.is_some_and(|b| b.is_out_of_reach());
+                    if is_safe
+                        || intro.is_some_and(|i| i.pending)
+                        || life.as_deref().is_some_and(|l| l.dead)
+                    {
                         continue;
                     }
                     let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
@@ -151,7 +158,7 @@ pub fn update_enemy_bullets(
                 .iter()
                 .any(|&sp| rect_contains(tank_center, Vec2::new(15.0, 15.0), sp))
             {
-                let is_piloted = piloted_tank == Some(te);
+                let is_piloted = piloted_tanks.contains(&te);
                 crate::player::bros::tank_bro_tank::damage_tank(&mut tank, 1, false, is_piloted);
                 hit = true;
                 break;
@@ -165,11 +172,17 @@ pub fn update_enemy_bullets(
                 hit = true;
             }
         }
-        if !hit && stray.is_none() && !boarded && piloted_tank.is_none() {
+        if !hit && stray.is_none() && !boarded {
             let chest = Vec2::new(0.0, 9.5);
             let half = Vec2::new(7.5, 11.5);
-            for (mut player, mut player_tf, intro, life, mut chute) in &mut player_q {
-                if intro.is_some_and(|i| i.pending) || life.as_deref().is_some_and(|l| l.dead) {
+            for (slot, mut player, mut player_tf, intro, life, mut chute) in &mut player_q {
+                let mut rider = (riders.iter_mut())
+                    .find(|(back, _)| back.hero() == slot_of(slot))
+                    .map(|(back, tf)| (back, feet_of(tf, SPRITE_OFFSET_Y)));
+                if pilots(slot, &fb)
+                    || intro.is_some_and(|i| i.pending)
+                    || life.as_deref().is_some_and(|l| l.dead)
+                {
                     continue;
                 }
                 let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);

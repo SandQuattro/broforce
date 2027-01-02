@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use crate::assets::bro_audio;
 use crate::audio::{Sfx, SoundBank, camera_sound_falloff, emit_sfx};
 use crate::blows::{Blows, Shell};
+use crate::coop::PlayerSlot;
 use crate::doodads::{
     DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, Z_DOODAD, batter_mook, feet_of,
     unit_in_reach,
@@ -115,7 +116,7 @@ struct Swarm {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Prey {
-    Hero,
+    Hero(PlayerSlot),
     Mook(Entity),
 }
 
@@ -332,7 +333,7 @@ pub fn run_beehives(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let hero = hero.feet();
+    let heroes: Vec<_> = hero.all().collect();
     let now = time.elapsed_secs();
     for (entity, mut hive, mut tf, mut look) in &mut hives {
         let hive = &mut *hive;
@@ -341,8 +342,8 @@ pub fn run_beehives(
             let (col, row) = rope.block;
             !grid.is_solid(col, row)
         });
-        let is_stepped_on = hero.is_some_and(|feet| {
-            let away = feet - hive.pos;
+        let is_stepped_on = heroes.iter().any(|(_, feet)| {
+            let away = *feet - hive.pos;
             away.x.abs() < 12.0 && (away.y - TILE * 0.5).abs() < 1.0
         });
         if is_loose {
@@ -378,7 +379,7 @@ pub fn run_beehives(
                 }
             }
             State::Falls(speed) => {
-                let feet = hero.map(|feet| (MookKind::Regular, feet));
+                let feet = heroes.iter().map(|&(_, feet)| (MookKind::Regular, feet));
                 let mooks = mooks.iter().filter(|(_, mook, ..)| mook.alive);
                 let mooks =
                     mooks.map(|(_, _, ex, tf)| (ex.kind, feet_of(tf, ex.kind.frame_dims().2)));
@@ -386,7 +387,7 @@ pub fn run_beehives(
                 let falls_on = |(kind, feet): (MookKind, Vec2)| {
                     unit_in_reach(bottom, Vec2::splat(6.0), feet, kind.unit_size())
                 };
-                let mut bursts = *speed < -40.0 && feet.into_iter().chain(mooks).any(falls_on);
+                let mut bursts = *speed < -40.0 && feet.chain(mooks).any(falls_on);
                 *speed = (*speed - FALL_ACCEL * dt).max(-MAX_FALL);
                 hive.pos.y += *speed * dt;
                 let below = hive.pos.y - TILE * 0.5;
@@ -415,7 +416,10 @@ pub fn run_beehives(
                     continue;
                 }
                 let place = |prey: Prey| match prey {
-                    Prey::Hero => hero.map(|feet| (MookKind::Regular, feet)),
+                    Prey::Hero(slot) => {
+                        let (_, feet) = heroes.iter().find(|(hero, _)| *hero == slot)?;
+                        Some((MookKind::Regular, *feet))
+                    }
                     Prey::Mook(mook) => {
                         let (_, mook, ex, tf) = mooks.get(mook).ok()?;
                         let feet = feet_of(tf, ex.kind.frame_dims().2);
@@ -426,7 +430,7 @@ pub fn run_beehives(
                 if swarm.search <= 0.0 {
                     swarm.search = SEARCH_TIME;
                     let all = mooks.iter().map(|(mook, ..)| Prey::Mook(mook));
-                    let all = all.chain([Prey::Hero]);
+                    let all = all.chain(heroes.iter().map(|(slot, _)| Prey::Hero(*slot)));
                     let units = all.filter_map(|prey| Some((prey, place(prey)?)));
                     let cell = (cell_of(hive.pos.x), cell_of(hive.pos.y));
                     let luck = chance(now + hive.pos.y);
@@ -452,7 +456,7 @@ pub fn run_beehives(
                         let damage = swarm.stings / 2;
                         let force = Vec2::new(way.normalize_or_zero().x * 25.0, 10.0);
                         match (swarm.prey, prey) {
-                            (Some(Prey::Hero), Some((_, feet))) => {
+                            (Some(Prey::Hero(_)), Some((_, feet))) => {
                                 strike_hero(&mut enemy_booms, feet, damage);
                             }
                             (Some(Prey::Mook(mook)), Some(_)) => {

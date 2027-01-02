@@ -14,6 +14,7 @@ use bevy::audio::Volume;
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, SoundBank, emit_sfx};
+use crate::coop::{MAX_LOCAL_PLAYERS, PlayerSlot, slot_of};
 use crate::doodads::{
     Blaze, DoodadSprites, Mook, MookCorpse, MookExtra, PureEvil, feet_of, unit_in_reach, wall_ahead,
 };
@@ -22,8 +23,8 @@ use crate::hanging::cell_of;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::{damage_ground_range, damage_single_cell};
 use crate::player::{
-    ActiveSpecialBuffs, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, TERRAIN_HALF,
-    UnitBlast, WreckBlast,
+    ActiveSpecialBuffs, CoopBuffs, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y,
+    TERRAIN_HALF, UnitBlast, WreckBlast,
 };
 use crate::save::GameSettings;
 use crate::terrain::{
@@ -294,7 +295,7 @@ impl Chassis {
         enemy_booms: &mut Option<ResMut<Messages<EnemyExplosion>>>,
         sprites: Option<&DoodadSprites>,
         mooks: &mut Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
-        hero: Option<Vec2>,
+        heroes: &[Vec2],
     ) {
         if self.vel.y > 10.0 {
             for at in HEAD_AT {
@@ -310,7 +311,7 @@ impl Chassis {
                 enemy_booms,
                 sprites,
                 mooks,
-                hero.filter(|_| is_fast),
+                if is_fast { heroes } else { &[] },
                 (CRUSH_UNITS, Vec2::new(0.0, self.vel.y)),
                 |kind, prey| unit_in_reach(feet + CRUSH_AT, reach, prey, kind.unit_size()),
             );
@@ -380,11 +381,14 @@ pub fn ride_roofs(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     platforms: Option<ResMut<OneWayPlatforms>>,
-    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    (mut buffs, mut coop_buffs): (
+        Option<ResMut<ActiveSpecialBuffs>>,
+        Option<ResMut<CoopBuffs>>,
+    ),
     mut laid: Local<Vec<LaidRoof>>,
-    mut ride: Local<Vec2>,
+    mut rides: Local<[Vec2; MAX_LOCAL_PLAYERS]>,
     owners: Query<(Entity, &Roofs, &Transform), Without<Player>>,
-    mut heroes: Query<(&mut Player, &mut Transform)>,
+    mut heroes: Query<(Option<&PlayerSlot>, &mut Player, &mut Transform)>,
     mut others: Query<
         (&mut Transform, Option<&MookExtra>, Option<&MookCorpse>),
         (
@@ -429,19 +433,20 @@ pub fn ride_roofs(
             (tf.translation.x, tf.translation.y) = (moved + Vec2::Y * up).into();
         }
     }
-    for (idx, (mut hero, mut tf)) in heroes.iter_mut().enumerate() {
+    for (slot, mut hero, mut tf) in &mut heroes {
+        let slot = slot_of(slot);
+        let ride = &mut rides[slot.index()];
         let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
         if let Some(shift) = shift_below(feet, !hero.grounded) {
             let (moved, ..) = move_and_collide(&grid, feet, TERRAIN_HALF, shift);
             (tf.translation.x, tf.translation.y) = (moved + Vec2::Y * SPRITE_OFFSET_Y).into();
-            if idx == 0 {
-                *ride = shift / time.delta_secs().max(f32::EPSILON);
-            }
-        } else if idx == 0 {
-            let left = std::mem::take(&mut *ride);
+            *ride = shift / time.delta_secs().max(f32::EPSILON);
+        } else {
+            let left = std::mem::take(ride);
             if left.x != 0.0 {
                 hero.vel.y += left.y;
-                if let Some(buffs) = buffs.as_deref_mut() {
+                if let Some(p1) = buffs.as_deref_mut() {
+                    let buffs = CoopBuffs::get_mut(slot.0, p1, coop_buffs.as_deref_mut());
                     buffs.blast_x += left.x * 0.5;
                 }
             }

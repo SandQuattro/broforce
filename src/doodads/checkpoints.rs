@@ -6,8 +6,9 @@ use super::pure_evil::PureEvil;
 use super::{Z_DOODAD, feet_of};
 use crate::assets::L1TerrainSprites;
 use crate::assets::decor_prefabs::TOWER_FLAG;
-use crate::audio::{Sfx, emit_sfx};
+use crate::audio::{Sfx, Voices, emit_sfx, emit_voice};
 use crate::brotality::Brotality;
+use crate::coop::{PlayerSlot, slot_of};
 use crate::cutscene::CutsceneState;
 use crate::decor::layer;
 use crate::exit_portal::spawn_exit_portal;
@@ -128,9 +129,10 @@ pub fn update_checkpoints(
     mut lives: Option<ResMut<PlayerLives>>,
     mut brotality: Option<ResMut<Brotality>>,
     stats: Option<Res<crate::menu::MissionStats>>,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    (mut sfx, mut voices): (Option<ResMut<Messages<Sfx>>>, Option<ResMut<Voices>>),
     mut player_q: Query<
         (
+            Option<&PlayerSlot>,
             &mut Player,
             &Transform,
             Option<&PlayerIntro>,
@@ -145,20 +147,20 @@ pub fn update_checkpoints(
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
-    let players: Vec<(Vec2, Option<Vec2>, f32)> = player_q
+    let players: Vec<(PlayerSlot, Vec2, Option<Vec2>, f32)> = player_q
         .iter()
-        .filter(|(_, _, intro, life, _)| {
+        .filter(|(_, _, _, intro, life, _)| {
             !intro.is_some_and(|i| i.pending)
                 && life.is_none_or(|life| !life.dead || life.hit_applied)
         })
-        .map(|(player, player_tf, ..)| {
+        .map(|(slot, player, player_tf, ..)| {
             let feet = feet_of(player_tf, SPRITE_OFFSET_Y);
             let ground = grid
                 .as_deref()
                 .and_then(|grid| ground_below(grid, feet, 196.0))
                 .filter(|ground| feet.y > ground + 48.0);
             let shadow = ground.map(|ground| Vec2::new(feet.x, ground + 32.0));
-            (feet, shadow, player.vel.x)
+            (slot_of(slot), feet, shadow, player.vel.x)
         })
         .collect();
     for mut cp in &mut checkpoint_q {
@@ -167,17 +169,16 @@ pub fn update_checkpoints(
             && evils
                 .iter()
                 .any(|(e, tf)| e.alive && tf.translation.truncate().distance(cp.cell) < 96.0);
-        let reached = !is_held
-            && players.iter().any(|&(feet, shadow, vx)| {
-                let is_near = |at: Vec2| is_at_checkpoint(cp.cell, at, vx);
-                is_near(feet) || shadow.is_some_and(is_near)
-            });
-        if !reached {
+        let first = (players.iter()).find(|&&(_, feet, shadow, vx)| {
+            let is_near = |at: Vec2| is_at_checkpoint(cp.cell, at, vx);
+            is_near(feet) || shadow.is_some_and(is_near)
+        });
+        let Some(&(hero, ..)) = first.filter(|_| !is_held) else {
             continue;
-        }
+        };
         // `SetCheckPoint` and `GetCheckPointOffset`, for one that any hero has reached
         // before as well (updates spawn point for the whole squad).
-        for (mut player, _, _, _, mut chute) in &mut player_q {
+        for (_, mut player, _, _, _, mut chute) in &mut player_q {
             player.spawn = cp.cell + Vec2::new(8.0, 16.0);
             chute.drop = cp.drop;
         }
@@ -203,7 +204,7 @@ pub fn update_checkpoints(
         };
         emit_sfx(&mut sfx, sound);
         if cp.drop.is_none() {
-            emit_sfx(&mut sfx, Sfx::Cheer);
+            emit_voice(&mut sfx, &mut voices, hero, Sfx::Cheer);
         }
         if cp.is_final && grid.as_deref().is_some_and(|grid| grid.is_hell) {
             spawn_exit_portal(&mut commands, cp.cell);

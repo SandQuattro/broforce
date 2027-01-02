@@ -339,7 +339,7 @@ pub fn run_gun_placements(
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
-    let hero = hero.feet();
+    let heroes = hero.all_feet();
     for (entity, mut gp, mut tf, mut sprite) in &mut placements {
         if gp.dead {
             continue;
@@ -413,7 +413,7 @@ pub fn run_gun_placements(
             }
         }
 
-        let sees_hero = hero.is_some_and(|h| {
+        let sees_hero = heroes.iter().any(|h| {
             let dx = (h.x - feet.x) * gp.facing;
             let dy = (h.y - (feet.y + 17.0)).abs();
             (0.0..=SIGHT.x).contains(&dx) && dy <= SIGHT.y

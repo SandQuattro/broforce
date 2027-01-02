@@ -229,7 +229,52 @@ pub fn read_rgba_file(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
             bytes.len()
         ));
     }
-    Ok((w, h, bytes[12..].to_vec()))
+    let pixels = bytes[12..].to_vec();
+    #[cfg(test)]
+    names::note(w, h, &pixels, path);
+    Ok((w, h, pixels))
+}
+
+/// Which files the pictures of a test came from.
+#[cfg(test)]
+pub(crate) mod names {
+    use std::collections::HashMap;
+    use std::path::Path;
+    use std::sync::Mutex;
+
+    use super::picture_hash;
+
+    static FILES: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
+
+    /// The same picture may lie in several files: the first name stands for all of them.
+    pub fn note(w: u32, h: u32, pixels: &[u8], path: &Path) {
+        let parts: Vec<_> = path.iter().rev().take(2).collect();
+        let parts = parts.iter().rev().map(|p| p.to_string_lossy());
+        let name = parts.collect::<Vec<_>>().join("/");
+        let mut files = FILES.lock().unwrap();
+        let known = files.get_or_insert_default();
+        let known = known.entry(picture_hash(w, h, pixels));
+        known
+            .and_modify(|n| *n = name.clone().min(n.clone()))
+            .or_insert(name);
+    }
+
+    pub fn of(hash: u32) -> String {
+        let files = FILES.lock().unwrap();
+        let name = files.as_ref().and_then(|f| f.get(&hash).cloned());
+        name.unwrap_or_else(|| format!("#{hash:08x}"))
+    }
+}
+
+/// Tells the pictures apart in any game: both sides of a net session load the same files.
+#[cfg(test)]
+pub fn picture_hash(w: u32, h: u32, pixels: &[u8]) -> u32 {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut hasher = DefaultHasher::new();
+    hasher.write(&w.to_le_bytes());
+    hasher.write(&h.to_le_bytes());
+    hasher.write(pixels);
+    hasher.finish() as u32
 }
 
 pub fn rgba_to_image(w: u32, h: u32, pixels: Vec<u8>, linear: bool) -> Image {

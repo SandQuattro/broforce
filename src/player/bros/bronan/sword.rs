@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::player::bros::ground_wave::{WaveKind, spawn_ground_wave};
-use crate::player::bros::{BroCtx, ShockWaveState, blow_doodads, spawn_strike, strike_wall};
+use crate::player::bros::{BroCtx, ShockWaveState, blow_doodads, strike_wall};
 use crate::player::weapons::spawn_primary_shot;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -178,8 +178,7 @@ fn fire_weapon(ctx: &mut BroCtx, hold_time: f32) {
                 pos: ctx.pos + Vec2::new(15.0 * dir, 12.0),
             },
         );
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "bronan_ground_swing",
             ctx.pos + Vec2::new(0.0, 8.0),
             Vec2::new(8.0, 8.0),

@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::player::bros::{BroCtx, blow_doodads, spawn_strike, strike_wall};
+use crate::player::bros::{BroCtx, blow_doodads, strike_wall};
 use crate::player::weapons::spawn_primary_shot;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -315,8 +315,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
 
     if strike_unit {
         blow_doodads(ctx.fb, ctx.pos + Vec2::X * dir * 4.0);
-        spawn_strike(
-            ctx.commands,
+        ctx.strike(
             "desperabro_knife",
             ctx.pos + Vec2::new(MELEE_OFFSET.x * dir, MELEE_OFFSET.y),
             MELEE_HALF,

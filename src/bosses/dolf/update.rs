@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::bombardment::Bomb;
 use crate::bosses::{BossFightRes, BossIo, Z_BOSS_BIG};
-use crate::doodads::launch_medium_grenade;
+use crate::doodads::{launch_medium_grenade, nearest};
 use crate::enemies::EnemyRocket;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
@@ -80,22 +80,22 @@ pub fn update_dolf(
     } else {
         DOLF_REVIVE_HP
     };
-    let hero_feet = hero_q.iter().find_map(|(tf, intro, life)| {
-        let waiting = intro.is_some_and(|i| i.pending);
-        (!waiting && !life.dead)
-            .then(|| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
-    });
+    let heroes: Vec<Vec2> = (hero_q.iter())
+        .filter(|(_, intro, life)| !intro.is_some_and(|i| i.pending) && !life.dead)
+        .map(|(tf, ..)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
+        .collect();
     let cam = cam_q
         .single()
         .ok()
         .map(|t| t.translation.truncate())
-        .or(hero_feet)
+        .or(heroes.first().copied())
         .unwrap_or(Vec2::ZERO);
 
     for (entity, mut boss, mut tf, mut sprite, mut acting) in &mut dolfs {
         if boss.dead {
             continue;
         }
+        let hero_feet = nearest(heroes.iter().copied(), boss.feet);
         boss.hurt_flash = (boss.hurt_flash - dt).max(0.0);
         boss.bonus_health = (boss.bonus_health - dt * revive_hp as f32 * 0.25).max(0.0);
         boss.blind_time = (boss.blind_time - dt).max(0.0);

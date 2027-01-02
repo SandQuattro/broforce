@@ -9,6 +9,8 @@ use super::{
 };
 use crate::audio::{Sfx, emit_sfx};
 use crate::boss_strikes::Bulk;
+use crate::coop::{PlayerSlot, slot_of};
+use crate::doodads::{feet_of, nearest};
 use crate::enemies::{BossHpBarFill, BossHpBarRoot};
 use crate::parallax::ParallaxCamera;
 use crate::player::{
@@ -129,7 +131,12 @@ pub fn update_sandworm(
     mut boom_cursor: Local<bevy::ecs::message::MessageCursor<Explosion>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     mut player_q: Query<
-        (&Transform, Option<&PlayerIntro>, Option<&mut PlayerLife>),
+        (
+            Option<&PlayerSlot>,
+            &Transform,
+            Option<&PlayerIntro>,
+            Option<&mut PlayerLife>,
+        ),
         (
             With<Player>,
             Without<AlienSandwormBoss>,
@@ -173,16 +180,18 @@ pub fn update_sandworm(
         }
     }
     let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
-    let in_mech = res.piloted.as_deref().and_then(|p| p.entity).is_some();
-    let hero_invuln = in_mech || res.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
-    let hero_feet = player_q
-        .single()
-        .ok()
-        .filter(|(_, intro, life)| {
-            !intro.is_some_and(|i| i.pending) && !life.as_deref().is_some_and(|l| l.dead)
+    let heroes: Vec<(PlayerSlot, Vec2)> = player_q
+        .iter()
+        .filter(|(_, _, intro, life)| {
+            !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
         })
-        .map(|(tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
-    let mut kill_hero = false;
+        .map(|(slot, tf, ..)| (slot_of(slot), feet_of(tf, SPRITE_OFFSET_Y)))
+        .collect();
+    let is_mortal = |slot: PlayerSlot| {
+        let in_mech = (res.piloted.as_deref()).is_some_and(|mechs| mechs.of(slot).is_some());
+        !in_mech && !res.buffs.is(slot, |b| b.is_invulnerable())
+    };
+    let mut doomed: Vec<PlayerSlot> = Vec::new();
 
     for (be, mut b, btf) in &mut bullets {
         let bp = btf.translation.truncate();
@@ -223,6 +232,7 @@ pub fn update_sandworm(
     let mut active_boss_ratio: Option<f32> = None;
 
     for (we, mut w, mut wtf, mut wsp) in &mut worms {
+        let hero_feet = nearest(heroes.iter().map(|(_, feet)| *feet), w.pos);
         if !w.hp_bar_spawned
             && let Some(hf) = hero_feet
             && (hf.x - w.pos.x).abs() <= 260.0
@@ -280,12 +290,10 @@ pub fn update_sandworm(
                         dirty.0 = true;
                     }
                 }
-                if let Some(hf) = hero_feet
-                    && !hero_invuln
-                    && (hf + Vec2::new(0.0, 12.0)).distance(w.pos) <= 28.0
-                {
-                    kill_hero = true;
-                }
+                let bitten = heroes.iter().filter(|(slot, feet)| {
+                    (*feet + Vec2::new(0.0, 12.0)).distance(w.pos) <= 28.0 && is_mortal(*slot)
+                });
+                doomed.extend(bitten.map(|(slot, _)| *slot));
                 if w.vel.y < 0.0 && w.pos.y <= w.anchor_y - 46.0 {
                     w.phase = SandwormPhase::Burrowing;
                     w.timer = 1.15;
@@ -369,17 +377,19 @@ pub fn update_sandworm(
         fill_boss_bar(&mut bar_fill, ratio);
     }
 
-    if kill_hero
-        && let Some((_, _, Some(mut life))) = player_q
-            .iter_mut()
-            .find(|(_, _, life)| life.as_deref().is_some_and(|l| !l.dead))
-    {
+    for (slot, tf, _, life) in &mut player_q {
+        let Some(mut life) = life.filter(|life| !life.dead) else {
+            continue;
+        };
+        if !doomed.contains(&slot_of(slot)) {
+            continue;
+        }
         life.dead = true;
         life.timer = 1.8;
         life.hit_applied = false;
         if let Some(eb) = io.enemy_booms.as_deref_mut() {
             eb.write(EnemyExplosion {
-                pos: hero_feet.unwrap_or_default(),
+                pos: feet_of(tf, SPRITE_OFFSET_Y),
                 radius: 20.0,
                 damage: 20,
             });

@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::block_fires::Ignition;
+use crate::coop::{Bros, PlayerSlot, slot_of};
 use crate::parallax::TILE;
 use crate::player::bros::{damage_ground_range, demolition_bro, spawn_strike};
 use crate::player::{
@@ -29,7 +30,12 @@ pub(super) fn bless_hero_in_puddle(
     wall: &FlameWallExplosion,
     fb: &mut PlayerFeedback,
     player_q: &Query<
-        (&mut Player, &Transform, Option<&PlayerLife>),
+        (
+            &mut Player,
+            &Transform,
+            Option<&PlayerLife>,
+            Option<&PlayerSlot>,
+        ),
         (
             Without<FlameWallExplosion>,
             Without<MatildaTarget>,
@@ -39,20 +45,19 @@ pub(super) fn bless_hero_in_puddle(
         ),
     >,
 ) {
-    let Some((_, ptf, life)) = player_q.iter().next() else {
-        return;
-    };
-    if life.is_some_and(|l| l.dead) {
-        return;
-    }
-    let hero_feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-    let inside = wall.persistent.iter().any(|&(c, r)| {
-        let cell = Vec2::new(c as f32 * TILE, r as f32 * TILE);
-        (hero_feet.x - cell.x).abs() < HOLY_WATER_BLESS_RADIUS
-            && (hero_feet.y - cell.y).abs() < HOLY_WATER_BLESS_RADIUS
-    });
-    if inside && let Some(b) = fb.buffs.as_deref_mut() {
-        b.broffy.blessed = b.broffy.blessed.max(HOLY_WATER_BLESS_DURATION);
+    for (_, ptf, life, slot) in player_q {
+        if life.is_some_and(|l| l.dead) {
+            continue;
+        }
+        let hero_feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+        let inside = wall.persistent.iter().any(|&(c, r)| {
+            let cell = Vec2::new(c as f32 * TILE, r as f32 * TILE);
+            (hero_feet.x - cell.x).abs() < HOLY_WATER_BLESS_RADIUS
+                && (hero_feet.y - cell.y).abs() < HOLY_WATER_BLESS_RADIUS
+        });
+        if inside && let Some(b) = fb.buffs_for_mut(slot_of(slot).0) {
+            b.broffy.blessed = b.broffy.blessed.max(HOLY_WATER_BLESS_DURATION);
+        }
     }
 }
 
@@ -89,7 +94,12 @@ pub(super) fn apply_cell_effect(
         ),
     >,
     player_q: &mut Query<
-        (&mut Player, &Transform, Option<&PlayerLife>),
+        (
+            &mut Player,
+            &Transform,
+            Option<&PlayerLife>,
+            Option<&PlayerSlot>,
+        ),
         (
             Without<FlameWallExplosion>,
             Without<MatildaTarget>,
@@ -98,7 +108,7 @@ pub(super) fn apply_cell_effect(
             Without<crate::doodads::Cage>,
         ),
     >,
-    active_bro_id: usize,
+    bros: &Bros,
     wall: &mut FlameWallExplosion,
     col: i32,
     row: i32,
@@ -167,17 +177,19 @@ pub(super) fn apply_cell_effect(
                     mook.grounded = false;
                 }
             }
-            if let Some((mut player, ptf, life)) = player_q.iter_mut().next()
-                && !life.is_some_and(|l| l.dead)
-            {
+            for (mut player, ptf, life, slot) in player_q.iter_mut() {
+                if life.is_some_and(|l| l.dead) {
+                    continue;
+                }
                 let pcenter = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 8.0);
                 if (pcenter.x - center.x).abs() <= BLAST_BONUS_KNOCK_RADIUS
                     && (pcenter.y - center.y).abs() <= BLAST_BONUS_KNOCK_RADIUS
                 {
                     player.vel.y += BLAST_BONUS_KNOCK_Y;
                     player.grounded = false;
-                    if active_bro_id == 36
-                        && let Some(b) = fb.buffs.as_deref_mut()
+                    let slot = slot_of(slot);
+                    if bros.plays(slot, 36)
+                        && let Some(b) = fb.buffs_for_mut(slot.0)
                     {
                         demolition_bro::roll_over(&player, b);
                     }
@@ -266,7 +278,7 @@ pub(super) fn apply_cell_effect(
                     dir_row,
                 },
             );
-            if active_bro_id == 29 {
+            if bros.plays(wall.owner, 29) {
                 let mark_y = center.y - TILE * 0.5;
                 let shot_dir = if wall.dir == WallDir::Left { -1.0 } else { 1.0 };
                 let mut best_mook: Option<(f32, Entity, Vec2)> = None;
@@ -316,6 +328,7 @@ pub(super) fn apply_cell_effect(
                         + (wall.marked_units.len() + wall.marked_objects.len()) as f32 * 0.001;
                     commands.spawn((
                         MatildaTarget {
+                            owner: wall.owner,
                             victim,
                             delay,
                             shots_left: MATILDA_MAX_SHOTS,
@@ -351,6 +364,7 @@ pub(super) fn apply_cell_effect(
                             + (wall.marked_units.len() + wall.marked_objects.len()) as f32 * 0.001;
                         commands.spawn((
                             MatildaTarget {
+                                owner: wall.owner,
                                 victim,
                                 delay,
                                 shots_left: 1,
@@ -372,12 +386,12 @@ pub(super) fn apply_cell_effect(
 }
 
 /// Steps active [`MatildaTarget`] marks (`MatildaTarget.cs:29-62`); despawns all
-/// marks immediately when Brofessional is no longer the active bro.
+/// marks immediately when their player no longer plays Brofessional.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn step_matilda_targets(
     commands: &mut Commands,
     dt: f32,
-    is_brofessional: bool,
+    bros: &Bros,
     fb: &mut PlayerFeedback,
     matilda_rng: &mut u32,
     matilda_targets: &mut Query<
@@ -416,14 +430,11 @@ pub(super) fn step_matilda_targets(
         ),
     >,
 ) {
-    if !is_brofessional {
-        for (te, _, _) in matilda_targets.iter_mut() {
-            commands.entity(te).try_despawn();
-        }
-        return;
-    }
-
     for (te, mut mt, mut ttf) in matilda_targets.iter_mut() {
+        if !bros.plays(mt.owner, 29) {
+            commands.entity(te).try_despawn();
+            continue;
+        }
         if let Ok((_, mook, extra, mtf)) = mooks.get(mt.victim) {
             if !mook.alive {
                 commands.entity(te).try_despawn();
@@ -450,7 +461,7 @@ pub(super) fn step_matilda_targets(
                         pos: hit_pos + Vec2::new(0.0, 2.0),
                     },
                 );
-                emit_sfx(&mut fb.sfx, Sfx::Sniper);
+                fb.emit_voice(mt.owner, Sfx::Sniper);
                 mt.shots_left = mt.shots_left.saturating_sub(1);
                 let cur_hp = extra.map(|e| e.hp).unwrap_or(1);
                 if cur_hp > MATILDA_UNIT_DAMAGE && mt.shots_left > 0 {
@@ -491,7 +502,7 @@ pub(super) fn step_matilda_targets(
                         pos: cpos + Vec2::new(0.0, 2.0),
                     },
                 );
-                emit_sfx(&mut fb.sfx, Sfx::Sniper);
+                fb.emit_voice(mt.owner, Sfx::Sniper);
                 commands.entity(te).try_despawn();
             }
         } else {

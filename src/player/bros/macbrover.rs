@@ -387,6 +387,7 @@ pub(crate) fn throw_turkey_special(
             def: sdef,
             stuck: stick.any(),
         },
+        fb.slot(),
         TurkeyLure {
             stuck_left: stick.stuck_left,
             stuck_right: stick.stuck_right,

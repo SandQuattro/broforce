@@ -11,6 +11,7 @@ use crate::blows::{Blows, Shell};
 use crate::cars::{
     ACTIVE_MARGIN, CRUSH_AT, CRUSH_DAMAGE, DAMAGE_DELAY, DAMAGED, Fall, WHOLE, WRECK, shake,
 };
+use crate::coop::{MAX_LOCAL_PLAYERS, PlayerSlot, slot_of};
 use crate::doodads::{DoodadSprites, EnemyBullet, HeroPlace, Mook, MookExtra, unit_in_reach};
 use crate::flame_worm::{enemy_step, strike_all};
 use crate::parallax::ParallaxCamera;
@@ -127,8 +128,8 @@ pub fn run_transformers(
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     sprites: Option<Res<DoodadSprites>>,
     hero: HeroPlace,
-    heroes: Query<&Player>,
-    mut fell: Local<f32>,
+    heroes: Query<(Option<&PlayerSlot>, &Player)>,
+    mut fell: Local<[f32; MAX_LOCAL_PLAYERS]>,
     views: Query<&Transform, (With<ParallaxCamera>, Without<Transformer>)>,
     mut boxes: Query<
         (
@@ -155,9 +156,12 @@ pub fn run_transformers(
     let Some(dt) = enemy_step(&blows.fb, &time) else {
         return;
     };
-    let hero = hero.feet();
-    let speed = heroes.iter().map(|hero| hero.vel.y).fold(0.0f32, f32::min);
-    let is_hard_step = std::mem::replace(&mut *fell, speed) < -HARD_STEP;
+    let places = hero.all_feet();
+    let fell_before = std::mem::take(&mut *fell);
+    for (slot, hero) in &heroes {
+        fell[slot_of(slot).index()] = hero.vel.y;
+    }
+    let steps_hard = |slot: PlayerSlot| fell_before[slot.index()] < -HARD_STEP;
     let sprites = sprites.as_deref();
     let (commands, fb) = (&mut blows.commands, &mut blows.fb);
     for (entity, mut thing, mut sprite, mut roofs, mut tf) in &mut boxes {
@@ -172,8 +176,10 @@ pub fn run_transformers(
         let top = shell.center + Vec2::Y * shell.half.y;
         let reach = STEP_REACH + Vec2::X * shell.half.x;
         let is_on_it = |feet: Vec2| (feet - top).abs().cmple(reach).all();
-        if is_hard_step && hero.is_some_and(is_on_it) {
-            thing.take(1, fb);
+        for (slot, feet) in hero.all() {
+            if steps_hard(slot) && is_on_it(feet) {
+                thing.take(1, fb);
+            }
         }
         let is_active = views
             .single()
@@ -192,7 +198,7 @@ pub fn run_transformers(
                     &mut enemy_booms,
                     sprites,
                     &mut mooks,
-                    hero,
+                    &places,
                     (CRUSH_DAMAGE, Vec2::new(0.0, thing.fall.speed)),
                     |kind, feet| unit_in_reach(point, reach, feet, kind.unit_size()),
                 );

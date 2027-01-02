@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
     BLIND_TIME, EnemyClock, HeroPlace, MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, Mook, MookCorpse,
-    MookExtra, MookKind, ThrownMook, blind, feet_of, frame_rect, unit_in_reach,
+    MookExtra, MookKind, ThrownMook, blind, feet_of, frame_rect, nearest, unit_in_reach,
 };
 use crate::gore;
 use crate::hanging::{cell_of, chance, is_frozen};
@@ -363,9 +363,9 @@ pub fn fly_souls(
     }
     let dt = clock.step(&time);
     let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
-    let zones = clock.buffs.as_deref();
-    let zones = zones.map_or(&[][..], |b| &b.return_zones);
-    let hero = hero.feet();
+    let zones = ReturnZone::all(clock.buffs.all());
+    let zones = &zones[..];
+    let heroes = hero.all_feet();
     let camera = cameras.single().ok();
     for (entity, mut soul, mut mook, mut ex, mut tf, mut sprite, is_thrown) in &mut souls {
         if !mook.alive {
@@ -437,7 +437,7 @@ pub fn fly_souls(
             if *left <= 0.0 {
                 // `ForceStartDiving`.
                 soul.flight = None;
-                soul.prey = hero.unwrap_or(soul.prey);
+                soul.prey = nearest(heroes.iter().copied(), soul.prey).unwrap_or(soul.prey);
                 soul.dive(feet, if hard { HARD_DIVE_SPEED } else { DIVE_SPEED });
                 if let Some(dive) = &mut soul.dive {
                     dive.delay = 0.0;
@@ -454,7 +454,7 @@ pub fn fly_souls(
                 input.y = 1.0;
             }
             if soul.rise >= RISE_TIME {
-                soul.prey = hero.unwrap_or(soul.prey);
+                soul.prey = nearest(heroes.iter().copied(), soul.prey).unwrap_or(soul.prey);
                 soul.dive(feet, if hard { HARD_DIVE_SPEED } else { DIVE_SPEED });
                 emit_sfx(&mut sfx, Sfx::LostSoulCharge);
             }
@@ -482,7 +482,9 @@ pub fn fly_souls(
                 }
                 Some(Act::Look) => {
                     soul.plan.pop_front();
-                    let prey = hero.filter(|&hero| sees(&grid, feet, mook.facing, hero));
+                    let seen = heroes.iter().copied();
+                    let seen = seen.filter(|&hero| sees(&grid, feet, mook.facing, hero));
+                    let prey = nearest(seen, feet);
                     if let Some(prey) = prey.filter(|_| is_near(LOOK_MARGIN)) {
                         soul.mood = Mood::Alerted;
                         soul.prey = prey;
@@ -520,6 +522,7 @@ pub fn fly_souls(
                         blind(&mut mook, &mut ex, BLIND_TIME, seed);
                     }
                 } else {
+                    let hero = nearest(heroes.iter().copied(), dive.prey);
                     mook.vel = dive.fly(feet, hero, dt);
                 }
             }
@@ -573,7 +576,7 @@ pub fn fly_souls(
         let size = MookKind::Regular.unit_size();
         let strikes = |hero: Vec2| unit_in_reach(point, Vec2::splat(3.0), hero, size);
         let is_low = grid.is_solid(cell_of(moved.x), cell_of(moved.y - 2.0));
-        let meets_hero = !is_returned && hero.is_some_and(strikes);
+        let meets_hero = !is_returned && heroes.iter().copied().any(strikes);
         let crashes = dives && (hit_x || hit_y || is_low || meets_hero);
         if crashes || soul.lying > LYING_TIME || moved.y < -3.0 * TILE {
             mook.alive = false;

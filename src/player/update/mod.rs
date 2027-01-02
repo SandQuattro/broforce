@@ -97,7 +97,13 @@ pub fn update_player(
             continue;
         }
         let slot = slot_opt.copied().unwrap_or(PlayerSlot::P1);
-        fb.swap_slot_buffs(slot.0);
+        let first_sound = fb.begin_turn(slot);
+        let others: Vec<StrikeHit> = (fb.strikes.as_deref_mut()).map_or_else(default, |strikes| {
+            strikes
+                .hits
+                .extract_if(.., |hit| hit.hero != slot)
+                .collect()
+        });
         update_one_player(
             &mut commands,
             &time,
@@ -124,7 +130,10 @@ pub fn update_player(
             &mut chute,
             &mut gun_q,
         );
-        fb.swap_slot_buffs(slot.0);
+        if let Some(strikes) = fb.strikes.as_deref_mut() {
+            strikes.hits.extend(others);
+        }
+        fb.end_turn(slot, first_sound);
     }
 }
 

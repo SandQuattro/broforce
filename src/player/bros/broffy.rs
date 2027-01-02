@@ -52,6 +52,7 @@ use bevy::prelude::*;
 
 use crate::assets::PlayerSprites;
 use crate::audio::{Sfx, emit_sfx};
+use crate::coop::PlayerSlot;
 use crate::parallax::TILE;
 use crate::terrain::{move_and_collide, standing_on_solid};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -62,7 +63,7 @@ use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, GRAVITY, GUN_ANIM_STEP, Player, PlayerLife,
     TERRAIN_HALF, Z_BULLET, Z_PLAYER,
 };
-use super::{BodyLook, BroCtx, GunLook, Motion, blow_doodads, brochete, spawn_strike, strike_wall};
+use super::{BodyLook, BroCtx, GunLook, Motion, blow_doodads, brochete, strike_wall};
 
 /// Index into `PlayerSprites.extra` for Broffy (`id = 39`):
 /// `BroffyHalo` (`96×8`, 12 frames of `8×8` @ `0.0667 s`, `BroHalo.cs:5-42`).
@@ -389,6 +390,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                     def: sdef,
                     stuck: false,
                 },
+                ctx.fb.slot(),
                 HolyWaterVial,
                 Sprite {
                     image: simage,
@@ -507,15 +509,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     } else {
         Vec2::ZERO
     };
-    spawn_strike(
-        ctx.commands,
-        KNIFE_STRIKE_TAG,
-        center,
-        KNIFE_HALF,
-        KNIFE_DAMAGE,
-        1,
-        force,
-    );
+    ctx.strike(KNIFE_STRIKE_TAG, center, KNIFE_HALF, KNIFE_DAMAGE, 1, force);
     if play_miss_sfx {
         emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
     }
@@ -684,7 +678,7 @@ pub(crate) fn sync_halo(
     sprites: &PlayerSprites,
     b: &mut ActiveSpecialBuffs,
     halos: &mut Query<
-        (Entity, &mut Transform, &mut Sprite),
+        (Entity, &mut Transform, &mut Sprite, &PlayerSlot),
         (
             With<BroffyHalo>,
             Without<Player>,
@@ -699,7 +693,7 @@ pub(crate) fn sync_halo(
 ) {
     let show = active_bro_id == 39 && hero_alive && b.broffy.blessed > 0.0;
     if !show {
-        for (e, _, _) in halos.iter() {
+        for (e, ..) in halos.iter().filter(|(.., owner)| **owner == b.slot) {
             commands.entity(e).try_despawn();
         }
         b.broffy.halo_entity = None;
@@ -716,11 +710,14 @@ pub(crate) fn sync_halo(
     let halo_pos = Vec3::new(
         player_feet.x,
         player_feet.y + HALO_OFFSET_Y,
-        Z_PLAYER + 0.25,
+        Z_PLAYER + 0.25 + f32::from(b.slot.0) * 0.01,
     );
 
     let mut found = false;
-    for (e, mut tf, mut sp) in halos.iter_mut() {
+    for (e, mut tf, mut sp, owner) in halos.iter_mut() {
+        if *owner != b.slot {
+            continue;
+        }
         if !found {
             found = true;
             b.broffy.halo_entity = Some(e);
@@ -745,6 +742,7 @@ pub(crate) fn sync_halo(
         let e = commands
             .spawn((
                 BroffyHalo,
+                b.slot,
                 Sprite {
                     image: img,
                     rect: Some(rect),
