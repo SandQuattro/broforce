@@ -287,7 +287,7 @@ fn kazakhstan_missions_1_to_3_load_with_forest_burning_weather_and_doodads() {
             .expect("loaded sky image");
         assert_eq!(
             loaded_sky.data.as_deref(),
-            Some(expected_sky.2.as_slice()),
+            Some(&*expected_sky.2),
             "Kazakhstan Forest+Burning sky must use weather/forest/burning/sky_0.rgba"
         );
 

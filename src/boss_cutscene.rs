@@ -21,6 +21,7 @@ use crate::assets::{load_local_audio, local_assets_dir, read_rgba_file, rgba_to_
 use crate::audio::MusicPlayer;
 use crate::coop::Inputs;
 use crate::cutscene::{CutsceneOverlay, CutsceneQueue, CutsceneState, skip_pressed};
+use crate::net::mirror::shapes::{self, Look, Shapes};
 use crate::parallax::{ParallaxCamera, VIEW_HALF_WIDTH};
 use crate::save::GameSettings;
 
@@ -295,6 +296,70 @@ impl Material2d for EvilFlagMaterial {
     }
 }
 
+impl Look for EvilFlagMaterial {
+    fn numbers(&self) -> Vec<f32> {
+        vec![self.wave.y]
+    }
+
+    fn set(&mut self, numbers: &[f32]) {
+        self.wave.y = numbers[0];
+    }
+}
+
+/// All cards show the same one.
+#[derive(Resource)]
+pub struct EvilFlag {
+    mesh: Handle<Mesh>,
+    material: Handle<EvilFlagMaterial>,
+}
+
+pub fn load_evil_flag(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<EvilFlagMaterial>>,
+    mut shapes: ResMut<Shapes>,
+) {
+    let mut load = |rel: &str| {
+        let image = read_picture(rel, repeat())?;
+        Some(images.add(image))
+    };
+    let Some(f) = flags().next() else {
+        return;
+    };
+    let pictures = (load(f.image), load(f.normals), load(f.shadows));
+    let (Some(cloth), Some(normals), Some(shadows)) = pictures else {
+        return;
+    };
+    if let Some(mut normals) = images.get_mut(&normals) {
+        // They are data, not colours.
+        normals.texture_descriptor.format = TextureFormat::Rgba8Unorm;
+    }
+    let mesh = meshes.add(Rectangle::from_size(f.size.into()));
+    let material = materials.add(EvilFlagMaterial {
+        shade: Vec4::new(
+            f.normal_scroll,
+            f.shadow_scroll,
+            f.shadow_width,
+            f.shadow_light,
+        ),
+        wave: Vec4::new(f.distortion, 0.0, 0.0, 0.0),
+        cloth,
+        normals,
+        shadows,
+    });
+    shapes.add(shapes::FLAG, &mesh, &material);
+    commands.insert_resource(EvilFlag { mesh, material });
+}
+
+fn flags() -> impl Iterator<Item = &'static BossFlag> {
+    let nodes = BOSS_CUTSCENES.iter().flat_map(|card| card.nodes);
+    nodes.filter_map(|node| match &node.visual {
+        Visual::Flag(flag) => Some(flag),
+        _ => None,
+    })
+}
+
 /// The card on screen.
 pub struct ActiveBossCard {
     card: &'static BossCutscene,
@@ -378,8 +443,7 @@ impl BossAudio<'_, '_> {
 #[derive(SystemParam)]
 pub struct BossStage<'w> {
     images: ResMut<'w, Assets<Image>>,
-    meshes: Option<ResMut<'w, Assets<Mesh>>>,
-    flags: Option<ResMut<'w, Assets<EvilFlagMaterial>>>,
+    flag: Option<Res<'w, EvilFlag>>,
 }
 
 impl BossStage<'_> {
@@ -456,37 +520,16 @@ pub fn start_boss_cutscene(
                     parts.push(commands.spawn((sprite, BossPart { node, texture })).id());
                 }
             }
-            Visual::Flag(f) => {
-                let (Some((cloth, texture)), Some(mut normals), Some((shadows, _))) = (
-                    stage.load(f.image, repeat()),
-                    read_picture(f.normals, repeat()),
-                    stage.load(f.shadows, repeat()),
-                ) else {
+            Visual::Flag(_) => {
+                let Some(flag) = &stage.flag else {
                     continue;
                 };
-                // The normals are data, not colours.
-                normals.texture_descriptor.format = TextureFormat::Rgba8Unorm;
-                let normals = stage.images.add(normals);
-                let (Some(meshes), Some(flags)) =
-                    (stage.meshes.as_deref_mut(), stage.flags.as_deref_mut())
-                else {
-                    continue;
-                };
-                let mesh = Mesh2d(meshes.add(Rectangle::from_size(f.size.into())));
-                let material = MeshMaterial2d(flags.add(EvilFlagMaterial {
-                    shade: Vec4::new(
-                        f.normal_scroll,
-                        f.shadow_scroll,
-                        f.shadow_width,
-                        f.shadow_light,
-                    ),
-                    wave: Vec4::new(f.distortion, 0.0, 0.0, 0.0),
-                    cloth,
-                    normals,
-                    shadows,
-                }));
-                let part = BossPart { node, texture };
-                parts.push(commands.spawn((mesh, material, part)).id());
+                let look = (
+                    Mesh2d(flag.mesh.clone()),
+                    MeshMaterial2d(flag.material.clone()),
+                );
+                let texture = Vec2::ONE;
+                parts.push(commands.spawn((look, BossPart { node, texture })).id());
             }
             Visual::Lightning(l) => {
                 for (bolt, halves) in l.bolts.iter().enumerate() {
@@ -586,7 +629,6 @@ pub fn update_boss_cutscene(
     mut state: ResMut<CutsceneState>,
     inputs: Inputs,
     keys: Option<Res<ButtonInput<KeyCode>>>,
-    net: Option<Res<crate::net::NetSession>>,
     audio: BossAudio,
     mut cues: Option<ResMut<Messages<crate::triggers::LevelCue>>>,
     mut flags: Option<ResMut<Assets<EvilFlagMaterial>>>,
@@ -597,16 +639,13 @@ pub fn update_boss_cutscene(
     let Some(run) = active.0.as_mut() else {
         return;
     };
-    let is_client = net.as_deref().is_some_and(|n| n.is_client());
     let card = run.card;
     let dt = time.delta_secs().clamp(0.0, 0.05);
-    let skipped =
-        !is_client && run.seconds > card.skip_after && skip_pressed(&inputs, keys.as_deref());
-    let finished_clip = !is_client && card.auto_end && run.clip >= card.hold_at;
-    // A restarted level or Host `CutsceneSync { active: false }` clears `state.active`.
+    let skipped = run.seconds > card.skip_after && skip_pressed(&inputs, keys.as_deref());
+    let finished_clip = card.auto_end && run.clip >= card.hold_at;
+    // A restarted level or clears `state.active`.
     if skipped || finished_clip || !state.active {
-        let should_finish = !is_client
-            && card.finish_mission
+        let should_finish = card.finish_mission
             && state.active
             && (skipped || finished_clip)
             && std::env::var_os("BF_CUTSCENE").is_none();

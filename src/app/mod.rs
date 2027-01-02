@@ -20,7 +20,7 @@ use crate::assets::{
 };
 use crate::audio::{ClipSfx, Sfx, SfxAt, Voices};
 use crate::blows::DoodadBlow;
-use crate::boss_cutscene::{BossCard, EvilFlagMaterial};
+use crate::boss_cutscene::{BossCard, EvilFlagMaterial, load_evil_flag};
 use crate::bosses::PilotedMech;
 use crate::brotality::Brotality;
 use crate::coop::{
@@ -45,6 +45,9 @@ use crate::layers::LayersPlugin;
 use crate::level::{RestartPoint, initial_campaign_kind, initial_campaign_state};
 use crate::menu::{JoinLobbyState, MenuState, MissionStats, initial_game_screen};
 use crate::net::initial_net_session;
+use crate::net::mirror::capture::Stagehand;
+use crate::net::mirror::shapes::Shapes;
+use crate::net::mirror::show::Mirror;
 use crate::player::{
     AcidExplosion, EnemyExplosion, Explosion, FreezePulse, GrenadeBlast, MissileHit,
     NoisyExplosion, PanicPulse, PipeBlast, WreckBlast,
@@ -155,6 +158,9 @@ fn add_game(app: &mut App) {
         .insert_resource(initial_film_mode())
         .insert_resource(initial_editor_state())
         .insert_resource(initial_net_session())
+        .init_resource::<Stagehand>()
+        .init_resource::<Mirror>()
+        .init_resource::<Shapes>()
         .init_resource::<MissionStats>()
         .init_resource::<TriggerRuntime>()
         .init_resource::<Brotality>()
@@ -185,6 +191,10 @@ fn add_game(app: &mut App) {
         .add_message::<LevelCue>()
         .add_message::<Alert>()
         .add_message::<Whisper>()
+        .add_systems(
+            OnEnter(AssetState::Ready),
+            load_evil_flag.in_set(LoadGameArt),
+        )
         .add_systems(OnEnter(AssetState::Ready), setup::setup.after(LoadGameArt));
 
     schedule::register_update_systems(app);

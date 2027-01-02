@@ -21,7 +21,7 @@ use crate::player::{EnemyExplosion, Explosion, MissileHit, UnitBlast, WreckBlast
 use crate::terrain::TerrainGrid;
 use crate::vfx::VfxEvent;
 
-pub use kopter::{sync_terrorcopter_visuals, update_vehicles_and_bosses};
+pub use kopter::update_vehicles_and_bosses;
 pub(crate) use rockets::MISSILE_SIZE;
 pub use rockets::{EnemyRocket, Seeking, hit_missiles, update_rockets};
 pub use spawn::spawn_world_hazards_and_bosses;

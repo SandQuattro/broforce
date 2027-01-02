@@ -609,7 +609,6 @@ pub fn apply_bro_switch(
         Option<ResMut<ActiveSpecialBuffs>>,
         Option<ResMut<CoopBuffs>>,
     ),
-    net: Option<Res<crate::net::NetSession>>,
     mut set: ParamSet<(
         Query<
             (
@@ -642,12 +641,10 @@ pub fn apply_bro_switch(
     )>,
     mut bubbles: Query<(Option<&PlayerSlot>, &mut PlayerBubble)>,
 ) {
-    let is_client = net.as_deref().is_some_and(|n| n.is_client());
-    let any_pending_intro = !is_client
-        && set
-            .p0()
-            .iter()
-            .any(|(_, _, _, _, intro, ..)| intro.is_some_and(|i| i.pending));
+    let any_pending_intro = set
+        .p0()
+        .iter()
+        .any(|(_, _, _, _, intro, ..)| intro.is_some_and(|i| i.pending));
     if any_pending_intro {
         return;
     }

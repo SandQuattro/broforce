@@ -14,6 +14,7 @@ use platformer_core::remote_assets::AssetState;
 
 use crate::assets::{LoadGameArt, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::force_field::{raw_tiles, read_mesh};
+use crate::net::mirror::shapes::{self, Look, Shapes};
 use crate::parallax::ParallaxCamera;
 use crate::vehicles::is_near;
 use crate::vfx::next_unit;
@@ -228,6 +229,21 @@ impl Material2d for SpiralMaterial {
     }
 }
 
+impl Look for SpiralMaterial {
+    fn numbers(&self) -> Vec<f32> {
+        let SpiralState { look, glow } = &self.state;
+        [look.to_array(), glow.to_array()].concat()
+    }
+
+    fn set(&mut self, numbers: &[f32]) {
+        let (look, glow) = numbers.split_at(4);
+        self.state = SpiralState {
+            look: Vec4::from_slice(look),
+            glow: Vec4::from_slice(glow),
+        };
+    }
+}
+
 #[derive(Resource)]
 pub struct SkyPortalArt {
     spiral: Handle<Mesh>,
@@ -254,6 +270,7 @@ fn load_sky_portal(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<SpiralMaterial>>,
+    mut shapes: ResMut<Shapes>,
 ) {
     let root = local_assets_dir().join("biomes/portal");
     let load = |name: &str| {
@@ -277,7 +294,10 @@ fn load_sky_portal(
         })
     };
     match read() {
-        Ok(art) => commands.insert_resource(art),
+        Ok(art) => {
+            shapes.add(shapes::SPIRAL, &art.spiral, &art.material);
+            commands.insert_resource(art);
+        }
         Err(err) => error!(%err, "the portal behind the last boss cannot be drawn"),
     }
 }
@@ -312,6 +332,7 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<Time>()
             .init_resource::<ParallaxXOffset>()
+            .init_resource::<Shapes>()
             .init_resource::<Assets<SpiralMaterial>>()
             .insert_resource(images)
             .insert_resource(Assets::<Mesh>::default())

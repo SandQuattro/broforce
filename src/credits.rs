@@ -529,21 +529,7 @@ pub fn run_credits(
         || pad_skip;
     let cancel_pressed = keys.just_pressed(KeyCode::Escape) || pad_cancel;
 
-    let is_client = net.as_deref().is_some_and(|n| n.is_client());
-    let done = if is_client {
-        // Clients follow Host out of Credits unless they explicitly press Escape to disconnect.
-        if cancel_pressed {
-            if let Some(n) = net.as_deref_mut() {
-                n.stop();
-            }
-            true
-        } else {
-            let _ = playback.step(dt, up, down, false, false);
-            false
-        }
-    } else {
-        playback.step(dt, up, down, skip_pressed, cancel_pressed)
-    };
+    let done = playback.step(dt, up, down, skip_pressed, cancel_pressed);
     if done {
         if let Some(n) = net.as_deref_mut()
             && n.is_online()

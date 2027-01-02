@@ -230,8 +230,7 @@ pub fn update_versus_score_screen(
         versus.score_spawned = true;
     }
 
-    let is_client = net.as_deref().is_some_and(|n| n.is_client());
-    if keys.just_pressed(KeyCode::Escape) && (is_client || versus.round_timer >= SCORE_SKIP_DELAY) {
+    if keys.just_pressed(KeyCode::Escape) && versus.round_timer >= SCORE_SKIP_DELAY {
         for e in &overlays {
             commands.entity(e).try_despawn();
         }
@@ -246,7 +245,7 @@ pub fn update_versus_score_screen(
         return;
     }
 
-    if is_client || versus.round_timer < SCORE_SKIP_DELAY {
+    if versus.round_timer < SCORE_SKIP_DELAY {
         return;
     }
 

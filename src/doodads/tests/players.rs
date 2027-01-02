@@ -1,6 +1,6 @@
 //! The enemies, the machines, and the triggers treat every player alike.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -10,7 +10,7 @@ use bevy::time::TimeUpdateStrategy;
 use platformer_core::input::{InputDevice, LocalInputSlots};
 
 use crate::app::headless;
-use crate::assets::{bro_defs, names, picture_hash};
+use crate::assets::bro_defs;
 use crate::coop::{CoopPendingSwitches, CoopRoster, PlayerSlot};
 use crate::doodads::ground_top_at;
 use crate::flow::MissionFail;
@@ -51,7 +51,7 @@ const SPOTS: &str = "0 doodad 5:-1 ;4 doodad 7:2 ;7 doodad 9:1 ;14 doodad 35:1 ;
     74 doodad 9:2 ;80 doodad 76:12 ;83 doodad 102:9 ";
 
 /// Where a picture is.
-type Scene = BTreeMap<(u32, i32, i32), i32>;
+type Scene = BTreeMap<(&'static str, i32, i32), i32>;
 
 /// A level with two heroes side by side.
 struct Two {
@@ -165,7 +165,7 @@ impl Two {
     }
 
     /// The pictures around the place.
-    fn scene(&mut self, around: Vec2, seen: &mut HashMap<AssetId<Image>, u32>) -> Scene {
+    fn scene(&mut self, around: Vec2) -> Scene {
         let world = self.app.world_mut();
         let mut all = world.query::<(&Sprite, &GlobalTransform, &InheritedVisibility)>();
         let images = world.resource::<Assets<Image>>();
@@ -183,22 +183,11 @@ impl Two {
             if !is_seen || at.z >= Z_PANELS || !is_near {
                 continue;
             }
-            let id = sprite.image.id();
-            let hash = match seen.get(&id) {
-                Some(hash) => *hash,
-                None => {
-                    let Some(image) = images.get(id) else {
-                        continue;
-                    };
-                    let Some(data) = image.data.as_deref() else {
-                        continue;
-                    };
-                    let hash = picture_hash(image.width(), image.height(), data);
-                    seen.insert(id, hash);
-                    hash
-                }
+            let image = images.get(&sprite.image);
+            let Some(name) = image.and_then(|image| image.texture_descriptor.label) else {
+                continue;
             };
-            let key = (hash, at.x.round() as i32, at.y.round() as i32);
+            let key = (name, at.x.round() as i32, at.y.round() as i32);
             *scene.entry(key).or_default() += 1;
         }
         scene
@@ -218,13 +207,12 @@ fn difference(spot: &Spot) -> Option<String> {
         game.put(places);
         game
     });
-    let mut seen = [HashMap::new(), HashMap::new()];
     let mut count = 0;
     for step in 0..STEPS {
         let mut scenes = [Scene::new(), Scene::new()];
         for (i, game) in games.iter_mut().enumerate() {
             game.app.update();
-            scenes[i] = game.scene(spot.near, &mut seen[i]);
+            scenes[i] = game.scene(spot.near);
         }
         let [one, mut two] = scenes;
         let mut lost = vec![];
@@ -237,7 +225,7 @@ fn difference(spot: &Spot) -> Option<String> {
         lost.extend(two.into_iter().map(|(key, n)| (key, -n)));
         let lost: Vec<_> = lost
             .into_iter()
-            .map(|((hash, x, y), n)| (names::of(hash), x, y, n))
+            .map(|((name, x, y), n)| (name, x, y, n))
             .filter(|(name, ..)| !NOISE.iter().any(|n| name.contains(n)))
             .collect();
         count = if lost.is_empty() { 0 } else { count + 1 };

@@ -27,10 +27,10 @@ pub mod vfs;
 #[allow(clippy::approx_constant)]
 pub mod world_map;
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, RwLock};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
@@ -213,8 +213,73 @@ pub fn local_assets_dir() -> PathBuf {
     }
 }
 
+/// The pixels of a picture, and the name that it has in every copy of the game.
+pub struct Pixels {
+    bytes: Vec<u8>,
+    name: Option<&'static str>,
+}
+
+impl From<Vec<u8>> for Pixels {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self { bytes, name: None }
+    }
+}
+
+impl std::ops::Deref for Pixels {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
+/// Keeps one copy of every name for good: there are no more of them than files.
+fn keep_name(name: String) -> &'static str {
+    static NAMES: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+    let mut names = NAMES.lock().unwrap();
+    if let Some(known) = names.get(name.as_str()) {
+        return known;
+    }
+    let name = name.leak();
+    names.insert(name);
+    name
+}
+
+/// The name of a picture of one colour.
+fn plain_name(w: u32, h: u32, pixels: &[u8]) -> Option<String> {
+    let (color, rest) = pixels.split_first_chunk::<4>()?;
+    let is_plain = rest.as_chunks::<4>().0.iter().all(|pixel| pixel == color);
+    is_plain.then(|| format!("#{w}x{h}:{:08x}", u32::from_be_bytes(*color)))
+}
+
+/// The picture that has this name in another copy of the game.
+pub fn picture_by_name(name: &str, linear: bool) -> Option<Image> {
+    /// Of a picture of one colour: more than any of the game has.
+    const MAX_SIDE: u32 = 4096;
+    let Some(plain) = name.strip_prefix('#') else {
+        let name = Path::new(name);
+        let is_inside = name
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)));
+        let path = is_inside.then(|| local_assets_dir().join(name))?;
+        let (w, h, pixels) = read_rgba_file(&path).ok()?;
+        return Some(rgba_to_image(w, h, pixels, linear));
+    };
+    let (size, color) = plain.split_once(':')?;
+    let (w, h) = size.split_once('x')?;
+    let side = |text: &str| {
+        text.parse()
+            .ok()
+            .filter(|side| (1..=MAX_SIDE).contains(side))
+    };
+    let (w, h): (u32, u32) = (side(w)?, side(h)?);
+    let color = u32::from_str_radix(color, 16).ok()?.to_be_bytes();
+    let pixels = color.repeat((w * h) as usize);
+    Some(rgba_to_image(w, h, pixels, linear))
+}
+
 /// Reads a `BRGA` file into `(width, height, rgba_pixels)`.
-pub fn read_rgba_file(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
+pub fn read_rgba_file(path: &Path) -> Result<(u32, u32, Pixels), String> {
     let bytes = vfs::read_bytes(path)?;
     if bytes.len() < 12 || &bytes[..4] != BRGA_MAGIC {
         return Err(format!("{} is not a BRGA file", path.display()));
@@ -229,55 +294,18 @@ pub fn read_rgba_file(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
             bytes.len()
         ));
     }
-    let pixels = bytes[12..].to_vec();
-    #[cfg(test)]
-    names::note(w, h, &pixels, path);
+    let inside = path.strip_prefix(local_assets_dir()).unwrap_or(path);
+    let parts: Vec<_> = inside.iter().map(|part| part.to_string_lossy()).collect();
+    let pixels = Pixels {
+        bytes: bytes[12..].to_vec(),
+        name: Some(keep_name(parts.join("/"))),
+    };
     Ok((w, h, pixels))
 }
 
-/// Which files the pictures of a test came from.
-#[cfg(test)]
-pub(crate) mod names {
-    use std::collections::HashMap;
-    use std::path::Path;
-    use std::sync::Mutex;
-
-    use super::picture_hash;
-
-    static FILES: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
-
-    /// The same picture may lie in several files: the first name stands for all of them.
-    pub fn note(w: u32, h: u32, pixels: &[u8], path: &Path) {
-        let parts: Vec<_> = path.iter().rev().take(2).collect();
-        let parts = parts.iter().rev().map(|p| p.to_string_lossy());
-        let name = parts.collect::<Vec<_>>().join("/");
-        let mut files = FILES.lock().unwrap();
-        let known = files.get_or_insert_default();
-        let known = known.entry(picture_hash(w, h, pixels));
-        known
-            .and_modify(|n| *n = name.clone().min(n.clone()))
-            .or_insert(name);
-    }
-
-    pub fn of(hash: u32) -> String {
-        let files = FILES.lock().unwrap();
-        let name = files.as_ref().and_then(|f| f.get(&hash).cloned());
-        name.unwrap_or_else(|| format!("#{hash:08x}"))
-    }
-}
-
-/// Tells the pictures apart in any game: both sides of a net session load the same files.
-#[cfg(test)]
-pub fn picture_hash(w: u32, h: u32, pixels: &[u8]) -> u32 {
-    use std::hash::{DefaultHasher, Hasher};
-    let mut hasher = DefaultHasher::new();
-    hasher.write(&w.to_le_bytes());
-    hasher.write(&h.to_le_bytes());
-    hasher.write(pixels);
-    hasher.finish() as u32
-}
-
-pub fn rgba_to_image(w: u32, h: u32, pixels: Vec<u8>, linear: bool) -> Image {
+pub fn rgba_to_image(w: u32, h: u32, pixels: impl Into<Pixels>, linear: bool) -> Image {
+    let Pixels { bytes, name } = pixels.into();
+    let name = name.or_else(|| plain_name(w, h, &bytes).map(keep_name));
     let mut img = Image::new(
         Extent3d {
             width: w,
@@ -285,10 +313,11 @@ pub fn rgba_to_image(w: u32, h: u32, pixels: Vec<u8>, linear: bool) -> Image {
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        pixels,
+        bytes,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
     );
+    img.texture_descriptor.label = name;
     img.sampler = if linear {
         ImageSampler::linear()
     } else {
@@ -1116,7 +1145,7 @@ mod tests {
         };
         let is = |images: &Assets<Image>, image: &Handle<Image>, file: &str| {
             let (_, _, pixels) = read_rgba_file(&root.join(file)).unwrap();
-            images.get(image).unwrap().data.as_ref() == Some(&pixels)
+            images.get(image).unwrap().data.as_deref() == Some(&*pixels)
         };
         // The last level burns until its night falls.
         let (bg, images) = load("level_megasatan");
@@ -1327,6 +1356,16 @@ mod tests {
         {
             assert!(ready, "local extracted assets should be discovered");
             assert!(dir.join(&spec.sentinel).exists());
+        }
+    }
+
+    #[test]
+    fn a_picture_of_one_colour_comes_from_its_name() {
+        let image = picture_by_name("#3x2:ff8000ff", false).unwrap();
+        assert_eq!(image.size(), UVec2::new(3, 2));
+        assert_eq!(image.data.unwrap()[..4], [0xff, 0x80, 0, 0xff]);
+        for wrong in ["#0x2:ff8000ff", "#65535x65535:0", "#3:0", "../Cargo.toml"] {
+            assert!(picture_by_name(wrong, false).is_none(), "{wrong}");
         }
     }
 }

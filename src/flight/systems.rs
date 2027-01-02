@@ -105,8 +105,6 @@ pub fn fly(
     mut wind: ResMut<ParallaxXOffset>,
     mut fail: ResMut<MissionFail>,
     mut screen: ResMut<GameScreen>,
-    stage: crate::flow::Stage,
-    mut net: Option<ResMut<crate::net::NetSession>>,
     mut helicopters: Query<(&mut Helicopter, &mut Transform)>,
     mut blades: Query<(&Blades, &mut Transform, &mut Sprite), Without<Helicopter>>,
     mut curtains: Query<&mut Transform, (With<Curtain>, Without<Helicopter>, Without<Blades>)>,
@@ -156,21 +154,6 @@ pub fn fly(
         }
     }
 
-    let is_client = net.as_deref().is_some_and(|n| n.is_client());
-    if is_client {
-        // Online Clients wait for Host's `SceneStart` rather than locally reloading
-        // the mission; pressing Escape cleanly disconnects and clears Flight entities/audio.
-        if keys.just_pressed(KeyCode::Escape) {
-            if let Some(n) = net.as_deref_mut() {
-                n.stop();
-            }
-            stage.clear(&mut commands);
-            *fail = MissionFail::default();
-            *wind = ParallaxXOffset::default();
-            *screen = GameScreen::MainMenu;
-        }
-        return;
-    }
     let bindings = settings.map(|s| s.keys).unwrap_or_default();
     let input = sample_input_with_bindings(&keys, &mouse, pads, &bindings);
     // `InputReader.SkipPressed`.

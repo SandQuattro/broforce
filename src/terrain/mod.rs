@@ -37,10 +37,9 @@ pub use crates::{
 };
 #[cfg(test)]
 pub use crates::{EXPLOSIVE_CRATE, HELL_CHANDELIER};
+pub use grid::TerrainGrid;
 #[cfg(test)]
 pub use grid::unlocked_supply_pool;
-pub use grid::{TerrainGrid, generate_level_seed};
-pub(crate) use health::promote_collapsed_background;
 pub(crate) use health::propane_fuse;
 use health::{BROKEN, BROKEN_EARTH, BROKEN_HELL_BRICK, CITY_BRICK, VAULT, WINDOWS};
 pub use health::{

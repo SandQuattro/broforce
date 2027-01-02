@@ -55,17 +55,6 @@ enum Motion {
 }
 
 impl AmmoBox {
-    #[cfg(test)]
-    pub fn test_stub(drop: SupplyDrop, at: Vec2) -> Self {
-        Self {
-            drop,
-            at,
-            motion: Motion::Rests,
-            age: 0.0,
-            bubble: Entity::PLACEHOLDER,
-        }
-    }
-
     /// `RunMovement` and `Bounce`. The speed of a hard landing.
     fn step(&mut self, grid: &TerrainGrid, dt: f32) -> Option<f32> {
         let Vec2 { x, y } = self.at;

@@ -1,3 +1,4 @@
+use bevy::camera::visibility::VisibilitySystems;
 use bevy::prelude::*;
 use platformer_core::remote_assets::assets_ready;
 
@@ -25,7 +26,7 @@ use crate::boss_strikes::strike_bulks;
 use crate::bosses::{
     draw_brood_worms, press_elevator, press_elevator_buttons, run_elevators, run_giant_elevator,
     strike_alien_heart, strike_alien_turrets, strike_brood_worms, strike_dolf,
-    strike_giant_boss_worms, sync_sandworm_segments, update_alien_heart, update_alien_turrets,
+    strike_giant_boss_worms, update_alien_heart, update_alien_turrets,
     update_boss_airstrike_rockets, update_boss_tank, update_brood_worms, update_dolf,
     update_giant_boss_worms, update_giant_sandworms, update_mammoth_tank, update_pilotable_mechs,
     update_rail_boss, update_sandworm, update_walls_of_guns,
@@ -53,9 +54,7 @@ use crate::doors::run_doors;
 use crate::drips::drip_from_ceilings;
 use crate::editor::{update_custom_campaigns_menu, update_level_editor};
 use crate::eggs::update_eggs;
-use crate::enemies::{
-    hit_missiles, sync_terrorcopter_visuals, update_rockets, update_vehicles_and_bosses,
-};
+use crate::enemies::{hit_missiles, update_rockets, update_vehicles_and_bosses};
 use crate::enter_portal::draw_enter_portal;
 use crate::exit_portal::{
     blow_to_exit_portal, draw_exit_portal, draw_portals, dress_portals, enter_exit_portal,
@@ -109,12 +108,13 @@ use crate::mook_doors::{run_alien_doors, send_mooks_out, walk_out};
 use crate::mouth_pipes::{
     blow_up_pipes, carry_loads, feed_mouths, show_bulges, show_mouths, strike_mouths,
 };
+use crate::net::mirror::capture::capture_scene;
+use crate::net::mirror::show::{fall_rain_of_host, lean_over, leave_mirror, show_mirror};
+use crate::net::mirror::watches_host;
 use crate::net::{
-    NetSession, net_apply_inputs, net_capture_combat_events, net_client_apply,
-    net_client_apply_dynamic_actors, net_client_apply_overlays, net_client_apply_pending_terrain,
-    net_client_apply_world, net_flush_relay, net_host_broadcast, net_host_broadcast_overlays,
-    net_host_scene_sync, net_host_world_broadcast, net_poll_and_dispatch, not_net_client,
-    update_net_chat_hud, update_online_menu,
+    NetSession, net_apply_inputs, net_client_leave, net_client_predict, net_confirm_mirror,
+    net_flush_relay, net_host_broadcast, net_host_scene_sync, net_poll_and_dispatch,
+    not_net_client, update_net_chat_hud, update_online_menu,
 };
 use crate::parallax::{change_backdrops, light_clouds, update_parallax_layers};
 use crate::pigs::{fall_on_others, lay_backs, scare_pigs};
@@ -188,16 +188,17 @@ pub(super) fn register_update_systems(app: &mut App) {
                     s.is_some_and(|g| *g == crate::menu::GameScreen::Editor)
                 }),
                 update_join_screen,
-                update_hero_select,
-                update_versus_score_screen,
+                (update_hero_select, update_versus_score_screen)
+                    .chain()
+                    .run_if(not_net_client),
                 update_net_chat_hud,
                 update_extra_mode_hud,
             )
                 .chain(),
+            (net_client_leave, leave_mirror).chain(),
             take_off,
             enter_credits,
             restart_level,
-            net_client_apply_pending_terrain,
             net_host_scene_sync,
             reveal,
             (read_player_input, net_apply_inputs).chain().run_if(
@@ -594,75 +595,12 @@ pub(super) fn register_update_systems(app: &mut App) {
                 .run_if(not_net_client),
             (
                 net_host_broadcast,
-                net_host_world_broadcast,
-                net_host_broadcast_overlays,
-                net_capture_combat_events,
+                net_client_predict,
+                net_confirm_mirror,
+                show_mirror,
+                fall_rain_of_host.run_if(watches_host),
             )
-                .chain()
-                .run_if(|s: Option<Res<crate::menu::GameScreen>>| {
-                    s.is_some_and(|g| {
-                        matches!(
-                            *g,
-                            crate::menu::GameScreen::Playing | crate::menu::GameScreen::Paused
-                        )
-                    })
-                }),
-            (
-                handle_coop_drop_in,
-                (
-                    net_client_apply,
-                    apply_bro_switch,
-                    net_client_apply_world,
-                    net_client_apply_dynamic_actors,
-                    net_client_apply_overlays,
-                    (
-                        start_boss_cutscene,
-                        update_boss_cutscene,
-                        start_cutscene,
-                        update_cutscene.run_if(no_boss_card),
-                    )
-                        .chain(),
-                    sync_terrorcopter_visuals,
-                    update_mook_corpses,
-                    dress_tanks,
-                    sync_sandworm_segments,
-                    draw_brood_worms,
-                    dress_portals,
-                    draw_exit_portal,
-                    draw_portals,
-                )
-                    .chain(),
-                update_player_bubble,
-                update_checkpoint_flags,
-                dress_helicopters,
-                update_extraction,
-                animate_victory_overlay,
-                update_mission_fail,
-                rebuild_terrain,
-                update_hud_pips,
-                update_hud_avatar,
-                update_parallax_layers,
-                update_weather,
-                (
-                    spawn_vfx,
-                    spawn_gore,
-                    update_vfx,
-                    fly_parts,
-                    fly_drops,
-                    update_distortion_waves,
-                )
-                    .chain(),
-            )
-                .chain()
-                .run_if(|s: Option<Res<crate::menu::GameScreen>>| {
-                    s.is_some_and(|g| {
-                        matches!(
-                            *g,
-                            crate::menu::GameScreen::Playing | crate::menu::GameScreen::Paused
-                        )
-                    })
-                })
-                .run_if(|net: Option<Res<NetSession>>| net.is_some_and(|n| n.is_client())),
+                .chain(),
             (
                 fly,
                 update_parallax_layers,
@@ -670,13 +608,14 @@ pub(super) fn register_update_systems(app: &mut App) {
                 update_weather,
             )
                 .chain()
-                .run_if(is_flying),
-            run_credits.run_if(is_credits),
+                .run_if(is_flying)
+                .run_if(not_net_client),
+            run_credits.run_if(is_credits).run_if(not_net_client),
             (
                 apply_time_scale,
                 update_film_mode,
-                update_card_look,
-                update_heat_haze,
+                update_card_look.run_if(not_net_client),
+                update_heat_haze.run_if(not(watches_host)),
             )
                 .chain(),
             (
@@ -684,10 +623,9 @@ pub(super) fn register_update_systems(app: &mut App) {
                 scrape_walls,
                 play_clips,
                 play_sfx,
-                update_music,
-                play_ambience,
-                flap_flags,
-                net_flush_relay,
+                (update_music, play_ambience, flap_flags)
+                    .chain()
+                    .run_if(not(watches_host)),
                 persist_progress,
                 auto_screenshot,
             )
@@ -697,4 +635,18 @@ pub(super) fn register_update_systems(app: &mut App) {
             .run_if(assets_ready),
     );
     app.add_systems(Update, bootstrap_screenshot.run_if(not(assets_ready)));
+    app.add_systems(
+        PostUpdate,
+        lean_over
+            .after(TransformSystems::Propagate)
+            .before(VisibilitySystems::CheckVisibility),
+    );
+    app.add_systems(
+        PostUpdate,
+        (capture_scene, net_flush_relay)
+            .chain()
+            .after(TransformSystems::Propagate)
+            .after(VisibilitySystems::VisibilityPropagate)
+            .run_if(assets_ready),
+    );
 }

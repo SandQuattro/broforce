@@ -12,6 +12,7 @@ mod figures;
 mod gulls;
 mod helicopter;
 mod meter;
+pub mod online;
 mod panel;
 mod particles;
 mod portal;
@@ -46,6 +47,7 @@ use events::{Change, News, change_lands, drop_flags, tell_news};
 use figures::move_enemies;
 use gulls::move_gulls;
 use meter::draw_meter;
+use online::{HostMap, Plan, knows_the_map, show_clients, watch_host};
 use particles::move_clouds;
 use portal::{Swirl, bend_picture, open_portal};
 use progress::{Journey, States};
@@ -77,20 +79,26 @@ impl Plugin for WorldMapPlugin {
             .add_plugins(ssao::SsaoPlugin)
             .init_resource::<Shelf>()
             .init_resource::<Journey>()
+            .init_resource::<HostMap>()
             .add_systems(
                 Update,
                 (
                     (
-                        open.run_if(not(resource_exists::<Globe>)),
-                        read_player_input,
-                        tell_news,
-                        fly,
-                        arrive,
-                        (drop_flags, change_lands, move_enemies, move_gulls),
-                        (open_portal, move_limbs, stir_up),
-                        (draw_globe, draw_icons, draw_general, draw_meter),
-                        bend_picture,
-                        (move_clouds, speak, play_music),
+                        watch_host,
+                        open.run_if(not(resource_exists::<Globe>).and_then(knows_the_map)),
+                        (
+                            read_player_input,
+                            tell_news,
+                            fly,
+                            arrive,
+                            (drop_flags, change_lands, move_enemies, move_gulls),
+                            (open_portal, move_limbs, stir_up),
+                            (draw_globe, draw_icons, draw_general, draw_meter),
+                            bend_picture,
+                            (move_clouds, speak, play_music, show_clients),
+                        )
+                            .chain()
+                            .run_if(resource_exists::<Globe>),
                     )
                         .chain()
                         .run_if(is_shown),
@@ -111,6 +119,7 @@ fn is_shown(screen: Res<GameScreen>) -> bool {
 /// The state of the open map.
 #[derive(Resource)]
 struct Globe {
+    plan: Plan,
     /// `previousProperties`: what the player knew when the map opened.
     seen: States,
     states: States,
@@ -123,6 +132,8 @@ struct Globe {
     mission: Option<usize>,
     /// The share of the black over the picture.
     black: f32,
+    /// Of the voice of the general.
+    seed: u32,
     /// The cameras of the game, which sleep.
     sleepers: Vec<Entity>,
 }

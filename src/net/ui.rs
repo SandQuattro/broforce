@@ -16,6 +16,7 @@ use crate::menu::{GameScreen, MenuAssets};
 use crate::parallax::ParallaxCamera;
 use crate::versus::VersusState;
 
+use super::mirror::Private;
 use super::{NetSession, OnlineHostMode, OnlineView};
 
 const SHADOW_TILE_W: f32 = 512.0;
@@ -35,6 +36,7 @@ pub(crate) enum OnlineVisual {
 }
 
 #[derive(Component)]
+#[require(Private)]
 pub struct NetChatHud;
 
 #[derive(Component)]

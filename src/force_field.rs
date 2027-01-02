@@ -15,6 +15,7 @@ use crate::coop::{Bros, PlayerSlot, slot_of};
 use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, Z_ENEMY, feet_of};
 use crate::flame_worm::{enemy_step, strike_all};
 use crate::hanging::chance;
+use crate::net::mirror::shapes::{self, Look, Shapes};
 use crate::player::bros::damage_ground;
 use crate::player::parachute::{Parachute, knock_hero};
 use crate::player::{
@@ -443,6 +444,16 @@ pub fn draw_fields(
     }
 }
 
+impl Look for FieldMaterial {
+    fn numbers(&self) -> Vec<f32> {
+        self.look.to_array().into()
+    }
+
+    fn set(&mut self, numbers: &[f32]) {
+        self.look = Vec4::from_slice(numbers);
+    }
+}
+
 #[derive(Resource)]
 pub struct FieldArt {
     mesh: Handle<Mesh>,
@@ -456,6 +467,7 @@ fn load_field(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<FieldMaterial>>,
+    mut shapes: ResMut<Shapes>,
 ) {
     let root = local_assets_dir().join("biomes/interactive");
     let load = |name: &str| {
@@ -486,9 +498,11 @@ fn load_field(
         images.add(mask),
         images.add(fresnel),
     );
+    let (mesh, material) = (meshes.add(mesh), materials.add(material));
+    shapes.add(shapes::FIELD, &mesh, &material);
     commands.insert_resource(FieldArt {
-        mesh: meshes.add(mesh),
-        material: materials.add(material),
+        mesh,
+        material,
         glow: images.add(glow),
         lightning: images.add(lightning),
     });

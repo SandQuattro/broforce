@@ -33,6 +33,7 @@ use crate::flame_worm::{enemy_step, strike_all};
 use crate::force_field::{raw_tiles, read_mesh};
 use crate::hanging::{Strung, cell_of};
 use crate::layers::Z_FRONT;
+use crate::net::mirror::shapes::{self, Shapes};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
     EnemyExplosion, GunVisual, Player, PlayerBubble, PlayerFeedback, PlayerIntro, PlayerLife,
@@ -105,31 +106,6 @@ pub struct ExitPortal {
 impl ExitPortal {
     pub fn is_open(&self) -> bool {
         self.open.is_some()
-    }
-
-    pub(crate) fn net_pack_state(&self) -> (u8, i8) {
-        let open_bit = u8::from(self.open.is_some());
-        let red_bit = u8::from(self.red > 0.0) << 1;
-        let blood_pct = ((self.blood / LIMIT).clamp(0.0, 1.0) * 100.0).round() as i8;
-        (open_bit | red_bit, blood_pct)
-    }
-
-    pub(crate) fn net_apply_state(&mut self, extra: u8, ladder_px: i8, dt: f32) {
-        self.age += dt;
-        let is_open = (extra & 1) != 0;
-        if is_open {
-            if self.open.is_none() {
-                self.open = Some(0.0);
-                self.age = 0.0;
-            } else if let Some(o) = self.open.as_mut() {
-                *o += dt;
-            }
-        } else {
-            self.open = None;
-        }
-        self.red = if (extra & 2) != 0 { RED_TIME } else { 0.0 };
-        self.blood = (ladder_px.clamp(0, 100) as f32 / 100.0) * LIMIT;
-        self.core = (self.blood / LIMIT).clamp(0.0, 1.0);
     }
 
     fn look(&self) -> Look {
@@ -842,6 +818,17 @@ impl MaterialExtension2d for SelfLit {
     }
 }
 
+/// The frame.
+impl shapes::Look for SelfLitMaterial {
+    fn numbers(&self) -> Vec<f32> {
+        vec![self.base.uv_transform.translation.x]
+    }
+
+    fn set(&mut self, numbers: &[f32]) {
+        self.base.uv_transform.translation.x = numbers[0];
+    }
+}
+
 /// `Custom/ScrollingTendrils2`.
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone, Default)]
 pub struct TendrilsMaterial {
@@ -867,6 +854,16 @@ impl Material2d for TendrilsMaterial {
     }
 }
 
+impl shapes::Look for TendrilsMaterial {
+    fn numbers(&self) -> Vec<f32> {
+        vec![self.state.x, self.state.y]
+    }
+
+    fn set(&mut self, numbers: &[f32]) {
+        self.state = Vec2::from_slice(numbers).extend(0.0).extend(0.0);
+    }
+}
+
 #[derive(Resource, Default)]
 pub struct PortalArt {
     ring: Shape,
@@ -887,7 +884,8 @@ fn load_portal(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<TendrilsMaterial>>,
-    mut shapes: ResMut<Assets<SelfLitMaterial>>,
+    mut self_lit: ResMut<Assets<SelfLitMaterial>>,
+    mut shapes: ResMut<Shapes>,
 ) {
     let root = local_assets_dir().join("biomes/portal");
     let load = |name: &str| {
@@ -919,7 +917,7 @@ fn load_portal(
             };
             (
                 meshes.add(Rectangle::from_length(size)),
-                shapes.add(material),
+                self_lit.add(material),
             )
         };
         Ok(PortalArt {
@@ -935,7 +933,15 @@ fn load_portal(
         })
     };
     match read() {
-        Ok(art) => commands.insert_resource(art),
+        Ok(art) => {
+            let (mesh, material) = &art.tendrils;
+            shapes.add(shapes::TENDRILS, mesh, material);
+            let parts = [&art.ring, &art.disc, &art.dot, &art.core];
+            for (shape, (mesh, material)) in (shapes::PORTAL..).zip(parts) {
+                shapes.add(shape, mesh, material);
+            }
+            commands.insert_resource(art);
+        }
         Err(err) => error!(%err, "the portals of Hell cannot be drawn"),
     }
 }

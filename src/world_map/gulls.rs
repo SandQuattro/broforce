@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use super::art::Art;
 use super::clips::{Dance, Limb, Take};
 use super::helicopter::{Helicopter, Watcher, along_surface, look_rotation, turned_to};
+use super::online::{Bird, HostMap, MapView};
 use super::particles::{Cloud, spawn_cloud};
 use super::{ENGINE_VOLUME, OnMap, Speaker, any_direction, solid};
 use crate::assets::world_map::BLOOD;
@@ -92,6 +93,9 @@ impl Flock {
 
 #[derive(Component, Clone)]
 pub struct Gull {
+    number: u8,
+    /// Of its noises.
+    seed: u32,
     flock: Entity,
     place: Vec3,
     ahead: Vec3,
@@ -113,6 +117,14 @@ struct Noise {
 }
 
 impl Gull {
+    pub fn bird(&self) -> Bird {
+        Bird {
+            number: self.number,
+            place: self.place,
+            ahead: self.ahead,
+        }
+    }
+
     fn is_fast(&self) -> bool {
         self.speed + self.panic > 0.5
     }
@@ -174,8 +186,9 @@ fn blood(place: Vec3, helicopter: Vec3, seed: &mut u32) -> Cloud {
 }
 
 /// `WorldMapBirdController.Start`; half of the birds are missing.
-pub fn spawn_gulls(commands: &mut Commands, art: &mut Art, seed: &mut u32) {
+pub fn spawn_gulls(commands: &mut Commands, art: &mut Art, seed: &mut u32, host: Option<&MapView>) {
     let feathers = art.material("worldprops_no_lightmap");
+    let mut numbers = 0..;
     for _ in 0..FLOCKS {
         let flock = Flock::new(seed);
         let centre = flock.place;
@@ -185,9 +198,15 @@ pub fn spawn_gulls(commands: &mut Commands, art: &mut Art, seed: &mut u32) {
                 continue;
             }
             let place = centre + any_direction(seed) * 0.3;
+            let number = numbers.next().unwrap_or_default();
+            if host.is_some_and(|host| host.bird(number).is_none()) {
+                continue;
+            }
             let mut take = |name: &str| Take::new(art.clip(name, 2), true);
             let dance = Dance::new(take("gull_glide"), take("gull_flap"));
             let gull = Gull {
+                number,
+                seed: u32::from(number),
                 flock,
                 place,
                 ahead: place.any_orthonormal_vector(),
@@ -210,6 +229,7 @@ pub fn spawn_gulls(commands: &mut Commands, art: &mut Art, seed: &mut u32) {
 #[allow(clippy::too_many_arguments)]
 pub fn move_gulls(
     time: Res<Time>,
+    host: Res<HostMap>,
     helicopter: Single<&Helicopter>,
     mut watcher: Single<&mut Watcher>,
     mut art: Art,
@@ -229,22 +249,32 @@ pub fn move_gulls(
         };
         let flock = gull.flock;
         let others = places.iter().filter(|other| other.0 == flock);
-        let noise = gull.step(leader, others.map(|other| other.1), helicopter.place, dt);
+        let others = others.map(|other| other.1);
+        let mut noise = gull.step(leader, others, helicopter.place, dt);
+        if let Some(host) = &host.shown {
+            let bird = host.bird(gull.number);
+            noise.dies = bird.is_none();
+            if let Some(bird) = bird {
+                (gull.place, gull.ahead) = (bird.place, bird.ahead);
+            }
+        }
+        let seed = &mut gull.seed;
         if noise.dies {
-            speaker.one_of("gull_splat", ENGINE_VOLUME, &mut seed);
-            watcher.shake(any_direction(&mut seed), JOLT);
+            speaker.one_of("gull_splat", ENGINE_VOLUME, seed);
+            watcher.shake(any_direction(seed), JOLT);
+            let mut seed = gull.seed;
             let blood = blood(gull.place, helicopter.place, &mut seed);
             spawn_cloud(&mut speaker.commands, &mut art, blood);
             speaker.commands.entity(entity).despawn();
             continue;
         }
         if noise.flaps {
-            speaker.one_of("gull_wings", VOLUME, &mut seed);
-            gull.hoarse[0] = 1.2 + 0.6 * next_unit(&mut seed);
+            speaker.one_of("gull_wings", VOLUME, &mut gull.seed);
+            gull.hoarse[0] = 1.2 + 0.6 * next_unit(&mut gull.seed);
         }
         if noise.squawks {
-            speaker.one_of("gull_squawk", VOLUME, &mut seed);
-            gull.hoarse[1] = 1.0 + 0.4 * next_unit(&mut seed);
+            speaker.one_of("gull_squawk", VOLUME, &mut gull.seed);
+            gull.hoarse[1] = 1.0 + 0.4 * next_unit(&mut gull.seed);
         }
         dance.takes[1].speed = gull.speed + gull.panic;
         dance.step(gull.is_fast(), CROSS_FADE, dt);
@@ -273,6 +303,8 @@ mod tests {
 
     fn gull() -> Gull {
         Gull {
+            number: 0,
+            seed: 0,
             flock: Entity::PLACEHOLDER,
             place: TOP,
             ahead: Vec3::Z,
@@ -392,6 +424,7 @@ mod tests {
             .init_asset::<Mesh>()
             .init_asset::<MapMaterial>()
             .init_resource::<Shelf>()
+            .init_resource::<HostMap>()
             .init_resource::<Time>()
             .init_resource::<GameSettings>()
             .add_systems(Update, move_gulls);

@@ -56,6 +56,7 @@ const SWIRL: f32 = 3.1705 / 2.0;
 #[derive(Component)]
 pub struct Portal {
     age: f32,
+    seed: u32,
 }
 
 /// A part of the portal with its name.
@@ -70,13 +71,18 @@ fn place_of(name: &str) -> Transform {
     })
 }
 
-pub fn spawn_portal(commands: &mut Commands, art: &mut Art) {
+pub fn spawn_portal(commands: &mut Commands, art: &mut Art, seed: u32) {
     let portal = Transform {
         translation: PORTAL.place.into(),
         rotation: Quat::from_array(PORTAL.turn),
         scale: Vec3::splat(PORTAL.scale),
     };
-    let portal = (OnMap, Portal { age: 0.0 }, Visibility::default(), portal);
+    let portal = (
+        OnMap,
+        Portal { age: 0.0, seed },
+        Visibility::default(),
+        portal,
+    );
     commands.spawn(portal).with_children(|parts| {
         for name in ["tendrils", "background", "ring", "glow", "pentagram"] {
             let look = format!("portal_{name}");
@@ -116,7 +122,6 @@ pub fn open_portal(
     mut watcher: Single<&mut Watcher>,
     portal: Single<(&mut Portal, &Transform)>,
     mut pieces: Query<(&Piece, &mut Transform, &mut Visibility), Without<Portal>>,
-    mut seed: Local<u32>,
 ) {
     let (mut portal, place) = portal.into_inner();
     let before = portal.age;
@@ -136,7 +141,7 @@ pub fn open_portal(
     if ZAPS.into_iter().any(passes) {
         // The crackle becomes louder and higher.
         let rise = move |from, to| curve(age - 2.5, BURST - 2.5, from, to);
-        let zap = speaker.one_of("zap", rise((0.5, 0.0), (1.0, 0.567)), &mut seed);
+        let zap = speaker.one_of("zap", rise((0.5, 0.0), (1.0, 0.567)), &mut portal.seed);
         speaker.change(zap, move |sound| {
             sound.speed = rise((1.0, 0.0), (2.0, 1.44));
         });
@@ -145,7 +150,7 @@ pub fn open_portal(
         speaker.play("portal_opens", 1.0);
         let ambient = speaker.play("portal", AMBIENT_VOLUME);
         speaker.change(ambient, |sound| sound.mode = PlaybackMode::Loop);
-        watcher.shake(any_direction(&mut seed), JOLT);
+        watcher.shake(any_direction(&mut portal.seed), JOLT);
     }
     for (piece, mut place, mut visibility) in &mut pieces {
         let scale = scale(piece.0, age);

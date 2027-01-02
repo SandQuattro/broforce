@@ -257,8 +257,7 @@ fn hawaii_forest_damp_cave_weather_and_backdrops() {
         .and_then(|im| im.data.as_deref())
         .expect("loaded sky pixels");
     assert_eq!(
-        actual,
-        expected.as_slice(),
+        actual, &*expected,
         "Forest+DampCave sky must use weather/forest/damp_cave/sky_0.rgba"
     );
 }

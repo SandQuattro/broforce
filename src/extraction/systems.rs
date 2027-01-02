@@ -222,9 +222,6 @@ pub fn update_extraction(
         }
     }
 
-    if net.as_deref().is_some_and(|n| n.is_client()) {
-        return;
-    }
     let to_menu = extraction.timer >= VICTORY_SKIP_DELAY
         && keys
             .as_deref()

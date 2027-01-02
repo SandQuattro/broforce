@@ -340,7 +340,7 @@ fn hell_is_overcast_on_the_way_to_it() {
     let file = root.join("weather/hell/overcast/sky_0.rgba");
     let (_, _, pixels) = crate::assets::read_rgba_file(&file).unwrap();
     let sky = images.get(&land.sky.unwrap().image).unwrap();
-    assert_eq!(sky.data.as_ref(), Some(&pixels));
+    assert_eq!(sky.data.as_deref(), Some(&*pixels));
 }
 
 #[test]

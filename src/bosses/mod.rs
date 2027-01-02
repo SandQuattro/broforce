@@ -22,8 +22,8 @@ use bevy::prelude::*;
 use bevy::text::FontSize;
 
 #[cfg(test)]
-pub use alien_heart::HEART_MAX_HP;
-pub use alien_heart::{AlienHeartBoss, strike_alien_heart, update_alien_heart};
+pub use alien_heart::{AlienHeartBoss, HEART_MAX_HP};
+pub use alien_heart::{strike_alien_heart, update_alien_heart};
 #[cfg(test)]
 pub use alien_turrets::{AlienMosquitoHive, AlienMouthDoor};
 pub use alien_turrets::{strike_alien_turrets, update_alien_turrets};
@@ -59,7 +59,7 @@ pub use mech::{MechState, MookMech, PilotedMech, spawn_dropped_mech, update_pilo
 #[cfg(test)]
 pub use rail_boss::{BossRailSegment, WEAK_SPOT_MAX_HP};
 pub use rail_boss::{RailBoss, strike_rail_boss, update_rail_boss};
-pub use sandworm::{AlienSandwormBoss, SandwormPhase, sync_sandworm_segments, update_sandworm};
+pub use sandworm::{AlienSandwormBoss, SandwormPhase, update_sandworm};
 pub use wall_of_guns::{WallOfGunsTurret, update_walls_of_guns};
 
 use crate::assets::{HudSprites, read_rgba_file, rgba_to_image};

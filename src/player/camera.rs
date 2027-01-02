@@ -25,7 +25,6 @@ pub fn update_player_bubble(
     time: Res<Time>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
-    net: Option<Res<crate::net::NetSession>>,
     input: Res<PlayerInput>,
     coop_inputs: Option<Res<CoopInputs<PlayerInput>>>,
     lives: Query<(Option<&PlayerSlot>, &PlayerLife)>,
@@ -56,24 +55,16 @@ pub fn update_player_bubble(
     for (slot, mut bubble, mut look, mut vis) in &mut bubbles {
         let slot = slot.copied().unwrap_or(PlayerSlot::P1);
         let idx = slot.index();
-        let inp = if let Some(ns) = net.as_deref().filter(|n| n.is_client()) {
-            if slot.0 == ns.local_slot {
-                *input
-            } else {
-                PlayerInput::default()
-            }
-        } else {
-            coop_inputs.as_deref().map_or_else(
-                || {
-                    if idx == 0 {
-                        *input
-                    } else {
-                        PlayerInput::default()
-                    }
-                },
-                |c| *c.get(slot.0),
-            )
-        };
+        let inp = coop_inputs.as_deref().map_or_else(
+            || {
+                if idx == 0 {
+                    *input
+                } else {
+                    PlayerInput::default()
+                }
+            },
+            |c| *c.get(slot.0),
+        );
         let dead = dead_by_slot[idx];
         let next_hero = revived_by_slot[idx];
         let busy = inp.move_x != 0.0

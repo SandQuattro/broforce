@@ -1,6 +1,7 @@
 //! `RainHolder`: the rain of the weather, one veil of drops in front of the
 //! world and one behind it. Built on [`platformer_core::rain`].
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use platformer_core::rain::{RainShower as Shower, RainVeil, sync_rain_showers};
 
@@ -94,6 +95,83 @@ static RED_DARK: RainVeil = RainVeil {
     ..FRONT
 };
 
+/// Everybody means a veil by its place in this list.
+static VEILS: [&RainVeil; 6] = [&FRONT, &BLUE, &STORM_FRONT, &STORM_DARK, &RED, &RED_DARK];
+
+/// What falls from the sky.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Downpour {
+    /// A bit for each of the [`VEILS`].
+    pub veils: u8,
+    pub amount: f32,
+}
+
+impl Downpour {
+    /// `None` if it does not rain.
+    pub fn of(weather: &Weather) -> Option<Self> {
+        let amount = weather.rain_amount();
+        let falls = veils(weather.theme, weather.sky);
+        let is_one = |veil: &RainVeil| falls.iter().any(|one| std::ptr::eq(*one, veil));
+        let bits = VEILS.iter().enumerate().filter(|(_, veil)| is_one(veil));
+        (amount > 0.0).then(|| Self {
+            veils: bits.fold(0, |bits, (i, _)| bits | 1 << i),
+            amount,
+        })
+    }
+
+    fn veils(self) -> Vec<&'static RainVeil> {
+        let bits = VEILS.iter().enumerate();
+        let falls = bits.filter(|(i, _)| self.veils >> i & 1 == 1);
+        falls.map(|(_, veil)| *veil).collect()
+    }
+}
+
+/// The solid cells around a picture, on which the drops end.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cover {
+    /// The lower left cell.
+    pub corner: IVec2,
+    /// A bit for each cell.
+    pub cells: [u8; Self::BYTES],
+}
+
+impl Default for Cover {
+    fn default() -> Self {
+        Self {
+            corner: IVec2::ZERO,
+            cells: [0; Self::BYTES],
+        }
+    }
+}
+
+impl Cover {
+    const SIZE: IVec2 = IVec2::new(64, 48);
+    const BYTES: usize = (Self::SIZE.x * Self::SIZE.y / 8) as usize;
+    /// It follows the picture in steps of so many cells.
+    const STEP: IVec2 = IVec2::splat(16);
+
+    pub fn around(grid: &TerrainGrid, camera: Vec2) -> Self {
+        let middle = IVec2::new(cell_of(camera.x), cell_of(camera.y)) + Self::STEP / 2;
+        let corner = middle.div_euclid(Self::STEP) * Self::STEP - Self::SIZE / 2;
+        let mut cells = [0; Self::BYTES];
+        for (i, byte) in cells.iter_mut().enumerate() {
+            for bit in 0..8 {
+                let i = i as i32 * 8 + bit;
+                let cell = corner + IVec2::new(i % Self::SIZE.x, i / Self::SIZE.x);
+                *byte |= u8::from(grid.is_solid(cell.x, cell.y)) << bit;
+            }
+        }
+        Self { corner, cells }
+    }
+
+    pub fn is_solid(&self, col: i32, row: i32) -> bool {
+        let at = IVec2::new(col, row) - self.corner;
+        let is_known = at.cmpge(IVec2::ZERO).all() && at.cmplt(Self::SIZE).all();
+        let i = (at.y * Self::SIZE.x + at.x) as usize;
+        is_known && self.cells[i / 8] >> (i % 8) & 1 == 1
+    }
+}
+
 /// `WeatherController.SwitchWeather`: the veils of a sky.
 fn veils(theme: BiomeTheme, sky: Option<Sky>) -> Vec<&'static RainVeil> {
     match (theme, sky) {
@@ -105,40 +183,57 @@ fn veils(theme: BiomeTheme, sky: Option<Sky>) -> Vec<&'static RainVeil> {
     }
 }
 
-/// Moves the drops of every veil and starts those that the weather asks for.
-#[allow(clippy::too_many_arguments)]
+/// All drops in the air.
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct Showers<'w, 's> {
+    commands: Commands<'w, 's>,
+    meshes: ResMut<'w, Assets<Mesh>>,
+    materials: ResMut<'w, Assets<ColorMaterial>>,
+    camera: Query<'w, 's, &'static Transform, With<ParallaxCamera>>,
+    showers: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static mut Shower,
+            &'static Mesh2d,
+            &'static mut Visibility,
+        ),
+    >,
+}
+
+impl Showers<'_, '_> {
+    /// Moves the drops of every veil and starts those of the downpour.
+    pub fn fall(&mut self, dt: f32, downpour: Downpour, is_solid: impl Fn(i32, i32) -> bool) {
+        let Ok(camera) = self.camera.single() else {
+            return;
+        };
+        sync_rain_showers(
+            &mut self.commands,
+            dt,
+            downpour.amount,
+            camera.translation.truncate(),
+            &downpour.veils(),
+            |p| (cell_of(p.x), cell_of(p.y)),
+            is_solid,
+            &mut self.meshes,
+            &mut self.materials,
+            &mut self.showers,
+        );
+    }
+}
+
 pub fn fall_rain(
-    mut commands: Commands,
     time: Res<Time>,
     weather: Res<Weather>,
     grid: Res<TerrainGrid>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
-    camera: Query<&Transform, With<ParallaxCamera>>,
-    mut showers: Query<(Entity, &mut Shower, &Mesh2d, &mut Visibility)>,
+    mut showers: Showers,
 ) {
-    let Ok(camera) = camera.single() else {
-        return;
-    };
-    let camera = camera.translation.truncate();
-    let amount = weather.rain_amount();
-    let active = if amount > 0.0 {
-        veils(weather.theme, weather.sky)
-    } else {
-        Vec::new()
-    };
-    sync_rain_showers(
-        &mut commands,
-        time.delta_secs(),
-        amount,
-        camera,
-        &active,
-        |p| (cell_of(p.x), cell_of(p.y)),
-        |col, row| grid.is_solid(col, row),
-        &mut meshes,
-        &mut materials,
-        &mut showers,
-    );
+    let downpour = Downpour::of(&weather).unwrap_or_default();
+    showers.fall(time.delta_secs(), downpour, |col, row| {
+        grid.is_solid(col, row)
+    });
 }
 
 #[cfg(test)]
