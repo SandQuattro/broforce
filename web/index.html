@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="referrer" content="no-referrer" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230a0c12'/%3E%3Cpolygon points='16,3 20,12 30,12 22,18 25,28 16,22 7,28 10,18 2,12 12,12' fill='%23ffcf33'/%3E%3C/svg%3E" />
   <title>Broforce (Rust + Bevy WASM)</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -38,14 +40,14 @@
       justify-content: center;
       gap: 18px;
       background: radial-gradient(circle at 50% 35%, #1d263b 0%, #0a0c12 75%);
-      transition: opacity 0.25s ease;
+      transition: opacity 0.22s ease;
     }
     #boot.hidden {
       opacity: 0;
       pointer-events: none;
     }
     .title {
-      font-size: clamp(28px, 5vw, 52px);
+      font-size: clamp(28px, 5vw, 56px);
       font-weight: 900;
       letter-spacing: 0.14em;
       color: #ffcf33;
@@ -78,6 +80,97 @@
       text-align: center;
       max-width: 90vw;
     }
+    #play-btn {
+      display: none;
+      margin-top: 6px;
+      padding: 13px 32px;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: #0a0c12;
+      background: linear-gradient(180deg, #ffe066 0%, #ff9f1c 100%);
+      border: 2px solid #f4f1de;
+      box-shadow: 0 4px 0 #8a1c1c, 0 10px 28px rgba(255, 159, 28, 0.35);
+      cursor: pointer;
+      text-transform: uppercase;
+    }
+    #play-btn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+    #play-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #8a1c1c;
+    }
+    .boot-hint {
+      font-size: 11px;
+      color: #829ab1;
+      letter-spacing: 0.08em;
+      text-align: center;
+      max-width: 90vw;
+    }
+    #toolbar {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      z-index: 8;
+      display: none;
+      gap: 6px;
+      opacity: 0.45;
+      transition: opacity 0.18s ease;
+    }
+    #toolbar:hover,
+    #toolbar.open {
+      opacity: 1;
+    }
+    .tb-btn {
+      padding: 5px 9px;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #f4f1de;
+      background: rgba(10, 12, 18, 0.82);
+      border: 1px solid rgba(255, 207, 51, 0.4);
+      cursor: pointer;
+    }
+    .tb-btn:hover {
+      border-color: #ffcf33;
+      color: #ffcf33;
+    }
+    #controls-panel {
+      position: fixed;
+      top: 42px;
+      right: 10px;
+      z-index: 8;
+      display: none;
+      width: min(310px, 90vw);
+      padding: 12px 14px;
+      font-size: 12px;
+      line-height: 1.65;
+      background: rgba(10, 12, 18, 0.92);
+      border: 1px solid rgba(255, 207, 51, 0.55);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    }
+    #controls-panel.visible {
+      display: block;
+    }
+    #controls-panel h3 {
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: #ffcf33;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+    #controls-panel kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      background: #1f2937;
+      border: 1px solid #4b5563;
+      color: #ffe066;
+      font-size: 11px;
+    }
     #bg-badge {
       position: fixed;
       right: 12px;
@@ -85,8 +178,8 @@
       z-index: 9;
       padding: 6px 10px;
       font-size: 11px;
-      background: rgba(10, 12, 18, 0.78);
-      border: 1px solid rgba(255, 207, 51, 0.35);
+      background: rgba(10, 12, 18, 0.82);
+      border: 1px solid rgba(255, 207, 51, 0.38);
       color: #ffcf33;
       display: none;
     }
@@ -103,11 +196,26 @@
   <div id="stage">
     <canvas id="broforce-canvas" tabindex="0"></canvas>
   </div>
+  <div id="toolbar">
+    <button class="tb-btn" id="controls-btn" type="button">? CONTROLS</button>
+    <button class="tb-btn" id="fs-btn" type="button">FULLSCREEN</button>
+  </div>
+  <div id="controls-panel">
+    <h3>Controls (Keyboard &amp; Gamepad)</h3>
+    <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move &amp; Climb</div>
+    <div><kbd>Z</kbd> / <kbd>J</kbd> / <kbd>Space</kbd> Fire</div>
+    <div><kbd>X</kbd> / <kbd>K</kbd> / <kbd>Up</kbd> Jump</div>
+    <div><kbd>C</kbd> / <kbd>L</kbd> Special &middot; <kbd>V</kbd> / <kbd>M</kbd> Melee</div>
+    <div><kbd>Shift</kbd> Sprint &middot; <kbd>F</kbd> Flex &middot; <kbd>Esc</kbd> Pause</div>
+    <div><kbd>Tab</kbd> Next Bro (debug) &middot; <kbd>R</kbd> Restart</div>
+  </div>
   <div id="boot">
     <div class="title">BROFORCE</div>
     <div class="subtitle">Rust + Bevy &middot; WebAssembly</div>
     <div class="bar-wrap"><div class="bar-fill" id="bar"></div></div>
     <div id="status">Initializing engine...</div>
+    <button id="play-btn" type="button">&#9654; PLAY BROFORCE</button>
+    <div class="boot-hint">Keyboard &amp; USB/Bluetooth Gamepad supported &middot; Audio unlocks on start</div>
     <div id="error"></div>
   </div>
   <div id="bg-badge"></div>

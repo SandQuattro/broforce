@@ -1,4 +1,4 @@
-.PHONY: run dev build test check fmt clean dist-macos build-wasm pack-web-assets serve-wasm extract-assets extract-all pack-assets upload-assets-r2 decompile verify-level compare help
+.PHONY: run dev build test check fmt clean dist-macos build-wasm pack-web-assets deploy-wasm serve-wasm extract-assets extract-all pack-assets upload-assets-r2 decompile verify-level compare help
 
 .DEFAULT_GOAL := run
 
@@ -55,6 +55,10 @@ build-wasm: ## Build optimized browser WASM bundle into web/dist/
 
 pack-web-assets: ## Copy web packs and transcode WAV -> OGG Vorbis into web/dist/
 	python3 scripts/pack_web_assets.py
+
+deploy-wasm: build-wasm ## Upload web/dist/ to private R2 and deploy authenticating Worker
+	python3 scripts/upload_web_r2.py
+	cd workers/assets-proxy && cf deploy
 
 serve-wasm: ## Serve web/dist/ locally on http://127.0.0.1:8080
 	python3 -m http.server 8080 --directory web/dist
